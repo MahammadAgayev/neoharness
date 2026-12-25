@@ -4,7 +4,7 @@ go 1.26.2
 
 require (
 	github.com/MahammadAgayev/neoharness/api v0.0.0
-	github.com/MahammadAgayev/neoharness/hub v0.0.0
+	github.com/MahammadAgayev/neoharness/server v0.0.0
 	github.com/MahammadAgayev/neoharness/tui v0.0.0
 )
 
@@ -32,6 +32,6 @@ require (
 
 replace (
 	github.com/MahammadAgayev/neoharness/api => ../../api
-	github.com/MahammadAgayev/neoharness/hub => ../../hub
+	github.com/MahammadAgayev/neoharness/server => ../../server
 	github.com/MahammadAgayev/neoharness/tui => ../../tui
 )

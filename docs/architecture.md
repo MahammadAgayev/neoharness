@@ -144,7 +144,7 @@ usage.md). Which recap the person closed stays in the client.
 ## Journal
 
 The transcript is what a session said and did; the journal is what
-happened to it that matters outside its chat (`hub/journal.go`). Each
+happened to it that matters outside its chat (`server/journal.go`). Each
 workspace has one, `journal.jsonl`, append-only. An entry is `{seq, at,
 thread, kind, id, text, tools}`, and `seq` rises across the server.
 The kinds: `opened`, `started` (a turn), `turn` (it ended well: the reply's
@@ -171,7 +171,7 @@ journal into it once: the old `news.jsonl`, and the news, pause and failure a
 
 ## What waits for the person
 
-The waits list is each pending permission and failed last turn, in every workspace, oldest first (`hub/waits.go`). It comes from the
+The waits list is each pending permission and failed last turn, in every workspace, oldest first (`server/waits.go`). It comes from the
 journal: an entry opens a wait, and a later one closes it.
 
 - A permission closes when it is `decided`, answered or not.

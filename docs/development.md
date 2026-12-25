@@ -28,7 +28,7 @@ The Go code is four modules in one `go.work`, built into one binary:
 | Module | What it holds | Requires |
 |---|---|---|
 | `api` | what the server and its clients share: the wire types and the API client | nothing |
-| `hub` | the server and everything that runs turns; the module keeps the server's old name | `api` |
+| `server` | the server and everything that runs turns | `api` |
 | `tui` | the terminal UI | `api` |
 | `cmd/neoharness` | the binary: it joins the server and the TUI | all three |
 
@@ -42,27 +42,27 @@ an import through, so `check.sh` also builds each module without it.
 | `api/model` | shared types; a leaf package |
 | `api/hubapi` | the local API client (unix socket, SSE) |
 | `api/linediff` | line diff for the artifact merge and diff mode |
-| `hub` | the core: queues, turns, state, routing, permissions, slash commands, artifacts |
-| `hub/workspace` | disk storage of workspaces, sessions, transcripts, artifacts |
-| `hub/hubserver` | the local API server |
-| `hub/mcpserver` | MCP tools to server methods |
-| `hub/agent` | the agent interface: one `Run` per turn, and a `Provider` per kind that lives as long as the server |
-| `hub/agent/claude` | the Claude Code adapter |
-| `hub/prompts` | system prompts and notes for agents |
-| `hub/procgroup` | process groups, so a stop ends a turn's children too |
+| `server` | the core: queues, turns, state, routing, permissions, slash commands, artifacts |
+| `server/workspace` | disk storage of workspaces, sessions, transcripts, artifacts |
+| `server/apiserver` | the local API server |
+| `server/mcpserver` | MCP tools to server methods |
+| `server/agent` | the agent interface: one `Run` per turn, and a `Provider` per kind that lives as long as the server |
+| `server/agent/claude` | the Claude Code adapter |
+| `server/prompts` | system prompts and notes for agents |
+| `server/procgroup` | process groups, so a stop ends a turn's children too |
 | `tui` | the terminal UI |
 
 Import rules, enforced by the modules and by tests:
 
-- `tui` requires only `api`; `hub` requires no `tui`; `api` requires neither.
-- The `hub` package imports no adapter, MCP or API server.
+- `tui` requires only `api`; `server` requires no `tui`; `api` requires neither.
+- The `server` package imports no adapter, MCP or API server.
 - `model` and `linediff` are leaves. `workspace` and `hubapi` import only
   `model`.
 
-Keep Claude-specific code in `hub/agent/claude`. The server and the TUI see
+Keep Claude-specific code in `server/agent/claude`. The server and the TUI see
 only neutral fields.
 
-To add an agent kind, write an `agent.Provider` in `hub/agent/<kind>`
+To add an agent kind, write an `agent.Provider` in `server/agent/<kind>`
 and add it to `kinds` in `cmd/neoharness/hub.go`. `init.lua` then names it
 as an agent's `kind`.
 

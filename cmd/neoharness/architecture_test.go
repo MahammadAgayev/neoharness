@@ -42,14 +42,14 @@ func imports(t *testing.T, pkg string) []string {
 	return p.Imports
 }
 
-// TestModulesRequireOnlyTheAPI: the TUI talks to the hub only through the
-// API, and the hub knows no TUI. go.work would build an import that a go.mod
+// TestModulesRequireOnlyTheAPI: the TUI talks to the server only through the
+// API, and the server knows no TUI. go.work would build an import that a go.mod
 // does not require, so the go.mod files are what this checks.
 func TestModulesRequireOnlyTheAPI(t *testing.T) {
 	forbidden := map[string][]string{
-		"api": {repo + "/hub", repo + "/tui"},
-		"hub": {repo + "/tui"},
-		"tui": {repo + "/hub"},
+		"api": {repo + "/server", repo + "/tui"},
+		"server": {repo + "/tui"},
+		"tui": {repo + "/server"},
 	}
 	for mod, bad := range forbidden {
 		b, err := os.ReadFile(filepath.Join(repoRoot(t), mod, "go.mod"))
@@ -69,36 +69,36 @@ func TestModulesRequireOnlyTheAPI(t *testing.T) {
 // TestAgentInterfaceKnowsNoAdapters keeps the boundary a boundary. If the
 // interface package imported an adapter, the adapters could not import it.
 func TestAgentInterfaceKnowsNoAdapters(t *testing.T) {
-	for _, imp := range imports(t, "hub/agent") {
+	for _, imp := range imports(t, "server/agent") {
 		if strings.HasPrefix(imp, repo+"/") {
-			t.Errorf("hub/agent should depend on nothing of ours, imports %s", imp)
+			t.Errorf("server/agent should depend on nothing of ours, imports %s", imp)
 		}
 	}
 }
 
-// TestPromptsDependsOnlyOnItself keeps prompt text free of hub state, so what
-// an agent is told can be checked without a hub.
+// TestPromptsDependsOnlyOnItself keeps prompt text free of server state, so
+// what an agent is told can be checked without a server.
 func TestPromptsDependsOnlyOnItself(t *testing.T) {
-	for _, imp := range imports(t, "hub/prompts") {
+	for _, imp := range imports(t, "server/prompts") {
 		if strings.HasPrefix(imp, repo+"/") {
-			t.Errorf("hub/prompts imports %s — prompts should take plain inputs", imp)
+			t.Errorf("server/prompts imports %s — prompts should take plain inputs", imp)
 		}
 	}
 }
 
-// TestHubKnowsNoTransport keeps the hub testable with a fake agent: it must
+// TestServerKnowsNoTransport keeps the server testable with a fake agent: it must
 // not know which CLI runs a turn, how MCP or the local API are served.
-func TestHubKnowsNoTransport(t *testing.T) {
+func TestServerKnowsNoTransport(t *testing.T) {
 	forbidden := []string{
 		repo + "/hub/agent/claude",
 		repo + "/hub/mcpserver",
-		repo + "/hub/hubserver",
+		repo + "/server/apiserver",
 		"github.com/modelcontextprotocol/go-sdk",
 	}
-	for _, imp := range imports(t, "hub") {
+	for _, imp := range imports(t, "server") {
 		for _, bad := range forbidden {
 			if imp == bad || strings.HasPrefix(imp, bad+"/") {
-				t.Errorf("hub imports %s", imp)
+				t.Errorf("server imports %s", imp)
 			}
 		}
 	}
@@ -114,7 +114,7 @@ func TestDataPackagesStayLeaves(t *testing.T) {
 			}
 		}
 	}
-	for _, pkg := range []string{"hub/workspace", "api/hubapi"} {
+	for _, pkg := range []string{"server/workspace", "api/hubapi"} {
 		for _, imp := range imports(t, pkg) {
 			if strings.HasPrefix(imp, repo+"/") && imp != repo+"/api/model" {
 				t.Errorf("%s may import only model, imports %s", pkg, imp)

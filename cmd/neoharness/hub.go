@@ -15,13 +15,13 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/hubapi"
-	"github.com/MahammadAgayev/neoharness/hub"
-	"github.com/MahammadAgayev/neoharness/hub/agent"
-	agentclaude "github.com/MahammadAgayev/neoharness/hub/agent/claude"
-	"github.com/MahammadAgayev/neoharness/hub/hubserver"
-	"github.com/MahammadAgayev/neoharness/hub/mcpserver"
-	"github.com/MahammadAgayev/neoharness/hub/script"
-	"github.com/MahammadAgayev/neoharness/hub/workspace"
+	"github.com/MahammadAgayev/neoharness/server"
+	"github.com/MahammadAgayev/neoharness/server/agent"
+	agentclaude "github.com/MahammadAgayev/neoharness/server/agent/claude"
+	"github.com/MahammadAgayev/neoharness/server/apiserver"
+	"github.com/MahammadAgayev/neoharness/server/mcpserver"
+	"github.com/MahammadAgayev/neoharness/server/script"
+	"github.com/MahammadAgayev/neoharness/server/workspace"
 	"github.com/MahammadAgayev/neoharness/tui"
 )
 
@@ -74,7 +74,7 @@ func startHub(asked func()) (stop func(), err error) {
 	// is ready, so :setlocal can choose any of them.
 	providers := map[string]agent.Provider{}
 	agents := map[string]configured{}
-	defaults := map[string]hub.Defaults{}
+	defaults := map[string]server.Defaults{}
 	for name, a := range cfg.Agents {
 		kind := cfg.Kind(name)
 		newProvider, ok := kinds[kind]
@@ -86,7 +86,7 @@ func startHub(asked func()) (stop func(), err error) {
 			providers[kind] = newProvider()
 		}
 		agents[name] = configured{provider: providers[kind], settings: agent.Settings{Command: a.Command}}
-		defaults[name] = hub.Defaults{Model: a.Model, Effort: a.Effort, ContextWindow: a.ContextWindow}
+		defaults[name] = server.Defaults{Model: a.Model, Effort: a.Effort, ContextWindow: a.ContextWindow}
 	}
 	mcpLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -123,7 +123,7 @@ func startHub(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 
-	h, err := hub.New(hub.Config{MCPPort: port, Agents: defaults, Coordinator: cfg.Coordinator, Threads: cfg.Threads,
+	h, err := server.New(server.Config{MCPPort: port, Agents: defaults, Coordinator: cfg.Coordinator, Threads: cfg.Threads,
 		Factory: agentFactory(agents), Files: listFiles, Branch: gitBranch, Shell: runShell,
 		ReopenCompact: cfg.ReopenCompact, CompactWarn: cfg.CompactWarn,
 		AutoCompact: cfg.AutoCompact, NoTodos: cfg.NoTodos, TextWidth: cfg.TextWidth})
@@ -148,7 +148,7 @@ func startHub(asked func()) (stop func(), err error) {
 	mcpMux.Handle("/mcp", mcpserver.Handler(h))
 	mcpSrv := &http.Server{Handler: mcpMux}
 	info := hubapi.Info{Version: version(), PID: os.Getpid(), Started: time.Now()}
-	apiSrv := &http.Server{Handler: hubserver.Handler(h, info, asked, eng)}
+	apiSrv := &http.Server{Handler: apiserver.Handler(h, info, asked, eng)}
 	go mcpSrv.Serve(mcpLn)
 	go apiSrv.Serve(apiLn)
 
@@ -200,7 +200,7 @@ type configured struct {
 }
 
 // agentFactory builds a thread's agent.
-func agentFactory(agents map[string]configured) hub.AgentFactory {
+func agentFactory(agents map[string]configured) server.AgentFactory {
 	return func(name string, _ workspace.Workspace, _ workspace.Thread) agent.Agent {
 		c := agents[name]
 		return c.provider.Agent(c.settings)
@@ -209,7 +209,7 @@ func agentFactory(agents map[string]configured) hub.AgentFactory {
 
 // logUpdates writes a line per thread state change, so hub.log is a readable
 // record of what happened.
-func logUpdates(h *hub.Hub) {
+func logUpdates(h *server.Hub) {
 	ch, stop := h.Subscribe()
 	defer stop()
 	last := map[string]string{}

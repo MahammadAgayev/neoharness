@@ -20,7 +20,7 @@ Read first:
 ./install.sh          # builds to ~/.local/bin/neoharness
 ```
 
-The Go code is four modules in one `go.work`: `api`, `hub`, `tui` and
+The Go code is four modules in one `go.work`: `api`, `server`, `tui` and
 `cmd/neoharness`, which joins them into one binary. The TUI requires only
 `api`, so it cannot import the server.
 
@@ -30,7 +30,7 @@ tcell simulation screen. A bug fix starts with a test that fails without it.
 ## Rules
 
 - The server and the TUI are agent-agnostic. Claude-specific code stays in
-  `hub/agent/claude`; the others see neutral fields only.
+  `server/agent/claude`; the others see neutral fields only.
 - The import rules in `docs/development.md` are enforced by the
   modules and `cmd/neoharness/architecture_test.go`. Do not work around them.
 - Never test on the person's data in `~/.neoharness`. Use a scratch server with

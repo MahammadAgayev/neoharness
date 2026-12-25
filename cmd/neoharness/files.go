@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
-	"github.com/MahammadAgayev/neoharness/hub/procgroup"
+	"github.com/MahammadAgayev/neoharness/server/procgroup"
 )
 
 // fileLimit is the most files `@` gets as one list. A folder with more, such
