@@ -28,7 +28,7 @@ type cmdline struct {
 }
 
 var commands = []string{
-	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diffoff", "edit", "help", "hub", "image", "ls", "messages",
+	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "edit", "help", "hub", "image", "ls", "messages",
 	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "setlocal", "split", "stop", "todo",
 	"vsplit", "waits", "wq",
 }
@@ -318,6 +318,8 @@ func (a *App) exec(line string) {
 		if edit != nil {
 			a.dropEdit()
 		}
+	case "diff":
+		a.showTurnDiff()
 	case "diffoff", "diffo":
 		if e := diffOf(a.cur); e != nil {
 			a.closeDiff(e)
@@ -643,6 +645,9 @@ func (a *App) helpBuf() *Buffer {
 		row("ma  'a  `a  ''", "set a mark, go to its line, its place, back"),
 		row("/ ? n N", "search down, up, again, back; matches light up as you type, <Esc> goes back"),
 		row("za  <leader>e", "open or close a turn's tool calls, a brief from the coordinator, or the todo list above the prompt"),
+		row("<CR>", "on a tool call: its diff, or what it printed; <C-o> goes back"),
+		row(":diff", "what the turn under the cursor changed, by file"),
+		row("]c [c  gf", "in a diff: next / previous change; the file in $EDITOR at that line"),
 		row("<leader>T", "open or close the todo list above the prompt: what is done, what is in hand, what is next"),
 		row("v V  y  yy  <leader>y", "select and yank to the clipboard"),
 		row("<C-v>", "select a block of columns; c types on each line (not in the sessions list)"),

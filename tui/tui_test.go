@@ -39,6 +39,15 @@ type fakeClient struct {
 
 	// images are what each Send carried, by the index of its sent line.
 	images map[int][][]byte
+	// tools are the kept tool results, by call ID.
+	tools map[string]model.ToolResult
+}
+
+func (f *fakeClient) Tool(p, t, id string) (model.ToolResult, error) {
+	if r, ok := f.tools[id]; ok {
+		return r, nil
+	}
+	return model.ToolResult{}, fmt.Errorf("no result kept for tool call %s", id)
 }
 
 func (f *fakeClient) Info() (hubapi.Info, error)                 { return hubapi.Info{Version: f.version}, nil }

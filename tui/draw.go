@@ -627,6 +627,8 @@ func bufTitle(b *Buffer) string {
 		return b.Artifact
 	case KindTodo:
 		return b.Thread + " todo"
+	case KindTool:
+		return b.Title
 	}
 	return b.Name
 }

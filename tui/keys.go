@@ -893,6 +893,14 @@ func (a *App) outline() {
 
 // openArtifactAt is gf: it opens the artifact named under the cursor.
 func (a *App) openArtifactAt() {
+	if l := a.line(a.cur); a.cur.Buf.Kind == KindTool {
+		if l.Item == "" {
+			a.notify("no file on this line", a.th.Fg3)
+			return
+		}
+		a.editAt(l.Item, max(l.Src, 1))
+		return
+	}
 	if name := a.artifactAt(a.line(a.cur), a.cur.Col); name != "" {
 		a.openArtifact(name)
 		return
@@ -1111,6 +1119,10 @@ func (a *App) enter() {
 	default:
 		if l.Item == todoRow {
 			a.cur.Buf.ToggleTodo()
+			return
+		}
+		if id, ok := strings.CutPrefix(l.Item, toolRow); ok {
+			a.openTool(id)
 			return
 		}
 		if strings.HasPrefix(l.Item, queuedRow) {

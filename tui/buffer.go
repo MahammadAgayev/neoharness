@@ -32,6 +32,8 @@ const (
 	KindCost
 	// KindTodo is a thread's todo list.
 	KindTodo
+	// KindTool is what tool calls did, read-only: a diff or an output.
+	KindTool
 )
 
 type blockKind int
@@ -114,7 +116,11 @@ type Buffer struct {
 	Workspace string
 	Thread    string
 	Artifact  string
-	Prompt    *Prompt
+	// Title names a KindTool buffer; changes are the rows where its
+	// changes start, for ]c and [c.
+	Title   string
+	changes []int
+	Prompt  *Prompt
 	// Edit is an artifact's source.
 	Edit *Editor
 	// diffOf is the source a KindDiff buffer is beside.

@@ -48,3 +48,95 @@ func TestATurnWithNoChangeShowsNoCount(t *testing.T) {
 		t.Fatalf("a turn with no change shows a count:\n%s", h.screen())
 	}
 }
+
+// aTurn is a message, then two edits of one file, a test run and a third
+// edit of another file.
+func aTurn(h *neoharness) {
+	h.hub.tools = map[string]model.ToolResult{
+		"tu1": {ID: "tu1", File: "/p/hub/waits.go", Hunks: []model.Hunk{{OldStart: 4, OldLines: 2, NewStart: 4, NewLines: 2, Lines: []string{" keep", "-old one", "+new one"}}}},
+		"tu2": {ID: "tu2", File: "/p/hub/waits.go", Hunks: []model.Hunk{{OldStart: 20, OldLines: 1, NewStart: 20, NewLines: 2, Lines: []string{" ctx", "+added line"}}}},
+		"tu3": {ID: "tu3", Output: "ok  hub\nPASS\n"},
+		"tu4": {ID: "tu4", File: "/p/docs/usage.md", Hunks: []model.Hunk{{NewStart: 1, NewLines: 1, Lines: []string{"+# Usage"}}}},
+	}
+	applyAll(h,
+		model.Event{Kind: model.EventMessage, From: model.User, Text: "fix the waits"},
+		model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "/p/hub/waits.go", ID: "tu1"},
+		model.Event{Kind: model.EventToolDone, ID: "tu1", Added: 1, Removed: 1},
+		model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "/p/hub/waits.go", ID: "tu2"},
+		model.Event{Kind: model.EventToolDone, ID: "tu2", Added: 1},
+		model.Event{Kind: model.EventTool, Tool: "Bash", Detail: "go test ./hub", ID: "tu3"},
+		model.Event{Kind: model.EventToolDone, ID: "tu3", Rows: 2},
+		model.Event{Kind: model.EventTool, Tool: "Write", Detail: "/p/docs/usage.md", ID: "tu4"},
+		model.Event{Kind: model.EventToolDone, ID: "tu4", Added: 1},
+		model.Event{Kind: model.EventText, Text: "done"},
+		model.Event{Kind: model.EventTurnEnd},
+	)
+}
+
+func TestEnterOnAToolCallOpensItsOutput(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	aTurn(h)
+	h.press("<Esc>", "/4 tool calls", "<CR>", "za", "/go test", "<CR>", "<CR>")
+	h.a.draw()
+	if h.a.cur.Buf.Kind != KindTool {
+		t.Fatalf("<CR> on a tool call shows %v", h.a.cur.Buf.Kind)
+	}
+	h.see("PASS")
+	h.press("<C-o>")
+	if h.a.cur.Buf.Kind != KindChat {
+		t.Fatal("<C-o> does not go back to the chat")
+	}
+}
+
+func TestDiffShowsTheTurnByFile(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	aTurn(h)
+	h.press("<Esc>", "/fix the waits", "<CR>", ":diff", "<CR>")
+	h.a.draw()
+	if h.a.cur.Buf.Kind != KindTool {
+		t.Fatalf(":diff shows %v: %q", h.a.cur.Buf.Kind, h.a.notice)
+	}
+	scr := h.screen()
+	w, u := strings.Index(scr, "/p/hub/waits.go"), strings.Index(scr, "/p/docs/usage.md")
+	first, second := strings.Index(scr, "+new one"), strings.Index(scr, "+added line")
+	if w < 0 || u < w || first < w || second < first || u < second {
+		t.Fatalf("want waits.go's two edits in order, then usage.md:\n%s", scr)
+	}
+	if strings.Contains(scr, "PASS") {
+		t.Fatal(":diff shows a command's output")
+	}
+	// ]c goes from change to change; gf opens the file at its line.
+	h.press("gg", "]c")
+	if l := h.a.line(h.a.cur); l.Item != "/p/hub/waits.go" || l.Src != 4 {
+		t.Fatalf("]c is on %q:%d", l.Item, l.Src)
+	}
+	h.press("]c", "]c")
+	if l := h.a.line(h.a.cur); l.Item != "/p/docs/usage.md" {
+		t.Fatalf("the third ]c is on %q", l.Item)
+	}
+	h.press("[c")
+	var ran string
+	h.a.runTTY = func(dir string, command ...string) error { ran = strings.Join(command, " "); return nil }
+	t.Setenv("VISUAL", "sh")
+	h.press("gf")
+	if ran != "sh +20 /p/hub/waits.go" {
+		t.Fatalf("gf ran %q", ran)
+	}
+}
+
+func TestDiffOnATurnThatChangedNothingSaysSo(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	applyAll(h,
+		model.Event{Kind: model.EventMessage, From: model.User, Text: "read it"},
+		model.Event{Kind: model.EventTool, Tool: "Read", Detail: "a.go", ID: "tu1"},
+		model.Event{Kind: model.EventToolDone, ID: "tu1", Rows: 3},
+		model.Event{Kind: model.EventTurnEnd},
+	)
+	h.press("<Esc>", "/read it", "<CR>", ":diff", "<CR>")
+	if h.a.cur.Buf.Kind != KindChat || !strings.Contains(h.a.notice, "changed no file") {
+		t.Fatalf("buffer %v, notice %q", h.a.cur.Buf.Kind, h.a.notice)
+	}
+}

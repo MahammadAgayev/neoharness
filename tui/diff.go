@@ -180,12 +180,15 @@ func diffOf(w *Window) *Editor {
 func (a *App) diffJump(d int) {
 	w := a.cur
 	e := diffOf(w)
-	if e == nil {
+	if e == nil && w.Buf.Kind != KindTool {
 		a.notify("not in a diff", a.th.Fg3)
 		return
 	}
 	a.lineCount(w)
-	starts := e.diff.starts
+	starts := w.Buf.changes
+	if e != nil {
+		starts = e.diff.starts
+	}
 	if d < 0 {
 		starts = slices.Clone(starts)
 		slices.Reverse(starts)

@@ -42,6 +42,7 @@ type Client interface {
 	OpenThread(workspace, name, brief string) error
 	OpenCoordinator(workspace string) error
 	Events(workspace, thread string, tail int) ([]model.Event, error)
+	Tool(workspace, thread, id string) (model.ToolResult, error)
 	Completions(workspace, thread, query string) (model.Completions, error)
 	Info() (hubapi.Info, error)
 	Send(workspace, thread, text string, images ...[]byte) error
