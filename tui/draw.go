@@ -149,7 +149,8 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	h := max(textBottom-top, 1)
 	w.textH = h
 
-	lines := b.Lines(a.textWidth(w), a.th, a.spin)
+	tw := a.textWidth(w)
+	lines := b.Lines(tw, a.th, a.spin)
 	n := len(lines)
 	w.linesN = n
 	rail := railWidth(w)
@@ -161,6 +162,14 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	// A selection in the transcript holds it still: new lines would move its
 	// end and scroll the window under the person.
 	follow := w.Follow && (w.vmode == 0 || w.inPrompt)
+	if w.linesW > 0 && w.linesW != tw && w.linesBuf == b && !follow {
+		// The rows wrapped again, so the same row number is other text.
+		row := *cur - w.Top
+		*cur = sameText(b.Lines(w.linesW, a.th, a.spin), lines, *cur)
+		w.Top = *cur - row
+		lines = b.Lines(tw, a.th, a.spin)
+	}
+	w.linesW, w.linesBuf = tw, b
 	if n == 0 {
 		*cur = 0
 	} else if follow || *cur >= n {
@@ -428,6 +437,31 @@ func (a *App) drawLine(x, y, maxX int, l Line) int {
 		x = a.put(x, y, maxX, sp.Text, sp.Style)
 	}
 	return x
+}
+
+// sameText is the row of lines that shows the text row i of old showed:
+// the same block, as far into it.
+func sameText(old, lines []Line, i int) int {
+	if i < 0 || i >= len(old) {
+		return i
+	}
+	blk := old[i].Block
+	from, to := i, i
+	for from > 0 && old[from-1].Block == blk {
+		from--
+	}
+	for to+1 < len(old) && old[to+1].Block == blk {
+		to++
+	}
+	first := slices.IndexFunc(lines, func(l Line) bool { return l.Block == blk })
+	if first < 0 {
+		return i
+	}
+	last := first
+	for last+1 < len(lines) && lines[last+1].Block == blk {
+		last++
+	}
+	return first + (i-from)*(last-first+1)/(to-from+1)
 }
 
 // promptLines renders the prompt and places the cursor in it. It returns

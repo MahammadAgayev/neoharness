@@ -23,6 +23,10 @@ type Window struct {
 	vLine, vCol   int
 	rect          Rect
 	textH, linesN int
+	// linesW and linesBuf are the text width and buffer the lines were
+	// last drawn for, to keep the cursor on its text when the width changes.
+	linesW   int
+	linesBuf *Buffer
 	// dockFrom is the first line of the prompt dock, and dockGap the rows
 	// drawn between it and the stream above, to keep it on the prompt.
 	dockFrom, dockGap int

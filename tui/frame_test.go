@@ -221,3 +221,24 @@ func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 		t.Fatal("a pane without focus should have its meta in fg-3")
 	}
 }
+
+// TestAResizeKeepsTheChatCursorOnItsText: the rows wrap again at another
+// width, so the same row number is other text; the cursor stays on its own.
+func TestAResizeKeepsTheChatCursorOnItsText(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("<C-w>o")
+	h.s.SetSize(160, 40)
+	long := strings.Repeat("a reply that wraps more when the window is narrow ", 6)
+	applyAll(h, model.Event{Kind: model.EventText, Text: long}, model.Event{Kind: model.EventText, Text: "the end"})
+	h.press("G", "k", "k")
+	before := h.a.line(h.a.cur)
+	h.s.SetSize(50, 40)
+	h.a.draw()
+	if got := h.a.line(h.a.cur); got.Block != before.Block {
+		t.Fatalf("cursor went from block %d (%q) to block %d (%q)", before.Block, before.Text(), got.Block, got.Text())
+	}
+	if !strings.Contains(h.screen(), before.Text()[:min(len(before.Text()), 8)]) {
+		t.Fatalf("the cursor's text is not on screen:\n%s", h.screen())
+	}
+}
