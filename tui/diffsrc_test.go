@@ -70,6 +70,16 @@ func TestDiffABranchOfTheStack(t *testing.T) {
 	if strings.Contains(h.screen(), "base change") {
 		t.Fatalf("@ shows its parent's change:\n%s", h.screen())
 	}
+	// [p goes down the stack, ]p up.
+	h.press("[p")
+	h.see("main ← feat/base")
+	h.see("+base change")
+	h.press("]p")
+	h.see("feat/base ← feat/top")
+	h.press("]p")
+	if !strings.Contains(h.a.notice, "end of the stack") {
+		t.Fatalf("notice %q", h.a.notice)
+	}
 	// A base set in git config is not a guess.
 	gitOut(t, dir, "config", "branch.feat/top.neoharness-base", "main")
 	h.press(":diff feat/top", "<CR>")
@@ -137,7 +147,7 @@ func (h *neoharness) settleGit() {
 		for h.s.HasPendingEvent() {
 			h.a.handle(h.s.PollEvent())
 		}
-		if b := h.a.bufs[gitDiffName]; b != nil && !b.git.loading {
+		if b := h.a.bufs[gitDiffName]; b != nil && !b.git.loading && !h.a.stackBusy {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -159,6 +169,30 @@ func TestDiffAPullRequest(t *testing.T) {
 	if fg := h.fgAt("ci fail (lint)"); fg != fgOf(h.a.th.Alert) {
 		t.Fatalf("a failed check is %v", fg)
 	}
+	var opened string
+	h.a.openURL = func(c ...string) error { opened = c[len(c)-1]; return nil }
+	h.press("gg", "gx")
+	if opened != "https://example.com/pr/8" {
+		t.Fatalf("gx opened %q", opened)
+	}
+	// ]p and [p walk the pull requests.
+	h.cursorTo("+top change")
+	h.press("[p")
+	h.settleGit()
+	h.see("#7 split client")
+	h.see("approved")
+	h.press(":stack", "<CR>")
+	h.see("#8 add retry")
+	h.see("feat/top ← feat/base · ci fail (lint) · changes requested")
+}
+
+func TestAFailingGhStillHasTheLocalStack(t *testing.T) {
+	dir := stackRepo(t)
+	h := startStack(t, dir, func(string, ...string) (string, error) { return "", fmt.Errorf("gh: HTTP 502") })
+	h.press(":diff feat/base", "<CR>")
+	h.settleGit()
+	h.press("]p")
+	h.see("feat/base ← feat/top")
 }
 
 func TestThePullRequestNeedsGh(t *testing.T) {
@@ -191,6 +225,15 @@ func TestTheTrunkWinsATieForParent(t *testing.T) {
 	if p, _ := stackParent(dir, "feat/base"); p != "main" {
 		t.Fatalf("parent of feat/base is %q", p)
 	}
+}
+
+func TestNoPullRequestsMeansTheLocalStack(t *testing.T) {
+	dir := stackRepo(t)
+	h := startStack(t, dir, func(string, ...string) (string, error) { return "[]", nil })
+	h.press(":diff feat/base", "<CR>")
+	h.settleGit()
+	h.press("]p")
+	h.see("feat/base ← feat/top")
 }
 
 func TestOpenADirtyFileOfTheCheckoutReadOnly(t *testing.T) {

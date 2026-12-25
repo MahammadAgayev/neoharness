@@ -29,7 +29,7 @@ type cmdline struct {
 
 var commands = []string{
 	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "do", "Git", "edit", "help", "hub", "image", "ls", "messages", "note", "notes",
-	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "send", "setlocal", "split", "stop", "todo",
+	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "send", "setlocal", "split", "stack", "stop", "todo",
 	"vsplit", "waits", "wq",
 }
 
@@ -229,6 +229,8 @@ func (a *App) complete(forward bool) {
 					}
 					pool = append(pool, o+"&")
 				}
+			case "diff":
+				pool = a.diffArgsComplete()
 			case "resolve", "reopen":
 				for _, n := range a.listOrder() {
 					if (a.threads[n].State == model.StateResolved) == (fields[0] == "reopen") {
@@ -318,11 +320,14 @@ func (a *App) exec(line string) {
 		if edit != nil {
 			a.dropEdit()
 		}
-	case "diff":
+	case "diff", "diff!":
 		switch {
 		case arg(0) == "turn":
 			a.showTurnDiff()
 		case needWorkspace():
+			if cmd == "diff!" {
+				a.dropStack()
+			}
 			a.openGitDiff(arg(0))
 		}
 	case "note":
@@ -332,6 +337,10 @@ func (a *App) exec(line string) {
 	case "send":
 		if needWorkspace() {
 			a.sendNotes(arg(0))
+		}
+	case "stack":
+		if needWorkspace() {
+			a.pickStack()
 		}
 
 	case "Git", "G":
@@ -674,7 +683,8 @@ func (a *App) helpBuf() *Buffer {
 		row("s u -  X", "in :diff: stage, unstage, toggle, discard a file, a hunk or the Visual lines"),
 		row("=  cc ca", "in :diff: show or hide a diff; commit, amend"),
 		row(":diff <rev>  a..b  a...b", "one commit, a range; read-only"),
-		row(":diff @  <branch>  #123", "a branch against its parent in the stack; a pull request, with gh"),
+		row(":diff @  <branch>  #123", "a branch against its parent in the stack; a pull request, with gh; :diff! reads it again"),
+		row("]p [p  :stack  gx", "in :diff: up and down the stack; pick from it; the pull request in the browser"),
 		row("ga  :note <text>", "in :diff: a review note on the hunk or the Visual lines"),
 		row(":send [session]  :notes  :notes!", "every note to a session as one message; show them; drop them"),
 		row("<CR>  gf", "in :diff: the file at that line in $VISUAL or $EDITOR; read-only at the head of a range not checked out"),

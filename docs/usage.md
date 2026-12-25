@@ -233,7 +233,9 @@ reports. They belong to the project, and every session can read them.
 | `=` `cc` `ca` | in `:diff`: show or hide a file's diff; `git commit`, `git commit --amend` with your editor |
 | `:diff <rev>` `:diff a..b` `:diff a...b` | one commit, or a range; `...` from the merge base. Read-only: `s u - X cc` say so |
 | `:diff @` `:diff <branch>` | a branch against its parent in the stack, from the merge base, as its pull request shows it. The parent is `git config branch.<name>.neoharness-base` when set, else the branch's upstream when it is local; else the header says `base guessed`: the nearest local branch it contains, then `main` or `master` |
-| `:diff #123` | pull request 123, with `gh`: its title, base and head, checks and review. It fetches the commits this clone does not have, into `FETCH_HEAD` only. |
+| `:diff #123` | pull request 123, with `gh`: its title, base and head, checks and review. It fetches the commits this clone does not have, into `FETCH_HEAD` only. `:diff!` reads it again |
+| `]p` `[p` `:stack` | in `:diff`: the next branch up the stack, the one below; a picker over the stack. With `gh`, the stack is your open pull requests, each after the one its base names; without, your local branches and their parents |
+| `gx` | in `:diff` of a pull request: the pull request in the browser |
 | `<CR>` `gf` | in `:diff`: the file at the line, in your editor; in a range whose head is not checked out, read-only at the head |
 | `ga` `:note <text>` | in `:diff`: a review note on the hunk or the Visual lines; `ga` opens `:note` for its text |
 | `:send [session]` `:notes` `:notes!` | every note to a session as one message, so it fixes them in one turn: the session you opened `:diff` from, else the coordinator; show the notes; drop them |

@@ -86,6 +86,7 @@ func (a *App) openGitDiff(spec string) {
 		g.spec, g.folded, g.draft = spec, map[string]bool{}, nil
 		a.cur.Cur, a.cur.Top = 0, 0
 	}
+	a.prefetchStack()
 	if !strings.HasPrefix(spec, "#") {
 		a.refreshGit(false)
 		return

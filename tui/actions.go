@@ -54,6 +54,12 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 		return a.yank, true
 	case "ui.diff":
 		return need(func() { a.openGitDiff("") }), true
+	case "ui.stack":
+		return need(a.pickStack), true
+	case "ui.stack_next":
+		return func() { a.stackMove(1) }, true
+	case "ui.stack_prev":
+		return func() { a.stackMove(-1) }, true
 	case "ui.stage":
 		return func() { a.gitStage(opStage) }, true
 	case "ui.unstage":

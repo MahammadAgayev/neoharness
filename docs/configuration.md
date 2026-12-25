@@ -58,6 +58,7 @@ The actions that run in the TUI:
 | `ui.toggle_diff` | `=` in `:diff` |
 | `ui.commit` (`amend`) | `cc`, `ca` in `:diff` |
 | `ui.note` | `ga` in `:diff` |
+| `ui.stack` `ui.stack_next` `ui.stack_prev` | `]p` `[p` in `:diff` |
 
 `<Plug>(neoharness-sessions)` and the other `<Plug>` names still work as
 keys. `:do <action> [KEY=VALUE...]` runs any action, here or in the hub.
