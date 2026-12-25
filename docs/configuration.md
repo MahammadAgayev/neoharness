@@ -13,9 +13,9 @@ table.
 neoharness.o.leader = ","                                 -- default <Space>
 neoharness.o.equalalways = false                          -- default true
 neoharness.o.compactwarn = 60                             -- default 80; 0 never
-neoharness.keymap.set("n", "<leader>t", ":sessions<CR>")   -- keys or an ex command
+neoharness.keymap.set("n", "<leader>s", ":sessions<CR>")   -- keys or an ex command
 neoharness.keymap.set("n", "gt", function() neoharness.cmd("sessions") end)
-neoharness.keymap.set("n", "Q", "<leader>t", { remap = true })
+neoharness.keymap.set("n", "Q", "<leader>s", { remap = true })
 neoharness.keymap.del("n", "<C-d>")
 neoharness.hl("Accent", { fg = "#c4a7e7", ctermfg = 183, bold = true })
 neoharness.cmd("sessions")                                 -- runs after start
@@ -36,8 +36,8 @@ Lua function. Actions with no ex command:
 
 | Action | Default |
 |---|---|
-| `<Plug>(neoharness-sessions)` | `<leader>pt` |
-| `<Plug>(neoharness-grep)` | `<leader>ps` |
+| `<Plug>(neoharness-sessions)` | `<leader>ps` |
+| `<Plug>(neoharness-grep)` | `<leader>pg` |
 | `<Plug>(neoharness-waits)` | `<leader>pq` |
 | `<Plug>(neoharness-coordinator)` | `<leader>c` |
 | `<Plug>(neoharness-yank)` | `<leader>y` |

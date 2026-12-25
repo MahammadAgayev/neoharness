@@ -86,7 +86,7 @@ func TestProjectOpensWhenAnOlderHubHasRestarted(t *testing.T) {
 // screen may change.
 func TestAnotherProjectChangesNothingOnScreen(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
-	h.press("<Space>t")
+	h.press("<Space>s")
 	before := h.screen()
 	v := model.ThreadView{Workspace: "ops", Name: "deploy", Role: model.RoleThread, State: model.StateWaiting, Waiting: "which one?"}
 	for _, u := range []model.Update{

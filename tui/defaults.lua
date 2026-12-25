@@ -41,13 +41,13 @@ local hl = neoharness.hl
 -- Pickers.
 map("n", "<leader><leader>", ":ls<CR>")                -- buffers
 map("n", "<leader>pb", ":ls<CR>")
-map("n", "<leader>pt", "<Plug>(neoharness-sessions)")      -- resolved ones too
+map("n", "<leader>ps", "<Plug>(neoharness-sessions)")      -- resolved ones too
 map("n", "<leader>pa", ":artifacts<CR>")
 map("n", "<leader>pq", "<Plug>(neoharness-waits)")      -- what waits for you
-map("n", "<leader>ps", "<Plug>(neoharness-grep)")      -- search every transcript
+map("n", "<leader>pg", "<Plug>(neoharness-grep)")      -- search every transcript
 
 -- Windows that are not pickers.
-map("n", "<leader>t", ":sessions<CR>")                  -- sessions pane
+map("n", "<leader>s", ":sessions<CR>")                  -- sessions pane
 map("n", "<leader>c", "<Plug>(neoharness-coordinator)")
 
 -- Permissions: the card of the session in this window.

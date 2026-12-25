@@ -80,8 +80,8 @@ with one session.
 ```
 :open fix-auth          open another session
 i                       write to the session; <CR> sends, <Esc> goes to Normal
-<leader>t               show the sessions list; <CR> on a session opens it, <C-o> goes back
-<leader>pt              pick a session (<leader> is <Space>)
+<leader>s               show the sessions list; <CR> on a session opens it, <C-o> goes back
+<leader>ps              pick a session (<leader> is <Space>)
 <leader>pa              pick an artifact
 :help                   every key and command
 ```

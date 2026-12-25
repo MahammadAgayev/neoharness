@@ -124,7 +124,7 @@ type App struct {
 	stopping map[string]bool
 
 	threadsBuf *Buffer
-	// pane is the window on the right that <leader>t opens. It shows the
+	// pane is the window on the right that <leader>s opens. It shows the
 	// threads list, and the threads opened from it.
 	pane         *Window
 	showResolved bool

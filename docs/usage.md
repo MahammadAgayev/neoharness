@@ -7,7 +7,7 @@ git checkout, or the folder itself without git. Each git worktree is its own
 project. The project's workspace is the one pinned to that folder; the first
 time, neoharness makes it, named after the folder, with one session, `main`.
 
-It starts with one window, on the session that moved last. `<leader>t` opens
+It starts with one window, on the session that moved last. `<leader>s` opens
 the sessions list beside it, and `:open <name>` another session in its place.
 
 ```
@@ -20,7 +20,7 @@ the sessions list beside it, and `:open <name>` another session in its place.
 
 - `<CR>`, `:b` or `:open` from the sessions list opens the session in the
   list's place, so it shares the screen half and half. `<C-o>` there brings
-  the list back. `<leader>t` goes to the list, or brings it back in a column
+  the list back. `<leader>s` goes to the list, or brings it back in a column
   of its own.
 - Each pane has a status line at its foot, a bar as in Vim: its name and
   state on the left; for a chat, its queue, branch, model and context on the
@@ -225,12 +225,12 @@ reports. They belong to the project, and every session can read them.
 | Keys | What |
 |---|---|
 | `<leader><leader>` `<leader>pb` | pick a buffer (sessions and artifacts included) |
-| `<leader>pt` | pick a session, resolved ones too |
+| `<leader>ps` | pick a session, resolved ones too |
 | `<leader>pa` | pick an artifact |
-| `<leader>ps` | search every transcript |
+| `<leader>pg` | search every transcript |
 | `<leader>pq` | what waits for you |
 | `]q` `[q` | next/previous thing that waits for you |
-| `<leader>t` | sessions pane |
+| `<leader>s` | sessions pane |
 | `<leader>c` | the coordinator; made the first time |
 | `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in an artifact) / session / alternate buffer |
 | `gO` | outline: messages, or headings in an artifact |

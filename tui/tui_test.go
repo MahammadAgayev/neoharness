@@ -347,11 +347,11 @@ func TestThreadsPaneGoesBackToTheRight(t *testing.T) {
 		t.Helper()
 		r := h.a.root
 		if !r.vert || r.kids[len(r.kids)-1].win != h.a.pane || h.a.cur != h.a.pane || h.a.pane.Buf.Kind != KindThreads {
-			t.Fatalf("%s: <leader>t should put the pane at full height on the right", what)
+			t.Fatalf("%s: <leader>s should put the pane at full height on the right", what)
 		}
 	}
-	h.press("<Space>", "t", ":q", "<CR>")
-	h.press("<Space>", "t")
+	h.press("<Space>", "s", ":q", "<CR>")
+	h.press("<Space>", "s")
 	onRight("after the pane was closed")
 	h.press("<C-w>s")
 	for i, w := range h.a.root.windows() {
@@ -359,17 +359,17 @@ func TestThreadsPaneGoesBackToTheRight(t *testing.T) {
 			w.show(h.a.chat([]string{"auth-refactor", "api-tests"}[i%2]))
 		}
 	}
-	h.press("<Space>", "t")
+	h.press("<Space>", "s")
 	onRight("after the pane's windows show sessions")
 }
 
 func TestThreadsPaneShowsTheListThenThreads(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.press("<Space>", "t")
+	h.press("<Space>", "s")
 	wins := h.a.root.windows()
 	if len(wins) != 2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindThreads || wins[0].Buf.Thread != model.Coordinator {
-		t.Fatalf("<leader>t should focus the sessions pane on the right; got %d windows", len(wins))
+		t.Fatalf("<leader>s should focus the sessions pane on the right; got %d windows", len(wins))
 	}
 	coord, pane := wins[0], wins[1]
 	// Rows: running, auth-refactor, blank, idle, api-tests. <CR> opens the
@@ -378,9 +378,9 @@ func TestThreadsPaneShowsTheListThenThreads(t *testing.T) {
 	if len(h.a.root.windows()) != 2 || h.a.cur != pane || pane.Buf.Thread != "api-tests" || coord.Buf.Thread != model.Coordinator {
 		t.Fatalf("<CR> should show api-tests in the list's place; got %q", pane.Buf.Name)
 	}
-	h.press("<C-o>", "<C-w>h", "<Space>", "t")
+	h.press("<C-o>", "<C-w>h", "<Space>", "s")
 	if h.a.cur != pane {
-		t.Fatal("<leader>t with the list on screen should go to it")
+		t.Fatal("<leader>s with the list on screen should go to it")
 	}
 	h.press("<Space>", "<Space>", "api", "<C-v>")
 	wins = h.a.root.windows()
@@ -1124,7 +1124,7 @@ func TestThreadsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 		v.State = st
 		h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: name, View: &v})
 	}
-	h.press("<Space>", "t")
+	h.press("<Space>", "s")
 	rows := func() []string {
 		var out []string
 		for _, l := range h.a.threadsBuf.Lines(80, h.a.th, 0) {
@@ -1174,9 +1174,9 @@ func TestGoToTheCoordinator(t *testing.T) {
 func TestThreadsPicker(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.press("<Space>pt")
+	h.press("<Space>ps")
 	if h.a.picker == nil || h.a.picker.title != "sessions" {
-		t.Fatal("<leader>pt should open the sessions picker")
+		t.Fatal("<leader>ps should open the sessions picker")
 	}
 	h.press("auth", "<CR>")
 	if h.a.cur.Buf.Thread != "auth-refactor" {
@@ -2632,7 +2632,7 @@ func TestDefaultsLuaIsTheDefault(t *testing.T) {
 	if h.a.notice != "" {
 		t.Fatalf("defaults.lua should load without a notice, got %q", h.a.notice)
 	}
-	for _, k := range []string{"<Space>t", "<Space>c", "<Space>ps", "<Space>pt", "<Space>pb", "<Tab>", "<C-h>"} {
+	for _, k := range []string{"<Space>s", "<Space>c", "<Space>ps", "<Space>pg", "<Space>pb", "<Tab>", "<C-h>"} {
 		if h.a.binds[k] == nil {
 			t.Errorf("defaults.lua should map %s", k)
 		}
@@ -2688,10 +2688,10 @@ func TestInitLuaMapsAndColors(t *testing.T) {
 	h.a.runConfig(`
 -- as in a Neovim config
 neoharness.o.leader = ","
-neoharness.keymap.set("n", "<leader>t", ":help<CR>")
+neoharness.keymap.set("n", "<leader>s", ":help<CR>")
 neoharness.keymap.set("n", "gz", function() neoharness.cmd("sessions") end)
-neoharness.keymap.set("n", "Q", "<leader>t", { remap = true })
-neoharness.keymap.set("n", "R", "<leader>t")
+neoharness.keymap.set("n", "Q", "<leader>s", { remap = true })
+neoharness.keymap.set("n", "R", "<leader>s")
 neoharness.keymap.del("n", "<C-d>")
 neoharness.hl("Iris", { fg = "#ff0000", bold = true })
 neoharness.keymap.set("c", "jk", "<Esc>")
@@ -2712,21 +2712,21 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 		t.Fatalf("a Command-line map should give a notice, got %q", h.a.notice)
 	}
 	coord := h.a.cur
-	h.press(",", "t")
+	h.press(",", "s")
 	if h.a.cur.Buf.Kind != KindHelp {
-		t.Fatal(",t should run :help<CR>")
+		t.Fatal(",s should run :help<CR>")
 	}
 	h.press(":q", "<CR>")
 	h.a.cur = coord
 	h.press("Q")
 	if h.a.cur.Buf.Kind != KindHelp {
-		t.Fatal("a remap map should reach the user's ,t")
+		t.Fatal("a remap map should reach the user's ,s")
 	}
 	h.press(":q", "<CR>")
 	h.a.cur = coord
 	h.press("R")
 	if h.a.cur.Buf.Kind != KindThreads {
-		t.Fatalf("a map that is not remap should reach the default ,t (sessions), got %v", h.a.cur.Buf.Kind)
+		t.Fatalf("a map that is not remap should reach the default ,s (sessions), got %v", h.a.cur.Buf.Kind)
 	}
 	h.a.pane.show(h.a.chat(model.Coordinator))
 	h.a.cur = coord
@@ -2832,7 +2832,7 @@ func TestTranscriptSearchShowsTheMatch(t *testing.T) {
 	h.openDemo()
 	e := model.Event{Kind: model.EventText, Text: "Some opening words that come first, then the needle word."}
 	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
-	h.press("<Esc>", "<Space>", "p", "s", "needle")
+	h.press("<Esc>", "<Space>", "p", "g", "needle")
 	items := h.a.picker.items
 	if len(items) != 1 || !strings.HasPrefix(items[0].detail, "…") || !strings.Contains(items[0].detail, "needle") || strings.Contains(items[0].detail, "Some") {
 		t.Fatalf("items = %+v", items)
@@ -3175,7 +3175,7 @@ func TestMouseClickFocusesAWindow(t *testing.T) {
 func TestThreadGroupsShowTheirCount(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.press("<leader>t")
+	h.press("<leader>s")
 	h.a.draw()
 	h.see("running · 1")
 }
