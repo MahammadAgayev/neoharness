@@ -28,7 +28,7 @@ type cmdline struct {
 }
 
 var commands = []string{
-	"allow", "always", "artifacts", "b", "buffer", "cn", "copen", "cp", "deny", "diffoff", "edit", "help", "hub", "image", "ls", "messages",
+	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diffoff", "edit", "help", "hub", "image", "ls", "messages",
 	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "setlocal", "split", "stop", "threads",
 	"vsplit", "waits", "wq",
 }
@@ -380,6 +380,8 @@ func (a *App) exec(line string) {
 		if brief == "" {
 			a.insert('i')
 		}
+	case "coordinator":
+		a.goCoordinator()
 	case "resolve":
 		if !needWorkspace() {
 			return
@@ -668,7 +670,7 @@ func (a *App) helpBuf() *Buffer {
 		row("<leader>pa", "pick an artifact; <CR> on a name in a chat opens it too"),
 		row("<leader>ps", "search every transcript"),
 		row("<leader>t", "threads list: goes to it, or opens it in a new column on the right; <CR> opens a thread in its place, and <C-o> brings the list back"),
-		row("<leader>c", "coordinator"),
+		row("<leader>c  :coordinator", "the coordinator: a session that splits work into threads and follows them; made the first time you ask for it"),
 		row("<leader>a A x", "allow, allow always (what the card names), deny a permission; x also skips a question"),
 		row("2<CR>", "in the prompt under a question with options: answer with option 2"),
 		{},

@@ -799,16 +799,23 @@ func findRune(l []rune, i int, kind byte, r rune, n int, again bool) (int, bool)
 	return i, false
 }
 
-// goCoordinator focuses the coordinator of the open workspace, as <leader>c.
-// The pane stays as it is.
+// goCoordinator focuses the project's coordinator, as <leader>c, and makes
+// it the first time. The pane stays as it is.
 func (a *App) goCoordinator() {
 	if a.workspace == "" {
 		a.notify(noProject, a.th.Fg3)
 		return
 	}
-	if _, ok := a.threads[model.Coordinator]; !ok {
-		a.notify("this project has no coordinator", a.th.Fg3)
-		return
+	_, had := a.threads[model.Coordinator]
+	if !had {
+		if err := a.c.OpenCoordinator(a.workspace); err != nil {
+			a.notify(err.Error(), a.th.Alert)
+			return
+		}
+		// The view arrives over the update stream, as for :open.
+		a.threads[model.Coordinator] = model.ThreadView{Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}
+		a.order = append(a.order, model.Coordinator)
+		a.renderThreads()
 	}
 	if w := a.windowOf(model.Coordinator); w != nil {
 		a.cur = w
@@ -821,6 +828,9 @@ func (a *App) goCoordinator() {
 		}
 	}
 	a.cur.show(a.chat(model.Coordinator))
+	if !had {
+		a.insert('i')
+	}
 }
 
 func (a *App) nextMsg(w *Window, d int) {

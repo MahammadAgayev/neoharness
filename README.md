@@ -87,8 +87,9 @@ i                       write to the session; <CR> sends, <Esc> goes to Normal
 :help                   every key and command
 ```
 
-Ask the coordinator for work, for example "split this refactor into three
-threads". It opens the threads, and they show in the pane.
+For work you want split, `<leader>c` opens a coordinator, made the first time.
+Ask it, for example, "split this refactor into three threads". It opens the
+threads, and they show in the threads list.
 
 ## Configure
 

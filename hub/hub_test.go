@@ -792,9 +792,6 @@ func TestDeleteStopsTheTurnAndRemovesTheThread(t *testing.T) {
 	ch, stop := h.Subscribe()
 	defer stop()
 
-	if err := h.Delete("demo", model.Coordinator); err == nil {
-		t.Fatal("the coordinator must not be deletable")
-	}
 	if err := h.Delete("demo", "api"); err != nil {
 		t.Fatal(err)
 	}

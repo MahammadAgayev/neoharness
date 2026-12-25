@@ -36,13 +36,16 @@ the threads list beside it, and `:open <name>` another session in its place.
   the `◌` of background work holds still. The
   cursor is a block in Normal and Visual mode and a line in Insert, as in
   Vim, and it does not blink.
+
 ## Threads
 
-The coordinator usually opens threads. It has no tools to read files, run
-commands or change code: it manages, and threads do the work. Threads cannot
-message it, so its chat holds only your talk with it. You can open and close
-threads yourself, as the coordinator does; its board and the journal show
-the same events:
+A project starts with one session, `main`, and `:open` adds more. For work
+you want split, `<leader>c` or `:coordinator` makes a coordinator the first
+time and opens it after that: tell it the goal, and it opens threads for the
+parts. It has no tools to read files, run commands or change code: it
+manages, and threads do the work. Threads cannot message it, so its chat
+holds only your talk with it. You can open and close threads yourself, with
+or without one:
 
 ```
 :open <name>                      open a thread, and write its brief in its prompt
@@ -84,7 +87,7 @@ resolved threads, `:resolve` the open ones.
   threads pane or on the command line, so nothing moves under you; then it
   shows a light background for 1.5 s.
 - To delete a thread, press `<C-d>` on it in a picker, then `y`. This cannot
-  be undone. The coordinator cannot be deleted.
+  be undone. This works for the coordinator too.
 - A thread runs at most 20 turns in a row that you did not start. Then it
   waits for you.
 
@@ -228,7 +231,7 @@ reports. They belong to the project, and every session can read them.
 | `<leader>pq` | what waits for you |
 | `]q` `[q` | next/previous thing that waits for you |
 | `<leader>t` | threads pane |
-| `<leader>c` | coordinator |
+| `<leader>c` | the coordinator; made the first time |
 | `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in an artifact) / thread / alternate buffer |
 | `gO` | outline: messages, or headings in an artifact |
 | `za` `<leader>e` | open or close a turn's tool calls, or a brief from the coordinator |

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -64,8 +65,6 @@ func TestDeletedSessionFallsBackWithNoCoordinator(t *testing.T) {
 			t.Fatalf("after %s went, the window shows %s", n, h.a.cur.Buf.Name)
 		}
 	}
-	h.press("<Space>c")
-	h.see("no coordinator")
 }
 
 func TestProjectOpensWhenAnOlderHubHasRestarted(t *testing.T) {
@@ -113,5 +112,19 @@ func TestAnotherProjectsTurnHoldsTheRestart(t *testing.T) {
 	h.a.apply(model.Update{Kind: model.UpdateWorkspace, Workspace: "ops", Summary: &model.WorkspaceView{Name: "ops", Counts: map[model.State]int{model.StateRunning: 1}}})
 	if n := h.a.running(); n != 2 {
 		t.Errorf("running = %d, want the turn here and the other project's: they share the hub", n)
+	}
+}
+
+// A project has no coordinator until you ask for one.
+func TestTheCoordinatorIsMadeWhenYouAskForIt(t *testing.T) {
+	h := startProject(t, projectFake(time.Now()), "/src/demo")
+	for range 2 {
+		h.press(":coordinator", "<CR>", "<Esc>")
+		if h.a.cur.Buf.Thread != model.Coordinator {
+			t.Fatalf(":coordinator shows %q", h.a.cur.Buf.Name)
+		}
+	}
+	if !slices.Equal(h.hub.opened, []string{model.Coordinator}) {
+		t.Fatalf("made %q, want one", h.hub.opened)
 	}
 }

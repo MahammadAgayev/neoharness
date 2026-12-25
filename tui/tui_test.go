@@ -93,6 +93,10 @@ func (f *fakeClient) OpenThread(p, name, brief string) error {
 	f.briefs = append(f.briefs, brief)
 	return nil
 }
+func (f *fakeClient) OpenCoordinator(p string) error {
+	f.opened = append(f.opened, model.Coordinator)
+	return nil
+}
 func (f *fakeClient) Events(p, t string, tail int) ([]model.Event, error) { return f.events[t], nil }
 func (f *fakeClient) Completions(p, t, query string) (model.Completions, error) {
 	if f.many != nil {
@@ -901,7 +905,8 @@ func TestDeleteThreadFromThePicker(t *testing.T) {
 		t.Fatal("n deleted the thread")
 	}
 	h.press("<Space>", "<Space>", "coord", "<C-d>")
-	h.see("the coordinator cannot be deleted")
+	h.see("delete coordinator and its transcript? y/n")
+	h.press("n")
 
 	h.press("<Space>", "<Space>", "auth", "<C-d>", "y")
 	if strings.Join(h.hub.deleted, " ") != "auth-refactor" {

@@ -39,6 +39,7 @@ type Client interface {
 	Artifact(workspace, name string) (model.Artifact, string, error)
 	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
 	OpenThread(workspace, name, brief string) error
+	OpenCoordinator(workspace string) error
 	Events(workspace, thread string, tail int) ([]model.Event, error)
 	Completions(workspace, thread, query string) (model.Completions, error)
 	Info() (hubapi.Info, error)
@@ -637,10 +638,6 @@ func (a *App) setLocal(args []string) {
 
 // askDelete asks before deleting a thread: it cannot be undone.
 func (a *App) askDelete(name string) {
-	if name == model.Coordinator {
-		a.notify("the coordinator cannot be deleted", a.th.Fg3)
-		return
-	}
 	a.notice, a.noticeSt = "delete "+name+" and its transcript? y/n", a.th.Wait
 	a.confirm = func() {
 		if err := a.c.Delete(a.workspace, name); err != nil {

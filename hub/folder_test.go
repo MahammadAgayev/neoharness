@@ -3,6 +3,7 @@ package hub
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
@@ -113,5 +114,43 @@ func TestADocStartedWithNoCoordinatorGoesToTheLastSession(t *testing.T) {
 	a, _, err := h.EditArtifact(name, "plan", "# Plan\n", "", 0, false)
 	if err != nil || a.Thread != "fix" {
 		t.Errorf("held by %q, %v; want fix", a.Thread, err)
+	}
+}
+
+// A coordinator is a session you can delete; the next one starts afresh, and
+// the threads hear of a coordinator only while there is one.
+func TestTheCoordinatorComesAndGoes(t *testing.T) {
+	f := &fake{}
+	h := newHub(t, f)
+	name := openFolder(t, h, t.TempDir())
+	prompt := func(text string) string {
+		n := len(f.requests())
+		_ = h.Send(name, model.User, firstThread, text)
+		eventually(t, "the turn", func() bool { return len(f.requests()) > n })
+		stateIs(t, h, name, firstThread, model.StateIdle)
+		return f.requests()[n].SystemPrompt
+	}
+	if p := prompt("one"); strings.Contains(p, "coordinator") {
+		t.Fatalf("no coordinator, but the prompt names it: %s", p)
+	}
+	for range 2 {
+		if err := h.OpenCoordinator(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if vs, _ := h.Threads(name); len(vs) != 2 {
+		t.Fatalf("%d sessions, want the first and one coordinator", len(vs))
+	}
+	if p := prompt("two"); !strings.Contains(p, "coordinator") {
+		t.Fatal("the prompt must name the coordinator")
+	}
+	if err := h.Delete(name, model.Coordinator); err != nil {
+		t.Fatal(err)
+	}
+	if p := prompt("three"); strings.Contains(p, "coordinator") {
+		t.Fatal("the coordinator is gone, but the prompt names it")
+	}
+	if err := h.OpenCoordinator(name); err != nil {
+		t.Fatal(err)
 	}
 }

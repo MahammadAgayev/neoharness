@@ -968,16 +968,13 @@ func (h *Hub) Resolve(workspaceName, by, name string) error {
 }
 
 // Delete removes a thread and its transcript for good. A running turn is
-// stopped. The coordinator cannot be deleted.
+// stopped.
 func (h *Hub) Delete(workspaceName, name string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
 	if err != nil {
 		return err
-	}
-	if th.t.Role == model.RoleCoordinator {
-		return errors.New("the coordinator cannot be deleted")
 	}
 	th.deleted = true
 	th.t.Queue = nil
