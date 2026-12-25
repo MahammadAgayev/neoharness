@@ -18,9 +18,9 @@ import (
 // cmdLs is `neoharness ls`: every project and its sessions, as `tmux ls`
 // lists the server's sessions. It starts no hub.
 func cmdLs() error {
-	c := hubapi.New(hubapi.SocketPath())
+	c := hubapi.Find()
 	if c.Ping() != nil {
-		return errors.New("no hub is running")
+		return errors.New("no server is running")
 	}
 	ws, err := c.Workspaces()
 	if err != nil {

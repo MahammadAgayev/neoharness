@@ -21,7 +21,7 @@ func (a *App) checkVersion() {
 	}
 	a.newer = disk
 	if a.running() > 0 {
-		a.notify("this neoharness is newer than the hub; it restarts when the turns end", a.th.Fg3)
+		a.notify("this neoharness is newer than the server; it restarts when the turns end", a.th.Fg3)
 	}
 	a.restartWhenIdle()
 }
@@ -44,7 +44,7 @@ func (a *App) restartWhenIdle() {
 		return
 	}
 	a.newer = ""
-	a.restartHub("the hub restarts on this neoharness")
+	a.restartHub("the server restarts on this neoharness")
 }
 
 // restartHub restarts the hub in the background; the update stream comes
@@ -53,7 +53,7 @@ func (a *App) restartHub(why string) {
 	a.notify(why, a.th.Fg3)
 	go func() {
 		if err := a.hub.Restart(); err != nil {
-			_ = a.s.PostEvent(evError{"the hub did not restart: " + err.Error()})
+			_ = a.s.PostEvent(evError{"the server did not restart: " + err.Error()})
 		}
 	}()
 }
@@ -61,18 +61,18 @@ func (a *App) restartHub(why string) {
 // askRestartHub restarts the hub, after a yes when turns run: they stop.
 func (a *App) askRestartHub() {
 	if a.hub.Restart == nil {
-		a.notify("this neoharness cannot restart the hub", a.th.Alert)
+		a.notify("this neoharness cannot restart the server", a.th.Alert)
 		return
 	}
 	n := a.running()
 	if n == 0 {
-		a.restartHub("restarting the hub")
+		a.restartHub("restarting the server")
 		return
 	}
 	turns := fmt.Sprintf("%d running turns stop", n)
 	if n == 1 {
 		turns = "the running turn stops"
 	}
-	a.notice, a.noticeSt = turns+" with the hub. restart it? y/n", a.th.Wait
-	a.confirm = func() { a.restartHub("restarting the hub") }
+	a.notice, a.noticeSt = turns+" with the server. restart it? y/n", a.th.Wait
+	a.confirm = func() { a.restartHub("restarting the server") }
 }

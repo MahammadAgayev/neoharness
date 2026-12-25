@@ -24,7 +24,7 @@ type coster interface {
 func (a *App) showCost(all bool) {
 	c, ok := a.c.(coster)
 	if !ok {
-		a.notify("this hub cannot add up the cost", a.th.Alert)
+		a.notify("this server cannot add up the cost", a.th.Alert)
 		return
 	}
 	ws := a.workspace

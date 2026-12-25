@@ -25,7 +25,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/tui"
 )
 
-// logOut is where the hub logs. Never the terminal: the TUI owns it.
+// logOut is where the server logs. Never the terminal: the TUI owns it.
 var logOut io.Writer = io.Discard
 
 // startHub runs the hub in this process: the local API on the socket, which
@@ -37,20 +37,29 @@ func startHub(asked func()) (stop func(), err error) {
 	if err := os.MkdirAll(filepath.Dir(sock), 0o755); err != nil {
 		return nil, err
 	}
-	logFile, err := os.OpenFile(filepath.Join(filepath.Dir(sock), "hub.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	logFile, err := os.OpenFile(filepath.Join(filepath.Dir(sock), "server.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return nil, err
 	}
 	logOut = logFile
-	// Two hubs on one home would write over each other's sessions.
-	lock, err := lockHome(filepath.Join(filepath.Dir(sock), "hub.lock"))
+	// Two servers on one home would write over each other's sessions. The
+	// lock of a neoharness from before the rename is held too, so an older
+	// server and this one never run together.
+	lock, err := lockHome(filepath.Join(filepath.Dir(sock), "server.lock"))
 	if err != nil {
 		logFile.Close()
-		return nil, fmt.Errorf("another hub runs on %s: %w", filepath.Dir(sock), err)
+		return nil, fmt.Errorf("another server runs on %s: %w", filepath.Dir(sock), err)
+	}
+	oldLock, err := lockHome(filepath.Join(filepath.Dir(sock), "hub.lock"))
+	if err != nil {
+		lock.Close()
+		logFile.Close()
+		return nil, fmt.Errorf("the server of an older neoharness runs on %s: neoharness hub stop stops it: %w", filepath.Dir(sock), err)
 	}
 	defer func() {
 		if err != nil {
 			lock.Close()
+			oldLock.Close()
 		}
 	}()
 
@@ -85,14 +94,18 @@ func startHub(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 	port := mcpLn.Addr().(*net.TCPAddr).Port
-	// An older hub holds no lock, but it answers.
-	if hubapi.New(sock).Ping() == nil {
-		mcpLn.Close()
-		logFile.Close()
-		return nil, fmt.Errorf("another hub runs on %s", filepath.Dir(sock))
+	// An older server holds no lock, but it answers.
+	for _, s := range []string{sock, hubapi.LegacySocketPath()} {
+		if hubapi.New(s).Ping() == nil {
+			mcpLn.Close()
+			logFile.Close()
+			return nil, fmt.Errorf("another server runs on %s", filepath.Dir(sock))
+		}
 	}
-	// A socket file left here belongs to a hub that died without cleaning up.
+	// A socket file left here belongs to a server that died without
+	// cleaning up.
 	_ = os.Remove(sock)
+	_ = os.Remove(hubapi.LegacySocketPath())
 	apiLn, err := net.Listen("unix", sock)
 	if err != nil {
 		mcpLn.Close()
@@ -139,12 +152,12 @@ func startHub(asked func()) (stop func(), err error) {
 	go mcpSrv.Serve(mcpLn)
 	go apiSrv.Serve(apiLn)
 
-	logf("hub up · api %s · mcp 127.0.0.1:%d", sock, port)
+	logf("server up · api %s · mcp 127.0.0.1:%d", sock, port)
 	logf("workspaces in %s", workspace.Root())
 	go logUpdates(h)
 
 	return func() {
-		logf("hub stopping")
+		logf("server stopping")
 		eng.Close()
 		// Turns end first, so their final events still reach anyone listening.
 		h.Close()
@@ -157,6 +170,7 @@ func startHub(asked func()) (stop func(), err error) {
 		_ = mcpSrv.Shutdown(ctx)
 		_ = os.Remove(sock)
 		lock.Close()
+		oldLock.Close()
 		logFile.Close()
 	}, nil
 }

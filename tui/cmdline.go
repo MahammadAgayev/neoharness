@@ -28,8 +28,8 @@ type cmdline struct {
 }
 
 var commands = []string{
-	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "do", "Git", "edit", "help", "hub", "image", "ls", "messages", "note", "notes",
-	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "send", "setlocal", "split", "stack", "stop", "todo",
+	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "do", "Git", "edit", "help", "image", "ls", "messages", "note", "notes",
+	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "send", "server", "setlocal", "split", "stack", "stop", "todo",
 	"vsplit", "waits", "wq",
 }
 
@@ -464,9 +464,9 @@ func (a *App) exec(line string) {
 		a.openRecap()
 	case "image":
 		a.attachImage(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), cmd)))
-	case "hub":
+	case "server", "hub":
 		if arg(0) != "restart" {
-			a.notify("the hub commands here: :hub restart", a.th.Alert)
+			a.notify("the server commands here: :server restart", a.th.Alert)
 			break
 		}
 		a.askRestartHub()
@@ -735,15 +735,15 @@ func (a *App) helpBuf() *Buffer {
 		row(":sessions all", "every project and its sessions, read-only, as neoharness ls"),
 		row(":artifacts", "pick an artifact; <CR> on ◇ in a chat opens it too"),
 		row(":messages  <leader>nh", "what the command line said, and what waited for you"),
-		row(":hub restart", "restart the hub on this neoharness; after an update it does so on its own once no turn runs"),
+		row(":server restart", "restart the server on this neoharness; after an update it does so on its own once no turn runs"),
 		row(":image [file]", "put the clipboard's picture, or a file's, in the prompt as [image 1]; it goes with the message"),
 		row(":recap", "show the recap of this chat again, even after you closed it"),
 		row(":todo [name]", "the todo list this session, or another, keeps while it works; it follows the work, <C-o> goes back"),
 		row(":do <action> [k=v]", "run an action, as neoharness do from the shell; neoharness actions lists them"),
 		row(":cost  :cost all", "what this project, or every project, cost: by day, session and model; <CR> opens a session"),
-		row(":q  :qa", "close window, quit; the hub and its turns run on"),
+		row(":q  :qa", "close window, quit; the server and its turns run on"),
 		row(":q!  :qa!", "quit and drop unsaved artifact changes"),
-		row("neoharness hub stop", "in a shell: stop the turns and the hub; also restart, status"),
+		row("neoharness server stop", "in a shell: stop the turns and the server; also restart, status"),
 		{},
 		sec("config  ~/.neoharness/init.lua, after the built-in defaults.lua"),
 		row("defaults.lua", "every default map, color and setting; copy a line to init.lua and edit it"),
@@ -751,14 +751,14 @@ func (a *App) helpBuf() *Buffer {
 		row("neoharness.o.equalalways", "on: a split or a close makes the windows the same size"),
 		row("neoharness.o.compactwarn", "past this context %, the status line says /compact; 0 never"),
 		row("neoharness.bind / unbind", "a key to an action (ui.sessions), keys, an ex command or a function; { mode, args, remap }"),
-		row("neoharness.action{}", "an action: name, title, args, run(ctx, args); where = \"tui\" runs it here, else in the hub"),
-		row("neoharness.call / on", "run an action; on session.state, session.waiting, turn.done, artifact.written (in the hub)"),
+		row("neoharness.action{}", "an action: name, title, args, run(ctx, args); where = \"tui\" runs it here, else in the server"),
+		row("neoharness.call / on", "run an action; on session.state, session.waiting, turn.done, artifact.written (in the server)"),
 		row("neoharness.ui.select", "the picker over a list; neoharness.notify says text"),
 		row("ui.*", "sessions sessions_all pick_session waits grep coordinator todo yank notify: actions in the TUI"),
 		row("neoharness.hl", "a color: Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code …; ctermfg for 256 colors"),
 		row("neoharness.cmd", "run a command"),
-		row("require(\"neoharness\").setup", "hub settings; coordinator = and sessions = name agents of require(\"neoharness.agents\").setup"),
-		row("auto_compact = 90", "in the hub setup: past this context %, a session compacts before its next turn; 0 never"),
+		row("require(\"neoharness\").setup", "server settings; coordinator = and sessions = name agents of require(\"neoharness.agents\").setup"),
+		row("auto_compact = 90", "in the server setup: past this context %, a session compacts before its next turn; 0 never"),
 		{},
 		sec("edit an artifact"),
 		row("i a o", "write in the markdown; only the cursor's line shows raw"),

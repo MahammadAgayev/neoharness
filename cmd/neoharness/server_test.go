@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +49,7 @@ func TestBinaryVersionAsksTheBinaryOnDisk(t *testing.T) {
 // checks that it is a process of its own that a second client shares, and
 // stops it as `neoharness hub stop` does.
 func TestHubRunsApartFromItsClients(t *testing.T) {
-	home := t.TempDir()
+	home := shortHome(t)
 	t.Setenv("NEOHARNESS_HOME", home)
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
 	c, err := ensureHub()
@@ -90,7 +92,7 @@ func TestHubRunsApartFromItsClients(t *testing.T) {
 	if last.Kind != model.UpdateStopped {
 		t.Fatalf("last update = %q, want %q", last.Kind, model.UpdateStopped)
 	}
-	if err := stopHub(c); err == nil || err.Error() != "no hub is running" {
+	if err := stopHub(c); err == nil || err.Error() != "no server is running" {
 		t.Fatalf("stop with no hub = %v", err)
 	}
 }
@@ -99,7 +101,7 @@ func TestHubRunsApartFromItsClients(t *testing.T) {
 // same home is refused: both would write the same sessions.
 func TestOneHubPerHome(t *testing.T) {
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
-	first, second := t.TempDir(), t.TempDir()
+	first, second := shortHome(t), shortHome(t)
 	var clients []*hubapi.Client
 	for _, home := range []string{first, second} {
 		t.Setenv("NEOHARNESS_HOME", home)
@@ -110,7 +112,7 @@ func TestOneHubPerHome(t *testing.T) {
 		t.Cleanup(func() { _ = stopHub(c) })
 		clients = append(clients, c)
 	}
-	if _, err := startHub(func() {}); err == nil || !strings.Contains(err.Error(), "another hub") {
+	if _, err := startHub(func() {}); err == nil || !strings.Contains(err.Error(), "another server") {
 		t.Fatalf("a second hub on the same home: err = %v", err)
 	}
 	for _, c := range clients {
@@ -123,7 +125,7 @@ func TestOneHubPerHome(t *testing.T) {
 // Many neoharness started at once share one hub, and a broken init.lua says
 // why in one line and leaves the running hub alone.
 func TestHubStart(t *testing.T) {
-	home := t.TempDir()
+	home := shortHome(t)
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
 	t.Setenv("NEOHARNESS_HOME", home)
 	lua := filepath.Join(home, "init.lua")
@@ -154,5 +156,44 @@ func TestHubStart(t *testing.T) {
 	}
 	if after, err := c.Info(); err != nil || after.PID != before.PID {
 		t.Fatalf("the running hub went: %+v, %v", after, err)
+	}
+}
+
+// shortHome is a home whose socket path fits the 104 bytes macOS allows,
+// which a test's own TempDir, named after the test, may not.
+func shortHome(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "nh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
+// A server from before the rename holds hub.lock and listens on hub.sock:
+// a new one does not start beside it, and clients still find it.
+func TestAnOlderServerIsFoundAndNotDoubled(t *testing.T) {
+	home := shortHome(t)
+	t.Setenv("NEOHARNESS_HOME", home)
+	lock, err := lockHome(filepath.Join(home, "hub.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startHub(func() {}); err == nil || !strings.Contains(err.Error(), "older neoharness") {
+		t.Fatalf("beside an older server: err = %v", err)
+	}
+	lock.Close()
+	ln, err := net.Listen("unix", hubapi.LegacySocketPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("[]")) }))
+	if err := hubapi.Find().Ping(); err != nil {
+		t.Fatalf("the older server is not found: %v", err)
+	}
+	if got := hubapi.Find().Socket(); got != hubapi.LegacySocketPath() {
+		t.Fatalf("socket %q", got)
 	}
 }

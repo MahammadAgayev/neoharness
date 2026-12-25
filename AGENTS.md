@@ -1,15 +1,15 @@
 # AGENTS.md
 
-neoharness is a Go TUI and a background hub, as tmux has a server, that runs
+neoharness is a Go TUI and a background server, as tmux has a server, that runs
 many Claude Code sessions: a project per folder, its sessions and, if wanted,
 a coordinator.
 
 Read first:
 
-- [docs/architecture.md](docs/architecture.md): the hub, turns, states, MCP
+- [docs/architecture.md](docs/architecture.md): the server, turns, states, MCP
   tools, artifacts.
 - [docs/development.md](docs/development.md): code map, import rules, and how
-  to run a scratch hub end to end.
+  to run a scratch server end to end.
 - [docs/usage.md](docs/usage.md) and [docs/configuration.md](docs/configuration.md):
   what the person sees and sets.
 
@@ -22,18 +22,18 @@ Read first:
 
 The Go code is four modules in one `go.work`: `api`, `hub`, `tui` and
 `cmd/neoharness`, which joins them into one binary. The TUI requires only
-`api`, so it cannot import the hub.
+`api`, so it cannot import the server.
 
 The tests need no model and no terminal: a fake agent, a fake client and the
 tcell simulation screen. A bug fix starts with a test that fails without it.
 
 ## Rules
 
-- The hub and the TUI are agent-agnostic. Claude-specific code stays in
+- The server and the TUI are agent-agnostic. Claude-specific code stays in
   `hub/agent/claude`; the others see neutral fields only.
 - The import rules in `docs/development.md` are enforced by the
   modules and `cmd/neoharness/architecture_test.go`. Do not work around them.
-- Never test on the person's data in `~/.neoharness`. Use a scratch hub with
+- Never test on the person's data in `~/.neoharness`. Use a scratch server with
   its own `NEOHARNESS_HOME`, and check its socket exists before you type into
   it. Stop only processes you started.
 - The repository is public. Keep employer names, hosts, internal tools and

@@ -84,7 +84,7 @@ resolved sessions, `:resolve` the open ones.
 - A session in the background state shows `◌` and how much runs, `2 in
   background`, on its row and its status line. When the work ends, the agent
   starts a turn by itself to read the result. A message to the session runs at once; it does not wait for the
-  work. A hub restart ends the work, so an update waits for it.
+  work. A server restart ends the work, so an update waits for it.
 - A row that changes group moves only when your cursor is not in the
   sessions pane or on the command line, so nothing moves under you; then it
   shows a light background for 1.5 s.
@@ -175,7 +175,7 @@ of its reply and goes idle; that does not count as waiting.
   first, and open its session at its card. `<C-o>` goes back.
 - `:waits`, `:copen` or `<leader>pq` shows the list, with how long each has
   waited. `<CR>` goes to one, `<C-d>` dismisses a failure, and typing filters.
-  The list follows the hub while it is open: one that is done stays, muted,
+  The list follows the server while it is open: one that is done stays, muted,
   until you close it.
 - One leaves the list when it is done: answered, dismissed, stopped, or the
   session runs again.
@@ -185,7 +185,7 @@ of its reply and goes idle; that does not count as waiting.
   `ctx 82% · /compact` in red: every turn sends the whole context again, so
   `/compact` then saves tokens. `neoharness.o.compactwarn` changes the
   percentage. Past 90%, the session compacts by itself before its next
-  turn, and its transcript says so; `auto_compact` in the hub setup or
+  turn, and its transcript says so; `auto_compact` in the server setup or
   `:setlocal auto_compact=<n>` changes that, and `0` turns it off.
 
 ## Artifacts
@@ -197,7 +197,7 @@ reports. They belong to the project, and every session can read them.
   chat opens it too. It opens in the current window, and `<C-o>` goes back.
 - The open document reloads when an agent writes a new version.
 - `:e`, or `i a I A o O`, shows the markdown source for editing. `:w` saves.
-  If the agent wrote since, the hub merges by blocks: changes to different
+  If the agent wrote since, the server merges by blocks: changes to different
   paragraphs, lists, tables or code blocks both stay, and so do changes to
   different lines of one block. Changes to the same lines are refused:
   `:w!` saves over them, `:e!` takes the agent's version.
@@ -267,41 +267,43 @@ off (see [configuration](configuration.md)).
 `:cost` shows what the project cost: in all, today, the last 14 days as
 bars, by session and by model, and the turns that cost the most. `<CR>` on a
 session or a turn opens it. `:cost all` adds up every project. The days,
-the models and the turns count from when the hub began to log each turn;
+the models and the turns count from when the server began to log each turn;
 the totals count every turn. Cost shows nowhere else, not on the status
 line.
 
-`:q` on the last window and `:qa` quit. The hub and its turns run on, so a
+`:q` on the last window and `:qa` quit. The server and its turns run on, so a
 session that works keeps working, and the next `neoharness` shows where it
 is. `:qa!` also drops unsaved artifact changes.
 
-## The hub
+## The server
 
-The hub runs the sessions in a background process, as the tmux server does.
+The server runs the sessions in a background process, as the tmux server does.
 The first `neoharness` starts it, and every other one shares it.
 
 ```
-neoharness ls            every project and its sessions, with their states; starts no hub
+neoharness ls              every project and its sessions, with their states; starts no server
 neoharness do <action> [KEY=VALUE...]   run an action, from this folder's project
-neoharness actions       every action, with its arguments
-neoharness events [--json]   what happens, a line each, until the hub stops
-neoharness hub start     start the hub in the background
-neoharness hub stop      stop the running turns and the hub
-neoharness hub restart   stop it and start a new one, e.g. after an upgrade or an init.lua change
-neoharness hub status    pid, uptime, running turns, version
-neoharness hub serve     run the hub in this terminal
-neoharness version       the commit this neoharness was built from
+neoharness actions         every action, with its arguments
+neoharness events [--json]   what happens, a line each, until the server stops
+neoharness server start    start the server in the background
+neoharness server stop     stop the running turns and the server
+neoharness server restart  stop it and start a new one, e.g. after an upgrade or an init.lua change
+neoharness server status   pid, uptime, running turns, version
+neoharness server serve    run the server in this terminal
+neoharness version         the commit this neoharness was built from
 ```
 
-- After `hub stop`, an open TUI says the hub stopped and waits. It does not
-  start a new one; `hub start` brings it back. If the hub goes away by
+`neoharness hub ...` and `:hub restart`, the old names, still work.
+
+- After `server stop`, an open TUI says the server stopped and waits. It does not
+  start a new one; `server start` brings it back. If the server goes away by
   itself, the TUI starts a new one.
-- After an update the hub still runs the old build. The TUI
-  sees it when it connects and restarts the hub on the new
+- After an update the server still runs the old build. The TUI
+  sees it when it connects and restarts the server on the new
   build: at once when no turn runs, else when the turns end, so an update
-  cuts no turn. `:hub restart` does it by hand, after a yes when turns run.
-  `hub status` also says when the hub is from another build.
-- Each session keeps its Claude session, so a new hub continues every
+  cuts no turn. `:server restart` does it by hand, after a yes when turns run.
+  `server status` also says when the server is from another build.
+- Each session keeps its Claude session, so a new server continues every
   conversation.
 - The sessions run on when the TUI closes. `neoharness ls` shows them all,
   as `tmux ls` does: each project, the last used first, then each session

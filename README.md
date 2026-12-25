@@ -29,9 +29,9 @@ Also:
 - Normal Vim motions, operators, search, marks, macros, splits and `:`
   commands. Configuration is in `init.lua`.
 
-neoharness is one program. The hub that runs the sessions is a background
+neoharness is one program. The server that runs the sessions is a background
 process, as the tmux server is: the first `neoharness` starts it, and turns
-run on when you close the TUI. `neoharness hub stop` stops it. Agents talk to
+run on when you close the TUI. `neoharness server stop` stops it. Agents talk to
 it through an MCP server that it adds to each session, so you change nothing
 in your Claude setup.
 
@@ -108,9 +108,9 @@ require("neoharness.agents").setup({ claude = { model = "sonnet" } })
 - [Usage](docs/usage.md): projects, sessions, artifacts, keys, commands
 - [Configuration](docs/configuration.md): `init.lua`, actions and signals,
   environment variables
-- [Architecture](docs/architecture.md): the hub, turns, MCP tools,
+- [Architecture](docs/architecture.md): the server, turns, MCP tools,
   permissions, data on disk
-- [Development](docs/development.md): code map, tests, a scratch hub for
+- [Development](docs/development.md): code map, tests, a scratch server for
   end-to-end runs
 
 The GIF is recorded with [VHS](https://github.com/charmbracelet/vhs) from

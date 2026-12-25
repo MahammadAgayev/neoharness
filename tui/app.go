@@ -394,7 +394,7 @@ func (a *App) handle(ev tcell.Event) {
 		a.dirty = true
 	case evResync:
 		if a.offline {
-			a.notify("reconnected to the hub", a.th.Run)
+			a.notify("reconnected to the server", a.th.Run)
 		}
 		a.offline = false
 		if a.workspace == "" {
@@ -407,9 +407,9 @@ func (a *App) handle(ev tcell.Event) {
 		if !a.offline {
 			a.offline = true
 			if ev.stopped {
-				a.notify("the hub stopped; neoharness hub start brings it back", a.th.Alert)
+				a.notify("the server stopped; neoharness server start brings it back", a.th.Alert)
 			} else {
-				a.notify("lost the hub; reconnecting…", a.th.Alert)
+				a.notify("lost the server; reconnecting…", a.th.Alert)
 			}
 		}
 	case evError:
@@ -496,7 +496,7 @@ func (a *App) loadWorkspaces() {
 func (a *App) openProject() {
 	v, err := a.c.OpenFolder(a.dir)
 	if errors.Is(err, hubapi.ErrOldHub) {
-		a.notify("the hub is older than this neoharness; it restarts when its turns end, or now with :hub restart", a.th.Wait)
+		a.notify("the server is older than this neoharness; it restarts when its turns end, or now with :server restart", a.th.Wait)
 		return
 	}
 	if err != nil {

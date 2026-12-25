@@ -19,9 +19,9 @@ import (
 
 // hubClient is the running hub's client; these commands start no hub.
 func hubClient() (*hubapi.Client, error) {
-	c := hubapi.New(hubapi.SocketPath())
+	c := hubapi.Find()
 	if c.Ping() != nil {
-		return nil, errors.New("no hub is running")
+		return nil, errors.New("no server is running")
 	}
 	return c, nil
 }

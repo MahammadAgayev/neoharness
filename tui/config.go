@@ -277,7 +277,7 @@ func (a *App) luaAPI() {
 	for _, k := range []string{"on", "system", "defer"} {
 		L.SetField(nh, k, L.NewFunction(func(l *lua.LState) int {
 			if !a.cfgLoading {
-				l.RaiseError("neoharness.%s runs in the hub; make the action without where = \"tui\"", k)
+				l.RaiseError("neoharness.%s runs in the server; make the action without where = \"tui\"", k)
 			}
 			return 0
 		}))

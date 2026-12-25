@@ -61,7 +61,7 @@ The actions that run in the TUI:
 | `ui.stack` `ui.stack_next` `ui.stack_prev` | `]p` `[p` in `:diff` |
 
 `<Plug>(neoharness-sessions)` and the other `<Plug>` names still work as
-keys. `:do <action> [KEY=VALUE...]` runs any action, here or in the hub.
+keys. `:do <action> [KEY=VALUE...]` runs any action, here or in the server.
 
 The colors are Rose Pine Moon, its text levels drawn brighter, so
 each reads at its contrast. They go by role: `Fg` what you read, `Fg2` what
@@ -75,11 +75,11 @@ plain underline. The
 background is never painted, so transparent terminals stay transparent.
 `NO_COLOR` is supported.
 
-## The hub and the agents
+## The server and the agents
 
-`setup()` calls set the hub and the agents. A call sets only the keys it
+`setup()` calls set the server and the agents. A call sets only the keys it
 names, so `init.lua` changes what `defaults.lua` set. They take effect when
-the hub starts: run `neoharness hub restart` after a change.
+the server starts: run `neoharness server restart` after a change.
 
 ```lua
 require("neoharness").setup({
@@ -150,7 +150,7 @@ session's prompt and on its row in the sessions list. `todos = false` drops
 the request and the lists, so neither shows.
 
 Claude Code's own auto-compact stays as it is. It starts only near the
-model's whole window, far past `context_window`, so the hub compacts first.
+model's whole window, far past `context_window`, so the server compacts first.
 
 `require("neoharness.claude").setup({...})` still works: it sets the entry
 `claude`.
@@ -165,7 +165,7 @@ An action is a thing to run, by name: a built-in one, such as
 `session.send`, or one `init.lua` makes. A key, `neoharness do`, a script and
 the socket all run the same actions. A signal is a named thing that
 happened; `neoharness.on` runs a function when it does. Both run in the
-hub, so they work with no TUI open.
+server, so they work with no TUI open.
 
 ```lua
 local nh = require("neoharness")
@@ -197,7 +197,7 @@ neoharness events --json | jq ...    # for status bars and pipelines
 | `neoharness.system(cmd, fn)` | runs a command and does not wait; `fn` gets `code`, `stdout` and `stderr` |
 | `neoharness.defer(ms, fn)` | runs `fn` later |
 | `neoharness.json.encode(v)`, `.decode(s)` | JSON |
-| `neoharness.notify(text)` | writes to the hub log |
+| `neoharness.notify(text)` | writes to the server log |
 
 The built-in actions: `project.list`, `session.list`, `session.open`,
 `session.send`, `session.stop`, `session.resolve`, `session.reopen`,
@@ -208,7 +208,7 @@ runs from.
 
 One call may run for 5 seconds; after that it stops with an error. Wait
 with `neoharness.system` and `neoharness.defer` instead. An error in a
-handler goes to the hub log. Run `neoharness hub restart` after you change
+handler goes to the server log. Run `neoharness server restart` after you change
 `init.lua`.
 
 ## Environment
@@ -216,6 +216,6 @@ handler goes to the hub log. Run `neoharness hub restart` after you change
 `NEOHARNESS_HOME` is the data folder, and the folder of `init.lua`, instead
 of `~/.neoharness`.
 
-The hub gets the environment of the shell that started it (PATH,
+The server gets the environment of the shell that started it (PATH,
 `SSH_AUTH_SOCK`, credentials). After you change them, run
-`neoharness hub restart` from a shell that has the new ones.
+`neoharness server restart` from a shell that has the new ones.

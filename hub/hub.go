@@ -264,7 +264,7 @@ func (h *Hub) load(p workspace.Workspace) (*space, error) {
 			// died with it. Say so instead of pretending it finished.
 			t.InFlight = nil
 			h.event(ws, th, model.Event{Kind: model.EventError,
-				Text: "The hub stopped during this turn, so it was lost. Send the message again to retry."})
+				Text: "The server stopped during this turn, so it was lost. Send the message again to retry."})
 		}
 		_ = workspace.SaveThread(p.Name, t)
 	}

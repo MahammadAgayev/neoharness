@@ -1,7 +1,7 @@
 # Architecture
 
 ```
- neoharness (TUI) ──unix socket, HTTP + SSE──▶ hub (background process)
+ neoharness (TUI) ──unix socket, HTTP + SSE──▶ server (background process)
                                                ├─ state of all workspaces and sessions (only writer)
                                                ├─ one turn at a time per session → a kept claude -p process
                                                └─ MCP server http://127.0.0.1:<free port>/mcp (token = which session)
@@ -10,25 +10,25 @@
 In the code, the API and the files on disk, a project is a `workspace` and a
 session a `thread`: there `session` is the running `claude` process.
 
-## The hub
+## The server
 
-- The hub is the only part that runs Claude and writes state. The TUI keeps
+- The server is the only part that runs Claude and writes state. The TUI keeps
   no state of its own.
-- The hub is a process of its own, as the tmux server is. When no hub
-  answers on the socket, neoharness starts `neoharness hub serve` in a new
-  session and waits for it. Every TUI shares that hub, and turns run on after
+- The server is a process of its own, as the tmux server is. When no server
+  answers on the socket, neoharness starts `neoharness server serve` in a new
+  session and waits for it. Every TUI shares that server, and turns run on after
   they close.
-- `neoharness hub stop` asks the hub over the socket to stop. It stops the
+- `neoharness server stop` asks the server over the socket to stop. It stops the
   running turns, sends a last `stopped` update and exits; SIGHUP and SIGTERM
-  do the same. A TUI that gets `stopped` waits for a hub and does not start
-  one. A TUI that loses the hub without it starts a new one.
+  do the same. A TUI that gets `stopped` waits for a server and does not start
+  one. A TUI that loses the server without it starts a new one.
 - Reopening loses nothing. Each session keeps its Claude session UUID on
   disk, and the next turn continues it with `--resume`. A message from the
   person or the coordinator reopens a resolved session; another session's is
   refused. When the coordinator reopens one past `compactwarn`,
   `reopen_compact` compacts first, holds the message until the person
   writes (a note in the chat says why), or does nothing. Past `auto_compact`, the next turn of any session is a
-  `/compact` first; the hub decides it in `kick`, so it runs only between
+  `/compact` first; the server decides it in `kick`, so it runs only between
   turns.
 
 ## Turns
@@ -39,14 +39,14 @@ stream-json`, `--output-format stream-json`, `--include-partial-messages`,
 `--permission-prompt-tool
 mcp__neoharness__permission_prompt`, `--permission-mode auto` and
 `--append-system-prompt`. Each turn is one line on its stdin, and ends with
-the `result` record. Claude keeps the conversation, and the hub keeps the
+the `result` record. Claude keeps the conversation, and the server keeps the
 UUID.
 
 - The process stays for the next turn, so a turn does not pay for starting
   claude, its hooks and MCP servers. It ends after 5 minutes without a turn,
   when the model, effort, folder or system prompt changes, and when
   neoharness stops. The next turn starts a new one with `--resume`.
-- The hub gives every turn the system prompt as it is now. Claude keeps a
+- The server gives every turn the system prompt as it is now. Claude keeps a
   conversation's first prompt on resume, so the adapter adds
   `--system-prompt-snapshot off`: a workspace that lives for months gets the
   current prompt after a restart, with its conversation. A claude too old to
@@ -58,7 +58,7 @@ UUID.
   stays small.
 
 - The reply streams as the model writes it. The adapter sends the text so
-  far of the message it writes now; the hub sends the newest of it at most
+  far of the message it writes now; the server sends the newest of it at most
   every 50 ms as a `delta` update, with `text`. A delta is never in the
   transcript: the `text` event that follows replaces it, and a turn that
   ends without one sends an empty delta, which drops it. An agent that
@@ -71,15 +71,15 @@ UUID.
   `ask` tool, which is gone: a journal's open question waits for nobody, and
   a transcript shows its questions as history.
 - The person's message can hold images: png, jpeg, gif or webp, at most 5
-  per message and 3.75 MB each (5 MB as base64). The hub reads the type from
+  per message and 3.75 MB each (5 MB as base64). The server reads the type from
   the bytes and keeps each image in the session's `images/` folder. The text
   names them `[image 1]`, `[image 2]`; when one turn reads several messages,
-  the hub numbers them again for the whole turn. The Claude adapter sends
+  the server numbers them again for the whole turn. The Claude adapter sends
   them as image content blocks before the text, on the session's stdin.
 - Every coordinator turn starts with the board: each open session, its state,
   the permission it waits for, the error of a failed last turn,
   its recap, and its tasks (`3/5 done, now: …`). A turn end is not progress
-  by itself: a session can end a turn only to answer a message. So the hub
+  by itself: a session can end a turn only to answer a message. So the server
   keeps the sessions' news instead, in the workspace's journal (below): a
   new recap, todo items done, artifacts written, a failed turn, and, for a
   turn that ran tools and wrote no recap, the start of its reply. The board
@@ -97,7 +97,7 @@ UUID.
 - A turn can leave work running in the background: Claude's background
   shells and subagents. The adapter counts it from claude's
   `background_tasks_changed` records and gives the count with the turn's
-  result. The session is then `background`, not idle, and the hub keeps
+  result. The session is then `background`, not idle, and the server keeps
   reading the session: when the work ends, claude starts a turn by itself
   to read its result. That turn shows and ends as any other, and the
   process is not ended for idleness while work runs. A message goes in at
@@ -106,7 +106,7 @@ UUID.
   context size and the cost. The status line shows the model and the
   context; the cost shows only in the cost view.
 - Under `-p`, `/clear`, `/compact`, `/model`, `/effort` and `!` do not work
-  as in the interactive CLI, so the hub does them itself.
+  as in the interactive CLI, so the server does them itself.
 
 ## MCP tools
 
@@ -125,18 +125,18 @@ session with `send_message` when the board is not enough. So it cannot read a
 transcript and retell it; the person opens the session for its details.
 
 A turn ends when Claude's reply ends, and only a message starts the next
-one. `wake_me(minutes, note)` asks the hub for that message later, for work
+one. `wake_me(minutes, note)` asks the server for that message later, for work
 that outlives the turn, such as a long benchmark. A session has at most one
 wake-up; it is saved with the session, so it survives a restart, and one
-whose time passed while the hub was down comes at once. Go timers stop while
-the computer sleeps, so the hub also checks the wall clock each minute: a
+whose time passed while the server was down comes at once. Go timers stop while
+the computer sleeps, so the server also checks the wall clock each minute: a
 wake-up comes at most a minute after the computer wakes. The sessions list
 shows `wakes at 16:52` on an idle session that has one, and never a time that
 has passed.
 
 `recap(text)` keeps where a session's work stands, in one or two short
 sentences, as Claude Code's recap. The session calls it last in a turn in
-which its work moved, so no extra model turn makes it. The hub saves it with
+which its work moved, so no extra model turn makes it. The server saves it with
 the session and sends it in the session's view; the TUI shows it
 in a card at the top of the chat when the person comes back (see
 usage.md). Which recap the person closed stays in the client.
@@ -146,7 +146,7 @@ usage.md). Which recap the person closed stays in the client.
 The transcript is what a session said and did; the journal is what
 happened to it that matters outside its chat (`hub/journal.go`). Each
 workspace has one, `journal.jsonl`, append-only. An entry is `{seq, at,
-thread, kind, id, text, tools}`, and `seq` rises across the hub.
+thread, kind, id, text, tools}`, and `seq` rises across the server.
 The kinds: `opened`, `started` (a turn), `turn` (it ended well: the reply's
 first line and how many tools it ran), `failed`, `recap`, `done` (a todo
 item), `artifact`, `asked`, `permission`, `decided`, `paused`
@@ -156,7 +156,7 @@ wrote to the session), `dismissed` (a skip, or a failure taken off
 the waits list), `resolved`, `reopened`.
 
 The journal is the only record of what waits on a session and why its queue
-holds. The hub keeps a cache of it per
+holds. The server keeps a cache of it per
 session, built from the journal at start and changed by each new entry
 through the same function, so the session's state, its view, the board and
 the waits list cannot disagree with it. `thread.json` keeps none of it.
@@ -165,7 +165,7 @@ The coordinator's board reads what came after `boardSeq` (in
 `workspace.json`). An entry goes once it is 7 days old and, where the
 project has a coordinator, its board has read it; a journal keeps at most
 2000 entries. An entry that something open rests on, such as a failure not
-dismissed yet, stays however old. At start the hub moves what came before the
+dismissed yet, stays however old. At start the server moves what came before the
 journal into it once: the old `news.jsonl`, and the news, pause and failure a
 `thread.json` kept.
 
@@ -183,17 +183,17 @@ journal: an entry opens a wait, and a later one closes it.
 `GET /waits` returns the list, and a `waits` update carries the whole list
 each time it changes (no `waits` field is an empty list). A client shows its
 own project's part. Failures survive a restart, as the journal
-does. A permission does not, as its turn ends with the hub: at start the hub
+does. A permission does not, as its turn ends with the server: at start the server
 writes it as `decided`.
 
 ## Permissions
 
-When Claude asks for approval, it calls `permission_prompt`. The hub holds
+When Claude asks for approval, it calls `permission_prompt`. The server holds
 the call open, sets the session to waiting, and the TUI shows a card. The
 turn's 4-hour limit stops while a permission waits.
 
 - Your own Claude settings and allow-lists still apply.
-- The hub's own tools are always allowed.
+- The server's own tools are always allowed.
 - "Allow always" stores a rule per session for the request's scope, which
   the card shows. The adapter chooses the scope: for Bash the command and,
   for tools such as git, go and npm, its subcommand (`git push`); for a
@@ -209,9 +209,9 @@ turn's 4-hour limit stops while a permission waits.
 ## Data on disk
 
 ```
-~/.neoharness/hub.sock                                             local API socket (0600)
-~/.neoharness/hub.log                                              hub log
-~/.neoharness/hub.lock                                             held while a hub runs, so a home has one hub
+~/.neoharness/server.sock                                          local API socket (0600)
+~/.neoharness/server.log                                           server log
+~/.neoharness/server.lock                                          held while a server runs, so a home has one server
 ~/.neoharness/workspaces/<workspace>/workspace.json                name, folder, deleted, the board's place in the journal
 ~/.neoharness/workspaces/<workspace>/threads/<name>/thread.json    state, queue, session (0600: it holds the MCP token)
 ~/.neoharness/workspaces/<workspace>/threads/<name>/events.jsonl   transcript, append-only
@@ -221,6 +221,10 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/workspaces/<workspace>/costs.jsonl                   one line per paid turn: when, session, model, cost
 ~/.neoharness/workspaces/<workspace>/journal.jsonl                 the journal: what happened to its sessions
 ```
+
+The server was called the hub before. A server still takes `hub.lock` as
+well, so it never runs beside a server of an older neoharness, and clients
+look for `hub.sock` when `server.sock` does not answer.
 
 `GET /cost?workspace=<name>` adds up what a workspace cost; with no name,
 every workspace. The totals per session count every turn. The days, the
@@ -243,7 +247,7 @@ it conflicts, and each conflict gives its line ranges, `[first, end)` from
 0, in the base, the edit (`ours`), the newest version (`theirs`) and
 `merged`. A client maps the ranges to its own blocks.
 
-A session's state is not stored. The hub calculates it from the stored
+A session's state is not stored. The server calculates it from the stored
 fields each time, so it cannot drift. `failed` comes after resolved,
 waiting and running: the last turn failed and nothing came after it. It
 stays until the session runs again or the person dismisses the failure.

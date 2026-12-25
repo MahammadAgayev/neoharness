@@ -24,17 +24,43 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-// SocketPath is where the hub listens. It follows NEOHARNESS_HOME so tests and
-// alternate homes get their own hub.
-func SocketPath() string {
+// Home is neoharness's folder: NEOHARNESS_HOME, so tests and alternate
+// homes get their own server, else ~/.neoharness.
+func Home() string {
 	if h := os.Getenv("NEOHARNESS_HOME"); h != "" {
-		return filepath.Join(h, "hub.sock")
+		return h
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return filepath.Join(".neoharness", "hub.sock")
+		return ".neoharness"
 	}
-	return filepath.Join(home, ".neoharness", "hub.sock")
+	return filepath.Join(home, ".neoharness")
+}
+
+// SocketPath is where the server listens.
+func SocketPath() string { return filepath.Join(Home(), "server.sock") }
+
+// LegacySocketPath is where the server of a neoharness from before the
+// server had its name, the hub, listens.
+func LegacySocketPath() string { return filepath.Join(Home(), "hub.sock") }
+
+// Find is a client of the running server. Each connection tries
+// SocketPath, then LegacySocketPath, where an older server listens; so a
+// client made before a restart that moves the server keeps working.
+func Find() *Client {
+	return &Client{socket: SocketPath, http: &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			conn, err := d.DialContext(ctx, "unix", SocketPath())
+			if err == nil {
+				return conn, nil
+			}
+			if old, oerr := d.DialContext(ctx, "unix", LegacySocketPath()); oerr == nil {
+				return old, nil
+			}
+			return nil, err
+		},
+	}}}
 }
 
 // Request bodies, shared with the server.
@@ -100,14 +126,26 @@ type (
 	}
 )
 
-// Client talks to a hub.
+// Client talks to a server.
 type Client struct {
-	http *http.Client
+	http   *http.Client
+	socket func() string
 }
 
-// New returns a client for the hub listening on socket.
+// Socket is where the client finds its server.
+func (c *Client) Socket() string {
+	s := c.socket()
+	if _, err := os.Stat(s); err != nil && s == SocketPath() {
+		if _, err := os.Stat(LegacySocketPath()); err == nil {
+			return LegacySocketPath()
+		}
+	}
+	return s
+}
+
+// New returns a client for the server listening on socket.
 func New(socket string) *Client {
-	return &Client{http: &http.Client{Transport: &http.Transport{
+	return &Client{socket: func() string { return socket }, http: &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", socket)
@@ -350,7 +388,7 @@ func (c *Client) do(method, path string, body, out any) error {
 }
 
 // ErrOldHub is a call the hub does not know, as one of an older build.
-var ErrOldHub = errors.New("the hub is older and does not know this")
+var ErrOldHub = errors.New("the server is older and does not know this")
 
 func threadPath(workspace, thread string) string {
 	return "/workspaces/" + esc(workspace) + "/threads/" + esc(thread)

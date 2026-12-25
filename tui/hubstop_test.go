@@ -65,7 +65,7 @@ func TestStoppedHubIsNotStartedAgain(t *testing.T) {
 	if restarts != 0 {
 		t.Fatalf("a hub stopped on purpose was started again %d times", restarts)
 	}
-	if !strings.Contains(screen, "the hub stopped") {
+	if !strings.Contains(screen, "the server stopped") {
 		t.Fatalf("screen does not say the hub stopped:\n%s", screen)
 	}
 }
@@ -75,7 +75,7 @@ func TestLostHubIsStartedAgain(t *testing.T) {
 	if restarts == 0 {
 		t.Fatal("a hub that went away by itself should be started again")
 	}
-	if !strings.Contains(screen, "lost the hub") {
+	if !strings.Contains(screen, "lost the server") {
 		t.Fatalf("screen does not say the hub was lost:\n%s", screen)
 	}
 }

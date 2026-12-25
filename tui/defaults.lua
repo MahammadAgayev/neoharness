@@ -13,7 +13,7 @@ neoharness.o.leader = " "
 neoharness.o.equalalways = true -- after a split or a close, windows get the same size
 neoharness.o.compactwarn = 80   -- past this context %, the status line says /compact; 0 never
 
--- The hub. Its settings take effect when it starts.
+-- The server. Its settings take effect when it starts.
 require("neoharness").setup({
   reopen_compact = "ask",        -- the coordinator reopens a session past compactwarn: "compact" first, "ask" you, or "off"
   auto_compact = 90,             -- past this context %, a session compacts before its next turn; 0 never

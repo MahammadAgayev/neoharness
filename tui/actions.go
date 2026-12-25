@@ -120,7 +120,7 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 	}
 	d, ok := a.c.(doer)
 	if !ok {
-		return nil, errors.New("this hub runs no actions")
+		return nil, errors.New("this server runs no actions")
 	}
 	h := a.here()
 	call := hubapi.Call{Name: name, Args: args}

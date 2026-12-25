@@ -126,7 +126,7 @@ nh.action{ name = "sys", where = "tui", run = function() nh.system({ "true" }) e
 		t.Fatalf("json in a TUI action gave %q", h.a.notice)
 	}
 	h.press(":do sys", "<CR>")
-	if !strings.Contains(h.a.notice, "runs in the hub") {
+	if !strings.Contains(h.a.notice, "runs in the server") {
 		t.Fatalf("system in a TUI action gave %q", h.a.notice)
 	}
 }

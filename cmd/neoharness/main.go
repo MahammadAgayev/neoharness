@@ -1,11 +1,11 @@
 // Command neoharness works with many Claude Code sessions at once, in the
 // terminal: a coordinator per workspace and the threads it opens.
 //
-// The hub that runs the sessions is a background process, as the tmux server
-// is: the first neoharness starts it, every other one shares it, and it runs
-// on after they close, until `neoharness hub stop`. Each thread keeps its
-// Claude session id on disk, so the first turn after a new hub continues the
-// conversation with --resume.
+// The server that runs the sessions is a background process, as the tmux
+// server is: the first neoharness starts it, every other one shares it, and
+// it runs on after they close, until `neoharness server stop`. Each thread
+// keeps its Claude session id on disk, so the first turn after a new server
+// continues the conversation with --resume.
 package main
 
 import (
@@ -16,20 +16,21 @@ import (
 
 const usage = `neoharness — many Claude Code sessions, in the terminal
 
-  neoharness               open this folder's project; starts the hub if it is not running
-  neoharness ls            every project and its sessions, with their states; starts no hub
+  neoharness                 open this folder's project; starts the server if it is not running
+  neoharness ls              every project and its sessions, with their states; starts no server
   neoharness do <action> [KEY=VALUE...]   run an action, from this folder's project
-  neoharness actions       every action do can run, with its arguments
+  neoharness actions         every action do can run, with its arguments
   neoharness events [--json]   what happens, a line each: session.state, session.waiting, turn.done, artifact.written
-  neoharness hub start     start the hub in the background
-  neoharness hub stop      stop the running turns and the hub
-  neoharness hub restart   stop the hub and start a new one, e.g. after an upgrade
-  neoharness hub status    pid, uptime, running turns, version
-  neoharness hub serve     run the hub in this terminal
-  neoharness version       the commit this neoharness was built from
-  neoharness help          this text
+  neoharness server start    start the server in the background
+  neoharness server stop     stop the running turns and the server
+  neoharness server restart  stop the server and start a new one, e.g. after an upgrade
+  neoharness server status   pid, uptime, running turns, version
+  neoharness server serve    run the server in this terminal
+  neoharness version         the commit this neoharness was built from
+  neoharness help            this text
 
-Projects and their sessions live in ~/.neoharness/. The hub log is ~/.neoharness/hub.log.
+Projects and their sessions live in ~/.neoharness/. The server log is ~/.neoharness/server.log.
+neoharness hub ... is the old name of neoharness server ... and still works.
 `
 
 func main() {
@@ -62,7 +63,7 @@ func main() {
 				os.Exit(1)
 			}
 			return
-		case "hub":
+		case "server", "hub":
 			if err := cmdHub(os.Args[2:]); err != nil {
 				fmt.Fprintln(os.Stderr, "neoharness: "+err.Error())
 				os.Exit(1)

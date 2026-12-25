@@ -57,14 +57,15 @@ func (e *Engine) luaAction(l *lua.LState) int {
 	t := l.CheckTable(1)
 	a := luaAction{Action: model.Action{Name: lua.LVAsString(t.RawGetString("name")),
 		Title: lua.LVAsString(t.RawGetString("title")), Where: lua.LVAsString(t.RawGetString("where"))}}
-	if a.Where == "" {
+	// "hub" is the server's old name, and its name on the wire.
+	if a.Where == "" || a.Where == "server" {
 		a.Where = "hub"
 	}
 	switch {
 	case a.Name == "":
 		l.ArgError(1, "an action needs a name")
 	case a.Where != "hub" && a.Where != "tui":
-		l.ArgError(1, fmt.Sprintf("where is \"hub\" or \"tui\", not %q", a.Where))
+		l.ArgError(1, fmt.Sprintf("where is \"server\" or \"tui\", not %q", a.Where))
 	case strings.HasPrefix(a.Name, "ui.") || e.builtins[a.Name].Name != "":
 		l.ArgError(1, fmt.Sprintf("%s is a built-in action", a.Name))
 	}
