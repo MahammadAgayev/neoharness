@@ -152,6 +152,12 @@ func (c *Client) CreateWorkspace(name, pin string) error {
 	return c.do("POST", "/workspaces", NewWorkspace{Name: name, Pin: pin}, nil)
 }
 
+// OpenFolder is the project of a folder, which the hub makes the first time.
+func (c *Client) OpenFolder(dir string) (model.WorkspaceView, error) {
+	var out model.WorkspaceView
+	return out, c.do("POST", "/open", Folder{Pin: dir}, &out)
+}
+
 func (c *Client) SetFolder(name, pin string) error {
 	return c.do("PUT", "/workspaces/"+esc(name)+"/folder", Folder{Pin: pin}, nil)
 }

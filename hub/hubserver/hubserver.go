@@ -38,6 +38,14 @@ func Handler(h *hub.Hub, info hubapi.Info, stop func()) http.Handler {
 		}
 		reply(w, nil, h.CreateWorkspace(in.Name, in.Pin))
 	})
+	mux.HandleFunc("POST /open", func(w http.ResponseWriter, r *http.Request) {
+		var in hubapi.Folder
+		if !decode(w, r, &in) {
+			return
+		}
+		v, err := h.OpenFolder(in.Pin)
+		reply(w, v, err)
+	})
 	mux.HandleFunc("PUT /workspaces/{p}/folder", func(w http.ResponseWriter, r *http.Request) {
 		var in hubapi.Folder
 		if !decode(w, r, &in) {

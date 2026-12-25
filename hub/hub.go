@@ -363,18 +363,10 @@ func (h *Hub) CreateWorkspace(name, pin string) error {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, ok := h.workspaces[name]; ok {
-		return fmt.Errorf("workspace %q already exists", name)
-	}
-	if _, err := os.Stat(workspace.Dir(name)); err == nil {
-		return fmt.Errorf("a deleted workspace %q still keeps its data in %s; choose another name", name, workspace.Dir(name))
-	}
-	p := workspace.Workspace{Name: name, Pin: pin, CreatedAt: time.Now().UTC()}
-	if err := workspace.Create(p); err != nil {
+	ws, err := h.create(name, pin)
+	if err != nil {
 		return err
 	}
-	ws := &space{p: p, threads: map[string]*thread{}}
-	h.workspaces[name] = ws
 
 	dir := pin
 	if dir == "" {
@@ -390,6 +382,23 @@ func (h *Hub) CreateWorkspace(name, pin string) error {
 	}
 	h.publishWorkspace(ws)
 	return nil
+}
+
+// create makes an empty workspace. Callers hold h.mu.
+func (h *Hub) create(name, pin string) (*space, error) {
+	if _, ok := h.workspaces[name]; ok {
+		return nil, fmt.Errorf("workspace %q already exists", name)
+	}
+	if _, err := os.Stat(workspace.Dir(name)); err == nil {
+		return nil, fmt.Errorf("a deleted workspace %q still keeps its data in %s; choose another name", name, workspace.Dir(name))
+	}
+	p := workspace.Workspace{Name: name, Pin: pin, CreatedAt: time.Now().UTC()}
+	if err := workspace.Create(p); err != nil {
+		return nil, err
+	}
+	ws := &space{p: p, threads: map[string]*thread{}}
+	h.workspaces[name] = ws
+	return ws, nil
 }
 
 // DeletedWorkspaces names the deleted workspaces whose data is still there.
@@ -1364,12 +1373,12 @@ func (h *Hub) EditArtifact(workspaceName, name, text, baseText string, base int,
 		if base != 0 {
 			return a, "", fmt.Errorf("no artifact %q in %s", name, workspaceName)
 		}
-		// From version 0 the person starts a document. The coordinator holds
-		// it, so its next turn reads it as the person's edit.
+		// From version 0 the person starts a document. A session holds it,
+		// so its next turn reads it as the person's edit.
 		if err := model.ValidName(name); err != nil {
 			return a, "", err
 		}
-		a = model.Artifact{Name: name, Thread: model.Coordinator, CreatedAt: time.Now().UTC()}
+		a = model.Artifact{Name: name, Thread: holder(ws), CreatedAt: time.Now().UTC()}
 	} else if err != nil {
 		return a, "", err
 	}

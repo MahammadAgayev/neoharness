@@ -1,0 +1,116 @@
+package hub
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/MahammadAgayev/neoharness/api/model"
+)
+
+func openFolder(t *testing.T, h *Hub, dir string) string {
+	t.Helper()
+	v, err := h.OpenFolder(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v.Name
+}
+
+func mkdir(t *testing.T, parts ...string) string {
+	t.Helper()
+	dir := filepath.Join(parts...)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestOpenFolderIsOneProjectPerFolder(t *testing.T) {
+	h := newHub(t, &fake{})
+	root := t.TempDir()
+	api, other := mkdir(t, root, "a", "My_API"), mkdir(t, root, "b", "My_API")
+	name := openFolder(t, h, api)
+	if name != "my-api" {
+		t.Errorf("name = %q, want my-api", name)
+	}
+	if again := openFolder(t, h, api); again != name {
+		t.Errorf("the same folder opened %q, then %q", name, again)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(api, link); err != nil {
+		t.Skip(err)
+	}
+	if got := openFolder(t, h, link); got != name {
+		t.Errorf("a symlink opened %q, want %q", got, name)
+	}
+	if got := openFolder(t, h, other); got != "my-api-2" {
+		t.Errorf("another folder of that name opened %q, want my-api-2", got)
+	}
+	vs, _ := h.Threads(name)
+	if len(vs) != 1 || vs[0].Name != firstThread || vs[0].Role != model.RoleThread {
+		t.Errorf("a new project has %+v, want one plain session", vs)
+	}
+	if _, err := h.OpenFolder(filepath.Join(root, "gone")); err == nil {
+		t.Error("a folder that is not there should be refused")
+	}
+}
+
+func TestOpenFolderFindsAnOldWorkspace(t *testing.T) {
+	h := newHub(t, &fake{})
+	dir := t.TempDir()
+	if err := h.CreateWorkspace("old", dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.OpenThread("old", model.User, "fix", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := openFolder(t, h, dir); got != "old" {
+		t.Fatalf("opened %q, want old", got)
+	}
+	if vs, _ := h.Threads("old"); len(vs) != 2 {
+		t.Errorf("threads = %+v, want the two it had", vs)
+	}
+}
+
+func TestOpenFolderOfTwoTakesTheOneUsedLast(t *testing.T) {
+	h := newHub(t, &fake{})
+	dir := t.TempDir()
+	for _, n := range []string{"one", "two"} {
+		if err := h.CreateWorkspace(n, dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.OpenThread("one", model.User, "fix", "go", ""); err != nil {
+		t.Fatal(err)
+	}
+	stateIs(t, h, "one", "fix", model.StateIdle)
+	if got := openFolder(t, h, dir); got != "one" {
+		t.Errorf("opened %q, want one", got)
+	}
+}
+
+func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
+	h := newHub(t, &fake{})
+	dir := mkdir(t, t.TempDir(), "api")
+	openFolder(t, h, dir)
+	if err := h.DeleteWorkspace("api"); err != nil {
+		t.Fatal(err)
+	}
+	if got := openFolder(t, h, dir); got != "api-2" {
+		t.Errorf("opened %q, want api-2", got)
+	}
+}
+
+func TestADocStartedWithNoCoordinatorGoesToTheLastSession(t *testing.T) {
+	h := newHub(t, &fake{})
+	name := openFolder(t, h, t.TempDir())
+	if err := h.OpenThread(name, model.User, "fix", "go", ""); err != nil {
+		t.Fatal(err)
+	}
+	stateIs(t, h, name, "fix", model.StateIdle)
+	a, _, err := h.EditArtifact(name, "plan", "# Plan\n", "", 0, false)
+	if err != nil || a.Thread != "fix" {
+		t.Errorf("held by %q, %v; want fix", a.Thread, err)
+	}
+}
