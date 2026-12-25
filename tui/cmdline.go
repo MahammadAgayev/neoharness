@@ -28,7 +28,7 @@ type cmdline struct {
 }
 
 var commands = []string{
-	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "edit", "help", "hub", "image", "ls", "messages",
+	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "Git", "edit", "help", "hub", "image", "ls", "messages",
 	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "setlocal", "split", "stop", "todo",
 	"vsplit", "waits", "wq",
 }
@@ -320,6 +320,8 @@ func (a *App) exec(line string) {
 		}
 	case "diff":
 		a.showTurnDiff()
+	case "Git", "G":
+		a.git(strings.Join(args, " "))
 	case "diffoff", "diffo":
 		if e := diffOf(a.cur); e != nil {
 			a.closeDiff(e)
@@ -647,6 +649,7 @@ func (a *App) helpBuf() *Buffer {
 		row("za  <leader>e", "open or close a turn's tool calls, a brief from the coordinator, or the todo list above the prompt"),
 		row("<CR>", "on a tool call: its diff, or what it printed; <C-o> goes back"),
 		row(":diff", "what the turn under the cursor changed, by file"),
+		row(":Git  :Git blame <file>", "fugitive in your Neovim, on the project; :q comes back"),
 		row("]c [c  gf", "in a diff: next / previous change; the file in $EDITOR at that line"),
 		row("<leader>T", "open or close the todo list above the prompt: what is done, what is in hand, what is next"),
 		row("v V  y  yy  <leader>y", "select and yank to the clipboard"),

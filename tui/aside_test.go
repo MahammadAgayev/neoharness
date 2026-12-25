@@ -1,6 +1,9 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -60,4 +63,46 @@ func TestTheEditorOpensAtTheLine(t *testing.T) {
 	if ran != "sh -e +12 docs/plan.md" {
 		t.Fatalf("ran %q", ran)
 	}
+}
+
+func TestGitRunsFugitiveInNeovim(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake nvim is a shell script")
+	}
+	h := start(t)
+	h.openDemo()
+	var ran string
+	h.a.runTTY = func(dir string, command ...string) error { ran = strings.Join(command, "|"); return nil }
+	old := hasFugitive
+	t.Cleanup(func() { hasFugitive = old })
+	hasFugitive = func() bool { return true }
+	t.Setenv("PATH", fakeNvim(t))
+	h.press(":Git", "<CR>")
+	if ran != "nvim|-c|Git|-c|only" {
+		t.Fatalf(":Git ran %q", ran)
+	}
+	h.press(":Git blame hub/hub.go", "<CR>")
+	if ran != "nvim|-c|Git blame hub/hub.go|-c|only" {
+		t.Fatalf(":Git blame ran %q", ran)
+	}
+	hasFugitive = func() bool { return false }
+	ran = ""
+	h.press(":Git", "<CR>")
+	if ran != "" || !strings.Contains(h.a.notice, "fugitive") {
+		t.Fatalf("with no fugitive: ran %q, notice %q", ran, h.a.notice)
+	}
+	t.Setenv("PATH", t.TempDir())
+	h.press(":Git", "<CR>")
+	if ran != "" || !strings.Contains(h.a.notice, "nvim is not installed") {
+		t.Fatalf("with no nvim: ran %q, notice %q", ran, h.a.notice)
+	}
+}
+
+// fakeNvim is a PATH with an nvim in it.
+func fakeNvim(t *testing.T) string {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "nvim"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
