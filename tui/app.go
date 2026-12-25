@@ -105,6 +105,8 @@ type App struct {
 	th *Theme
 	// openURL runs the system opener on a URL; tests replace it.
 	openURL func(command ...string) error
+	// runTTY runs a program on the terminal and waits; tests replace it.
+	runTTY func(dir string, command ...string) error
 
 	root *node
 	cur  *Window
@@ -309,6 +311,7 @@ func newApp(s tcell.Screen, c Client) *App {
 		c:           c,
 		th:          newTheme(s.Colors()),
 		openURL:     func(command ...string) error { return exec.Command(command[0], command[1:]...).Start() },
+		runTTY:      runTTY,
 		bufs:        map[string]*Buffer{},
 		threads:     map[string]model.ThreadView{},
 		comps:       map[string]model.Completions{},
