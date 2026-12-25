@@ -812,6 +812,10 @@ func (a *App) goCoordinator() {
 		a.notify("open a workspace first · <leader>w", a.th.Fg3)
 		return
 	}
+	if _, ok := a.threads[model.Coordinator]; !ok {
+		a.notify("this project has no coordinator", a.th.Fg3)
+		return
+	}
 	if w := a.windowOf(model.Coordinator); w != nil {
 		a.cur = w
 		return
@@ -1064,7 +1068,7 @@ func (a *App) jumpBack() {
 
 // cycleThread shows the next or previous thread in the current window.
 func (a *App) cycleThread(d int) {
-	names := append([]string{model.Coordinator}, a.listOrder()...)
+	names := a.allThreads()
 	if len(names) == 0 || a.workspace == "" {
 		return
 	}

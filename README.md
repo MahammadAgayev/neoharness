@@ -105,13 +105,18 @@ Windows.
 ## Start
 
 ```sh
-neoharness
+cd ~/src/demo && neoharness
 ```
 
+It opens the project of the folder, in the session that moved last: the git
+root, or the folder itself without git. The first time it makes the project,
+with one session.
+
 ```
+:open fix-auth          open another session
 :new demo ~/src/demo    create a workspace pinned to a folder, and open it
 :new demo               the same, but pick the folder in a fuzzy picker
-i                       write to the coordinator; <CR> sends, <Esc> goes to Normal
+i                       write to the session; <CR> sends, <Esc> goes to Normal
 <C-w>l                  go to the threads pane; <CR> on a thread opens it, <C-o> goes back
 <leader>pt              pick a thread, in any workspace (<leader> is <Space>)
 <leader>pa              pick an artifact

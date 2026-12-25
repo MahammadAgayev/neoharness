@@ -83,7 +83,7 @@ require("neoharness.agents").setup({ claude = { model = "haiku" } })
 EOF
 tmux new-session -d -s nhe2e -x 160 -y 45
 tmux set -t nhe2e remain-on-exit on
-tmux respawn-pane -k -t nhe2e "env NEOHARNESS_HOME=$T/home neoharness"
+tmux respawn-pane -k -c $T/dir -t nhe2e "env NEOHARNESS_HOME=$T/home neoharness"
 test -S $T/home/hub.sock || echo "NOT the scratch hub — stop here"
 ```
 

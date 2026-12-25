@@ -11,10 +11,10 @@ func todoName(workspace, thread string) string {
 }
 
 // showTodo shows a thread's todo list in the window: the named thread, the
-// one the window shows, or the coordinator.
+// one the window shows, or the one that moved last.
 func (a *App) showTodo(thread string) {
 	if thread == "" {
-		thread = model.Coordinator
+		thread = a.lastThread()
 		if a.cur.Buf.Kind == KindChat {
 			thread = a.cur.Buf.Thread
 		}

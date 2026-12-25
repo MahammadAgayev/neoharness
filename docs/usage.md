@@ -1,5 +1,15 @@
 # Usage
 
+## Projects
+
+`neoharness` opens the project of the folder you run it in: the root of its
+git checkout, or the folder itself without git. Each git worktree is its own
+project. The project's workspace is the one pinned to that folder; the first
+time, neoharness makes it, named after the folder, with one session, `main`.
+
+It starts with one window, on the session that moved last. `<leader>t` opens
+the threads list beside it, and `:open <name>` another session in its place.
+
 ## Workspaces
 
 ```
@@ -22,10 +32,9 @@
   resolved threads do not count. With nothing open, the row says when the
   workspace was last used (`5m ago`, `2h ago`, `3d ago`). Rows keep their
   order.
-- A workspace opens with the coordinator on the left and the threads pane on
-  the right. `<CR>`, `:b` or `:open` from the list opens the thread in the
-  list's place, so the coordinator and the thread share the screen half and
-  half. `<C-o>` there brings the list back.
+- A workspace opens with one window, on the session that moved last.
+  `<CR>`, `:b` or `:open` from the threads list opens the thread in the
+  list's place, so it shares the screen half and half. `<C-o>` there brings the list back.
   `<leader>t` goes to the list, or brings it back in a column of its own.
 - Each pane has a status line at its foot, a bar as in Vim: its name and
   state on the left; for a chat, its queue, branch, model and context on the

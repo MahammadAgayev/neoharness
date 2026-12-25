@@ -32,6 +32,7 @@ import (
 // the UI without a hub.
 type Client interface {
 	Workspaces() ([]model.WorkspaceView, error)
+	OpenFolder(dir string) (model.WorkspaceView, error)
 	CreateWorkspace(name, pin string) error
 	SetFolder(name, pin string) error
 	SetLocal(name, option, agent string) error
@@ -116,6 +117,8 @@ type App struct {
 	cur  *Window
 	bufs map[string]*Buffer
 
+	// dir is the project's folder, which Run opens.
+	dir        string
 	workspaces []model.WorkspaceView
 	workspace  string
 	threads    map[string]model.ThreadView
@@ -292,8 +295,9 @@ type Hub struct {
 	Version func() string
 }
 
-// Run opens the workspace on a terminal and blocks until the user quits.
-func Run(c Client, hub Hub) error {
+// Run opens the project of a folder on a terminal and blocks until the user
+// quits.
+func Run(c Client, hub Hub, dir string) error {
 	s, err := newScreen()
 	if err != nil {
 		return err
@@ -317,6 +321,8 @@ func Run(c Client, hub Hub) error {
 	s.EnableFocus()
 	a := newApp(s, c)
 	a.hub = hub
+	a.dir = dir
+	a.openProject()
 	a.loadConfig(filepath.Join(filepath.Dir(hubapi.SocketPath()), "init.lua"))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -400,7 +406,11 @@ func (a *App) handle(ev tcell.Event) {
 			a.notify("reconnected to the hub", a.th.Run)
 		}
 		a.offline = false
-		a.resync()
+		if a.workspace == "" {
+			a.openProject()
+		} else {
+			a.resync()
+		}
 		a.checkVersion()
 	case evDisconnect:
 		if !a.offline {
@@ -476,6 +486,22 @@ func (a *App) loadWorkspaces() {
 	}
 	a.workspaces = ps
 	a.renderWorkspaces()
+}
+
+// openProject opens the project of a.dir. A hub of an older build does not
+// know the call: the project opens when the hub has restarted.
+func (a *App) openProject() {
+	if a.dir == "" {
+		a.resync()
+		return
+	}
+	v, err := a.c.OpenFolder(a.dir)
+	if err != nil {
+		a.notify(err.Error(), a.th.Alert)
+		return
+	}
+	a.loadWorkspaces()
+	a.enterWorkspace(v.Name)
 }
 
 func (a *App) createWorkspace(name, pin string) {
@@ -621,7 +647,7 @@ func (a *App) apply(u model.Update) {
 }
 
 // dropThread forgets a deleted thread. Windows that showed it show the
-// coordinator instead.
+// session that moved last instead.
 func (a *App) dropThread(name string) {
 	if _, ok := a.threads[name]; !ok {
 		return
@@ -633,7 +659,7 @@ func (a *App) dropThread(name string) {
 	delete(a.comps, b.Name)
 	for _, w := range a.root.windows() {
 		if w.Buf == b {
-			w.show(a.chat(model.Coordinator))
+			w.show(a.lastBuf())
 		}
 		w.forget(b)
 	}
@@ -917,7 +943,7 @@ func (a *App) enterWorkspace(name string) {
 		a.root, a.cur, a.pane = l.root, l.cur, l.pane
 		for _, w := range a.root.windows() {
 			if _, known := a.threads[w.Buf.Thread]; w.Buf.Kind == KindChat && !known {
-				w.show(a.chat(model.Coordinator))
+				w.show(a.lastBuf())
 			}
 		}
 		if !slices.Contains(a.root.windows(), a.cur) {
@@ -930,12 +956,45 @@ func (a *App) enterWorkspace(name string) {
 	a.bufs[a.threadsBuf.Name] = a.threadsBuf
 	a.resync()
 
-	coord := newWindow(a.chat(model.Coordinator))
-	a.pane = newWindow(a.threadsBuf)
-	a.pane.Follow = false
-	a.root = split(true, leaf(coord, 1), leaf(a.pane, 1))
-	a.cur = coord
+	a.pane = nil
+	a.cur = newWindow(a.lastBuf())
+	a.root = leaf(a.cur, 1)
 	a.mode = modeNormal
+}
+
+// lastThread is the open session that moved last, or else the last resolved
+// one; empty when the project has none. A coordinator nobody wrote to is
+// not what the person worked in.
+func (a *App) lastThread() string {
+	better := func(v, than model.ThreadView) bool {
+		if r, s := v.State == model.StateResolved, than.State == model.StateResolved; r != s {
+			return s
+		}
+		if v, s := a.unused(v), a.unused(than); v != s {
+			return s
+		}
+		return v.Since.After(than.Since)
+	}
+	last := ""
+	for _, n := range a.order {
+		if last == "" || better(a.threads[n], a.threads[last]) {
+			last = n
+		}
+	}
+	return last
+}
+
+// unused says a session is a coordinator with an empty chat.
+func (a *App) unused(v model.ThreadView) bool {
+	return v.Role == model.RoleCoordinator && len(a.chat(v.Name).blocks) == 0
+}
+
+// lastBuf is the chat of lastThread, or the list when there is no session.
+func (a *App) lastBuf() *Buffer {
+	if n := a.lastThread(); n != "" {
+		return a.chat(n)
+	}
+	return a.threadsBuf
 }
 
 func (a *App) windowOf(thread string) *Window {
@@ -1566,6 +1625,14 @@ func (a *App) listOrder() []string {
 		}
 	}
 	return append(open, done...)
+}
+
+// allThreads is listOrder with the coordinator first, when there is one.
+func (a *App) allThreads() []string {
+	if _, ok := a.threads[model.Coordinator]; ok {
+		return append([]string{model.Coordinator}, a.listOrder()...)
+	}
+	return a.listOrder()
 }
 
 // --- notices ---

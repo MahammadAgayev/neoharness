@@ -245,7 +245,7 @@ func (a *App) complete(forward bool) {
 					}
 				}
 			default:
-				pool = append([]string{model.Coordinator}, a.listOrder()...)
+				pool = a.allThreads()
 			}
 		}
 		for _, p := range pool {
@@ -440,7 +440,7 @@ func (a *App) exec(line string) {
 			a.order = append(a.order, arg(0))
 			a.renderThreads()
 		}
-		if a.leaveList() {
+		if a.leaveList() || a.pane == nil {
 			a.showThread(arg(0))
 		} else {
 			a.paneThread(arg(0))

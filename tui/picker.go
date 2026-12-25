@@ -171,7 +171,7 @@ func (a *App) closePicker() {
 
 func (a *App) threadItems() []pickItem {
 	var items []pickItem
-	for _, n := range append([]string{model.Coordinator}, a.listOrder()...) {
+	for _, n := range a.allThreads() {
 		v, ok := a.threads[n]
 		if !ok {
 			continue
@@ -487,7 +487,7 @@ func (a *App) pickGrep() {
 		}
 		fold := strings.ToLower(q) == q
 		var items []pickItem
-		for _, n := range append([]string{model.Coordinator}, a.listOrder()...) {
+		for _, n := range a.allThreads() {
 			b := a.chat(n)
 			w := 80
 			if b.linesW > 0 {

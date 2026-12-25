@@ -51,6 +51,14 @@ type fakeClient struct {
 
 func (f *fakeClient) Info() (hubapi.Info, error)                 { return hubapi.Info{Version: f.version}, nil }
 func (f *fakeClient) Workspaces() ([]model.WorkspaceView, error) { return f.workspaces, nil }
+func (f *fakeClient) OpenFolder(dir string) (model.WorkspaceView, error) {
+	for _, w := range f.workspaces {
+		if w.Pin == dir {
+			return w, nil
+		}
+	}
+	return model.WorkspaceView{}, fmt.Errorf("%s is not a folder", dir)
+}
 func (f *fakeClient) CreateWorkspace(name, pin string) error {
 	f.workspaces = append(f.workspaces, model.WorkspaceView{Name: name, Pin: pin})
 	f.threads[name] = []model.ThreadView{{Workspace: name, Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}}
@@ -326,10 +334,20 @@ func (h *neoharness) see(want string) {
 	}
 }
 
+// openDemo opens the demo workspace with the coordinator on the left and the
+// threads list on the right, and the coordinator in focus.
 func (h *neoharness) openDemo() {
 	h.t.Helper()
 	// The cursor starts on the first workspace row.
 	h.press("<CR>")
+	if h.a.workspace == "demo" && h.a.pane == nil {
+		h.a.cur = newWindow(h.a.chat(model.Coordinator))
+		h.a.root = leaf(h.a.cur, 1)
+		coord := h.a.cur
+		h.a.showList()
+		h.a.cur = coord
+		h.a.draw()
+	}
 	if h.a.workspace != "demo" {
 		h.t.Fatalf("workspace = %q, want demo", h.a.workspace)
 	}
@@ -346,9 +364,6 @@ func TestWorkspacesScreenAndOpen(t *testing.T) {
 	h.see("/src/demo")
 	h.see("● 1")
 	h.openDemo()
-	if wins := h.a.root.windows(); len(wins) != 2 || wins[0] != h.a.cur || h.a.cur.Buf.Thread != model.Coordinator || wins[1].Buf.Kind != KindThreads {
-		t.Fatalf("a workspace should open with the coordinator on the left and threads on the right; got %d windows", len(wins))
-	}
 	h.see("split the session store out")
 	h.see("Opened auth-refactor and api-tests.")
 	// The bottom line counts what runs: auth-refactor.
@@ -358,8 +373,8 @@ func TestWorkspacesScreenAndOpen(t *testing.T) {
 func TestNewWorkspaceStartsReadyToWrite(t *testing.T) {
 	h := start(t)
 	h.press(":new solo /tmp", "<CR>")
-	if n := len(h.a.root.windows()); n != 2 || h.a.cur.Buf.Thread != model.Coordinator {
-		t.Fatalf("a new workspace should focus the coordinator beside the threads; got %d windows", n)
+	if n := len(h.a.root.windows()); n != 1 || h.a.cur.Buf.Thread != model.Coordinator {
+		t.Fatalf("a new workspace should focus its session alone; got %d windows", n)
 	}
 	if h.a.mode != modeInsert {
 		t.Fatal("a new workspace should start ready to write")
@@ -367,7 +382,7 @@ func TestNewWorkspaceStartsReadyToWrite(t *testing.T) {
 	h.press("<Esc>")
 	v := model.ThreadView{Workspace: "solo", Name: "first", Role: model.RoleThread, State: model.StateRunning}
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "solo", Thread: v.Name, View: &v})
-	if n := len(h.a.root.windows()); n != 2 || h.a.cur.Buf.Thread != model.Coordinator {
+	if n := len(h.a.root.windows()); n != 1 || h.a.cur.Buf.Thread != model.Coordinator {
 		t.Fatal("a new thread should not open a window or take the focus")
 	}
 }
