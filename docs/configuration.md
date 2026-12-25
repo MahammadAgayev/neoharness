@@ -106,8 +106,8 @@ context is past `neoharness.o.compactwarn` does what `reopen_compact` says:
 A session whose context is past `auto_compact` percent (90 by default)
 compacts by itself before its next turn, so a session or a coordinator that
 runs for a long time goes on without you. It compacts only between turns,
-when a message waits for the session, and never while a permission card or
-a question waits. The transcript says `Context 92% full: compacting first.`,
+when a message waits for the session, and never while a permission card
+waits. The transcript says `Context 92% full: compacting first.`,
 then the message starts the new session from the summary. A session with
 nothing to do does not compact. If the summary fails, the session goes on
 as it is and does not try again until a `/compact` works. Keep

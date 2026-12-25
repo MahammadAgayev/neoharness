@@ -23,7 +23,7 @@ It runs in a project, as Claude Code does: open it in a folder, and it shows the
 
 Also:
 
-- Permission requests and questions show as cards. The command line counts
+- Permission requests show as cards. The command line counts
   what waits for you, `◆ 2 waiting`, and the terminal title shows `◆`. `]q`
   goes to the next one.
 - Normal Vim motions, operators, search, marks, macros, splits and `:`

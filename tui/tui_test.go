@@ -1135,7 +1135,7 @@ func TestThreadsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 		return out
 	}
 	got := strings.Join(rows(), " | ")
-	want := "waiting · 1 | ◆ auth-refactor now | question | ▸ 1 resolved"
+	want := "waiting · 1 | ◆ auth-refactor now | ▸ 1 resolved"
 	if got != want {
 		t.Fatalf("rows = %q\nwant   %q", got, want)
 	}
@@ -3061,46 +3061,20 @@ func TestPopupMarginsAreBlank(t *testing.T) {
 	}
 }
 
-// A question waits in a card above the prompt, as a permission request
-// does, and shows once: its block in the chat comes back after the answer.
-// Writing answers it; <leader>x skips it.
-func TestAQuestionWaitsInACardLikeAPermission(t *testing.T) {
+// A question from an old transcript, from before the ask tool went, shows
+// once in the chat, muted: nothing waits on it.
+func TestAnOldQuestionShowsInTheChatMuted(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	q := "The roadmap has two phases. Which phase first?"
 	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: q}})
-	v := h.a.threads[model.Coordinator]
-	v.State, v.Waiting, v.QuestionID = model.StateWaiting, q, "q1"
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
 	h.press("<Esc>")
 	h.a.draw()
 	if n := strings.Count(h.screen(), "Which phase first?"); n != 1 {
 		t.Fatalf("the question shows %d times:\n%s", n, h.screen())
 	}
-	if strings.Contains(h.screen(), "┃ question") {
-		t.Fatalf("the card does not repeat its kind:\n%s", h.screen())
-	}
-	if strings.Contains(h.screen(), "␣x") {
-		t.Fatalf("the card has no key hints; they are in :help:\n%s", h.screen())
-	}
-	h.press("i", "phase one", "<CR>", "<Esc>")
-	if last := h.hub.sent[len(h.hub.sent)-1]; last != model.Coordinator+": phase one" {
-		t.Fatalf("sent = %q", h.hub.sent)
-	}
-	h.press("<Space>", "x")
-	if len(h.hub.answers) != 1 || h.hub.answers[0] != model.Coordinator+" q1 deny " {
-		t.Fatalf("answers = %q", h.hub.answers)
-	}
-
-	// Answered: the card goes and the block shows in the chat.
-	v.State, v.Waiting, v.QuestionID = model.StateIdle, "", ""
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
-	h.a.draw()
-	if n := strings.Count(h.screen(), "Which phase first?"); n != 1 || strings.Contains(h.screen(), "␣x skip") {
-		t.Fatalf("after the answer:\n%s", h.screen())
-	}
 	if h.fgAt("▎ question") != fgOf(h.a.th.Fg3) || h.fgAt("question") != fgOf(h.a.th.Fg3) {
-		t.Fatal("an answered question no longer waits, so its bar and label leave wait for fg-3")
+		t.Fatal("an old question does not wait, so its bar and label are fg-3")
 	}
 }
 
@@ -3554,18 +3528,13 @@ func TestRecapCommandOpensTheCard(t *testing.T) {
 	}
 }
 
-// A question's options show numbered under it, in the card while it waits
-// and in its block after the answer, once each time; typing a number
-// answers with that option.
-func TestAQuestionShowsItsOptionsNumbered(t *testing.T) {
+// An old question's options show numbered under it, once; the number is
+// muted and the label is in the old block's ink.
+func TestAnOldQuestionShowsItsOptionsNumbered(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	q := "May I assign reviewers?"
 	opts := []string{"suggest only: no one is notified", "assign"}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: q, Options: opts}})
-	v := h.a.threads[model.Coordinator]
-	v.State, v.Waiting, v.QuestionID, v.Options = model.StateWaiting, q, "q1", opts
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: "May I assign reviewers?", Options: opts}})
 	h.press("<Esc>")
 	h.a.draw()
 	for _, want := range []string{"1 suggest only: no one is notified", "2 assign"} {
@@ -3573,36 +3542,7 @@ func TestAQuestionShowsItsOptionsNumbered(t *testing.T) {
 			t.Fatalf("%q shows %d times:\n%s", want, n, h.screen())
 		}
 	}
-	if h.fgAt("1 suggest") != fgOf(h.a.th.Fg3) || h.fgAt("suggest only") != fgOf(h.a.th.Fg) {
-		t.Fatal("the number is muted and the label reads as the choice")
-	}
-
-	v.State, v.Waiting, v.QuestionID, v.Options = model.StateIdle, "", "", nil
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
-	h.a.draw()
-	if n := strings.Count(h.screen(), "2 assign"); n != 1 {
-		t.Fatalf("after the answer the block keeps its options:\n%s", h.screen())
-	}
-	if h.fgAt("suggest only") != fgOf(h.a.th.Fg3) {
-		t.Fatal("an answered question's options leave the text ink")
-	}
-}
-
-// A question that already waits when the TUI opens the workspace shows
-// once, in its card, as one that comes while it is open does.
-func TestAQuestionWaitingAtLoadShowsOnce(t *testing.T) {
-	h := start(t)
-	q := "May I assign reviewers?"
-	for i, v := range h.hub.threads["demo"] {
-		if v.Name == model.Coordinator {
-			v.State, v.Waiting, v.QuestionID, v.Options = model.StateWaiting, q, "q1", []string{"suggest only", "assign"}
-			h.hub.threads["demo"][i] = v
-		}
-	}
-	h.hub.events[model.Coordinator] = append(h.hub.events[model.Coordinator], model.Event{Kind: model.EventAsk, ID: "q1", Text: q, Options: []string{"suggest only", "assign"}})
-	h.openDemo()
-	h.a.draw()
-	if n := strings.Count(h.screen(), q); n != 1 {
-		t.Fatalf("the question shows %d times:\n%s", n, h.screen())
+	if h.fgAt("1 suggest") != fgOf(h.a.th.Fg3) || h.fgAt("suggest only") != fgOf(h.a.th.Fg3) {
+		t.Fatal("an old question's number and options are muted")
 	}
 }

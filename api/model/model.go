@@ -89,7 +89,8 @@ const (
 	EventPermission EventKind = "permission"
 	// EventAnswer is the user's answer to a permission request.
 	EventAnswer EventKind = "answer"
-	// EventAsk is a question the agent asked the user.
+	// EventAsk is a question the agent asked the person, in an old
+	// transcript: the ask tool is gone. Options are its choices.
 	EventAsk EventKind = "ask"
 	// EventProgress is a progress report.
 	EventProgress EventKind = "progress"
@@ -170,8 +171,6 @@ type WaitKind string
 const (
 	// WaitPermission is answered with allow or deny.
 	WaitPermission WaitKind = "permission"
-	// WaitQuestion is answered by writing to the thread, or skipped.
-	WaitQuestion WaitKind = "question"
 	// WaitFailed is a turn that failed; it goes when the thread runs again
 	// or the person dismisses it.
 	WaitFailed WaitKind = "failed"
@@ -284,14 +283,8 @@ type ThreadView struct {
 	// Background is how many tasks the agent runs in the background.
 	Background int `json:"background,omitempty"`
 	// WakeAt is when the thread asked to be woken; zero is never.
-	WakeAt  time.Time `json:"wakeAt,omitzero"`
-	Waiting string    `json:"waiting,omitempty"`
-	// QuestionID names the thread's open question, when Waiting is one: the
-	// person answers it by writing, or skips it with this ID.
-	QuestionID string `json:"questionId,omitempty"`
-	// Options are the choices of the open question; the person answers
-	// with one's number or in their own words.
-	Options    []string    `json:"options,omitempty"`
+	WakeAt     time.Time   `json:"wakeAt,omitzero"`
+	Waiting    string      `json:"waiting,omitempty"`
 	Permission *Permission `json:"permission,omitempty"`
 	Pending    []Event     `json:"pending,omitempty"` // queued, not yet in the transcript
 	// Reply is the start of the last turn's reply; empty while a turn runs,

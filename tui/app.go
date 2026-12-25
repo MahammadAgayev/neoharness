@@ -522,7 +522,6 @@ func (a *App) loadHistory(v model.ThreadView) {
 	}
 	b.settle(v.State == model.StateRunning)
 	b.SetWorking(v.State == model.StateRunning)
-	b.SetAsking(v.QuestionID != "")
 }
 
 func (a *App) apply(u model.Update) {
@@ -664,7 +663,6 @@ func (a *App) onView(v model.ThreadView) {
 	a.chat(v.Name).SetPending(v.Pending)
 	a.chat(v.Name).SetTodos(v.Todos)
 	a.chat(v.Name).SetWorking(v.State == model.StateRunning)
-	a.chat(v.Name).SetAsking(v.QuestionID != "")
 	// A turn makes the recap old news; its next one waits for the next return.
 	if v.State == model.StateRunning {
 		delete(a.recapOpen, a.recapKey(v.Name))
@@ -1190,9 +1188,6 @@ func (a *App) renderThreads() {
 				need = []Span{{"permission · " + v.Permission.Tool, th.Wait}, {"  " + flatten(v.Permission.Detail), th.Fg}}
 			case v.Waiting == "paused":
 				need = []Span{{"paused", th.Wait}, {"  write to continue", th.Fg3}}
-			default:
-				first, _, _ := strings.Cut(plain(v.Waiting), "\n")
-				need = []Span{{"question", th.Wait}, {"  " + first, th.Fg}}
 			}
 		}
 		if need == nil && len(v.Todos) > 0 {

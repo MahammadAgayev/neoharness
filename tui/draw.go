@@ -633,7 +633,7 @@ func bufTitle(b *Buffer) string {
 	return b.Name
 }
 
-// drawFloats draws the permission and question cards over a chat window.
+// drawFloats draws the permission and paused cards over a chat window.
 // card is the box a waiting chat shows above its prompt: its title and
 // rows, and its width. No title, no card.
 func (a *App) card(w *Window) (title string, body [][]Span, bw int) {
@@ -671,32 +671,12 @@ func (a *App) card(w *Window) (title string, body [][]Span, bw int) {
 	case v.Waiting == "paused":
 		title = "paused"
 		body = [][]Span{{{"paused", th.Fg2}}, {{"write to continue", th.Fg3}}}
-	case v.QuestionID != "":
-		// No label: the gold bar and the status line say it is a question.
-		title = "question"
-		rows := renderMarkdown(v.Waiting, bw-2, th, nil)
-		// The question is what the person answers, so it is cut only where
-		// the window ends, leaving the chat a few rows.
-		if n := max(w.rect.H-questionRoom, 1); len(rows) > n {
-			rows = rows[:n]
-			rows[n-1].Spans = append(clone(rows[n-1].Spans), Span{" …", th.Fg3})
-		}
-		for _, l := range rows {
-			body = append(body, append(clone(l.Prefix), l.Spans...))
-		}
-		for _, l := range optionLines(v.Options, bw-2, th, th.Fg, nil) {
-			body = append(body, append(clone(l.Prefix), l.Spans...))
-		}
 	}
 	return title, body, bw
 }
 
 // commandRows is the most rows of a command the card shows.
 const commandRows = 8
-
-// questionRoom is the rows of a window a question card leaves to the rest:
-// the status line, the prompt, the blank rows and a few rows of chat.
-const questionRoom = 9
 
 // drawFloats draws the card in the rows the transcript left for it, just
 // above bottom.

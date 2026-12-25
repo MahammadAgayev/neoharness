@@ -94,7 +94,7 @@ func TestAnotherProjectChangesNothingOnScreen(t *testing.T) {
 		{Kind: model.UpdateThread, Workspace: "ops", Thread: "deploy", View: &v},
 		{Kind: model.UpdateEvent, Workspace: "ops", Thread: "deploy", Event: &model.Event{Kind: model.EventError, Text: "it broke"}},
 		{Kind: model.UpdateEvent, Workspace: "ops", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventNotice, Text: "look", NeedsYou: true}},
-		{Kind: model.UpdateWaits, Waits: []model.Wait{{Workspace: "ops", Thread: "deploy", Kind: model.WaitQuestion, ID: "q", Text: "which one?"}}},
+		{Kind: model.UpdateWaits, Waits: []model.Wait{{Workspace: "ops", Thread: "deploy", Kind: model.WaitPermission, ID: "p", Text: "Bash: make deploy"}}},
 		{Kind: model.UpdateDeleted, Workspace: "ops", Thread: "fix"},
 	} {
 		h.a.apply(u)

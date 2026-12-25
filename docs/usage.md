@@ -66,7 +66,7 @@ resolved sessions, `:resolve` the open ones.
 | idle | nothing to do |
 | running | a turn runs, or messages wait in the queue |
 | background | its turn ended, but work it started runs on, such as a shell or a subagent |
-| waiting | a permission request, a question to you, or the loop guard paused it |
+| waiting | a permission request, or the loop guard paused it |
 | failed | its turn ended in an error, and nothing came after it; the next message clears it |
 | resolved | closed; `:reopen`, or a message from you or the coordinator, brings it back |
 
@@ -103,19 +103,6 @@ resolved sessions, `:resolve` the open ones.
 - Messages sent while a session is busy wait in a queue and show dim at the
   end of the chat. `<CR>` on one sends it now: the running turn stops, and
   the queue goes in the next turn at once.
-- A question waits in a card above the prompt, and the session waits for
-  you. It comes at the end of its turn, after the reply that explains it,
-  and holds one short decision, with two to four numbered options when the
-  answer is one of a few. Asking does not hold the session's turn: it ends,
-  and the question stays, over a restart too. You answer by writing: your
-  next message is the answer, in a new turn, and it may carry a picture.
-  An option's number alone, such as `2`, answers with that option: the
-  session reads `2 · assign`. `<leader>x` skips it: the session hears that
-  you skipped it and goes on without the answer.
-  Once answered, the question shows as a block in the chat. The
-  coordinator's and the other sessions' messages wait behind it, dim; your
-  answer goes first, with them, and `<CR>` on one sends them without an
-  answer, and the question closes.
 - When you come back after 2 minutes or more away, a chat shows its recap
   as dim text just above the todo line and the prompt, `※ recap: …`: where
   the session's work stands, in its own words, as in Claude Code. Away is
@@ -140,7 +127,7 @@ resolved sessions, `:resolve` the open ones.
   `x` on the chat's transcript and `:stop [name]` do the same. The running
   glyph stops and the chat says `Interrupted.`; the agent keeps the work it
   did, and your next message starts a new turn. A permission request is
-  denied and a question closes. Messages queued behind the turn wait,
+  denied. Messages queued behind the turn wait,
   paused, until you write or `<CR>` on one. `<C-c>` in Insert does nothing,
   so a `<C-c>`, or two, typed to leave Insert never stops a turn; `<Esc>`
   never stops one.
@@ -176,10 +163,11 @@ chained command or `rm`, offers no "always".
 
 ## What waits for you
 
-Permission requests, questions and failed turns wait for you. The command
+Permission requests and failed turns wait for you. The command
 line counts them, `◆ 2 waiting`, and the title of the terminal's tab says
 `◆ api` in place of `api`, so you see it from another tab. Nothing else calls
-you.
+you. A session that needs a decision asks it at the end
+of its reply and goes idle; that does not count as waiting.
 
 - `]q` and `[q`, or `:cn` and `:cp`, go to the next or previous one, oldest
   first, and open its session at its card. `<C-o>` goes back.
@@ -187,7 +175,7 @@ you.
   waited. `<CR>` goes to one, `<C-d>` dismisses a failure, and typing filters.
   The list follows the hub while it is open: one that is done stays, muted,
   until you close it.
-- One leaves the list when it is done: answered, skipped, stopped, or the
+- One leaves the list when it is done: answered, dismissed, stopped, or the
   session runs again.
 - `:messages` or `<leader>nh` keeps what the command line said and what
   waited.

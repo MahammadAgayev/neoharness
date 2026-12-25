@@ -11,7 +11,7 @@ import (
 )
 
 // The waits list is Vim's quickfix list for the person's attention: the
-// permissions, questions and failures of this project, oldest first. ]q and
+// permissions and failures of this project, oldest first. ]q and
 // [q, :cn and :cp walk it; :waits, :copen and <leader>pq show it.
 
 func waitKey(w model.Wait) string { return w.Workspace + "\x00" + w.Thread + "\x00" + w.ID }
@@ -82,14 +82,14 @@ func (a *App) jumpWait(i int) {
 	a.notify(fmt.Sprintf("(%d of %d) %s · %s", i+1, len(a.waits), w.Kind, flatten(w.Text)), a.th.Fg3)
 }
 
-// dismissWait drops a failure from the list; a permission or a question is answered.
+// dismissWait drops a failure from the list; a permission is answered.
 func (a *App) dismissWait(key string) {
 	i := a.waitIndex(key)
 	if i < 0 {
 		return
 	}
 	w := a.waits[i]
-	if w.Kind == model.WaitPermission || w.Kind == model.WaitQuestion {
+	if w.Kind == model.WaitPermission {
 		a.notify("answer it in its session: <CR> goes there", a.th.Fg3)
 		return
 	}

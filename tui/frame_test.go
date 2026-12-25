@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -150,28 +149,6 @@ func TestEveryPaneHasTheSameInsetFromItsSeparator(t *testing.T) {
 func boldOf(st tcell.Style) bool {
 	_, _, attr := st.Decompose()
 	return attr&tcell.AttrBold != 0
-}
-
-// A question is what the person answers: the card shows all of it while the
-// window has room, and a blank row parts it from the prompt.
-func TestTheQuestionCardShowsTheWholeQuestionAboveABlankRow(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	var q []string
-	for i := 1; i <= 20; i++ {
-		q = append(q, fmt.Sprintf("- line %d of the question", i))
-	}
-	v := h.a.threads[model.Coordinator]
-	v.State, v.Waiting, v.QuestionID = model.StateWaiting, strings.Join(q, "\n"), "q1"
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
-	h.a.draw()
-	last, prompt := h.rowOf("line 20 of the question"), h.rowOf("› write to coordinator")
-	if h.rowOf("line 1 of the question") < 0 || last < 0 {
-		t.Fatalf("the whole question should show:\n%s", h.screen())
-	}
-	if prompt != last+2 || h.inPane(h.a.cur, last+1) != "" {
-		t.Fatalf("one blank row parts the card from the prompt; rows %d %d:\n%s", last, prompt, h.screen())
-	}
 }
 
 func bgOf(st tcell.Style) tcell.Color {

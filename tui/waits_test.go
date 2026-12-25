@@ -22,7 +22,7 @@ func demoWaits() []model.Wait {
 	at := time.Now().Add(-time.Minute)
 	return []model.Wait{
 		{Workspace: "demo", Thread: "api-tests", Kind: model.WaitPermission, ID: "p1", Text: "Bash: go test ./...", Since: at},
-		{Workspace: "demo", Thread: "auth-refactor", Kind: model.WaitQuestion, ID: "q1", Text: "Which branch?", Since: at.Add(time.Second)},
+		{Workspace: "demo", Thread: "auth-refactor", Kind: model.WaitPermission, ID: "p2", Text: "Edit: auth.go", Since: at.Add(time.Second)},
 	}
 }
 
@@ -96,7 +96,7 @@ func TestWaitsOpensTheListWhereEnterJumpsAndCtrlDDismisses(t *testing.T) {
 	h.press(":waits", "<CR>")
 	h.see("◆ api-tests")
 	h.see("permission · Bash: go test ./...")
-	h.see("question · Which branch?")
+	h.see("permission · Edit: auth.go")
 	h.see("failed · exit status 1")
 	if h.fgAt("✗ api-tests") != fgOf(h.a.th.Alert) {
 		t.Fatal("a failure is in alert")
@@ -146,25 +146,6 @@ func TestTheWaitsListMovesOnlyWhenTheHubDoes(t *testing.T) {
 	}
 }
 
-// A question card starts with the question itself, with no label that only
-// repeats its kind.
-func TestAQuestionCardStartsWithTheQuestion(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.setThread("api-tests", func(v *model.ThreadView) {
-		v.State, v.Waiting, v.QuestionID = model.StateWaiting, "Bump every dependency now?", "q1"
-	})
-	ws := demoWaits()
-	ws[0].Kind = model.WaitQuestion
-	h.setWaits(ws...)
-	h.press("]q")
-	h.a.draw()
-	if strings.Contains(h.screen(), "┃ question") {
-		t.Fatalf("the card has no kind label:\n%s", h.screen())
-	}
-	h.see("┃ Bump every dependency now?")
-}
-
 // The terminal's title names the project, with a ◆ while something in it
 // waits, and is sent only when it changes.
 func TestTheTerminalTitleSaysThatTheProjectWaits(t *testing.T) {
@@ -200,7 +181,7 @@ func TestMessagesKeepsWhatWaited(t *testing.T) {
 	h.see("api-tests: permission · Bash: go test ./...")
 	n := 0
 	for _, l := range h.a.messages {
-		if strings.Contains(spansText(l.Spans), "permission · ") {
+		if strings.Contains(spansText(l.Spans), "permission · Bash: go test") {
 			n++
 		}
 	}
