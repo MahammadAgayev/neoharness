@@ -543,16 +543,14 @@ func (h *Hub) ReadThread(workspaceName, name string, tail int, query string) ([]
 	if tail < 1 || tail > MaxReadTail {
 		return nil, fmt.Errorf("tail must be from 1 to %d", MaxReadTail)
 	}
-	if query == "" {
-		return h.Events(workspaceName, name, tail)
-	}
 	evs, err := h.Events(workspaceName, name, 0)
 	if err != nil {
 		return nil, err
 	}
 	q := strings.ToLower(query)
+	// A tool result is counts for the TUI, not a line a session reads.
 	evs = slices.DeleteFunc(evs, func(e model.Event) bool {
-		return !strings.Contains(strings.ToLower(e.From+" "+e.Tool+" "+e.Detail+" "+e.Text), q)
+		return e.Kind == model.EventToolDone || !strings.Contains(strings.ToLower(e.From+" "+e.Tool+" "+e.Detail+" "+e.Text), q)
 	})
 	return evs[max(len(evs)-tail, 0):], nil
 }

@@ -775,6 +775,37 @@ func TestReadThreadNeedsATailAndFilters(t *testing.T) {
 	}
 }
 
+// A session that reads another gets the events it asked for: results are
+// counts for the TUI, not lines of the transcript.
+func TestReadThreadLeavesOutToolResults(t *testing.T) {
+	f := &fake{}
+	f.script = func(ctx context.Context, req agent.Request) agent.Result {
+		for _, id := range []string{"tu1", "tu2", "tu3"} {
+			req.OnEvent(agent.Event{Kind: agent.KindToolStart, Tool: "Read", ID: id})
+			req.OnEvent(agent.Event{Kind: agent.KindToolDone, ID: id, Output: "x"})
+		}
+		return agent.Result{Text: "done", Tools: 3}
+	}
+	h := newHub(t, f)
+	pinned(t, h, "demo")
+	if err := h.Send("demo", model.User, model.Coordinator, "read"); err != nil {
+		t.Fatal(err)
+	}
+	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	evs, err := h.ReadThread("demo", model.Coordinator, 3, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range evs {
+		if e.Kind == model.EventToolDone {
+			t.Fatalf("read_session got a tool result event: %+v", evs)
+		}
+	}
+	if len(evs) != 3 {
+		t.Fatalf("tail 3 gave %d events", len(evs))
+	}
+}
+
 func TestDeleteStopsTheTurnAndRemovesTheThread(t *testing.T) {
 	ended := make(chan struct{})
 	f := &fake{}
