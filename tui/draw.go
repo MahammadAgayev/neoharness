@@ -57,10 +57,6 @@ func (a *App) draw() {
 	// list is redrawn here rather than after each of them. Its rows fit the
 	// width the layout gives.
 	a.renderThreads()
-	// Its running glyphs pulse and its times age.
-	if a.workspacesShown() {
-		a.renderWorkspaces()
-	}
 	a.bindDiff()
 	for _, w := range a.root.windows() {
 		a.drawWindow(w, w == a.cur)
@@ -622,15 +618,13 @@ func bufTitle(b *Buffer) string {
 		return b.Thread
 	case KindThreads:
 		return "threads"
-	case KindWorkspaces:
-		return "workspaces"
 	case KindMessages:
 		return "messages"
 	case KindHelp:
 		return "help"
 	case KindCost:
 		if b.Workspace == "" {
-			return "cost of every workspace"
+			return "cost of every project"
 		}
 		return "cost"
 	case KindArtifact:

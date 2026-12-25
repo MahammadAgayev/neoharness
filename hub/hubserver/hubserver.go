@@ -31,27 +31,16 @@ func Handler(h *hub.Hub, info hubapi.Info, stop func()) http.Handler {
 	mux.HandleFunc("GET /workspaces", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, h.Workspaces(), nil)
 	})
-	mux.HandleFunc("POST /workspaces", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.NewWorkspace
-		if !decode(w, r, &in) {
-			return
-		}
-		reply(w, nil, h.CreateWorkspace(in.Name, in.Pin))
-	})
 	mux.HandleFunc("POST /open", func(w http.ResponseWriter, r *http.Request) {
 		var in hubapi.Folder
 		if !decode(w, r, &in) {
 			return
 		}
-		v, err := h.OpenFolder(in.Pin)
+		v, err := h.OpenFolder(in.Dir)
 		reply(w, v, err)
 	})
-	mux.HandleFunc("PUT /workspaces/{p}/folder", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.Folder
-		if !decode(w, r, &in) {
-			return
-		}
-		reply(w, nil, h.SetFolder(r.PathValue("p"), in.Pin))
+	mux.HandleFunc("POST /workspaces/{p}/coordinator", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, nil, h.OpenCoordinator(r.PathValue("p")))
 	})
 	mux.HandleFunc("PUT /workspaces/{p}/local", func(w http.ResponseWriter, r *http.Request) {
 		var in hubapi.Local
@@ -59,16 +48,6 @@ func Handler(h *hub.Hub, info hubapi.Info, stop func()) http.Handler {
 			return
 		}
 		reply(w, nil, h.SetLocal(r.PathValue("p"), in.Option, in.Agent))
-	})
-	mux.HandleFunc("DELETE /workspaces/{p}", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, h.DeleteWorkspace(r.PathValue("p")))
-	})
-	mux.HandleFunc("GET /deleted", func(w http.ResponseWriter, r *http.Request) {
-		names, err := h.DeletedWorkspaces()
-		reply(w, names, err)
-	})
-	mux.HandleFunc("POST /workspaces/{p}/restore", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, h.RestoreWorkspace(r.PathValue("p")))
 	})
 	mux.HandleFunc("GET /workspaces/{p}/artifacts", func(w http.ResponseWriter, r *http.Request) {
 		as, err := h.Artifacts(r.PathValue("p"))

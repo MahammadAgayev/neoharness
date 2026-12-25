@@ -82,3 +82,36 @@ func TestProjectOpensWhenAnOlderHubHasRestarted(t *testing.T) {
 		t.Error("the project should open on the reconnect")
 	}
 }
+
+// Another project shares the hub, and this TUI hears of it: nothing on
+// screen may change.
+func TestAnotherProjectChangesNothingOnScreen(t *testing.T) {
+	h := startProject(t, projectFake(time.Now()), "/src/demo")
+	h.press("<Space>t")
+	before := h.screen()
+	v := model.ThreadView{Workspace: "ops", Name: "deploy", Role: model.RoleThread, State: model.StateWaiting, Waiting: "which one?"}
+	for _, u := range []model.Update{
+		{Kind: model.UpdateWorkspace, Workspace: "ops", Summary: &model.WorkspaceView{Name: "ops", Counts: map[model.State]int{model.StateWaiting: 1}}},
+		{Kind: model.UpdateThread, Workspace: "ops", Thread: "deploy", View: &v},
+		{Kind: model.UpdateEvent, Workspace: "ops", Thread: "deploy", Event: &model.Event{Kind: model.EventError, Text: "it broke"}},
+		{Kind: model.UpdateEvent, Workspace: "ops", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventNotice, Text: "look", NeedsYou: true}},
+		{Kind: model.UpdateWaits, Waits: []model.Wait{{Workspace: "ops", Thread: "deploy", Kind: model.WaitQuestion, ID: "q", Text: "which one?"}}},
+		{Kind: model.UpdateDeleted, Workspace: "ops", Thread: "fix"},
+	} {
+		h.a.apply(u)
+		h.a.draw()
+		if got := h.screen(); got != before {
+			t.Fatalf("a %s update of another project changed the screen:\n%s", u.Kind, got)
+		}
+	}
+	h.press("]q")
+	h.see("nothing waits for you")
+}
+
+func TestAnotherProjectsTurnHoldsTheRestart(t *testing.T) {
+	h := startProject(t, projectFake(time.Now()), "/src/demo")
+	h.a.apply(model.Update{Kind: model.UpdateWorkspace, Workspace: "ops", Summary: &model.WorkspaceView{Name: "ops", Counts: map[model.State]int{model.StateRunning: 1}}})
+	if n := h.a.running(); n != 2 {
+		t.Errorf("running = %d, want the turn here and the other project's: they share the hub", n)
+	}
+}

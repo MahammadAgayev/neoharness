@@ -1,7 +1,7 @@
 # AGENTS.md
 
 neoharness is a Go TUI and a background hub, as tmux has a server, that runs
-many Claude Code sessions: a coordinator and threads per workspace, local or
+many Claude Code sessions: a project per folder, its threads and, if wanted, a coordinator, local or
 over ssh.
 
 Read first:
@@ -49,8 +49,8 @@ tcell simulation screen. A bug fix starts with a test that fails without it.
 1. Minimal: names, states, the conversation, the permission and question
    cards, the status line and toasts. Key hints and extra data go in `:help`.
 2. Vim motions and ex commands, not new shortcuts.
-3. Start simple and unfold: a workspace opens as the threads list and the
-   coordinator; a thread shows only when you open it; an artifact opens in
+3. Start simple and unfold: a project opens as one window, on the session
+   that moved last; the threads list shows only when you open it; an artifact opens in
    the window, and `<C-o>` goes back.
 4. A thing shows its own state. No mode labels, except a muted `visual` /
    `v-line`. The cursor follows the Vim mode: a block in Normal and Visual,

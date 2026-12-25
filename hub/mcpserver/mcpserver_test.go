@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -46,7 +48,14 @@ func setup(t *testing.T) (*hub.Hub, *httptest.Server) {
 		t.Fatal(err)
 	}
 	t.Cleanup(h.Close)
-	if err := h.CreateWorkspace("demo", t.TempDir()); err != nil {
+	dir := filepath.Join(t.TempDir(), "demo")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.OpenFolder(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.OpenCoordinator("demo"); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(Handler(h))

@@ -52,7 +52,8 @@ func TestANoticeWaitsWhileYouTypeAndNeedsYouDoesNot(t *testing.T) {
 	if strings.Contains(h.screen(), "Moved the store.") {
 		t.Fatal("a notice should wait while you are in Insert")
 	}
-	h.a.showNotice("ops", model.Event{Text: "needs you · Bash", NeedsYou: true})
+	h.a.cur.show(h.a.chat("auth-refactor"))
+	h.a.showNotice(model.Event{Text: "needs you · Bash", NeedsYou: true})
 	h.a.draw()
 	h.see("needs you · Bash")
 	c.now = c.now.Add(10 * time.Second)
@@ -422,16 +423,5 @@ func TestBackgroundWorkShowsAsItsOwnState(t *testing.T) {
 	h.a.draw()
 	if strings.Count(before, "◌") != strings.Count(h.screen(), "◌") {
 		t.Fatal("the background glyph should not pulse")
-	}
-}
-
-func TestTheWorkspacesListCountsBackgroundWork(t *testing.T) {
-	h := start(t)
-	h.a.workspaces = []model.WorkspaceView{{Name: "busy", Coordinator: model.StateIdle, Counts: map[model.State]int{
-		model.StateRunning: 1, model.StateBackground: 2, model.StateIdle: 1}}}
-	h.a.renderWorkspaces()
-	h.a.draw()
-	if !strings.Contains(h.screen(), "1 running · ◌ 2 background · ○ 1 idle") {
-		t.Fatalf("background comes after running and before idle:\n%s", h.screen())
 	}
 }

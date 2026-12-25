@@ -117,3 +117,23 @@ func holder(ws *space) string {
 	}
 	return last.t.Name
 }
+
+// OpenCoordinator gives a project its coordinator, which it makes the first
+// time.
+func (h *Hub) OpenCoordinator(workspaceName string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ws, err := h.workspace(workspaceName)
+	if err != nil {
+		return err
+	}
+	if _, ok := ws.threads[model.Coordinator]; ok {
+		return nil
+	}
+	dir := ws.p.Pin
+	if dir == "" {
+		return fmt.Errorf("workspace %s has no folder", workspaceName)
+	}
+	_, err = h.addThread(ws, model.Coordinator, model.RoleCoordinator, model.Location{Dir: dir})
+	return err
+}

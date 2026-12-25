@@ -88,5 +88,4 @@ test -S $T/home/hub.sock || echo "NOT the scratch hub — stop here"
   Always check that the scratch socket exists before you type.
 - The scratch hub runs on after the TUI closes. Stop it when you are done:
   `NEOHARNESS_HOME=$T/home neoharness hub stop`.
-- `:new` leaves you in Insert mode.
 - Use `send-keys -l` for text with special characters.

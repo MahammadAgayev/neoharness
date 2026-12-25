@@ -10,8 +10,8 @@ The idea is to keep "human attention" on the most important next thing so our mi
 
 ## Three concepts
 
-- **Workspace**: one piece of work, usually pinned to a folder. Each
-  workspace has a coordinator: a Claude session you write to. It splits your
+- **Project**: a git checkout or a folder. It can have a coordinator: a
+  Claude session that splits your
   request into threads, and sends them corrections and your answers.
 - **Thread**: a separate Claude session that does one task, in a local
   folder or on another machine over ssh. The threads pane shows each thread
@@ -96,11 +96,9 @@ with one session.
 
 ```
 :open fix-auth          open another session
-:new demo ~/src/demo    create a workspace pinned to a folder, and open it
-:new demo               the same, but pick the folder in a fuzzy picker
 i                       write to the session; <CR> sends, <Esc> goes to Normal
-<C-w>l                  go to the threads pane; <CR> on a thread opens it, <C-o> goes back
-<leader>pt              pick a thread, in any workspace (<leader> is <Space>)
+<leader>t               show the threads list; <CR> on a thread opens it, <C-o> goes back
+<leader>pt              pick a thread (<leader> is <Space>)
 <leader>pa              pick an artifact
 :help                   every key and command
 ```
@@ -123,7 +121,7 @@ require("neoharness.agents").setup({ claude = { model = "sonnet" } })
 
 ## Docs
 
-- [Usage](docs/usage.md): workspaces, threads, artifacts, keys, commands
+- [Usage](docs/usage.md): projects, threads, artifacts, keys, commands
 - [Configuration](docs/configuration.md): `init.lua`, environment variables
 - [Architecture](docs/architecture.md): the hub, turns, MCP tools,
   permissions, remote threads, data on disk

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -26,6 +27,22 @@ func (echo) Run(ctx context.Context, req agent.Request) (agent.Result, error) {
 	}
 	req.OnEvent(agent.Event{Kind: agent.KindAssistantText, Text: text})
 	return agent.Result{Text: "ok"}, nil
+}
+
+// openDemo opens a project named demo, with a coordinator.
+func openDemo(t *testing.T, c *hubapi.Client) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "demo")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := c.OpenFolder(dir); err != nil || v.Name != "demo" {
+		t.Fatalf("open = %+v, %v", v, err)
+	}
+	if err := c.OpenCoordinator("demo"); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 // TestClientServerRoundTrip drives the API the way the TUI does: over a real
@@ -56,11 +73,9 @@ func TestClientServerRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := c.CreateWorkspace("demo", t.TempDir()); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.CreateWorkspace("demo", ""); err == nil || err.Error() != `workspace "demo" already exists` {
-		t.Fatalf("duplicate create error = %v", err)
+	dir := openDemo(t, c)
+	if v, err := c.OpenFolder(dir); err != nil || v.Name != "demo" {
+		t.Fatalf("the same folder again = %+v, %v", v, err)
 	}
 	if err := c.OpenThread("demo", "api-tests", "", ""); err != nil {
 		t.Fatal(err)
@@ -96,7 +111,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 		t.Fatalf("workspaces = %+v, %v", ps, err)
 	}
 	vs, err := c.Threads("demo")
-	if err != nil || len(vs) != 2 || vs[0].Name != model.Coordinator {
+	if err != nil || len(vs) != 3 || vs[0].Name != model.Coordinator {
 		t.Fatalf("threads = %+v, %v", vs, err)
 	}
 	evs, err := c.Events("demo", "api-tests", 0)
@@ -137,19 +152,6 @@ func TestClientServerRoundTrip(t *testing.T) {
 	}
 	if m, _ := c.MergeArtifact("demo", "plan", "# Plan\n\nmine\n", "# Plan\n\nold\n", 1); m.Clean || len(m.Conflicts) != 1 {
 		t.Fatalf("conflicting merge = %+v", m)
-	}
-	dir := t.TempDir()
-	if err := c.SetFolder("demo", dir); err != nil {
-		t.Fatal(err)
-	}
-	if ps, _ := c.Workspaces(); ps[0].Pin != dir {
-		t.Fatalf("pin = %q", ps[0].Pin)
-	}
-	if err := c.DeleteWorkspace("demo"); err != nil {
-		t.Fatal(err)
-	}
-	if ps, _ := c.Workspaces(); len(ps) != 0 {
-		t.Fatalf("workspaces after delete = %+v", ps)
 	}
 }
 
@@ -237,9 +239,7 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.CreateWorkspace("demo", t.TempDir()); err != nil {
-		t.Fatal(err)
-	}
+	openDemo(t, c)
 	if ws, err := c.Waits(); err != nil || len(ws) != 1 || ws[0].Kind != model.WaitNext {
 		t.Fatalf("waits = %+v, %v", ws, err)
 	}

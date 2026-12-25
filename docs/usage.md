@@ -10,38 +10,24 @@ time, neoharness makes it, named after the folder, with one session, `main`.
 It starts with one window, on the session that moved last. `<leader>t` opens
 the threads list beside it, and `:open <name>` another session in its place.
 
-## Workspaces
-
 ```
-:new <name> [folder]    create a workspace and open it; no folder opens a folder picker
-:folder [folder]        change the folder; the coordinator moves and keeps its conversation
-:setlocal coordinator=<agent>   this workspace's coordinator runs that agent; threads=<agent> for its threads
+:setlocal coordinator=<agent>   this project's coordinator runs that agent; threads=<agent> for its threads
 :setlocal reopen_compact=ask    a thread the coordinator reopens past compactwarn: compact first, ask you, or off
 :setlocal auto_compact=90       past this context %, a session compacts before its next turn; 0 never
 :setlocal textwidth=90          the widest column of chats and artifacts; 0, the default, is the full width
 :setlocal threads&      back to the config; threads? shows it; no argument shows all
-:workspace [name]       switch; no name opens the picker (also <leader>w)
-:workspaces             the workspaces screen (also <leader>pv)
-:restore [name]         bring back a deleted workspace; no name lists them
 ```
 
-- The workspaces screen shows each workspace's name, folder and open
-  threads, most urgent first: `◆ 1 waiting · ✗ 1 failed · ● 2 running ·
-  ◌ 1 background · ○ 3 idle`. Waiting is gold and failed is red; the rest is dim. The
-  coordinator counts only when it waits, runs or has a notice for you, and
-  resolved threads do not count. With nothing open, the row says when the
-  workspace was last used (`5m ago`, `2h ago`, `3d ago`). Rows keep their
-  order.
-- A workspace opens with one window, on the session that moved last.
-  `<CR>`, `:b` or `:open` from the threads list opens the thread in the
-  list's place, so it shares the screen half and half. `<C-o>` there brings the list back.
-  `<leader>t` goes to the list, or brings it back in a column of its own.
+- `<CR>`, `:b` or `:open` from the threads list opens the thread in the
+  list's place, so it shares the screen half and half. `<C-o>` there brings
+  the list back. `<leader>t` goes to the list, or brings it back in a column
+  of its own.
 - Each pane has a status line at its foot, a bar as in Vim: its name and
   state on the left; for a chat, its queue, branch, model and context on the
   right. The pane with focus has a brighter bar (`StatusLine`), its name in
   bold, and the branch, model and context in their colors; the others have
   a quieter bar (`StatusLineNC`) and dim text. The last
-  row of the screen is the command line, with the workspace, `◆ N waiting`
+  row of the screen is the command line, with the project, `◆ N waiting`
   (the count of the waits list) and how many threads run on its right.
 - The screen holds still. A running thread's `●` turns to `◉` and back
   every 0.8 s, the live tool row spins 4 times a second, and times change
@@ -50,14 +36,6 @@ the threads list beside it, and `:open <name>` another session in its place.
   the `◌` of background work holds still. The
   cursor is a block in Normal and Visual mode and a line in Insert, as in
   Vim, and it does not blink.
-- The folder picker lists "not pinned", the folder you started in, and every
-  folder up to 6 levels below it. Dot folders, `Library` and `node_modules`
-  are skipped.
-- `<Tab>` completes folder paths in `:new`, `:folder` and `:open`.
-- To delete a workspace, press `x` on it in the workspaces screen, or
-  `<C-d>` on it in the workspaces picker, then `y`. This stops its turns and hides it. The data stays on disk, so
-  `:restore` brings it back.
-
 ## Threads
 
 The coordinator usually opens threads. It has no tools to read files, run
@@ -76,7 +54,7 @@ the same events:
 ```
 
 `where` is a folder or `host:dir`; with no `where`, the thread runs in the
-workspace folder. When a brief follows, `where` must look like a path: it
+project folder. When a brief follows, `where` must look like a path: it
 has a `/` or starts with `~` or `.`. A long brief is easier to write in the
 prompt, where `<C-j>` starts a new line. To send a thread a message, write
 in its chat. With no name, a command acts on the thread in the window or on
@@ -214,7 +192,7 @@ A toast that does not need you waits while you are in Insert or on the
 command line, and shows when you leave it. What needs you shows at once,
 except a thread of the open workspace while the threads pane is open: its
 row already says it.
-What needs you, in every workspace, is also in one list, as Vim's
+What needs you is also in one list, as Vim's
 quickfix list, in the order to go through it: permission requests and
 questions, which block a turn, then failed turns and notices that need
 you, then reviews, each oldest first. A review (`✓`) is a thread whose
@@ -226,9 +204,7 @@ the coordinator of the workspace that moved last is there, so a next
 thing is always ready. The command line counts what blocks on you as
 `◆ N waiting`; reviews and places to go are not counted. `]q`
 and `[q`, or `:cn` and `:cp`, go to the next or previous one and open its
-thread at its card, in any workspace. `<C-o>` goes back to the workspace
-the jump left, as it was, until you move in the window it landed in; the
-pickers and `:workspace` jump the same way. `:waits`, `:copen` or
+thread at its card. `<C-o>` goes back. `:waits`, `:copen` or
 `<leader>pq` opens the list as a picker, the focus list: only what you
 can go to, each wait with how long it has waited and its brief, wrapped
 whole beside its name, or under it when the terminal is narrow. It
@@ -275,7 +251,7 @@ while the TUI was closed. `<CR>` opens the row's thread, in its workspace.
 ## Artifacts
 
 Artifacts are markdown documents that agents write for you: plans, designs,
-reports. They belong to the workspace, and every session can read them.
+reports. They belong to the project, and every session can read them.
 
 - `<leader>pa` picks one. `<CR>` on a `◇` line or on an artifact name in a
   chat opens it too. It opens in the current window, and `<C-o>` goes back.
@@ -317,15 +293,12 @@ belongs to the hub, not to a workspace, and only you write it.
 | Keys | What |
 |---|---|
 | `<leader><leader>` `<leader>pb` | pick a buffer (threads and artifacts included) |
-| `<leader>pt` | pick a thread of any workspace (not resolved ones) |
-| `<leader>pl` | pick a thread of this workspace |
+| `<leader>pt` | pick a thread, resolved ones too |
 | `<leader>pa` | pick an artifact |
 | `<leader>f` | your focus |
 | `<leader>ps` | search every transcript |
 | `<leader>pm` | pick a notification and open its thread |
 | `<leader>pq` | the focus list: what to do next |
-| `<leader>w` | pick a workspace |
-| `<leader>pv` | workspaces screen |
 | `<leader>t` | threads pane |
 | `<leader>c` | coordinator |
 | `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in an artifact) / thread / alternate buffer |
@@ -356,9 +329,9 @@ thread prompt asks threads to keep one for work of more than a few steps;
 the coordinator keeps none. `todos = false` in `setup()` turns todo lists
 off (see [configuration](configuration.md)).
 
-`:cost` shows what the workspace cost: in all, today, the last 14 days as
+`:cost` shows what the project cost: in all, today, the last 14 days as
 bars, by thread and by model, and the turns that cost the most. `<CR>` on a
-thread or a turn opens it. `:cost all` adds up every workspace. The days,
+thread or a turn opens it. `:cost all` adds up every project. The days,
 the models and the turns count from when the hub began to log each turn;
 the totals count every turn. Cost shows nowhere else, not on the status
 line.

@@ -63,6 +63,18 @@ func newHub(t *testing.T, f *fake) *Hub {
 	return h
 }
 
+// CreateWorkspace makes a workspace that has only a coordinator, as most
+// tests of the turns use. pin is a folder.
+func (h *Hub) CreateWorkspace(name, pin string) error {
+	h.mu.Lock()
+	_, err := h.create(name, pin)
+	h.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return h.OpenCoordinator(name)
+}
+
 func pinned(t *testing.T, h *Hub, name string) {
 	t.Helper()
 	if err := h.CreateWorkspace(name, t.TempDir()); err != nil {
@@ -102,22 +114,36 @@ func stateIs(t *testing.T, h *Hub, p, name string, s model.State) {
 	eventually(t, name+" to be "+string(s), func() bool { return view(t, h, p, name).State == s })
 }
 
-func TestWorkspaceGetsACoordinator(t *testing.T) {
+func TestAProjectGetsOneCoordinatorOnDemand(t *testing.T) {
 	h := newHub(t, &fake{})
-	pinned(t, h, "demo")
-	vs, _ := h.Threads("demo")
-	if len(vs) != 1 || vs[0].Name != model.Coordinator || vs[0].Role != model.RoleCoordinator {
+	name := openFolder(t, h, t.TempDir())
+	for range 2 {
+		if err := h.OpenCoordinator(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vs, _ := h.Threads(name)
+	if len(vs) != 2 || vs[0].Name != model.Coordinator || vs[0].Role != model.RoleCoordinator || vs[1].Name != firstThread {
 		t.Fatalf("threads = %+v", vs)
 	}
-	if err := h.CreateWorkspace("demo", ""); err == nil {
-		t.Fatal("duplicate workspace should fail")
-	}
-	// Unpinned workspaces still get a coordinator, standing in their own folder.
-	if err := h.CreateWorkspace("loose", ""); err != nil {
+}
+
+func TestADeletedWorkspaceStaysHidden(t *testing.T) {
+	h := newHub(t, &fake{})
+	pinned(t, h, "demo")
+	h.Close()
+	ws, _ := workspace.List()
+	ws[0].Deleted = true
+	if err := workspace.Save(ws[0]); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.OpenThread("loose", model.User, "x", "", ""); err == nil {
-		t.Fatal("a thread in an unpinned workspace needs a location")
+	h2, err := New(h.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h2.Close()
+	if len(h2.Workspaces()) != 0 {
+		t.Fatal("a restart brought the deleted workspace back")
 	}
 }
 
@@ -980,71 +1006,6 @@ func TestCompactStartsANewSessionFromASummary(t *testing.T) {
 	}
 }
 
-func TestSetFolderMovesTheCoordinator(t *testing.T) {
-	f := &fake{}
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	h.Send("demo", model.User, model.Coordinator, "one")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-
-	if err := h.SetFolder("demo", "/no/such/folder"); err == nil {
-		t.Fatal("a missing folder should fail")
-	}
-	dir := t.TempDir()
-	if err := h.SetFolder("demo", dir); err != nil {
-		t.Fatal(err)
-	}
-	if ws := h.Workspaces(); ws[0].Pin != dir {
-		t.Fatalf("pin = %q", ws[0].Pin)
-	}
-	h.Send("demo", model.User, model.Coordinator, "two")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	r := f.requests()
-	if r[1].Cwd != dir || !r[1].Resume || r[1].Conversation != r[0].Conversation {
-		t.Fatalf("the coordinator should run in the new folder and keep its session: %+v", r[1])
-	}
-	if err := h.OpenThread("demo", model.User, "api", "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if v := view(t, h, "demo", "api"); v.Location.Dir != dir {
-		t.Fatalf("a new thread opened in %q", v.Location.Dir)
-	}
-}
-
-func TestDeleteWorkspaceHidesItAndStopsTurns(t *testing.T) {
-	f := &fake{}
-	f.script = func(ctx context.Context, req agent.Request) agent.Result {
-		<-ctx.Done()
-		return agent.Result{ExitCode: 1}
-	}
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	h.Send("demo", model.User, model.Coordinator, "work")
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
-	if err := h.DeleteWorkspace("demo"); err != nil {
-		t.Fatal(err)
-	}
-	if len(h.Workspaces()) != 0 {
-		t.Fatal("a deleted workspace is still listed")
-	}
-	h.Close()
-	ws, _ := workspace.List()
-	if len(ws) != 1 || !ws[0].Deleted {
-		t.Fatalf("the data should stay, marked deleted: %+v", ws)
-	}
-	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer h2.Close()
-	if len(h2.Workspaces()) != 0 {
-		t.Fatal("a restart brought the deleted workspace back")
-	}
-	if err := h2.CreateWorkspace("demo", ""); err == nil || !strings.Contains(err.Error(), "deleted") {
-		t.Fatalf("reusing the name: %v", err)
-	}
-}
-
 func TestSendNowInterruptsTheTurn(t *testing.T) {
 	for _, c := range []struct{ started, queued bool }{{true, false}, {false, false}, {true, true}} {
 		started, queued := c.started, c.queued
@@ -1419,42 +1380,6 @@ func TestContextFollowsTheTurn(t *testing.T) {
 	}
 }
 
-func TestRestoreWorkspaceBringsItsThreadsBack(t *testing.T) {
-	f := &fake{}
-	f.script = func(ctx context.Context, req agent.Request) agent.Result { return agent.Result{Text: "ok"} }
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "remember this"); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if err := h.DeleteWorkspace("demo"); err != nil {
-		t.Fatal(err)
-	}
-	if names, _ := h.DeletedWorkspaces(); strings.Join(names, ",") != "demo" {
-		t.Fatalf("deleted = %q", names)
-	}
-	if err := h.RestoreWorkspace("nope"); err == nil {
-		t.Fatal("restoring a name that was never deleted should fail")
-	}
-	if err := h.RestoreWorkspace("demo"); err != nil {
-		t.Fatal(err)
-	}
-	if len(h.Workspaces()) != 1 {
-		t.Fatal("the restored workspace should be listed")
-	}
-	evs, err := h.Events("demo", model.Coordinator, 0)
-	if err != nil || len(evs) == 0 || evs[0].Text != "remember this" {
-		t.Fatalf("the transcript should come back: %v %+v", err, evs)
-	}
-	if err := h.RestoreWorkspace("demo"); err == nil {
-		t.Fatal("restoring a live workspace should fail")
-	}
-	if names, _ := h.DeletedWorkspaces(); len(names) != 0 {
-		t.Fatalf("nothing is deleted now, got %q", names)
-	}
-}
-
 func TestALostConversationStartsANewOne(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
@@ -1606,33 +1531,6 @@ func TestContextWindowSettingCapsTheModelsWindow(t *testing.T) {
 			t.Errorf("model %d, setting %d: window %d, want %d", tc.model, tc.setting, got, tc.want)
 		}
 		h.Close()
-	}
-}
-
-func TestRestoreSaysATurnWasStoppedByTheDelete(t *testing.T) {
-	seen := make(chan struct{}, 1)
-	f := &fake{}
-	f.script = func(ctx context.Context, req agent.Request) agent.Result {
-		seen <- struct{}{}
-		<-ctx.Done()
-		return agent.Result{ExitCode: -1}
-	}
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "go"); err != nil {
-		t.Fatal(err)
-	}
-	<-seen
-	if err := h.DeleteWorkspace("demo"); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.RestoreWorkspace("demo"); err != nil {
-		t.Fatal(err)
-	}
-	evs, _ := h.Events("demo", model.Coordinator, 0)
-	last := evs[len(evs)-1]
-	if last.Kind != model.EventError || !strings.Contains(last.Text, "workspace was deleted") {
-		t.Fatalf("last event = %+v", last)
 	}
 }
 

@@ -3,8 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -30,9 +28,7 @@ type fakeClient struct {
 	briefs     []string
 	resolved   []string
 	deleted    []string
-	folders    []string
 	locals     []string
-	gone       []string
 	docs       map[string]string
 	arts       []model.Artifact
 	many       func(query string) []string
@@ -59,30 +55,8 @@ func (f *fakeClient) OpenFolder(dir string) (model.WorkspaceView, error) {
 	}
 	return model.WorkspaceView{}, fmt.Errorf("%s is not a folder", dir)
 }
-func (f *fakeClient) CreateWorkspace(name, pin string) error {
-	f.workspaces = append(f.workspaces, model.WorkspaceView{Name: name, Pin: pin})
-	f.threads[name] = []model.ThreadView{{Workspace: name, Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}}
-	return nil
-}
-func (f *fakeClient) SetFolder(name, pin string) error {
-	f.folders = append(f.folders, name+"="+pin)
-	return nil
-}
 func (f *fakeClient) SetLocal(name, option, agent string) error {
 	f.locals = append(f.locals, name+":"+option+"="+agent)
-	return nil
-}
-func (f *fakeClient) DeleteWorkspace(name string) error {
-	f.gone = append(f.gone, name)
-	return nil
-}
-func (f *fakeClient) DeletedWorkspaces() ([]string, error) { return slices.Clone(f.gone), nil }
-func (f *fakeClient) RestoreWorkspace(name string) error {
-	if !slices.Contains(f.gone, name) {
-		return fmt.Errorf("no deleted workspace %q", name)
-	}
-	f.gone = slices.DeleteFunc(f.gone, func(n string) bool { return n == name })
-	f.workspaces = append(f.workspaces, model.WorkspaceView{Name: name})
 	return nil
 }
 func (f *fakeClient) Threads(p string) ([]model.ThreadView, error) { return f.threads[p], nil }
@@ -235,6 +209,8 @@ func start(t *testing.T) *neoharness {
 	s.SetSize(120, 36)
 	f := newFake()
 	h := &neoharness{t: t, a: newApp(s, f), s: s, hub: f}
+	h.a.dir = "/src/demo"
+	h.a.openProject()
 	h.a.draw()
 	return h
 }
@@ -334,57 +310,16 @@ func (h *neoharness) see(want string) {
 	}
 }
 
-// openDemo opens the demo workspace with the coordinator on the left and the
-// threads list on the right, and the coordinator in focus.
+// openDemo loads the project as the fake hub has it now, and shows the coordinator on the left and the threads list on the
+// right, with the coordinator in focus.
 func (h *neoharness) openDemo() {
 	h.t.Helper()
-	// The cursor starts on the first workspace row.
-	h.press("<CR>")
-	if h.a.workspace == "demo" && h.a.pane == nil {
-		h.a.cur = newWindow(h.a.chat(model.Coordinator))
-		h.a.root = leaf(h.a.cur, 1)
-		coord := h.a.cur
-		h.a.showList()
-		h.a.cur = coord
-		h.a.draw()
-	}
-	if h.a.workspace != "demo" {
-		h.t.Fatalf("workspace = %q, want demo", h.a.workspace)
-	}
-}
-
-func TestWorkspacesScreenAndOpen(t *testing.T) {
-	h := start(t)
-	// An even pulse phase draws the running glyph as ●.
-	now := time.Unix(0, int64(phase(time.Now(), pulseEvery)/2*2)*int64(pulseEvery))
-	h.a.now = func() time.Time { return now }
+	h.a.openProject()
+	coord := newWindow(h.a.chat(model.Coordinator))
+	h.a.root, h.a.cur, h.a.pane = leaf(coord, 1), coord, nil
+	h.a.showList()
+	h.a.cur = coord
 	h.a.draw()
-	h.see("workspaces")
-	h.see("demo")
-	h.see("/src/demo")
-	h.see("● 1")
-	h.openDemo()
-	h.see("split the session store out")
-	h.see("Opened auth-refactor and api-tests.")
-	// The bottom line counts what runs: auth-refactor.
-	h.see("● 1")
-}
-
-func TestNewWorkspaceStartsReadyToWrite(t *testing.T) {
-	h := start(t)
-	h.press(":new solo /tmp", "<CR>")
-	if n := len(h.a.root.windows()); n != 1 || h.a.cur.Buf.Thread != model.Coordinator {
-		t.Fatalf("a new workspace should focus its session alone; got %d windows", n)
-	}
-	if h.a.mode != modeInsert {
-		t.Fatal("a new workspace should start ready to write")
-	}
-	h.press("<Esc>")
-	v := model.ThreadView{Workspace: "solo", Name: "first", Role: model.RoleThread, State: model.StateRunning}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "solo", Thread: v.Name, View: &v})
-	if n := len(h.a.root.windows()); n != 1 || h.a.cur.Buf.Thread != model.Coordinator {
-		t.Fatal("a new thread should not open a window or take the focus")
-	}
 }
 
 func TestInsertSendsToTheFocusedThread(t *testing.T) {
@@ -602,46 +537,6 @@ func TestPermissionCardShowsTheScopeOfAlways(t *testing.T) {
 	h.see("git push --force")
 	if strings.Contains(h.screen(), "always") {
 		t.Errorf("a call with no scope should offer no always:\n%s", h.screen())
-	}
-}
-
-func TestNewWorkspaceFolder(t *testing.T) {
-	tmp := t.TempDir()
-	for _, d := range []string{"alpha", "beta/inner", ".hidden"} {
-		if err := os.MkdirAll(filepath.Join(tmp, d), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Chdir(tmp)
-	t.Setenv("HOME", tmp)
-	t.Setenv("USERPROFILE", tmp) // home on Windows
-	h := start(t)
-	last := func() model.WorkspaceView { return h.hub.workspaces[len(h.hub.workspaces)-1] }
-
-	h.press(":new x "+tmp+"/al", "<Tab>", "<CR>", "<Esc>")
-	if p := last(); p.Name != "x" || p.Pin != filepath.Join(tmp, "alpha") {
-		t.Fatalf("<Tab> should complete the folder; got %+v", p)
-	}
-
-	h.press(":new y alpha", "<CR>", "<Esc>")
-	if p := last(); p.Name != "y" || p.Pin != filepath.Join(tmp, "alpha") {
-		t.Fatalf("a relative folder should be made absolute here; got %+v", p)
-	}
-
-	h.press(":new z", "<CR>")
-	if h.a.mode != modePicker {
-		t.Fatalf(":new without a folder should open the folder picker; mode %v", h.a.mode)
-	}
-	h.see("not pinned")
-	h.see(filepath.FromSlash("~/beta"))
-	if strings.Contains(h.screen(), ".hidden") {
-		t.Fatal("the folder picker should hide dot folders")
-	}
-	h.press("inner")
-	h.see(filepath.FromSlash("~/beta/inner"))
-	h.press("<BS>", "<BS>", "<BS>", "<BS>", "<BS>", "<CR>")
-	if p := last(); p.Name != "z" || p.Pin != "" {
-		t.Fatalf("the first choice should create an unpinned workspace; got %+v", p)
 	}
 }
 
@@ -1223,72 +1118,6 @@ func TestSetlocalChoosesTheWorkspacesAgents(t *testing.T) {
 	}
 }
 
-func TestChangeFolderAndDeleteWorkspace(t *testing.T) {
-	tmp := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(tmp, "other"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(tmp)
-	h := start(t)
-	h.openDemo()
-
-	h.press(":folder other", "<CR>")
-	sep := string(filepath.Separator)
-	h.press(":folder", "<CR>", "1"+sep+"other", "<CR>")
-	if len(h.hub.folders) != 2 || !strings.HasSuffix(h.hub.folders[0], sep+"other") || !strings.HasSuffix(h.hub.folders[1], sep+"other") {
-		t.Fatalf("folders = %q, want twice .../other", h.hub.folders)
-	}
-
-	h.press("<Space>w", "demo", "<C-d>")
-	h.see("delete the workspace demo and stop its threads? y/n")
-	h.press("y")
-	if strings.Join(h.hub.gone, " ") != "demo" {
-		t.Fatalf("gone = %q", h.hub.gone)
-	}
-	h.a.apply(model.Update{Kind: model.UpdateDeleted, Workspace: "demo"})
-	h.a.draw()
-	if h.a.workspace != "" || len(h.a.workspaces) != 0 {
-		t.Fatalf("still in %q, list %+v", h.a.workspace, h.a.workspaces)
-	}
-	h.see("workspaces")
-	h.see("demo deleted · :restore demo brings it back")
-}
-
-func TestXDeletesWorkspaceOnScreen(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.press("<Space>pv", "gg", "x")
-	if h.a.notice != "" {
-		t.Fatalf("x on a header row asked %q", h.a.notice)
-	}
-	h.press("G", "x")
-	h.see("delete the workspace demo and stop its threads? y/n")
-	h.press("n")
-	if len(h.hub.gone) != 0 {
-		t.Fatalf("n should keep the workspace; gone = %q", h.hub.gone)
-	}
-	h.press("x", "y")
-	if strings.Join(h.hub.gone, " ") != "demo" {
-		t.Fatalf("gone = %q", h.hub.gone)
-	}
-}
-
-func TestRestoreWorkspace(t *testing.T) {
-	h := start(t)
-	h.press(":restore", "<CR>")
-	h.see("no deleted workspaces")
-	h.hub.gone = []string{"old"}
-	h.press(":restore", "<CR>")
-	h.see("deleted: old · :restore <name>")
-	h.press(":restore nope", "<CR>")
-	h.see("no deleted workspace \"nope\"")
-	h.press(":restore old", "<CR>")
-	h.see("old restored")
-	if !slices.ContainsFunc(h.a.workspaces, func(p model.WorkspaceView) bool { return p.Name == "old" }) {
-		t.Fatal("the restored workspace should be in the list")
-	}
-}
-
 func TestThreadsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 	h := start(t)
 	h.openDemo()
@@ -1336,15 +1165,13 @@ func TestEnterOnAQueuedMessageSendsItNow(t *testing.T) {
 	}
 }
 
-func TestGoToWorkspacesAndCoordinator(t *testing.T) {
+func TestGoToTheCoordinator(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>", "<Space>c")
 	if h.a.cur.Buf.Thread != model.Coordinator {
 		t.Fatalf("<leader>c showed %q", h.a.cur.Buf.Thread)
 	}
-	h.press("<Space>pv")
-	h.see("workspaces")
 }
 
 func TestThreadsPicker(t *testing.T) {
@@ -1360,42 +1187,12 @@ func TestThreadsPicker(t *testing.T) {
 	}
 }
 
-func TestThreadsPickerSpansWorkspaces(t *testing.T) {
-	h := start(t)
-	h.hub.CreateWorkspace("ops", "")
-	h.hub.threads["ops"] = append(h.hub.threads["ops"],
-		model.ThreadView{Workspace: "ops", Name: "git-init", Role: model.RoleThread, State: model.StateIdle},
-		model.ThreadView{Workspace: "ops", Name: "old-work", Role: model.RoleThread, State: model.StateResolved})
-	h.a.loadWorkspaces()
-	h.openDemo()
-	h.press("<Esc>", "<Space>pt")
-	var labels []string
-	for _, it := range h.a.picker.items {
-		labels = append(labels, it.label)
-	}
-	if got := strings.Join(labels, "|"); got != "demo · coordinator|demo · auth-refactor|demo · api-tests|ops · coordinator|ops · git-init" {
-		t.Fatalf("threads picker = %s; want the open workspace first and no resolved thread", got)
-	}
-	h.press("git", "<CR>")
-	if h.a.workspace != "ops" || h.a.cur.Buf.Thread != "git-init" {
-		t.Fatalf("<CR> opened %q · %q", h.a.workspace, h.a.cur.Buf.Thread)
-	}
-
-	h.press("<Esc>", "<Space>pl")
-	if h.a.picker == nil || len(h.a.picker.items) != 3 || h.a.picker.items[2].label != "old-work" {
-		t.Fatalf("<leader>pl should list the open workspace's threads, resolved too: %+v", h.a.picker)
-	}
-}
-
 func TestMessagesPickerOpensTheThread(t *testing.T) {
 	h := start(t)
-	h.hub.CreateWorkspace("ops", "")
-	h.hub.threads["ops"] = append(h.hub.threads["ops"], model.ThreadView{Workspace: "ops", Name: "git-init", Role: model.RoleThread, State: model.StateIdle})
-	h.a.loadWorkspaces()
 	h.openDemo()
 	h.hub.journal = []model.JournalEntry{
 		{Seq: 3, At: time.Now(), Workspace: "demo", Thread: "api-tests", Kind: model.JournalFailed, Text: "tests failed"},
-		{Seq: 2, At: time.Now(), Workspace: "ops", Thread: "git-init", Kind: model.JournalStarted},
+		{Seq: 2, At: time.Now(), Workspace: "demo", Thread: "auth-refactor", Kind: model.JournalStarted},
 		{Seq: 1, At: time.Now(), Workspace: "ops", Thread: "git-init", Kind: model.JournalFailed, Text: "the agent failed"},
 	}
 
@@ -1403,13 +1200,13 @@ func TestMessagesPickerOpensTheThread(t *testing.T) {
 	if h.a.picker == nil || h.a.picker.title != "messages" {
 		t.Fatal("<leader>pm should open the messages picker")
 	}
-	// Newest first, and only what is news.
-	if items := h.a.picker.items; len(items) != 2 || items[0].label != "demo · api-tests" || items[1].label != "ops · git-init" || !strings.HasSuffix(items[1].detail, "  the agent failed") {
+	// Only what is news, and only of this project.
+	if items := h.a.picker.items; len(items) != 1 || items[0].label != "api-tests" || !strings.HasSuffix(items[0].detail, "  tests failed") {
 		t.Fatalf("items = %+v", items)
 	}
-	h.press("ops", "<CR>")
-	if h.a.workspace != "ops" || h.a.cur.Buf.Thread != "git-init" {
-		t.Fatalf("<CR> opened %q · %q", h.a.workspace, h.a.cur.Buf.Thread)
+	h.press("<CR>")
+	if h.a.cur.Buf.Thread != "api-tests" {
+		t.Fatalf("<CR> opened %q", h.a.cur.Buf.Thread)
 	}
 }
 
@@ -1656,6 +1453,7 @@ func TestFramesSendOnlyWhatChangedAndTheCursorIsDrawn(t *testing.T) {
 	sim.SetSize(120, 36)
 	s := &counting{SimulationScreen: sim}
 	h := &neoharness{t: t, a: newApp(s, newFake()), s: sim, hub: nil}
+	h.a.dir = "/src/demo"
 	h.a.draw()
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>")
@@ -2965,10 +2763,10 @@ neoharness.keymap.del("n", "<C-d>")
 neoharness.hl("Iris", { fg = "#ff0000", bold = true })
 neoharness.keymap.set("c", "jk", "<Esc>")
 `, "init.lua", false)
-	if _, ok := h.a.binds[",w"]; !ok {
+	if _, ok := h.a.binds[",c"]; !ok {
 		t.Fatal("the default <leader> maps should move to the new leader")
 	}
-	if _, ok := h.a.binds["<Space>w"]; ok {
+	if _, ok := h.a.binds["<Space>c"]; ok {
 		t.Fatal("<Space>w should be gone with leader ,")
 	}
 	if _, ok := h.a.binds["<C-d>"]; ok {
@@ -3009,7 +2807,7 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 	if !strings.Contains(h2.a.notice, "init.lua") {
 		t.Fatalf("a Lua error should give a notice, got %q", h2.a.notice)
 	}
-	if _, ok := h2.a.binds["<Space>w"]; !ok {
+	if _, ok := h2.a.binds["<Space>c"]; !ok {
 		t.Fatal("a broken config keeps the default maps")
 	}
 }
@@ -3289,25 +3087,6 @@ func TestThreadsListShowsHowLongAThreadRuns(t *testing.T) {
 	}
 }
 
-func TestWorkspaceKeepsItsSplits(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.press("<C-w>", "v")
-	n := len(h.a.root.windows())
-	h.press("<Space>", "p", "v")
-	if len(h.a.root.windows()) != 1 {
-		t.Fatal("<leader>pv should show the workspaces screen")
-	}
-	if l := h.a.line(h.a.cur); l.Item != "demo" {
-		t.Fatalf("the workspaces screen should start on the workspace you left, on %q", l.Item)
-	}
-	h.openDemo()
-	if got := len(h.a.root.windows()); got != n {
-		t.Fatalf("opening the workspace again should keep its %d windows, got %d", n, got)
-	}
-	h.a.draw()
-}
-
 func TestPlainWordArtifactsLinkOnlyInCode(t *testing.T) {
 	h := start(t)
 	h.openDemo()
@@ -3459,75 +3238,6 @@ func TestMouseClickFocusesAWindow(t *testing.T) {
 	}
 }
 
-// TestUTakesTheLastMessageBack: u with an empty prompt is Esc in Claude
-// Code. The person's last message comes back to the prompt while the agent
-// has not answered it: a queued one leaves the queue, and a running turn
-// stops.
-// TestThreadsOfOtherWorkspacesToast: a question, a permission request, a
-// finished turn or an error reaches you from any workspace, not only the
-// open one.
-func TestThreadsOfOtherWorkspacesToast(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	view := func(state model.State, waiting string) {
-		h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "ops", Thread: "git-init",
-			View: &model.ThreadView{Workspace: "ops", Name: "git-init", Role: model.RoleThread, State: state, Waiting: waiting}})
-	}
-	last := func() *toast {
-		if len(h.a.toasts) == 0 {
-			t.Fatal("no toast")
-		}
-		return h.a.toasts[len(h.a.toasts)-1]
-	}
-	view(model.StateRunning, "")
-	if len(h.a.toasts) != 0 {
-		t.Fatalf("toasts = %d: a thread seen first, running, is no news", len(h.a.toasts))
-	}
-	view(model.StateIdle, "")
-	h.turnEnd("ops", "git-init", model.LevelNotice)
-	if tt := last(); tt.workspace != "ops" || tt.thread != "git-init" || tt.body != "finished a turn" {
-		t.Fatalf("finished toast = %+v", tt)
-	}
-	view(model.StateWaiting, "which branch?")
-	if tt := last(); tt.body != "asks: which branch?" || !tt.until.IsZero() {
-		t.Fatalf("waiting toast = %+v", tt)
-	}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "ops", Thread: "git-init", Event: &model.Event{Kind: model.EventError, Text: "the agent failed"}})
-	if tt := last(); tt.workspace != "ops" || tt.body != "the agent failed" {
-		t.Fatalf("error toast = %+v", tt)
-	}
-}
-
-// The reply says what a turn just did.
-func TestAFinishedTurnElsewhereToastsItsReply(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	view := func(state model.State) {
-		h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "ops", Thread: "api",
-			View: &model.ThreadView{Workspace: "ops", Name: "api", Role: model.RoleThread, State: state}})
-	}
-	text := func(s string) {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "ops", Thread: "api", Event: &model.Event{Kind: model.EventText, Text: s}})
-	}
-	view(model.StateRunning)
-	text("Looking at it.")
-	text("Partly. Renaming makes sense.\n\nWhy rename: ...")
-	view(model.StateIdle)
-	h.turnEnd("ops", "api", model.LevelNotice)
-	tt := h.a.toasts[len(h.a.toasts)-1]
-	if tt.body != "Partly. Renaming makes sense." || tt.life < 6*time.Second {
-		t.Fatalf("toast = %q for %v, want the reply's first line for longer than in the open workspace", tt.body, tt.life)
-	}
-
-	// A turn with no reply does not show the last turn's reply.
-	view(model.StateRunning)
-	view(model.StateIdle)
-	h.turnEnd("ops", "api", model.LevelNotice)
-	if tt := h.a.toasts[len(h.a.toasts)-1]; tt.body != "finished a turn" {
-		t.Fatalf("toast = %q, want no old reply", tt.body)
-	}
-}
-
 // Each group says how many threads it holds, so a look tells how the work
 // stands.
 func TestThreadGroupsShowTheirCount(t *testing.T) {
@@ -3652,20 +3362,7 @@ func TestMouseWheelMovesTheWindowUnderIt(t *testing.T) {
 	}
 }
 
-func TestWorkspacePickerShowsWhatWaits(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.a.apply(model.Update{Kind: model.UpdateWorkspace, Workspace: "ops", Summary: &model.WorkspaceView{
-		Name: "ops", Counts: map[model.State]int{model.StateRunning: 2}, Coordinator: model.StateWaiting}})
-	h.press("<Esc>", "<Space>w")
-	for _, it := range h.a.picker.items {
-		if it.label == "ops" && (it.glyph.Text != stateGlyph(model.StateWaiting) || it.detail != "not pinned · 2 running · 1 waiting") {
-			t.Fatalf("ops shows %q %q, want the waiting glyph and both counts", it.glyph.Text, it.detail)
-		}
-	}
-}
-
-func TestToastsSayTheirWorkspaceInMessages(t *testing.T) {
+func TestToastsStayInMessages(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	// The open board shows a waiting thread as its row; the notice is for
@@ -3676,11 +3373,10 @@ func TestToastsSayTheirWorkspaceInMessages(t *testing.T) {
 	v.Waiting = "Which branch?"
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
-	// This workspace is on the command line; the toast names only the thread.
 	h.see("◆ api-tests")
 	h.see("asks: Which branch?")
 	h.press("<Esc>", ":messages", "<CR>")
-	h.see("demo · api-tests: asks: Which branch?")
+	h.see("api-tests: asks: Which branch?")
 }
 
 func TestAtSearchesAFolderWithManyFiles(t *testing.T) {
@@ -3823,15 +3519,14 @@ func TestQuietThreadsToastOnlyWhenTheyWait(t *testing.T) {
 	h.see("asks: Which branch?")
 }
 
-// TestCoordinatorNoticesFromAnyWorkspace: a notice shows with its workspace,
-// even from one that is not open; one that needs the person stays.
-func TestCoordinatorNoticesFromAnyWorkspace(t *testing.T) {
+// A notice of the coordinator shows while its chat is not on screen, and one
+// that needs the person stays.
+func TestCoordinatorNotices(t *testing.T) {
 	h := start(t)
-	h.openDemo()
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "other", Thread: model.Coordinator,
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator,
 		Event: &model.Event{Kind: model.EventNotice, Text: "json needs your pick of format", NeedsYou: true}})
 	h.a.draw()
-	h.see("other · coordinator")
+	h.see("↗ coordinator")
 	h.see("json needs your pick of format")
 	h.a.pruneToasts()
 	if len(h.a.toasts) != 1 || !h.a.toasts[0].until.IsZero() {

@@ -32,7 +32,9 @@ func (a *App) loadWaits() {
 }
 
 func (a *App) setWaits(ws []model.Wait) {
-	a.waits = ws
+	a.waits = slices.DeleteFunc(ws, func(w model.Wait) bool {
+		return w.Workspace != a.workspace && w.Workspace != model.HubScope
+	})
 	a.followWaits()
 }
 

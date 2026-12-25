@@ -39,10 +39,6 @@ func SocketPath() string {
 
 // Request bodies, shared with the server.
 type (
-	NewWorkspace struct {
-		Name string `json:"name"`
-		Pin  string `json:"pin,omitempty"`
-	}
 	NewThread struct {
 		Name     string `json:"name"`
 		Brief    string `json:"brief,omitempty"`
@@ -56,7 +52,7 @@ type (
 		Now bool `json:"now,omitempty"`
 	}
 	Folder struct {
-		Pin string `json:"pin"`
+		Dir string `json:"dir"`
 	}
 	// Local is a :setlocal. Agent is the option's value: an agent's name,
 	// for reopen_compact compact, ask or off, or for auto_compact a percent.
@@ -148,35 +144,19 @@ func (c *Client) Workspaces() ([]model.WorkspaceView, error) {
 	return out, c.do("GET", "/workspaces", nil, &out)
 }
 
-func (c *Client) CreateWorkspace(name, pin string) error {
-	return c.do("POST", "/workspaces", NewWorkspace{Name: name, Pin: pin}, nil)
-}
-
 // OpenFolder is the project of a folder, which the hub makes the first time.
 func (c *Client) OpenFolder(dir string) (model.WorkspaceView, error) {
 	var out model.WorkspaceView
-	return out, c.do("POST", "/open", Folder{Pin: dir}, &out)
+	return out, c.do("POST", "/open", Folder{Dir: dir}, &out)
 }
 
-func (c *Client) SetFolder(name, pin string) error {
-	return c.do("PUT", "/workspaces/"+esc(name)+"/folder", Folder{Pin: pin}, nil)
+// OpenCoordinator gives a project its coordinator, made the first time.
+func (c *Client) OpenCoordinator(workspace string) error {
+	return c.do("POST", "/workspaces/"+esc(workspace)+"/coordinator", nil, nil)
 }
 
 func (c *Client) SetLocal(name, option, value string) error {
 	return c.do("PUT", "/workspaces/"+esc(name)+"/local", Local{Option: option, Agent: value}, nil)
-}
-
-func (c *Client) DeleteWorkspace(name string) error {
-	return c.do("DELETE", "/workspaces/"+esc(name), nil, nil)
-}
-
-func (c *Client) DeletedWorkspaces() ([]string, error) {
-	var out []string
-	return out, c.do("GET", "/deleted", nil, &out)
-}
-
-func (c *Client) RestoreWorkspace(name string) error {
-	return c.do("POST", "/workspaces/"+esc(name)+"/restore", nil, nil)
 }
 
 func (c *Client) Artifacts(workspace string) ([]model.Artifact, error) {

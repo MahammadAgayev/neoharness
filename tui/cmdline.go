@@ -30,9 +30,9 @@ type cmdline struct {
 }
 
 var commands = []string{
-	"allow", "always", "artifacts", "b", "buffer", "cn", "copen", "cp", "deny", "diffoff", "diffsplit", "edit", "focus", "folder", "help", "hub", "image", "ls", "messages", "new",
-	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "restore", "cost", "setlocal", "split", "stop", "threads",
-	"vsplit", "waits", "workspace", "workspaces", "wq",
+	"allow", "always", "artifacts", "b", "buffer", "cn", "copen", "cp", "deny", "diffoff", "diffsplit", "edit", "focus", "help", "hub", "image", "ls", "messages",
+	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "setlocal", "split", "stop", "threads",
+	"vsplit", "waits", "wq",
 }
 
 func (a *App) startCmd(prefix rune) {
@@ -191,8 +191,8 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 }
 
 // complete cycles through candidates for the word before the cursor: a
-// command name for the first word, a folder for the folder of :new and :open,
-// else a thread or workspace name.
+// command name for the first word, a folder for the folder of :open, else a
+// thread name.
 func (a *App) complete(forward bool) {
 	c := a.cmd
 	if c.comp == nil {
@@ -210,7 +210,7 @@ func (a *App) complete(forward bool) {
 		var pool []string
 		if argIdx == 0 {
 			pool = commands
-		} else if (argIdx == 2 && (fields[0] == "new" || fields[0] == "open") || argIdx == 1 && fields[0] == "folder") && !remoteWord(word) {
+		} else if argIdx == 2 && fields[0] == "open" && !remoteWord(word) {
 			pool = folderCompletions(word)
 		} else {
 			switch fields[0] {
@@ -233,10 +233,6 @@ func (a *App) complete(forward bool) {
 						pool = append(pool, o+"="+n)
 					}
 					pool = append(pool, o+"&")
-				}
-			case "workspace", "new":
-				for _, p := range a.workspaces {
-					pool = append(pool, p.Name)
 				}
 			case "resolve", "reopen":
 				for _, n := range a.listOrder() {
@@ -326,7 +322,7 @@ func (a *App) exec(line string) {
 	}
 	needWorkspace := func() bool {
 		if a.workspace == "" {
-			a.notify("open a workspace first · <leader>w", a.th.Fg3)
+			a.notify(noProject, a.th.Fg3)
 			return false
 		}
 		return true
@@ -386,40 +382,10 @@ func (a *App) exec(line string) {
 			return
 		}
 		a.showList()
-	case "workspaces":
-		a.loadWorkspaces()
-		a.showWorkspaces()
-	case "workspace", "p":
-		if arg(0) == "" {
-			a.pickWorkspaces()
-			return
-		}
-		a.openWorkspace(arg(0))
-	case "new":
-		if arg(0) == "" {
-			a.notify("usage: :new <name> [folder]", a.th.Fg3)
-			return
-		}
-		if arg(1) == "" {
-			a.pickFolder(arg(0))
-			return
-		}
-		a.createWorkspace(arg(0), arg(1))
-	case "restore":
-		a.restoreWorkspace(arg(0))
 	case "setlocal":
 		if needWorkspace() {
 			a.setLocal(args)
 		}
-	case "folder":
-		if !needWorkspace() {
-			return
-		}
-		if arg(0) == "" {
-			a.pickNewFolder()
-			return
-		}
-		a.setFolder(arg(0))
 	case "open":
 		if !needWorkspace() {
 			return
@@ -746,27 +712,24 @@ func (a *App) helpBuf() *Buffer {
 		row("<C-w>v  <C-w>s", "split vertically / horizontally"),
 		row("<C-w>c  <C-w>o  <C-w>=", "close, only, equal sizes"),
 		row("]b [b  <C-^>", "next / previous thread, alternate"),
-		row("]q [q  :cn :cp", "next / previous wait, in any workspace: what blocks a turn first, then failures and notices, then reviews and places to go (→), then an edit of your focus; back after 2 min away, a card says how all the work stands and the next three things, and ]q goes to the first"),
+		row("]q [q  :cn :cp", "next / previous wait, in this project: what blocks a turn first, then failures and notices, then reviews and places to go (→), then an edit of your focus; back after 2 min away, a card says how all the work stands and the next three things, and ]q goes to the first"),
 		row(":waits  :copen  <leader>pq", "the focus list: what to do next; it moves only when the hub does; <CR> goes to one, <C-d> dismisses a notice, a failure or a place to go, or reads a review"),
 		row(":waits!", "the waits list, oldest first"),
-		row("<C-o>", "back to the buffer the window showed before, or to the workspace a jump left"),
-		row("<CR>", "open the workspace, or switch to the thread"),
+		row("<C-o>", "back to the buffer the window showed before"),
+		row("<CR>", "switch to the thread (threads list)"),
 		row("K", "the last reply of the thread on the row (threads list)"),
 		row("<C-v>  <C-x>", "thread in a split on the right / above (pickers, threads list)"),
-		row("<C-d>", "delete the thread or workspace, after y (pickers)"),
-		row("x", "delete the workspace, after y (workspaces screen)"),
+		row("<C-d>", "delete the thread, after y (pickers)"),
 		{},
 		sec("leader  <Space>"),
 		row("<leader><leader>  <leader>pb", "pick a buffer"),
-		row("<leader>pt  <leader>w", "pick a thread of any workspace, a workspace"),
-		row("<leader>pl", "pick a thread of this workspace, resolved ones too"),
+		row("<leader>pt", "pick a thread, resolved ones too"),
 		row("<leader>pa", "pick an artifact; <CR> on a name in a chat opens it too"),
-		row("<leader>f  :focus", "your focus: what you work on now, in every workspace; it edits as any artifact"),
+		row("<leader>f  :focus", "your focus: what you work on now; it edits as any artifact"),
 		row(":focus off  :focus on", "set the focus aside and bring it back; the text stays"),
 		row(":diffsplit", "in the focus: the edit the attention agent suggests, beside it; do takes a change, :w saves"),
 		row("<leader>ps", "search every transcript"),
-		row("<leader>pm", "what happened in every workspace, newest first, also while the TUI was closed; it opens the thread"),
-		row("<leader>pv", "workspaces screen"),
+		row("<leader>pm", "what happened in this project, newest first, also while the TUI was closed; it opens the thread"),
 		row("<leader>t", "threads list: goes to it, or opens it in a new column on the right; <CR> opens a thread in its place, and <C-o> brings the list back"),
 		row("<leader>c", "coordinator"),
 		row("<leader>nc  <leader>nh", "dismiss notifications, their history"),
@@ -774,9 +737,7 @@ func (a *App) helpBuf() *Buffer {
 		row("2<CR>", "in the prompt under a question with options: answer with option 2"),
 		{},
 		sec("commands"),
-		row(":new <name> [folder]", "create a workspace; no folder opens a folder picker"),
-		row(":folder [folder]", "change the workspace's folder; no folder opens a folder picker"),
-		row(":setlocal coordinator=<agent>", "this workspace's coordinator runs that agent; threads= for its threads"),
+		row(":setlocal coordinator=<agent>", "this project's coordinator runs that agent; threads= for its threads"),
 		row(":setlocal reopen_compact=ask", "when the coordinator reopens a thread past compactwarn: compact first, ask you, or off"),
 		row(":setlocal auto_compact=90", "past this context %, a session compacts before its next turn; 0 never"),
 		row(":setlocal textwidth=90", "the widest column of chats and artifacts, in characters; 0 the full width"),
@@ -795,9 +756,7 @@ func (a *App) helpBuf() *Buffer {
 		row(":image [file]", "put the clipboard's picture, or a file's, in the prompt as [image 1]; it goes with the message"),
 		row(":recap", "show the recap of this chat again, even after you closed it"),
 		row(":todo [name]", "the todo list this thread, or another, keeps while it works; it follows the work, <C-o> goes back"),
-		row(":cost  :cost all", "what this workspace, or every workspace, cost: by day, thread and model; <CR> opens a thread"),
-		row(":workspaces  :workspace <n>", "workspace list, switch workspace"),
-		row(":restore [name]", "bring back a deleted workspace; no name lists them"),
+		row(":cost  :cost all", "what this project, or every project, cost: by day, thread and model; <CR> opens a thread"),
 		row(":q  :qa", "close window, quit; the hub and its turns run on"),
 		row(":q!  :qa!", "quit and drop unsaved artifact changes"),
 		row("neoharness hub stop", "in a shell: stop the turns and the hub; also restart, status"),

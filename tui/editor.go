@@ -1224,12 +1224,6 @@ func (a *App) editNormal(k string, n int) {
 			a.stopTurn(w.Buf.Thread)
 			return
 		}
-		if k == "x" && w.Buf.Kind == KindWorkspaces {
-			if item := a.line(w).Item; item != "" {
-				a.askDeleteWorkspace(item)
-			}
-			return
-		}
 		if k[0] == 'y' {
 			a.yankMotion(k[1:], n)
 		}

@@ -18,7 +18,7 @@ neoharness.keymap.set("n", "gt", function() neoharness.cmd("threads") end)
 neoharness.keymap.set("n", "Q", "<leader>t", { remap = true })
 neoharness.keymap.del("n", "<C-d>")
 neoharness.hl("Accent", { fg = "#c4a7e7", ctermfg = 183, bold = true })
-neoharness.cmd("workspace demo")                          -- runs after start
+neoharness.cmd("threads")                                 -- runs after start
 ```
 
 | | |
@@ -107,7 +107,7 @@ out when the name is the kind. `claude` is the only kind for now. By default
 the coordinator runs `claude` with opus, and threads run the coordinator's
 agent.
 
-In a workspace, `:setlocal coordinator=<agent>` and `threads=<agent>` choose
+In a project, `:setlocal coordinator=<agent>` and `threads=<agent>` choose
 other agents for it, from each session's next turn. `:setlocal threads&`
 goes back to the config, and `:setlocal` alone shows both. Threads with no
 agent of their own follow the coordinator's here too. A new model or command
@@ -122,7 +122,7 @@ context is past `neoharness.o.compactwarn` does what `reopen_compact` says:
 - `"compact"` compacts first, then the message starts the new session.
 - `"off"` sends the message.
 
-`:setlocal reopen_compact=<value>` sets it for one workspace.
+`:setlocal reopen_compact=<value>` sets it for one project.
 
 A session whose context is past `auto_compact` percent (90 by default)
 compacts by itself before its next turn, so a thread or a coordinator that
@@ -134,13 +134,13 @@ nothing to do does not compact. If the summary fails, the session goes on
 as it is and does not try again until a `/compact` works. Keep
 `compactwarn` below `auto_compact` to see the warning first; `0` turns auto
 compact off, and the warning still shows. `:setlocal auto_compact=<n>` sets
-it for one workspace.
+it for one project.
 
 `textwidth` is the widest column of reading text, in characters: a
 chat's stream and an artifact's page, `0`, the
 default, uses the full width of the pane or window. Set it, for example
 to `90`, if long lines are hard to read for you. `:setlocal textwidth=<n>`
-changes it for one workspace at once, and
+changes it for one project at once, and
 `:setlocal textwidth&` goes back to the config. The name is Vim's
 `'textwidth'`: the most columns of text, where `0` means no limit.
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/hub/workspace"
 )
 
 func openFolder(t *testing.T, h *Hub, dir string) string {
@@ -93,8 +94,8 @@ func TestOpenFolderOfTwoTakesTheOneUsedLast(t *testing.T) {
 func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
 	h := newHub(t, &fake{})
 	dir := mkdir(t, t.TempDir(), "api")
-	openFolder(t, h, dir)
-	if err := h.DeleteWorkspace("api"); err != nil {
+	// Its data is still on disk, though the hub does not load it.
+	if err := os.MkdirAll(workspace.Dir("api"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if got := openFolder(t, h, dir); got != "api-2" {

@@ -121,12 +121,12 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 		return lines
 	}
 	if all {
-		out = append(out, head("by workspace")...)
+		out = append(out, head("by project")...)
 		ws := make([]model.CostPart, len(sp.Workspaces))
 		for i, p := range sp.Workspaces {
 			ws[i] = model.CostPart{Workspace: p.Name, Name: model.Coordinator, Cost: p.Cost}
 		}
-		// A workspace row opens its coordinator, so it shows by its name.
+		// A project's row holds the name of its coordinator; it shows by its name.
 		for i, l := range bar(ws, false) {
 			l.Spans[0].Text = pad(sp.Workspaces[i].Name, width(l.Spans[0].Text))
 			out = append(out, l)
@@ -174,14 +174,13 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 	return out
 }
 
-// openCostRow opens the thread a row of :cost names, in its workspace.
+// openCostRow opens the thread a row of :cost names, when it is this
+// project's.
 func (a *App) openCostRow(item string) {
 	ws, thread, _ := strings.Cut(strings.TrimPrefix(item, costRow), "\x00")
 	if ws != a.workspace {
-		a.openWorkspace(ws)
-		if a.workspace != ws {
-			return
-		}
+		a.notify("run neoharness in the folder of "+ws+" to open it", a.th.Fg3)
+		return
 	}
 	a.showThread(thread)
 }

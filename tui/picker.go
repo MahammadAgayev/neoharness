@@ -2,8 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"unicode"
@@ -24,8 +22,6 @@ type pickItem struct {
 	split func(vert bool)
 	// thread is set on a row that is a thread, so <C-d> can delete it.
 	thread string
-	// workspace is set on a row that is a workspace, so <C-d> can delete it.
-	workspace string
 	// wait is set on a row of the focus list, so <C-d> can dismiss it, and
 	// done on one that left the list while the picker is open.
 	wait string
@@ -122,9 +118,6 @@ func (a *App) pickerKey(k string, ev *tcell.EventKey) {
 		case it.thread != "":
 			a.closePicker()
 			a.askDelete(it.thread)
-		case it.workspace != "":
-			a.closePicker()
-			a.askDeleteWorkspace(it.workspace)
 		}
 	case "<C-v>", "<C-x>":
 		if p.sel < len(p.items) && p.items[p.sel].split != nil {
@@ -183,47 +176,10 @@ func (a *App) threadItems() []pickItem {
 	return items
 }
 
-// allThreadItems are the open threads of every workspace, the open
-// workspace's first, so one pick goes to a thread anywhere.
-func (a *App) allThreadItems() []pickItem {
-	var items []pickItem
-	add := func(ws string, v model.ThreadView, it pickItem) {
-		if v.State == model.StateResolved {
-			return
-		}
-		it.label = ws + " · " + v.Name
-		items = append(items, it)
-	}
-	for _, it := range a.threadItems() {
-		add(a.workspace, a.threads[it.thread], it)
-	}
-	for _, p := range a.workspaces {
-		if p.Name == a.workspace {
-			continue
-		}
-		vs, err := a.c.Threads(p.Name)
-		if err != nil {
-			continue
-		}
-		for _, v := range vs {
-			ws, name := p.Name, v.Name
-			add(ws, v, pickItem{glyph: Span{stateGlyph(v.State), a.th.state(v.State)}, detail: a.threadDetail(v), run: func() { a.goThread(ws, name) }})
-		}
-	}
-	return items
-}
-
-// goThread shows a thread of any workspace.
+// goThread shows a thread of the project.
 func (a *App) goThread(workspace, thread string) {
-	switched := workspace != a.workspace
-	if switched {
-		a.openWorkspace(workspace)
-	}
 	if workspace == a.workspace {
 		a.showThread(thread)
-		if switched {
-			a.markLanding()
-		}
 	}
 }
 
@@ -277,7 +233,7 @@ func (a *App) artifactItems() []pickItem {
 
 func (a *App) pickArtifacts() {
 	if a.workspace == "" {
-		a.notify("open a workspace first", a.th.Fg3)
+		a.notify(noProject, a.th.Fg3)
 		return
 	}
 	if len(a.artifacts) == 0 {
@@ -288,28 +244,24 @@ func (a *App) pickArtifacts() {
 	a.openPicker("artifacts", func(q string) []pickItem { return fuzzy(items, q) })
 }
 
+// pickThreads picks a thread of the project, resolved ones too.
 func (a *App) pickThreads() {
-	items := a.allThreadItems()
-	a.openPicker("threads", func(q string) []pickItem { return fuzzy(items, q) })
-}
-
-func (a *App) pickLocalThreads() {
 	if a.workspace == "" {
-		a.notify("open a workspace first", a.th.Fg3)
+		a.notify(noProject, a.th.Fg3)
 		return
 	}
 	items := a.threadItems()
-	a.openPicker("threads in "+a.workspace, func(q string) []pickItem { return fuzzy(items, q) })
+	a.openPicker("threads", func(q string) []pickItem { return fuzzy(items, q) })
 }
 
 // notificationsShown is how many journal entries the notifications list
 // reads.
 const notificationsShown = 300
 
-// pickMessages lists what happened in every workspace, newest first, from
+// pickMessages lists what happened in the project, newest first, from
 // the hub's journals, so it outlives the TUI: turns that ended, questions,
 // permission requests, failures, notices, threads opened and resolved. A
-// row opens its thread, in its workspace.
+// row opens its thread.
 func (a *App) pickMessages() {
 	es, err := a.c.Journal(notificationsShown)
 	if err != nil {
@@ -319,6 +271,9 @@ func (a *App) pickMessages() {
 	th := a.th
 	var items []pickItem
 	for _, e := range es {
+		if e.Workspace != a.workspace {
+			continue
+		}
 		var glyph Span
 		text := e.Text
 		switch e.Kind {
@@ -352,7 +307,7 @@ func (a *App) pickMessages() {
 		}
 		items = append(items, pickItem{
 			glyph:  glyph,
-			label:  e.Workspace + " · " + e.Thread,
+			label:  e.Thread,
 			detail: e.At.Local().Format("15:04") + "  " + text,
 			run:    func() { a.goThread(e.Workspace, e.Thread) },
 		})
@@ -362,98 +317,6 @@ func (a *App) pickMessages() {
 		return
 	}
 	a.openPicker("messages", func(q string) []pickItem { return fuzzy(items, q) })
-}
-
-func (a *App) pickWorkspaces() {
-	var items []pickItem
-	for _, p := range a.workspaces {
-		name := p.Name
-		detail := displayPin(p.Pin)
-		glyph := Span{"▪", a.th.Accent}
-		for _, s := range []model.State{model.StateBackground, model.StateRunning, model.StateFailed, model.StateWaiting} {
-			n := p.Counts[s]
-			if p.Coordinator == s {
-				n++
-			}
-			if n > 0 {
-				detail += fmt.Sprintf(" · %d %s", n, stateLabel(s))
-				// Failed and waiting come last, so they win: they need the
-				// person.
-				glyph = Span{stateGlyph(s), a.th.state(s)}
-			}
-		}
-		items = append(items, pickItem{
-			glyph:     glyph,
-			label:     name,
-			detail:    detail,
-			run:       func() { a.openWorkspace(name) },
-			workspace: name,
-		})
-	}
-	a.openPicker("workspaces", func(q string) []pickItem { return fuzzy(items, q) })
-}
-
-// folderDepth is how many levels below the current folder the folder picker
-// looks.
-const folderDepth = 6
-
-// skipFolders are never workspaces, and they are large: from $HOME, Library and
-// node_modules hold most of the folders and make the picker slow to open.
-var skipFolders = map[string]bool{"Library": true, "node_modules": true}
-
-// pickFolder chooses the folder to pin a new workspace to.
-func (a *App) pickFolder(name string) {
-	items := []pickItem{{
-		glyph: Span{"○", a.th.Fg3},
-		label: "not pinned",
-		run:   func() { a.createWorkspace(name, "") },
-	}}
-	items = append(items, folderItems(a.th, func(dir string) { a.createWorkspace(name, dir) })...)
-	a.openPicker("folder for "+name, func(q string) []pickItem { return fuzzy(items, q) })
-}
-
-// pickNewFolder chooses a new folder for the open workspace.
-func (a *App) pickNewFolder() {
-	items := folderItems(a.th, a.setFolder)
-	a.openPicker("new folder for "+a.workspace, func(q string) []pickItem { return fuzzy(items, q) })
-}
-
-func folderItems(th *Theme, run func(dir string)) []pickItem {
-	var items []pickItem
-	for _, dir := range candidateFolders() {
-		items = append(items, pickItem{
-			glyph: Span{"▪", th.Accent},
-			label: shortHome(dir),
-			run:   func() { run(dir) },
-		})
-	}
-	return items
-}
-
-// candidateFolders is the current folder and every visible folder below it,
-// down to folderDepth levels.
-func candidateFolders() []string {
-	wd, err := os.Getwd()
-	if err != nil {
-		return nil
-	}
-	out := []string{wd}
-	var walk func(dir string, depth int)
-	walk = func(dir string, depth int) {
-		entries, _ := os.ReadDir(dir)
-		for _, e := range entries {
-			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || skipFolders[e.Name()] {
-				continue
-			}
-			p := filepath.Join(dir, e.Name())
-			out = append(out, p)
-			if depth > 1 {
-				walk(p, depth-1)
-			}
-		}
-	}
-	walk(wd, folderDepth)
-	return out
 }
 
 func (a *App) pickBuffers() {
@@ -466,7 +329,7 @@ func (a *App) pickBuffers() {
 				split: func(vert bool) { a.splitCur(vert, b) }})
 		}
 	}
-	for _, b := range []*Buffer{a.workspacesBuf, a.messagesBuf, a.helpBuf()} {
+	for _, b := range []*Buffer{a.messagesBuf, a.helpBuf()} {
 		b := b
 		label := strings.TrimPrefix(b.Name, "neoharness://")
 		items = append(items, pickItem{glyph: Span{"≡", a.th.Fg3}, label: label, detail: b.Name, run: func() { a.showBuf(a.cur, b) },
@@ -478,7 +341,7 @@ func (a *App) pickBuffers() {
 // pickGrep searches every transcript in the workspace as the query is typed.
 func (a *App) pickGrep() {
 	if a.workspace == "" {
-		a.notify("open a workspace first", a.th.Fg3)
+		a.notify(noProject, a.th.Fg3)
 		return
 	}
 	a.openPicker("search transcripts", func(q string) []pickItem {

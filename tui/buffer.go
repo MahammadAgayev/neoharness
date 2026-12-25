@@ -20,8 +20,7 @@ import (
 type BufKind int
 
 const (
-	KindWorkspaces BufKind = iota
-	KindThreads
+	KindThreads BufKind = iota
 	KindChat
 	KindMessages
 	KindHelp
@@ -29,7 +28,7 @@ const (
 	// KindDiff is the newer version of an artifact beside its source in
 	// diff mode.
 	KindDiff
-	// KindCost is what a workspace, or every workspace, cost.
+	// KindCost is what the project, or every project, cost.
 	KindCost
 	// KindTodo is a thread's todo list.
 	KindTodo

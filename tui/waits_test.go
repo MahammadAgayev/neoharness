@@ -26,13 +26,13 @@ func demoWaits() []model.Wait {
 	}
 }
 
-func TestTheCommandLineCountsTheWaitsOfEveryWorkspace(t *testing.T) {
+func TestTheCommandLineCountsTheProjectsWaits(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	_, H := h.s.Size()
 	h.setWaits(append(demoWaits(), model.Wait{Workspace: "ops", Thread: "deploy", Kind: model.WaitFailed, ID: "failed", Text: "exit 1"})...)
-	if !strings.Contains(h.line(H-1), "◆ 3 waiting") || h.fgAt("◆ 3 waiting") != fgOf(h.a.th.Wait) {
-		t.Fatalf("the command line should count every wait, in wait ink:\n%s", h.line(H-1))
+	if !strings.Contains(h.line(H-1), "◆ 2 waiting") || h.fgAt("◆ 2 waiting") != fgOf(h.a.th.Wait) {
+		t.Fatalf("the command line should count this project's waits, in wait ink:\n%s", h.line(H-1))
 	}
 	h.setWaits()
 	if strings.Contains(h.line(H-1), "waiting") {
@@ -120,14 +120,14 @@ func TestTheFocusListMovesOnlyWhenTheHubDoes(t *testing.T) {
 	ws := demoWaits()
 	h.setWaits(ws...)
 	h.press(":waits", "<CR>", "<Tab>")
-	failed := model.Wait{Workspace: "ops", Thread: "deploy", Kind: model.WaitFailed, ID: "failed", Text: "exit 1", Since: time.Now()}
+	failed := model.Wait{Workspace: "demo", Thread: "deploy", Kind: model.WaitFailed, ID: "failed", Text: "exit 1", Since: time.Now()}
 	h.setWaits(failed, ws[1])
 	p := h.a.picker
 	var got []string
 	for _, it := range p.items {
 		got = append(got, fmt.Sprintf("%s %v", it.label, it.done))
 	}
-	if strings.Join(got, ", ") != "api-tests true, ops · deploy false, auth-refactor false" {
+	if strings.Join(got, ", ") != "api-tests true, deploy false, auth-refactor false" {
 		t.Fatalf("rows = %v", got)
 	}
 	if p.items[p.sel].label != "auth-refactor" {
@@ -297,37 +297,6 @@ func TestAReviewsBriefShowsAboveThePrompt(t *testing.T) {
 	}
 }
 
-func TestCtrlOGoesBackToTheWorkspaceAJumpLeft(t *testing.T) {
-	h := start(t)
-	h.hub.CreateWorkspace("ops", "")
-	h.hub.threads["ops"] = append(h.hub.threads["ops"], model.ThreadView{Workspace: "ops", Name: "deploy", Role: model.RoleThread, State: model.StateIdle})
-	h.a.loadWorkspaces()
-	h.openDemo()
-	h.press("<Esc>", ":b api-tests", "<CR>")
-	h.setWaits(model.Wait{Workspace: "ops", Thread: "deploy", Kind: model.WaitFailed, ID: "failed", Text: "exit 1"})
-	h.press("]q")
-	if h.a.workspace != "ops" || h.a.cur.Buf.Thread != "deploy" {
-		t.Fatalf("]q should open ops · deploy, got %q · %q", h.a.workspace, h.a.cur.Buf.Thread)
-	}
-	h.press("<C-o>")
-	if h.a.workspace != "demo" || h.a.cur.Buf.Thread != "api-tests" {
-		t.Fatalf("<C-o> should go back to demo · api-tests, got %q · %q", h.a.workspace, h.a.cur.Buf.Thread)
-	}
-	h.press("<C-o>")
-	if h.a.workspace != "demo" || h.a.cur.Buf.Thread != model.Coordinator {
-		t.Fatalf("<C-o> again should go back in demo's window, got %q · %q", h.a.workspace, h.a.cur.Buf.Thread)
-	}
-
-	h.press("<Space>pt", "deploy", "<CR>", ":b coordinator", "<CR>", "<C-o>")
-	if h.a.workspace != "ops" || h.a.cur.Buf.Thread != "deploy" {
-		t.Fatalf("a jump inside ops goes back inside ops first, got %q · %q", h.a.workspace, h.a.cur.Buf.Thread)
-	}
-	h.press("<C-o>")
-	if h.a.workspace != "demo" {
-		t.Fatalf("then <C-o> leaves ops, got %q", h.a.workspace)
-	}
-}
-
 // When the person comes back, a card at the top right says how all the work
 // stands, in the attention agent's words, and the next thing: the top of the
 // waits list. It stays until their next key, and ]q goes to that thing, as
@@ -346,8 +315,8 @@ func TestComingBackShowsHowTheWorkStandsAndWhatIsNext(t *testing.T) {
 	ws := demoWaits()
 	ws[1].Why = "blocks the release"
 	ws[0].Brief = "read-only · suggest: allow"
-	next := model.Wait{Workspace: "ops", Thread: model.Coordinator, Kind: model.WaitNext, ID: model.NextID, Text: "give it the next task", Brief: "give it the next task"}
-	review := model.Wait{Workspace: "ops", Thread: "deploy", Kind: model.WaitReview, ID: model.ReviewID, Text: "deployed"}
+	next := model.Wait{Workspace: "demo", Thread: model.Coordinator, Kind: model.WaitNext, ID: model.NextID, Text: "give it the next task", Brief: "give it the next task"}
+	review := model.Wait{Workspace: "demo", Thread: "deploy", Kind: model.WaitReview, ID: model.ReviewID, Text: "deployed"}
 	h.setWaits(ws[1], ws[0], next, review)
 	h.press("]q", "]q")
 	h.a.apply(model.Update{Kind: model.UpdateStatus, Status: &model.Status{Lines: []model.StatusLine{
@@ -361,13 +330,13 @@ func TestComingBackShowsHowTheWorkStandsAndWhatIsNext(t *testing.T) {
 	away()
 	// One line of status, then the next three things, each with what to do.
 	h.see("auth moved · tests pass · deploy runs")
-	h.see("◆ auth-refactor      blocks the release")
-	h.see("◆ api-tests          read-only · suggest: allow")
-	h.see("→ ops · coordinator  give it the next task")
+	h.see("◆ auth-refactor  blocks the release")
+	h.see("◆ api-tests      read-only · suggest: allow")
+	h.see("→ coordinator    give it the next task")
 	if strings.Contains(h.screen(), "deployed") {
 		t.Fatalf("the card names three things:\n%s", h.screen())
 	}
-	if h.fgAt("◆ auth-refactor") != fgOf(h.a.th.Wait) || h.fgAt("→ ops") == fgOf(h.a.th.Wait) {
+	if h.fgAt("◆ auth-refactor") != fgOf(h.a.th.Wait) || h.fgAt("→ coordinator") == fgOf(h.a.th.Wait) {
 		t.Fatal("what blocks is gold, a place to go is not")
 	}
 	if !strings.Contains(h.screen(), "◆ 2 waiting") {
@@ -436,17 +405,17 @@ func TestNotificationsComeFromTheJournal(t *testing.T) {
 		{Seq: 4, At: at, Workspace: "demo", Thread: "api-tests", Kind: model.JournalPermission, Text: "Bash: go test ./..."},
 		{Seq: 3, At: at, Workspace: "demo", Thread: "auth-refactor", Kind: model.JournalTurn, Text: "Moved the store.", Level: model.LevelNotice},
 		{Seq: 2, At: at, Workspace: "demo", Thread: "auth-refactor", Kind: model.JournalSeen},
-		{Seq: 1, At: at, Workspace: "ops", Thread: "deploy", Kind: model.JournalFailed, Text: "exit 1"},
+		{Seq: 1, At: at, Workspace: "demo", Thread: "deploy", Kind: model.JournalFailed, Text: "exit 1"},
 	}
 	h.press(" pm")
 	if h.a.picker == nil || len(h.a.picker.items) != 3 {
 		t.Fatalf("picker = %+v", h.a.picker)
 	}
-	h.see("demo · api-tests")
+	h.see("api-tests")
 	h.see("needs permission · Bash: go test ./...")
 	h.see("Moved the store.")
-	h.see("ops · deploy")
-	if h.fgAt("✗ ops · deploy") != fgOf(h.a.th.Alert) {
+	h.see("deploy")
+	if h.fgAt("✗ deploy") != fgOf(h.a.th.Alert) {
 		t.Fatal("a failure is in alert")
 	}
 	h.press("<Tab>", "<CR>")
@@ -464,12 +433,12 @@ func TestTheFocusListShowsWholeBriefsAndNames(t *testing.T) {
 		h.s.SetSize(size[0], size[1])
 		h.openDemo()
 		h.setWaits(
-			model.Wait{Workspace: "notes-app-backend", Thread: "storage-layer", Kind: model.WaitNext, ID: model.NextID, Text: brief, Brief: brief},
+			model.Wait{Workspace: "demo", Thread: "storage-layer", Kind: model.WaitNext, ID: model.NextID, Text: brief, Brief: brief},
 			model.Wait{Workspace: "demo", Thread: "api-tests", Kind: model.WaitReview, ID: model.ReviewID, Text: "done", Brief: "tests pass, 3 files · suggest: merge", Since: time.Now()},
 		)
 		h.press("<Esc>", ":waits", "<CR>")
 		h.a.draw()
-		h.see("notes-app-backend · storage-layer")
+		h.see("storage-layer")
 		var got []string
 		for _, l := range strings.Split(h.screen(), "\n") {
 			if i, j := strings.Index(l, "│"), strings.LastIndex(l, "│"); i >= 0 && j > i {

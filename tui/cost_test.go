@@ -49,8 +49,8 @@ func TestCostShowsTheCostAndOpensAThread(t *testing.T) {
 			t.Fatalf("screen lacks %q:\n%s", want, screen)
 		}
 	}
-	if strings.Contains(screen, "by workspace") {
-		t.Fatal("one workspace has no breakdown by workspace")
+	if strings.Contains(screen, "by project") {
+		t.Fatal("one workspace has no breakdown by project")
 	}
 	// <CR> on the costliest turn, the last row that opens a thread, opens it.
 	for i, l := range b.Lines(120, h.a.th, 0) {
@@ -64,7 +64,7 @@ func TestCostShowsTheCostAndOpensAThread(t *testing.T) {
 	}
 
 	h.press(":cost all", "<CR>")
-	if sh.asked[1] != "" || !strings.Contains(h.screen(), "by workspace") || !strings.Contains(h.screen(), "cost of every workspace") {
+	if sh.asked[1] != "" || !strings.Contains(h.screen(), "by project") || !strings.Contains(h.screen(), "cost of every project") {
 		t.Fatalf(":cost all should show every workspace:\n%s", h.screen())
 	}
 }

@@ -48,17 +48,14 @@ local hl = neoharness.hl
 -- Pickers.
 map("n", "<leader><leader>", ":ls<CR>")                -- buffers
 map("n", "<leader>pb", ":ls<CR>")
-map("n", "<leader>pt", "<Plug>(neoharness-threads)")       -- every workspace's
-map("n", "<leader>pl", "<Plug>(neoharness-local-threads)") -- this workspace's, resolved too
+map("n", "<leader>pt", "<Plug>(neoharness-threads)")       -- resolved ones too
 map("n", "<leader>pa", ":artifacts<CR>")
-map("n", "<leader>f", ":focus<CR>")                    -- what you work on now, in every workspace
+map("n", "<leader>f", ":focus<CR>")                    -- what you work on now
 map("n", "<leader>pm", "<Plug>(neoharness-messages)")   -- notifications; a row opens its thread
 map("n", "<leader>pq", "<Plug>(neoharness-waits)")      -- the focus list: what to do next, in the attention agent's order
 map("n", "<leader>ps", "<Plug>(neoharness-grep)")      -- search every transcript
-map("n", "<leader>w", ":workspace<CR>")
 
 -- Windows that are not pickers.
-map("n", "<leader>pv", ":workspaces<CR>")              -- workspaces screen
 map("n", "<leader>t", ":threads<CR>")                  -- threads pane
 map("n", "<leader>c", "<Plug>(neoharness-coordinator)")
 

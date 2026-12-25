@@ -348,42 +348,6 @@ func (h *Hub) Close() {
 
 // --- workspaces ---
 
-// CreateWorkspace creates a workspace and its coordinator. pin is an optional
-// local folder.
-func (h *Hub) CreateWorkspace(name, pin string) error {
-	if pin != "" {
-		abs, err := filepath.Abs(expandHome(pin))
-		if err != nil {
-			return err
-		}
-		if fi, err := os.Stat(abs); err != nil || !fi.IsDir() {
-			return fmt.Errorf("%s is not a folder", abs)
-		}
-		pin = abs
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ws, err := h.create(name, pin)
-	if err != nil {
-		return err
-	}
-
-	dir := pin
-	if dir == "" {
-		// An unpinned workspace still needs somewhere for its coordinator to
-		// stand; its own folder is the one place that certainly exists.
-		dir = filepath.Join(workspace.Dir(name), "workspace")
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-	}
-	if _, err := h.addThread(ws, model.Coordinator, model.RoleCoordinator, model.Location{Dir: dir}); err != nil {
-		return err
-	}
-	h.publishWorkspace(ws)
-	return nil
-}
-
 // create makes an empty workspace. Callers hold h.mu.
 func (h *Hub) create(name, pin string) (*space, error) {
 	if _, ok := h.workspaces[name]; ok {
@@ -399,81 +363,6 @@ func (h *Hub) create(name, pin string) (*space, error) {
 	ws := &space{p: p, threads: map[string]*thread{}}
 	h.workspaces[name] = ws
 	return ws, nil
-}
-
-// DeletedWorkspaces names the deleted workspaces whose data is still there.
-func (h *Hub) DeletedWorkspaces() ([]string, error) {
-	ps, err := workspace.List()
-	var out []string
-	for _, p := range ps {
-		if p.Deleted {
-			out = append(out, p.Name)
-		}
-	}
-	return out, err
-}
-
-// RestoreWorkspace brings a deleted workspace back, with its threads.
-func (h *Hub) RestoreWorkspace(name string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if _, ok := h.workspaces[name]; ok {
-		return fmt.Errorf("workspace %q is not deleted", name)
-	}
-	ps, err := workspace.List()
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(ps, func(p workspace.Workspace) bool { return p.Name == name && p.Deleted })
-	if i < 0 {
-		return fmt.Errorf("no deleted workspace %q", name)
-	}
-	p := ps[i]
-	p.Deleted = false
-	ws, err := h.load(p)
-	if err != nil {
-		return err
-	}
-	if err := workspace.Save(p); err != nil {
-		delete(h.workspaces, name)
-		return err
-	}
-	h.start(ws)
-	h.publishWorkspace(ws)
-	return nil
-}
-
-// SetFolder changes the folder a workspace is pinned to. The coordinator
-// moves there and keeps its conversation: Claude finds a session from any
-// folder. Open threads stay where they are; new ones open in the new folder.
-func (h *Hub) SetFolder(name, dir string) error {
-	abs, err := filepath.Abs(expandHome(dir))
-	if err != nil {
-		return err
-	}
-	if fi, err := os.Stat(abs); err != nil || !fi.IsDir() {
-		return fmt.Errorf("%s is not a folder", abs)
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ws, err := h.workspace(name)
-	if err != nil {
-		return err
-	}
-	p := ws.p
-	p.Pin = abs
-	if err := workspace.Save(p); err != nil {
-		return err
-	}
-	ws.p = p
-	if th, ok := ws.threads[model.Coordinator]; ok {
-		th.t.Location = model.Location{Dir: abs}
-		h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Folder changed to " + abs + ". New threads open there; open threads stay where they are."})
-		h.changed(ws, th)
-		h.readBranch(ws, th)
-	}
-	h.publishWorkspace(ws)
-	return nil
 }
 
 // SetLocal sets which agent the coordinator or the threads of a workspace
@@ -550,42 +439,6 @@ func (h *Hub) SetLocal(name, option, value string) error {
 		h.changed(ws, th)
 	}
 	h.publishWorkspace(ws)
-	return nil
-}
-
-// DeleteWorkspace hides a workspace and stops its turns. Its data stays on
-// disk, marked deleted.
-func (h *Hub) DeleteWorkspace(name string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ws, err := h.workspace(name)
-	if err != nil {
-		return err
-	}
-	p := ws.p
-	p.Deleted = true
-	if err := workspace.Save(p); err != nil {
-		return err
-	}
-	for _, th := range ws.threads {
-		if len(th.t.InFlight) > 0 {
-			th.t.InFlight = nil
-			h.event(ws, th, model.Event{Kind: model.EventError,
-				Text: "The workspace was deleted during this turn, so it was lost. Send the message again to retry."})
-			_ = workspace.SaveThread(name, th.t)
-		}
-		// Stops a turn that is still unwinding from writing to a workspace
-		// that is gone.
-		th.deleted = true
-		if th.cancel != nil {
-			th.cancel()
-		}
-		h.denyAll(ws, th, "the workspace was deleted")
-		delete(h.tokens, th.t.Token)
-	}
-	delete(h.workspaces, name)
-	h.publish(model.Update{Kind: model.UpdateDeleted, Workspace: name})
-	h.publishWaits()
 	return nil
 }
 

@@ -11,7 +11,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"maps"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -33,12 +32,7 @@ import (
 type Client interface {
 	Workspaces() ([]model.WorkspaceView, error)
 	OpenFolder(dir string) (model.WorkspaceView, error)
-	CreateWorkspace(name, pin string) error
-	SetFolder(name, pin string) error
 	SetLocal(name, option, agent string) error
-	DeleteWorkspace(name string) error
-	DeletedWorkspaces() ([]string, error)
-	RestoreWorkspace(name string) error
 	Threads(workspace string) ([]model.ThreadView, error)
 	Artifacts(workspace string) ([]model.Artifact, error)
 	Artifact(workspace, name string) (model.Artifact, string, error)
@@ -127,18 +121,14 @@ type App struct {
 	// stopping are the threads the person stopped here, until their turn ends.
 	stopping map[string]bool
 
-	workspacesBuf *Buffer
-	threadsBuf    *Buffer
+	threadsBuf *Buffer
 	// pane is the window on the right that <leader>t opens. It shows the
 	// threads list, and the threads opened from it.
 	pane         *Window
 	showResolved bool
 	// lastChat is the chat window that had focus last: what the waits list
 	// opens a thread in, as Vim's quickfix opens in the previous window.
-	lastChat *Window
-	// layouts are the windows of the workspaces left this session, so
-	// opening one again shows its splits as they were.
-	layouts     map[string]layout
+	lastChat    *Window
 	messagesBuf *Buffer
 	messages    []Line
 
@@ -160,22 +150,18 @@ type App struct {
 	cfgCmds     []string
 	// imaps are the Insert maps; iheld and ikeys are the keys that wait for
 	// one, iflush is set while they go in as typed.
-	imaps   map[string]func(int)
-	iheld   []*tcell.EventKey
-	ikeys   []string
-	iflush  bool
-	pending []string
-	pendSeq int
-	count   int
-	cmd     *cmdline
-	picker  *picker
-	menu    *menu
-	toasts  []*toast
-	// away is the last view of each thread in the workspaces that are not
-	// open, by workspace and name, so their changes toast too.
-	away     map[string]model.ThreadView
-	awayText map[string]string // their reply in the running turn, first line
-	menuShut int               // the word whose menu <Esc> closed, or -1
+	imaps    map[string]func(int)
+	iheld    []*tcell.EventKey
+	ikeys    []string
+	iflush   bool
+	pending  []string
+	pendSeq  int
+	count    int
+	cmd      *cmdline
+	picker   *picker
+	menu     *menu
+	toasts   []*toast
+	menuShut int // the word whose menu <Esc> closed, or -1
 	// mouseDown is the left button's state, as the terminal sends a press
 	// and a release; lastClick is the last press, for double clicks.
 	mouseDown              bool
@@ -211,11 +197,8 @@ type App struct {
 	// person comes back to their next key.
 	status    model.Status
 	backShown bool
-	// wsJumps are the jumps into another workspace, the newest last, for
-	// <C-o>: each window keeps its own jumps, and a workspace its windows.
-	wsJumps  []wsJump
-	seenFrom map[string]time.Time
-	seenSent map[string]bool
+	seenFrom  map[string]time.Time
+	seenSent  map[string]bool
 	// replacing is set by r: the next key replaces replaceN runes.
 	replacing bool
 	// finding is f F t T, after an operator if one came first: the next key
@@ -353,17 +336,17 @@ func newApp(s tcell.Screen, c Client) *App {
 	a.after = func(d time.Duration, ev tcell.Event) {
 		time.AfterFunc(d, func() { _ = a.s.PostEvent(ev) })
 	}
-	a.workspacesBuf = newBuffer("neoharness://workspaces", KindWorkspaces)
 	a.messagesBuf = newBuffer("neoharness://messages", KindMessages)
 	a.messagesBuf.SetLines([]Line{{Prefix: []Span{{" ", a.th.Fg}}, Spans: []Span{{"no messages yet", a.th.Fg3}}}})
-	a.bufs[a.workspacesBuf.Name] = a.workspacesBuf
 	a.bufs[a.messagesBuf.Name] = a.messagesBuf
 	a.cmd = &cmdline{}
 	a.builtin = a.normalBindings()
 	a.runConfig(defaultsLua, "defaults.lua", true)
 	a.loadWorkspaces()
 	a.loadWaits()
-	a.showWorkspaces()
+	// Until the project opens, the messages say why it did not.
+	a.cur = newWindow(a.messagesBuf)
+	a.root = leaf(a.cur, 1)
 	return a
 }
 
@@ -476,6 +459,9 @@ func (a *App) listen(ctx context.Context) {
 	}
 }
 
+// noProject says why a command does nothing before the project opened.
+const noProject = "no project is open · :messages says why"
+
 // --- state from the hub ---
 
 func (a *App) loadWorkspaces() {
@@ -485,16 +471,11 @@ func (a *App) loadWorkspaces() {
 		return
 	}
 	a.workspaces = ps
-	a.renderWorkspaces()
 }
 
 // openProject opens the project of a.dir. A hub of an older build does not
 // know the call: the project opens when the hub has restarted.
 func (a *App) openProject() {
-	if a.dir == "" {
-		a.resync()
-		return
-	}
 	v, err := a.c.OpenFolder(a.dir)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
@@ -502,23 +483,6 @@ func (a *App) openProject() {
 	}
 	a.loadWorkspaces()
 	a.enterWorkspace(v.Name)
-}
-
-func (a *App) createWorkspace(name, pin string) {
-	// The hub runs in another folder, so a relative path must become absolute
-	// here, where the user typed it.
-	if pin != "" && !strings.HasPrefix(pin, "~") {
-		if abs, err := filepath.Abs(pin); err == nil {
-			pin = abs
-		}
-	}
-	if err := a.c.CreateWorkspace(name, pin); err != nil {
-		a.notify(err.Error(), a.th.Alert)
-		return
-	}
-	a.loadWorkspaces()
-	a.openWorkspace(name)
-	a.insert('i')
 }
 
 // resync reloads everything after a (re)connect, keeping windows on the
@@ -580,7 +544,6 @@ func (a *App) apply(u model.Update) {
 		} else {
 			a.workspaces[i] = *u.Summary
 		}
-		a.renderWorkspaces()
 		a.restartWhenIdle()
 	case model.UpdateWaits:
 		a.setWaits(u.Waits)
@@ -596,27 +559,22 @@ func (a *App) apply(u model.Update) {
 			a.chat(u.Thread).SetStream(u.Text)
 		}
 	case model.UpdateThread:
-		switch {
-		case u.View == nil:
-		case u.Workspace == a.workspace:
+		if u.View != nil && u.Workspace == a.workspace {
 			a.onView(*u.View)
-		default:
-			a.awayView(u.Workspace, *u.View)
 		}
 	case model.UpdateEvent:
-		if u.Event != nil && u.Event.Kind == model.EventNotice {
-			a.showNotice(u.Workspace, *u.Event)
+		if u.Event == nil || u.Workspace != a.workspace {
+			return
 		}
-		if u.Event != nil && u.Event.Kind == model.EventError {
-			a.toastIn(u.Workspace, u.Thread, Span{"✗", a.th.Alert}, u.Event.Text, a.th.Alert, 8*time.Second)
+		switch u.Event.Kind {
+		case model.EventNotice:
+			a.showNotice(*u.Event)
+		case model.EventError:
+			a.toast(u.Thread, Span{"✗", a.th.Alert}, u.Event.Text, a.th.Alert, 8*time.Second)
 		}
-		if u.Workspace == a.workspace && u.Event != nil {
-			a.chat(u.Thread).AddEvent(*u.Event)
-		} else if u.Event != nil && u.Event.Kind == model.EventText {
-			a.awayReply(u.Workspace, u.Thread, u.Event.Text)
-		}
-		if u.Event != nil && u.Event.Kind == model.EventTurnEnd && u.Event.Level == model.LevelNotice {
-			a.turnEnded(u.Workspace, u.Thread)
+		a.chat(u.Thread).AddEvent(*u.Event)
+		if u.Event.Kind == model.EventTurnEnd && u.Event.Level == model.LevelNotice {
+			a.turnEnded(u.Thread)
 		}
 	case model.UpdateArtifact:
 		if u.Workspace == model.HubScope && u.Artifact != nil {
@@ -637,10 +595,7 @@ func (a *App) apply(u model.Update) {
 			}
 		}
 	case model.UpdateDeleted:
-		switch {
-		case u.Thread == "":
-			a.dropWorkspace(u.Workspace)
-		case u.Workspace == a.workspace:
+		if u.Workspace == a.workspace {
 			a.dropThread(u.Thread)
 		}
 	}
@@ -665,21 +620,6 @@ func (a *App) dropThread(name string) {
 	}
 	a.renderThreads()
 	a.notify(name+" deleted", a.th.Fg3)
-}
-
-// setFolder changes the open workspace's folder. A relative path is made
-// absolute here, where the user typed it, as createWorkspace does.
-func (a *App) setFolder(dir string) {
-	if !strings.HasPrefix(dir, "~") {
-		if abs, err := filepath.Abs(dir); err == nil {
-			dir = abs
-		}
-	}
-	if err := a.c.SetFolder(a.workspace, dir); err != nil {
-		a.notify(err.Error(), a.th.Alert)
-		return
-	}
-	a.notify(a.workspace+" now works in "+shortHome(dir), a.th.Done)
 }
 
 // localOptions are the options :setlocal sets in a workspace: the agents its
@@ -732,54 +672,6 @@ func (a *App) setLocal(args []string) {
 	}
 }
 
-// dropWorkspace forgets a deleted workspace, and leaves it for the
-// workspaces screen if it was open.
-func (a *App) dropWorkspace(name string) {
-	a.workspaces = slices.DeleteFunc(a.workspaces, func(p model.WorkspaceView) bool { return p.Name == name })
-	delete(a.layouts, name)
-	a.renderWorkspaces()
-	if a.workspace == name {
-		a.workspace = ""
-		a.threads = map[string]model.ThreadView{}
-		a.order = nil
-		a.threadsBuf = nil
-		a.showWorkspaces()
-	}
-	a.notify(name+" deleted · :restore "+name+" brings it back", a.th.Fg3)
-}
-
-// restoreWorkspace is :restore. Without a name it lists what can come back.
-func (a *App) restoreWorkspace(name string) {
-	if name == "" {
-		names, err := a.c.DeletedWorkspaces()
-		switch {
-		case err != nil:
-			a.notify(err.Error(), a.th.Alert)
-		case len(names) == 0:
-			a.notify("no deleted workspaces", a.th.Fg3)
-		default:
-			a.notify("deleted: "+strings.Join(names, ", ")+" · :restore <name>", a.th.Fg3)
-		}
-		return
-	}
-	if err := a.c.RestoreWorkspace(name); err != nil {
-		a.notify(err.Error(), a.th.Alert)
-		return
-	}
-	a.loadWorkspaces()
-	a.notify(name+" restored", a.th.Fg2)
-}
-
-// askDeleteWorkspace asks before hiding a workspace and stopping its turns.
-func (a *App) askDeleteWorkspace(name string) {
-	a.notice, a.noticeSt = "delete the workspace "+name+" and stop its threads? y/n", a.th.Wait
-	a.confirm = func() {
-		if err := a.c.DeleteWorkspace(name); err != nil {
-			a.notify(err.Error(), a.th.Alert)
-		}
-	}
-}
-
 // askDelete asks before deleting a thread: it cannot be undone.
 func (a *App) askDelete(name string) {
 	if name == model.Coordinator {
@@ -826,7 +718,7 @@ func (a *App) onView(v model.ThreadView) {
 	if had && old.State != v.State && a.stopping[v.Name] {
 		delete(a.stopping, v.Name)
 	} else {
-		a.toastView(a.workspace, old, v, had)
+		a.toastView(old, v, had)
 	}
 	a.renderThreads()
 }
@@ -848,110 +740,9 @@ func (a *App) chat(thread string) *Buffer {
 
 // --- screens ---
 
-// layout is a workspace's windows: the tree, the focus, the pane, and the
-// threads list the pane shows.
-type layout struct {
-	root      *node
-	cur, pane *Window
-	threads   *Buffer
-}
-
-// saveLayout keeps the open workspace's windows before another screen takes
-// their place.
-func (a *App) saveLayout() {
-	if a.workspace == "" || a.threadsBuf == nil {
-		return
-	}
-	root, cur := a.root, a.cur
-	if root == nil || cur == nil || cur.Buf == a.workspacesBuf {
-		return
-	}
-	if a.layouts == nil {
-		a.layouts = map[string]layout{}
-	}
-	a.layouts[a.workspace] = layout{root, cur, a.pane, a.threadsBuf}
-}
-
-func (a *App) showWorkspaces() {
-	a.saveLayout()
-	w := newWindow(a.workspacesBuf)
-	w.Follow = false
-	w.Cur = 4
-	// The cursor starts on the workspace you came from.
-	for i, l := range a.workspacesBuf.Lines(80, a.th, a.spin) {
-		if a.workspace != "" && l.Item == a.workspace {
-			w.Cur = i
-		}
-	}
-	a.root = leaf(w, 1)
-	a.cur = w
-	a.mode = modeNormal
-}
-
-// wsJump is where a jump into another workspace came from, and the window
-// it landed in with that window's jumps then: <C-o> goes back to from while
-// that window has not moved since.
-type wsJump struct {
-	from string
-	win  *Window
-	buf  *Buffer
-	n    int
-}
-
-func (a *App) openWorkspace(name string) {
-	from := a.workspace
-	a.enterWorkspace(name)
-	if from == "" || from == name || a.workspace != name {
-		return
-	}
-	a.wsJumps = append(a.wsJumps, wsJump{from: from})
-	if len(a.wsJumps) > maxJumps {
-		a.wsJumps = a.wsJumps[1:]
-	}
-	a.markLanding()
-}
-
-// markLanding makes the window in focus now the landing of the last jump
-// into a workspace.
-func (a *App) markLanding() {
-	if len(a.wsJumps) == 0 {
-		return
-	}
-	j := &a.wsJumps[len(a.wsJumps)-1]
-	j.win, j.buf, j.n = a.cur, a.cur.Buf, len(a.cur.jumps)
-}
-
+// enterWorkspace opens a project: one window, on the session that moved last.
 func (a *App) enterWorkspace(name string) {
-	if !slices.ContainsFunc(a.workspaces, func(p model.WorkspaceView) bool { return p.Name == name }) {
-		a.notify("no workspace "+name, a.th.Alert)
-		return
-	}
-	a.saveLayout()
-	// The threads of the workspace left behind keep toasting from where
-	// they are now.
-	if a.away == nil {
-		a.away = map[string]model.ThreadView{}
-	}
-	for n, v := range a.threads {
-		a.away[a.workspace+"\x00"+n] = v
-	}
 	a.workspace = name
-	if l, ok := a.layouts[name]; ok {
-		a.threadsBuf = l.threads
-		a.bufs[a.threadsBuf.Name] = a.threadsBuf
-		a.resync()
-		a.root, a.cur, a.pane = l.root, l.cur, l.pane
-		for _, w := range a.root.windows() {
-			if _, known := a.threads[w.Buf.Thread]; w.Buf.Kind == KindChat && !known {
-				w.show(a.lastBuf())
-			}
-		}
-		if !slices.Contains(a.root.windows(), a.cur) {
-			a.cur = a.root.windows()[0]
-		}
-		a.mode = modeNormal
-		return
-	}
 	a.threadsBuf = newBuffer("neoharness://"+name+"/threads", KindThreads)
 	a.bufs[a.threadsBuf.Name] = a.threadsBuf
 	a.resync()
@@ -1052,7 +843,7 @@ func (a *App) paneOnRight() bool {
 // showList opens the threads list in the pane.
 func (a *App) showList() {
 	if a.workspace == "" {
-		a.pickWorkspaces()
+		a.notify(noProject, a.th.Fg3)
 		return
 	}
 	for _, w := range a.root.windows() {
@@ -1338,34 +1129,6 @@ func (a *App) loadArtifact(b *Buffer) (model.Artifact, bool) {
 
 // --- rendering lists ---
 
-func (a *App) renderWorkspaces() {
-	th := a.th
-	lines := []Line{
-		{},
-		{Prefix: []Span{{"  ", th.Fg}}, Spans: []Span{{"neoharness", th.Accent.Bold(true)}}},
-		{},
-		{Prefix: []Span{{"  ", th.Fg}}, Spans: []Span{{"workspaces", th.Fg3}}},
-	}
-	nameW, pinW := 8, 10
-	for _, p := range a.workspaces {
-		nameW = max(nameW, width(p.Name))
-		pinW = max(pinW, width(displayPin(p.Pin)))
-	}
-	pinW = min(pinW, 40)
-	for _, p := range a.workspaces {
-		spans := []Span{
-			{pad(p.Name, nameW+3), th.Fg},
-			{pad(truncate(displayPin(p.Pin), pinW), pinW+3), th.Fg3},
-		}
-		spans = append(spans, a.countSpans(p)...)
-		lines = append(lines, Line{Prefix: []Span{{"  ", th.Fg}}, Spans: spans, Item: p.Name})
-	}
-	if len(a.workspaces) == 0 {
-		lines = append(lines, Line{Prefix: []Span{{"  ", th.Fg}}, Spans: []Span{{":new <name> [folder]", th.Fg3}}})
-	}
-	a.workspacesBuf.SetLines(lines)
-}
-
 // wakeLabel says when an idle thread wakes, if it asked to be woken. A
 // passed time says nothing: the hub clears it when the wake-up comes.
 func wakeLabel(v model.ThreadView) string {
@@ -1373,52 +1136,6 @@ func wakeLabel(v model.ThreadView) string {
 		return ""
 	}
 	return "wakes at " + v.WakeAt.Local().Format("15:04")
-}
-
-func displayPin(pin string) string {
-	if pin == "" {
-		return "not pinned"
-	}
-	return shortHome(pin)
-}
-
-// countSpans counts a workspace's open threads, most urgent first, and the
-// coordinator only when it waits or runs. With none open it says when the
-// workspace was last used.
-func (a *App) countSpans(p model.WorkspaceView) []Span {
-	th := a.th
-	n := maps.Clone(p.Counts)
-	if n == nil {
-		n = map[model.State]int{}
-	}
-	switch {
-	case p.Coordinator == model.StateWaiting || p.Notices > 0:
-		n[model.StateWaiting]++
-	case p.Coordinator == model.StateRunning:
-		n[model.StateRunning]++
-	}
-	var out []Span
-	for _, s := range []model.State{model.StateWaiting, model.StateFailed, model.StateRunning, model.StateBackground, model.StateIdle} {
-		if n[s] == 0 {
-			continue
-		}
-		if len(out) > 0 {
-			out = append(out, Span{" · ", th.Fg3})
-		}
-		st := th.Fg3
-		if s == model.StateWaiting || s == model.StateFailed {
-			st = th.state(s)
-		}
-		out = append(out, Span{fmt.Sprintf("%s %d %s", a.glyph(s), n[s], stateLabel(s)), st})
-	}
-	if len(out) == 0 && !p.LastUsed.IsZero() {
-		when := ago(a.now().Sub(p.LastUsed))
-		if when != "now" {
-			when += " ago"
-		}
-		out = append(out, Span{when, th.Fg3})
-	}
-	return out
 }
 
 // resolvedRow is the Item of the row that folds the resolved threads. A

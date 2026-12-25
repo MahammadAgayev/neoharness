@@ -307,15 +307,14 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"q":          func(int) { a.macroKey = "q" },
 		"@":          func(n int) { a.macroKey, a.macroN = "@", n },
 		// Actions with no ex command, for maps in defaults.lua and init.lua.
-		"<Plug>(neoharness-grep)":          func(int) { a.pickGrep() },
-		"<Plug>(neoharness-threads)":       func(int) { a.pickThreads() },
-		"<Plug>(neoharness-local-threads)": func(int) { a.pickLocalThreads() },
-		"<Plug>(neoharness-messages)":      func(int) { a.pickMessages() },
-		"<Plug>(neoharness-waits)":         func(int) { a.openWaits(false) },
-		"<Plug>(neoharness-yank)":          func(int) { a.yank() },
-		"<Plug>(neoharness-dismiss)":       func(int) { a.toasts = nil },
-		"<Plug>(neoharness-coordinator)":   func(int) { a.goCoordinator() },
-		"<Plug>(neoharness-todo)":          func(int) { a.toggleTodo() },
+		"<Plug>(neoharness-grep)":        func(int) { a.pickGrep() },
+		"<Plug>(neoharness-threads)":     func(int) { a.pickThreads() },
+		"<Plug>(neoharness-messages)":    func(int) { a.pickMessages() },
+		"<Plug>(neoharness-waits)":       func(int) { a.openWaits(false) },
+		"<Plug>(neoharness-yank)":        func(int) { a.yank() },
+		"<Plug>(neoharness-dismiss)":     func(int) { a.toasts = nil },
+		"<Plug>(neoharness-coordinator)": func(int) { a.goCoordinator() },
+		"<Plug>(neoharness-todo)":        func(int) { a.toggleTodo() },
 	}
 	for _, f := range []string{"f", "F", "t", "T"} {
 		binds[f] = func(n int) { a.finding, a.findN = f, n }
@@ -809,7 +808,7 @@ func findRune(l []rune, i int, kind byte, r rune, n int, again bool) (int, bool)
 // The pane stays as it is.
 func (a *App) goCoordinator() {
 	if a.workspace == "" {
-		a.notify("open a workspace first · <leader>w", a.th.Fg3)
+		a.notify(noProject, a.th.Fg3)
 		return
 	}
 	if _, ok := a.threads[model.Coordinator]; !ok {
@@ -1047,17 +1046,9 @@ func (a *App) alternate() {
 	}
 }
 
-// jumpBack is <C-o>: the window goes back to the buffer it showed before,
-// or to the workspace a jump left, if the window has not moved since.
+// jumpBack is <C-o>: the window goes back to the buffer it showed before.
 func (a *App) jumpBack() {
 	w := a.cur
-	if n := len(a.wsJumps); n > 0 {
-		if j := a.wsJumps[n-1]; j.win == w && j.buf == w.Buf && len(w.jumps) <= j.n {
-			a.wsJumps = a.wsJumps[:n-1]
-			a.enterWorkspace(j.from)
-			return
-		}
-	}
 	if !w.back() {
 		return
 	}
@@ -1099,10 +1090,6 @@ func (a *App) enter() {
 	}
 	l := a.line(a.cur)
 	switch a.cur.Buf.Kind {
-	case KindWorkspaces:
-		if l.Item != "" {
-			a.openWorkspace(l.Item)
-		}
 	case KindCost:
 		if strings.HasPrefix(l.Item, costRow) {
 			a.openCostRow(l.Item)
