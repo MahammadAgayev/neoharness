@@ -423,108 +423,6 @@ func TestPendingPermissionIsDeniedWhenTheTurnEnds(t *testing.T) {
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
 }
 
-// TestAQuestionEndsTheTurn: ask does not wait. The turn ends, the thread
-// waits for the person, and the question is a card and a wait until they
-// answer by writing; their message goes first, with what waited behind it.
-func TestAQuestionEndsTheTurn(t *testing.T) {
-	h, f := askThenHold(t)
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	if v := view(t, h, "demo", model.Coordinator); v.Waiting != "which database?" || v.QuestionID == "" {
-		t.Fatalf("waiting = %q, question %q", v.Waiting, v.QuestionID)
-	}
-	if w := h.Waits(); len(w) != 1 || w[0].Kind != model.WaitQuestion || w[0].ID != view(t, h, "demo", model.Coordinator).QuestionID {
-		t.Fatalf("waits = %+v", w)
-	}
-	if err := h.Send("demo", model.User, model.Coordinator, "postgres", pngImage); err != nil {
-		t.Fatalf("an answer may carry a picture: %v", err)
-	}
-	eventually(t, "the answer's turn", func() bool { return len(f.requests()) == 2 })
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if w := h.Waits(); slices.ContainsFunc(w, func(w model.Wait) bool { return w.Kind == model.WaitQuestion }) {
-		t.Fatalf("the answer closes the question: %+v", w)
-	}
-}
-
-// TestASkippedQuestionTellsTheThread: a skip is the person's word too, so
-// the thread hears it and goes on without the answer.
-func TestASkippedQuestionTellsTheThread(t *testing.T) {
-	h, f := askThenHold(t)
-	id := view(t, h, "demo", model.Coordinator).QuestionID
-	if err := h.Answer("demo", model.Coordinator, id, model.Allow, ""); err == nil {
-		t.Fatal("a question is answered by writing, not allowed")
-	}
-	if err := h.Answer("demo", model.Coordinator, id, model.Deny, ""); err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, "the skip's turn", func() bool { return len(f.requests()) == 2 })
-	if p := f.requests()[1].Prompt; !strings.Contains(p, "skipped your question") || !strings.Contains(p, "fyi") {
-		t.Fatalf("prompt = %q", p)
-	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if w := h.Waits(); slices.ContainsFunc(w, func(w model.Wait) bool { return w.Kind == model.WaitQuestion }) {
-		t.Fatalf("waits = %+v", w)
-	}
-}
-
-// askThenHold has the coordinator ask a question, which ends its turn,
-// then another thread write to it while the question waits.
-func askThenHold(t *testing.T) (*Hub, *fake) {
-	t.Helper()
-	f := &fake{}
-	h := newHub(t, f)
-	f.script = func(ctx context.Context, req agent.Request) agent.Result {
-		if strings.Contains(req.Prompt, "set up storage") {
-			if err := h.Ask("demo", model.Coordinator, "which database?", nil); err != nil {
-				t.Error(err)
-			}
-			return agent.Result{Text: "asked"}
-		}
-		return agent.Result{Text: "ok"}
-	}
-	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "set up storage")
-	eventually(t, "the asking turn to end", func() bool {
-		evs, _ := h.Events("demo", model.Coordinator, 50)
-		return slices.ContainsFunc(evs, func(e model.Event) bool { return e.Kind == model.EventTurnEnd })
-	})
-	hubMessage(h, wakeFrom, "fyi")
-	return h, f
-}
-
-func TestQuestionHoldsOtherMessagesUntilTheAnswer(t *testing.T) {
-	h, f := askThenHold(t)
-	time.Sleep(50 * time.Millisecond)
-	if n := len(f.requests()); n != 1 {
-		t.Fatalf("%d turns; a session's message must wait behind the question", n)
-	}
-	if v := view(t, h, "demo", model.Coordinator); v.Waiting != "which database?" || v.Queued != 1 {
-		t.Fatalf("waiting %q, queued %d", v.Waiting, v.Queued)
-	}
-	_ = h.Send("demo", model.User, model.Coordinator, "postgres")
-	eventually(t, "the answer's turn", func() bool { return len(f.requests()) == 2 })
-	p := f.requests()[1].Prompt
-	if a, b := strings.Index(p, "postgres"), strings.Index(p, "fyi"); a < 0 || b < 0 || a > b {
-		t.Fatalf("the answer goes first, with the held message: %q", p)
-	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-}
-
-func TestSendNowReleasesHeldMessagesAndClosesTheQuestion(t *testing.T) {
-	h, f := askThenHold(t)
-	if err := h.SendNow("demo", model.Coordinator, ""); err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, "the held message to go", func() bool { return len(f.requests()) == 2 })
-	if p := f.requests()[1].Prompt; !strings.Contains(p, "fyi") {
-		t.Fatalf("prompt = %q", p)
-	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	evs, _ := h.Events("demo", model.Coordinator, 50)
-	if !slices.ContainsFunc(evs, func(e model.Event) bool { return e.Kind == model.EventNote && strings.Contains(e.Text, "not answered") }) {
-		t.Fatal("the transcript must say the question was not answered")
-	}
-}
-
 func TestResolveRefusesMessagesAndReopenKeepsSession(t *testing.T) {
 	gate := make(chan struct{})
 	f := &fake{}
@@ -1606,16 +1504,22 @@ func TestContextWindowSettingCapsTheModelsWindow(t *testing.T) {
 }
 
 func TestTheSummarySaysTheCoordinatorsState(t *testing.T) {
-	h := newHub(t, &fake{})
+	gate := make(chan struct{})
+	f := &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
+		<-gate
+		return agent.Result{Text: "ok"}
+	}}
+	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.Ask("demo", model.Coordinator, "Which phase first?", nil); err != nil {
-		t.Fatal(err)
-	}
+	_ = h.Send("demo", model.User, model.Coordinator, "plan")
+	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
 	for _, s := range h.Workspaces() {
-		if s.Name == "demo" && (s.Coordinator != model.StateWaiting || s.Counts[model.StateWaiting] != 0) {
-			t.Fatalf("summary = %+v; the coordinator waits, and it is not a session", s)
+		if s.Name == "demo" && (s.Coordinator != model.StateRunning || s.Counts[model.StateRunning] != 0) {
+			t.Fatalf("summary = %+v; the coordinator runs, and it is not a session", s)
 		}
 	}
+	close(gate)
+	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
 }
 
 func TestTheSummarySaysWhenTheWorkspaceWasLastUsed(t *testing.T) {
@@ -1796,42 +1700,6 @@ func TestStopHoldsTheQueue(t *testing.T) {
 	if p := f.requests()[1].Prompt; !strings.Contains(p, "next one") || !strings.Contains(p, "fyi") {
 		t.Fatalf("prompt = %q", p)
 	}
-}
-
-// A stop of the turn that asked closes the question: the person said stop,
-// so nothing waits for them, and their next message starts a new turn.
-func TestStopClosesAWaitingQuestion(t *testing.T) {
-	f := &fake{}
-	h := newHub(t, f)
-	f.script = func(ctx context.Context, req agent.Request) agent.Result {
-		if !strings.Contains(req.Prompt, "set up storage") {
-			return agent.Result{Text: "ok"}
-		}
-		// It asks and works on, until the stop.
-		_ = h.Ask("demo", model.Coordinator, "which database?", nil)
-		<-ctx.Done()
-		return agent.Result{ExitCode: -1}
-	}
-	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "set up storage")
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	if err := h.Stop("demo", model.Coordinator); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if v := view(t, h, "demo", model.Coordinator); v.Waiting != "" || v.QuestionID != "" {
-		t.Fatalf("after stop: waiting %q, question %q", v.Waiting, v.QuestionID)
-	}
-	if w := h.Waits(); len(w) != 0 {
-		t.Fatalf("waits = %+v", w)
-	}
-	evs, _ := h.Events("demo", model.Coordinator, 50)
-	if !slices.ContainsFunc(evs, func(e model.Event) bool { return e.Kind == model.EventNote && e.Text == "Interrupted." }) {
-		t.Fatalf("the chat must say the turn was interrupted: %+v", evs)
-	}
-	_ = h.Send("demo", model.User, model.Coordinator, "next")
-	eventually(t, "the next turn", func() bool { return len(f.requests()) == 2 })
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
 }
 
 // Taking back the last queued message leaves nothing to wait for.
@@ -2059,8 +1927,12 @@ func TestReopenedFullThreadAsksFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := view(t, h, "demo", "docs")
-	if v.State != model.StateWaiting || !strings.Contains(v.Waiting, "90% full") || v.Queued != 1 {
-		t.Fatalf("want the message held and a question: %+v", v)
+	if v.State != model.StateWaiting || v.Waiting != "paused" || v.Queued != 1 {
+		t.Fatalf("want the message held: %+v", v)
+	}
+	evs, _ := h.Events("demo", "docs", 20)
+	if !slices.ContainsFunc(evs, func(e model.Event) bool { return e.Kind == model.EventNote && strings.Contains(e.Text, "90% full") }) {
+		t.Fatalf("the chat should say why it paused: %+v", evs)
 	}
 	if len(f.requests()) != 1 {
 		t.Fatal("no turn should run before the person chooses")
@@ -2781,70 +2653,4 @@ func TestTheEndOfBackgroundWorkIsNotIdle(t *testing.T) {
 	}
 	close(turn)
 	stateIs(t, h, "demo", "api", model.StateIdle)
-}
-
-// TestAQuestionComesAtTheEndOfItsTurnWithItsOptions: the reply explains,
-// the question and its options come after it, and the number of an option
-// answers it.
-func TestAQuestionComesAtTheEndOfItsTurnWithItsOptions(t *testing.T) {
-	f := &fake{}
-	h := newHub(t, f)
-	opts := []string{"suggest only: no one is notified", "assign"}
-	f.script = func(ctx context.Context, req agent.Request) agent.Result {
-		if strings.Contains(req.Prompt, "find reviewers") {
-			if err := h.Ask("demo", model.Coordinator, "May I assign reviewers?", opts); err != nil {
-				t.Error(err)
-			}
-			req.OnEvent(agent.Event{Kind: agent.KindAssistantText, Text: "Found three owners."})
-			return agent.Result{Text: "Found three owners."}
-		}
-		return agent.Result{Text: "ok"}
-	}
-	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "find reviewers")
-	eventually(t, "the asking turn to end", func() bool {
-		evs, _ := h.Events("demo", model.Coordinator, 50)
-		return slices.ContainsFunc(evs, func(e model.Event) bool { return e.Kind == model.EventAsk })
-	})
-	evs, _ := h.Events("demo", model.Coordinator, 50)
-	var kinds []model.EventKind
-	for _, e := range evs {
-		if e.Kind == model.EventText || e.Kind == model.EventTurnEnd || e.Kind == model.EventAsk {
-			kinds = append(kinds, e.Kind)
-		}
-	}
-	if want := []model.EventKind{model.EventText, model.EventTurnEnd, model.EventAsk}; !slices.Equal(kinds, want) {
-		t.Fatalf("events %v, want %v", kinds, want)
-	}
-	if e := evs[len(evs)-1]; e.Kind != model.EventAsk || !slices.Equal(e.Options, opts) {
-		t.Fatalf("last event = %+v", e)
-	}
-	if v := view(t, h, "demo", model.Coordinator); v.Waiting != "May I assign reviewers?" || !slices.Equal(v.Options, opts) {
-		t.Fatalf("view waits on %q with %+v", v.Waiting, v.Options)
-	}
-	_ = h.Send("demo", model.User, model.Coordinator, " 2 ")
-	eventually(t, "the answer's turn", func() bool { return len(f.requests()) == 2 })
-	if p := f.requests()[1].Prompt; !strings.Contains(p, "2 · assign") {
-		t.Fatalf("the number names its option: %q", p)
-	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if v := view(t, h, "demo", model.Coordinator); len(v.Options) != 0 {
-		t.Fatalf("options outlive the question: %+v", v.Options)
-	}
-}
-
-// TestAskTakesTwoToFourOptions: a choice of one is no choice, and more
-// than four is too many to read in a card.
-func TestAskTakesTwoToFourOptions(t *testing.T) {
-	h := newHub(t, &fake{})
-	pinned(t, h, "demo")
-	o := "a"
-	for _, bad := range [][]string{{o}, {o, o, o, o, o}, {o, " "}} {
-		if err := h.Ask("demo", model.Coordinator, "which?", bad); err == nil {
-			t.Fatalf("%d options were taken: %+v", len(bad), bad)
-		}
-	}
-	if err := h.Ask("demo", model.Coordinator, "which?", nil); err != nil {
-		t.Fatal(err)
-	}
 }

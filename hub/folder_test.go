@@ -186,33 +186,3 @@ func TestAnOldSSHSessionDoesNotRunHere(t *testing.T) {
 		}
 	}
 }
-
-// What a deleted session waited for does not come back on a new one that
-// takes its name; and a long entry does not hide the ones after it.
-func TestADeletedSessionsQuestionStaysGone(t *testing.T) {
-	h0 := newHub(t, &fake{})
-	pinned(t, h0, "demo")
-	_ = h0.OpenThread("demo", model.User, "main", "")
-	_ = h0.OpenThread("demo", model.User, "other", "")
-	_ = h0.Ask("demo", "main", "Old question?", nil)
-	if err := h0.Delete("demo", "main"); err != nil {
-		t.Fatal(err)
-	}
-	_ = h0.OpenThread("demo", model.User, "main", "")
-	_ = h0.OpenThread("demo", model.User, "long", "")
-	_ = h0.Ask("demo", "long", strings.Repeat("x", 70_000), nil)
-	_ = h0.Ask("demo", "other", "Which one?", nil)
-	h0.Close()
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return &fake{} }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer h.Close()
-	var got []string
-	for _, w := range h.Waits() {
-		got = append(got, w.Thread)
-	}
-	if strings.Join(got, " ") != "long other" {
-		t.Fatalf("waits on %q, want long and other", got)
-	}
-}

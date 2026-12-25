@@ -183,9 +183,6 @@ type thread struct {
 	clock *turnClock
 	// f is what the journal says of the thread now.
 	f facts
-	// asked is the question the running turn asked, which shows when the
-	// turn ends, after its reply.
-	asked *model.Event
 	// stream is the reply so far, which streamTimer sends; streamed says
 	// clients show some of it.
 	stream      string
@@ -640,24 +637,10 @@ func (h *Hub) SendNow(workspaceName, to, text string, images ...[]byte) error {
 		}
 		// Stopped with messages queued: nothing runs, so they start now.
 		if err == nil && th.f.hold != nil {
-			if th.f.ask != nil {
-				h.note(ws, th, model.JournalEntry{Kind: model.JournalDismissed})
-			}
 			h.note(ws, th, model.JournalEntry{Kind: model.JournalResumed})
 			h.changed(ws, th)
 			h.kick(ws, th)
 			return nil
-		}
-		// The queue waited behind the question; it goes without an answer. A
-		// turn that still runs after its question is stopped below.
-		if err == nil && th.f.ask != nil {
-			h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Question not answered; the queued messages went in."})
-			h.note(ws, th, model.JournalEntry{Kind: model.JournalDismissed})
-			h.changed(ws, th)
-			if !th.busy {
-				h.kick(ws, th)
-				return nil
-			}
 		}
 	} else {
 		th, err = h.send(workspaceName, model.User, to, text, images)
@@ -773,18 +756,6 @@ func (h *Hub) send(workspaceName, from, to, text string, images [][]byte) (*thre
 		if done, err := h.command(ws, th, text); done {
 			return th, err
 		}
-		if a := th.f.ask; a != nil {
-			if n, err := strconv.Atoi(strings.TrimSpace(text)); err == nil && n >= 1 && n <= len(a.Options) {
-				text = fmt.Sprintf("%d · %s", n, a.Options[n-1])
-			}
-		}
-	}
-	// The thread asked and ended its reply; what still runs (background
-	// tasks) must not hold the answer back. Checked before enqueue, which may
-	// start the answer's own turn.
-	if from == model.User && th.f.ask != nil && th.busy && th.cancel != nil {
-		th.interrupted = true
-		th.cancel()
 	}
 	var names []string
 	for _, data := range images {
@@ -936,13 +907,8 @@ func (h *Hub) enqueue(ws *space, th *thread, from, text string, images ...string
 	t := th.t
 	m := workspace.Message{From: from, Text: text, At: time.Now().UTC(), Images: images}
 	// The message goes into the transcript when its turn starts (kick), so
-	// the transcript shows what the agent read in the order it read it. An
-	// answer goes before the messages its question held.
-	if from == model.User && th.f.ask != nil && th.f.hold == nil {
-		t.Queue = append([]workspace.Message{m}, t.Queue...)
-	} else {
-		t.Queue = append(t.Queue, m)
-	}
+	// the transcript shows what the agent read in the order it read it.
+	t.Queue = append(t.Queue, m)
 	if from == model.User {
 		t.AgentTurns = 0
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalWrote})
@@ -1104,7 +1070,7 @@ func (h *Hub) compactReopened(ws *space, th *thread) {
 		th.autoTried = true
 		q := fmt.Sprintf("context %d%% full · /compact first, or send the message as is", pct)
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalPaused, Text: q})
-		h.note(ws, th, model.JournalEntry{Kind: model.JournalAsked, Text: q})
+		h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Paused: " + q + "."})
 	}
 }
 
@@ -1399,52 +1365,6 @@ func (h *Hub) armWake(ws *space, th *thread) {
 	})
 }
 
-// Ask puts a question to the person and does not wait: the thread waits
-// for them once its turn ends, and their next message to it is the answer.
-// What others send it waits behind the question. options are none, or two
-// to four choices.
-func (h *Hub) Ask(workspaceName, name, question string, options []string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ws, th, err := h.lookup(workspaceName, name)
-	if err != nil {
-		return err
-	}
-	q := strings.TrimSpace(question)
-	if q == "" {
-		return errors.New("empty question")
-	}
-	if n := len(options); n == 1 || n > 4 {
-		return fmt.Errorf("give two to four options, or none; got %d", n)
-	}
-	var opts []string
-	for _, o := range options {
-		if o = oneLine(o, replyLimit); o == "" {
-			return errors.New("an option is empty")
-		}
-		opts = append(opts, o)
-	}
-	at := time.Now().UTC()
-	id := fmt.Sprintf("q%d", at.UnixNano())
-	e := model.Event{At: at, Kind: model.EventAsk, ID: id, Text: q, Options: opts}
-	if th.busy {
-		th.asked = &e
-	} else {
-		h.event(ws, th, e)
-	}
-	h.note(ws, th, model.JournalEntry{At: at, Kind: model.JournalAsked, ID: id, Text: q, Options: opts})
-	h.changed(ws, th)
-	return nil
-}
-
-// questionID names a thread's open question, empty for none.
-func questionID(th *thread) string {
-	if th.f.ask == nil {
-		return ""
-	}
-	return th.f.ask.ID
-}
-
 // Recap keeps where a session's work stands, for the person to read when
 // they come back, and for the coordinator's board.
 func (h *Hub) Recap(workspaceName, name, text string) error {
@@ -1537,14 +1457,6 @@ func (h *Hub) Answer(workspaceName, name, id string, d model.Decision, msg strin
 	if err != nil {
 		return err
 	}
-	if q := questionID(th); th.f.ask != nil && (id != "" && id == q || id == "" && len(th.perms) == 0) {
-		// Only a skip answers a question here; the answer itself is a message.
-		if d != model.Deny {
-			return errors.New("answer the question by writing to the session")
-		}
-		h.enqueue(ws, th, model.User, "I skipped your question. Go on without the answer.")
-		return nil
-	}
 	if id == "" && len(th.perms) > 0 {
 		id = th.perms[0].ID
 	}
@@ -1601,9 +1513,7 @@ func (h *Hub) kick(ws *space, th *thread) {
 	if t.Location.Host != "" {
 		return
 	}
-	// An open question holds the others' messages: the person sees them
-	// beside it and answers first. The person's own message clears it.
-	if th.busy || t.Resolved || th.f.hold != nil || th.f.ask != nil || len(t.Queue) == 0 {
+	if th.busy || t.Resolved || th.f.hold != nil || len(t.Queue) == 0 {
 		return
 	}
 	// The agent takes a message while its work runs. The follow ends and
@@ -1752,11 +1662,8 @@ func (h *Hub) endTurn(ws *space, th *thread, ctx context.Context, res agent.Resu
 			t.Queue = append(batch, t.Queue...)
 		}
 		// A stop means stop: what the person queued behind the turn waits
-		// for them, and a question of the turn waits for no one.
+		// for them.
 		if th.dropped {
-			if th.f.ask != nil {
-				h.note(ws, th, model.JournalEntry{Kind: model.JournalDismissed})
-			}
 			if len(t.Queue) > 0 {
 				h.note(ws, th, model.JournalEntry{Kind: model.JournalPaused, Text: "stopped"})
 			}
@@ -1802,10 +1709,6 @@ func (h *Hub) endTurn(ws *space, th *thread, ctx context.Context, res agent.Resu
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalFailed, Text: failure})
 	case ended && !compact:
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalTurn, Text: oneLine(res.Text, replyLimit), Tools: res.Tools})
-	}
-	if th.asked != nil {
-		h.event(ws, th, *th.asked)
-		th.asked = nil
 	}
 	th.background = 0
 	if err == nil {
@@ -2193,12 +2096,6 @@ func boardWait(th *thread) prompts.Wait {
 	case len(th.perms) > 0:
 		p := th.perms[0].Permission
 		return prompts.Wait{Permission: strings.TrimSuffix(p.Tool+": "+p.Detail, ": ")}
-	case th.f.ask != nil:
-		q := th.f.ask.Text
-		if len(th.f.ask.Options) > 0 {
-			q += " (" + strings.Join(th.f.ask.Options, " / ") + ")"
-		}
-		return prompts.Wait{Question: q}
 	}
 	return prompts.Wait{Paused: th.f.hold != nil}
 }
@@ -2212,8 +2109,7 @@ func (th *thread) derive() model.State {
 	switch {
 	case t.Resolved:
 		return model.StateResolved
-	// A question waits for the person even while its turn still runs.
-	case len(th.perms) > 0 || th.f.ask != nil:
+	case len(th.perms) > 0:
 		return model.StateWaiting
 	case th.busy:
 		return model.StateRunning
@@ -2336,10 +2232,6 @@ func (h *Hub) view(ws *space, th *thread) model.ThreadView {
 		p := th.perms[0].Permission
 		v.Permission = &p
 		v.Waiting = "permission"
-	case th.f.ask != nil:
-		v.Waiting = th.f.ask.Text
-		v.QuestionID = th.f.ask.ID
-		v.Options = th.f.ask.Options
 	case th.f.hold != nil:
 		v.Waiting = "paused"
 	}

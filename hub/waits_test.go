@@ -38,21 +38,23 @@ func TestTheWaitsListHoldsWhatNeedsYouAcrossWorkspaces(t *testing.T) {
 	pinned(t, h, "beta")
 	answered := make(chan bool, 1)
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
+		if strings.Contains(req.Prompt, "crash") {
+			return agent.Result{ExitCode: 1, Stderr: "fake: crashed"}
+		}
 		ok, _ := h.Permission(ctx, "alpha", model.Coordinator, agent.Permission{Tool: "Bash", Detail: "rm -rf build"})
 		answered <- ok
 		return agent.Result{Text: "ok"}
 	}
 	_ = h.Send("alpha", model.User, model.Coordinator, "clean")
 	stateIs(t, h, "alpha", model.Coordinator, model.StateWaiting)
-	if err := h.Ask("beta", model.Coordinator, "which database?", nil); err != nil {
-		t.Fatal(err)
-	}
+	_ = h.Send("beta", model.User, model.Coordinator, "crash")
+	stateIs(t, h, "beta", model.Coordinator, model.StateFailed)
 
 	ws := waitsUpdate(t, ch, 2)
 	if ws[0].Workspace != "alpha" || ws[0].Kind != model.WaitPermission || ws[0].Text != "Bash: rm -rf build" || ws[0].ID == "" {
 		t.Fatalf("first wait = %+v", ws[0])
 	}
-	if ws[1].Workspace != "beta" || ws[1].Thread != model.Coordinator || ws[1].Kind != model.WaitQuestion || ws[1].Text != "which database?" {
+	if ws[1].Workspace != "beta" || ws[1].Thread != model.Coordinator || ws[1].Kind != model.WaitFailed {
 		t.Fatalf("second wait = %+v", ws[1])
 	}
 	if got := h.Waits(); len(got) != 2 || got[0].ID != ws[0].ID {
@@ -68,7 +70,7 @@ func TestTheWaitsListHoldsWhatNeedsYouAcrossWorkspaces(t *testing.T) {
 	}
 	_ = h.Answer("alpha", model.Coordinator, ws[0].ID, model.Deny, "")
 	<-answered
-	if got := waitsUpdate(t, ch, 1); got[0].Kind != model.WaitQuestion {
+	if got := waitsUpdate(t, ch, 1); got[0].Kind != model.WaitFailed {
 		t.Fatalf("after the answer = %+v", got)
 	}
 	// A turn that ended well waits for nobody.

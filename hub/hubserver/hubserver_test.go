@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +21,9 @@ type echo struct{}
 
 func (echo) Name() string { return "echo" }
 func (echo) Run(ctx context.Context, req agent.Request) (agent.Result, error) {
+	if strings.HasSuffix(req.Prompt, "crash") {
+		return agent.Result{ExitCode: 1, Stderr: "echo: crashed"}, nil
+	}
 	if req.Prompt == "edit" {
 		req.OnEvent(agent.Event{Kind: agent.KindToolStart, Tool: "Edit", ID: "tu1"})
 		req.OnEvent(agent.Event{Kind: agent.KindToolDone, ID: "tu1", Output: "edited", File: "a.md"})
@@ -260,7 +264,7 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if ws, err := c.Waits(); err != nil || len(ws) != 0 {
 		t.Fatalf("waits = %+v, %v", ws, err)
 	}
-	if err := h.Ask("demo", model.Coordinator, "which database?", nil); err != nil {
+	if err := c.Send("demo", model.Coordinator, "crash"); err != nil {
 		t.Fatal(err)
 	}
 	timeout := time.After(3 * time.Second)
@@ -268,23 +272,20 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	for w.ID == "" {
 		select {
 		case u := <-updates:
-			if u.Kind == model.UpdateWaits && len(u.Waits) == 1 && u.Waits[0].Kind == model.WaitQuestion {
+			if u.Kind == model.UpdateWaits && len(u.Waits) == 1 && u.Waits[0].Kind == model.WaitFailed {
 				w = u.Waits[0]
 			}
 		case <-timeout:
 			t.Fatal("no waits update")
 		}
 	}
-	if ws, _ := c.Waits(); len(ws) != 1 || ws[0].ID != w.ID || ws[0].Kind != model.WaitQuestion {
+	if ws, _ := c.Waits(); len(ws) != 1 || ws[0].ID != w.ID || ws[0].Kind != model.WaitFailed {
 		t.Fatalf("waits = %+v", ws)
 	}
-	if err := c.Dismiss("demo", model.Coordinator, w.ID); err == nil {
-		t.Fatal("a question is answered, not dismissed")
-	}
-	if err := c.Send("demo", model.Coordinator, "SQLite"); err != nil {
+	if err := c.Dismiss("demo", model.Coordinator, w.ID); err != nil {
 		t.Fatal(err)
 	}
 	if ws, _ := c.Waits(); len(ws) != 0 {
-		t.Fatalf("waits after the answer = %+v", ws)
+		t.Fatalf("waits after the dismiss = %+v", ws)
 	}
 }

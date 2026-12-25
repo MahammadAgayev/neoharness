@@ -62,16 +62,15 @@ func (h *Hub) loadJournal(ws *space) {
 // say other than the journal.
 type facts struct {
 	perms   []model.JournalEntry
-	ask     *model.JournalEntry
 	failure *model.JournalEntry
-	// hold says the queue waits for the person, with or without a question.
+	// hold says the queue waits for the person.
 	hold *model.JournalEntry
 }
 
 // apply is how an entry opens and closes what waits. A permission closes
-// by its decision; a question by a message of the person or a skip; a
-// failure by the next turn, a message or a dismiss; a hold by a
-// message or resumed; all of it by resolved.
+// by its decision; a failure by the next turn, a message or a dismiss; a
+// hold by a message or resumed; all of it by resolved. Old journals also
+// hold questions, which are gone.
 func (f *facts) apply(e model.JournalEntry) {
 	drop := func(es []model.JournalEntry, id string) []model.JournalEntry {
 		return slices.DeleteFunc(es, func(e model.JournalEntry) bool { return e.ID == id })
@@ -81,8 +80,6 @@ func (f *facts) apply(e model.JournalEntry) {
 		f.perms = append(f.perms, e)
 	case model.JournalDecided:
 		f.perms = drop(f.perms, e.ID)
-	case model.JournalAsked:
-		f.ask = &e
 	case model.JournalFailed:
 		f.failure = &e
 	case model.JournalStarted:
@@ -92,17 +89,15 @@ func (f *facts) apply(e model.JournalEntry) {
 	case model.JournalResumed:
 		f.hold = nil
 	case model.JournalWrote:
-		f.ask, f.failure, f.hold = nil, nil, nil
+		f.failure, f.hold = nil, nil
 	case model.JournalDismissed:
-		// No ID is a skipped question. Old journals also name reviews and
-		// notices, which are gone.
+		// Old journals also name questions, reviews and notices, which are
+		// gone.
 		if e.ID == failedID {
 			f.failure = nil
-		} else if e.ID == "" {
-			f.ask = nil
 		}
 	case model.JournalResolved:
-		f.perms, f.ask, f.failure, f.hold = nil, nil, nil, nil
+		f.perms, f.failure, f.hold = nil, nil, nil
 	}
 }
 
@@ -112,7 +107,7 @@ func (f *facts) live() []int64 {
 	for _, e := range f.perms {
 		out = append(out, e.Seq)
 	}
-	for _, e := range []*model.JournalEntry{f.ask, f.failure, f.hold} {
+	for _, e := range []*model.JournalEntry{f.failure, f.hold} {
 		if e != nil {
 			out = append(out, e.Seq)
 		}
@@ -140,9 +135,6 @@ func (h *Hub) reconcile(ws *space, th *thread) {
 	t, f := th.t, &th.f
 	for _, p := range slices.Clone(f.perms) {
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalDecided, ID: p.ID, Text: "lost: neoharness stopped"})
-	}
-	if t.Asking != "" && f.ask == nil {
-		h.note(ws, th, model.JournalEntry{Kind: model.JournalAsked, Text: t.Asking, At: t.AskedAt})
 	}
 	if t.Paused && f.hold == nil {
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalPaused})

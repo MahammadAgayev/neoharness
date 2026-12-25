@@ -84,7 +84,6 @@ func TestTheBoardSaysWhatAThreadWaitsForAndThatItsLastTurnFailed(t *testing.T) {
 		want  string
 	}{
 		{"waiting", Wait{Permission: "Bash: rm -rf build"}, "", "- api: waiting. Waits for permission: Bash: rm -rf build."},
-		{"waiting", Wait{Question: "Which port?"}, "", "- api: waiting. Asks the person: Which port?"},
 		{"waiting", Wait{Paused: true}, "", "- api: waiting. Paused by the person."},
 		{"idle", Wait{}, "the agent failed: crashed", "- api: idle. Last turn failed: the agent failed: crashed."},
 	} {

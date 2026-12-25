@@ -26,8 +26,8 @@ session a `thread`: there `session` is the running `claude` process.
   disk, and the next turn continues it with `--resume`. A message from the
   person or the coordinator reopens a resolved session; another session's is
   refused. When the coordinator reopens one past `compactwarn`,
-  `reopen_compact` compacts first, holds the message as a question, or
-  does nothing. Past `auto_compact`, the next turn of any session is a
+  `reopen_compact` compacts first, holds the message until the person
+  writes (a note in the chat says why), or does nothing. Past `auto_compact`, the next turn of any session is a
   `/compact` first; the hub decides it in `kick`, so it runs only between
   turns.
 
@@ -65,20 +65,11 @@ UUID.
   cannot stream sends none, and the reply comes whole.
 - Messages that arrive while a session is busy wait in a queue. All of them
   go into the next turn as one prompt.
-- `ask(question, options)` does not wait: it keeps the question with the
-  session (an `asked` entry in the journal, with its options) and the agent
-  ends its turn. The question is one short decision; the agent's reply
-  gives the context, and the question's event goes into the transcript
-  when the turn ends, after the reply. Options are none, or two to four
-  short strings; the session's view carries them while the question is
-  open. A message of the person that is only an option's number becomes
-  `<n> · <option>`. The session waits for
-  the person, and the others' messages wait too, so the session does not
-  move on from it. The person's next message is the answer and goes first
-  in the next turn, with them; send now with nothing written sends them
-  without one. A deny skips it: the session gets the person's message that
-  they skipped it. The adapter turns off Claude's own question tool, which
-  no one can answer under `-p`.
+- A session that needs a decision from the person says so in its reply.
+  The adapter turns off Claude's own question tool, which no one can answer
+  under `-p`. Old journals and transcripts still hold questions from the
+  `ask` tool, which is gone: a journal's open question waits for nobody, and
+  a transcript shows its questions as history.
 - The person's message can hold images: png, jpeg, gif or webp, at most 5
   per message and 3.75 MB each (5 MB as base64). The hub reads the type from
   the bytes and keeps each image in the session's `images/` folder. The text
@@ -86,7 +77,7 @@ UUID.
   the hub numbers them again for the whole turn. The Claude adapter sends
   them as image content blocks before the text, on the session's stdin.
 - Every coordinator turn starts with the board: each open session, its state,
-  the question or permission it waits for, the error of a failed last turn,
+  the permission it waits for, the error of a failed last turn,
   its recap, and its tasks (`3/5 done, now: …`). A turn end is not progress
   by itself: a session can end a turn only to answer a message. So the hub
   keeps the sessions' news instead, in the workspace's journal (below): a
@@ -99,8 +90,7 @@ UUID.
   coordinator; it learns of them from the board.
 - Send now stops the running turn, so the queue goes in the next turn at
   once. Stop leaves the queue waiting: the session is paused until the
-  person writes or sends now. It closes a question of the turn: nothing
-  waits for the person.
+  person writes or sends now.
 - To an agent, a stop cancels the turn's context: the agent asks its CLI
   to interrupt the turn, keeps the conversation, and returns once the turn
   stopped. Claude gets an `interrupt` control request on its stdin.
@@ -174,27 +164,25 @@ the waits list cannot disagree with it. `thread.json` keeps none of it.
 The coordinator's board reads what came after `boardSeq` (in
 `workspace.json`). An entry goes once it is 7 days old and, where the
 project has a coordinator, its board has read it; a journal keeps at most
-2000 entries. An entry that something open rests on, such as a question not
-answered yet, stays however old. At start the hub moves what came before the
-journal into it once: the old `news.jsonl`, and the news, question, pause
-and failure a `thread.json` kept.
+2000 entries. An entry that something open rests on, such as a failure not
+dismissed yet, stays however old. At start the hub moves what came before the
+journal into it once: the old `news.jsonl`, and the news, pause and failure a
+`thread.json` kept.
 
 ## What waits for the person
 
-The waits list is each pending permission, open question and failed last
-turn, in every workspace, oldest first (`hub/waits.go`). It comes from the
+The waits list is each pending permission and failed last turn, in every workspace, oldest first (`hub/waits.go`). It comes from the
 journal: an entry opens a wait, and a later one closes it.
 
 - A permission closes when it is `decided`, answered or not.
-- A question closes when the person writes or skips it.
 - A failure closes when a turn starts, or when the person dismisses it:
-  `DELETE /workspaces/{w}/threads/{t}/waits/{id}`. A permission or a question
-  is answered instead.
+  `DELETE /workspaces/{w}/threads/{t}/waits/{id}`. A permission is answered
+  instead.
 - `resolved` closes everything.
 
 `GET /waits` returns the list, and a `waits` update carries the whole list
 each time it changes (no `waits` field is an empty list). A client shows its
-own project's part. Failures and questions survive a restart, as the journal
+own project's part. Failures survive a restart, as the journal
 does. A permission does not, as its turn ends with the hub: at start the hub
 writes it as `decided`.
 

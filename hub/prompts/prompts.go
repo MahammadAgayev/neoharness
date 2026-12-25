@@ -120,8 +120,8 @@ const replyLimit = 200
 // Wait is what a waiting thread waits for. Permission is the tool and what
 // it would do.
 type Wait struct {
-	Question, Permission string
-	Paused               bool
+	Permission string
+	Paused     bool
 }
 
 // News is what changed in a thread since the coordinator's last board: a
@@ -163,8 +163,6 @@ func BoardLine(t BoardThread) string {
 	switch {
 	case t.Wait.Permission != "":
 		part("Waits for permission", t.Wait.Permission)
-	case t.Wait.Question != "":
-		part("Asks the person", t.Wait.Question)
 	case t.Wait.Paused:
 		s += " Paused by the person."
 	}

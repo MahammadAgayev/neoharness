@@ -19,9 +19,6 @@ func waitsOf(ws *space, th *thread) []model.Wait {
 	for _, p := range th.f.perms {
 		add(model.WaitPermission, p.ID, p)
 	}
-	if q := th.f.ask; q != nil {
-		add(model.WaitQuestion, q.ID, *q)
-	}
 	if failed(th) {
 		add(model.WaitFailed, failedID, *th.f.failure)
 	}

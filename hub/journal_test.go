@@ -54,7 +54,7 @@ func TestRotateJournalDropsWhatIsReadAndOld(t *testing.T) {
 		{Seq: 1, At: old, Kind: model.JournalRecap},    // read and old: goes
 		{Seq: 9, At: old, Kind: model.JournalRecap},    // the board has not passed it: stays
 		{Seq: 4, At: now, Kind: model.JournalArtifact}, // too new: stays
-		{Seq: 5, At: old, Kind: model.JournalAsked},    // still open: stays
+		{Seq: 5, At: old, Kind: model.JournalFailed},   // still open: stays
 	}
 	live := map[int64]bool{5: true}
 	var seqs []int64
@@ -211,7 +211,8 @@ func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 		return h, got
 	}
 	h, got := open()
-	want := "asks question which branch?, done failed crashed"
+	// A question kept before the journal waits for nobody: questions are gone.
+	want := "done failed crashed"
 	if strings.Join(got, ", ") != want {
 		t.Fatalf("waits = %v\nwant    %s", got, want)
 	}
@@ -231,6 +232,7 @@ func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 // TestThreadStateComesBackFromTheJournalAlone: what a thread waits for
 // and a failure are in the journal only, so a restart
 // brings them back from it, and the thread's own file keeps none of them.
+// A question from an old journal waits for nobody: questions are gone.
 func TestThreadStateComesBackFromTheJournalAlone(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
@@ -245,16 +247,16 @@ func TestThreadStateComesBackFromTheJournalAlone(t *testing.T) {
 	for _, n := range []string{"asks", "loop", "fails"} {
 		_ = h.OpenThread("demo", model.User, n, "")
 	}
-	if err := h.Ask("demo", "asks", "which branch?", nil); err != nil {
-		t.Fatal(err)
-	}
+	h.mu.Lock()
+	ws := h.workspaces["demo"]
+	h.note(ws, ws.threads["asks"], model.JournalEntry{Kind: model.JournalAsked, ID: "q1", Text: "which branch?"})
+	h.mu.Unlock()
 	_ = h.Send("demo", model.Coordinator, "loop", "ping")
 	stateIs(t, h, "demo", "loop", model.StateIdle)
 	_ = h.Send("demo", model.Coordinator, "loop", "ping")
 	stateIs(t, h, "demo", "loop", model.StateWaiting)
 	_ = h.Send("demo", model.User, "fails", "break")
 	stateIs(t, h, "demo", "fails", model.StateFailed)
-	qid := view(t, h, "demo", "asks").QuestionID
 	h.Close()
 
 	ts, _ := workspace.Threads("demo")
@@ -268,8 +270,11 @@ func TestThreadStateComesBackFromTheJournalAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	if v := view(t, h2, "demo", "asks"); v.State != model.StateWaiting || v.Waiting != "which branch?" || v.QuestionID != qid || qid == "" {
-		t.Fatalf("asks = %s %q %q, want waiting on its question %q", v.State, v.Waiting, v.QuestionID, qid)
+	if v := view(t, h2, "demo", "asks"); v.State != model.StateIdle || v.Waiting != "" {
+		t.Fatalf("asks = %s %q, want idle: an old question waits for nobody", v.State, v.Waiting)
+	}
+	if slices.ContainsFunc(h2.Waits(), func(w model.Wait) bool { return w.Thread == "asks" }) {
+		t.Fatalf("waits = %+v, want none for asks", h2.Waits())
 	}
 	if v := view(t, h2, "demo", "loop"); v.State != model.StateWaiting || v.Waiting != "paused" || v.Queued != 1 {
 		t.Fatalf("loop = %s %q, %d queued; want paused with 1", v.State, v.Waiting, v.Queued)
@@ -301,8 +306,8 @@ func TestAReopenedThreadDoesNotShowItsOldFailure(t *testing.T) {
 	}
 }
 
-// TestRotationKeepsWhatStillWaits: an old question the person did
-// not answer is not dropped with the read entries around it.
+// TestRotationKeepsWhatStillWaits: an old pause the person did not lift
+// is not dropped with the read entries around it.
 func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
@@ -310,14 +315,14 @@ func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	old := time.Now().Add(-journalKeep - time.Hour).UTC()
 	h.mu.Lock()
 	ws := h.workspaces["demo"]
-	h.note(ws, ws.threads["asks"], model.JournalEntry{At: old, Kind: model.JournalAsked, ID: "q1", Text: "which branch?"})
+	h.note(ws, ws.threads["asks"], model.JournalEntry{At: old, Kind: model.JournalPaused, Text: "stopped"})
 	h.mu.Unlock()
 	h.mu.Lock()
 	h.boardRead(ws)
 	h.rotateJournal(ws)
 	h.mu.Unlock()
-	if v := view(t, h, "demo", "asks"); v.Waiting != "which branch?" || len(h.Waits()) != 1 {
-		t.Fatalf("asks = %q, waits %+v", v.Waiting, h.Waits())
+	if v := view(t, h, "demo", "asks"); v.Waiting != "paused" {
+		t.Fatalf("asks = %q", v.Waiting)
 	}
 }
 
