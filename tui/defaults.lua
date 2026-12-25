@@ -4,10 +4,10 @@
 -- change any of it: copy a line there and edit it. Vim's own keys (motions,
 -- operators, :commands, <C-w> windows) are built in and not listed here.
 --
--- Maps here take the leader that init.lua sets, so a new neoharness.o.leader
--- moves all of them. A map runs keys, an ex command (":sessions<CR>"), a
--- <Plug>(neoharness-...) action, or a Lua function. Maps are noremap unless
--- { remap = true }.
+-- Binds here take the leader that init.lua sets, so a new neoharness.o.leader
+-- moves all of them. A bind runs an action ("ui.sessions"; neoharness actions
+-- lists them), keys, an ex command (":ls<CR>") or a Lua function. Binds are
+-- for Normal mode unless { mode = ... }, and noremap unless { remap = true }.
 
 neoharness.o.leader = " "
 neoharness.o.equalalways = true -- after a split or a close, windows get the same size
@@ -35,45 +35,45 @@ require("neoharness.agents").setup({
   },
 })
 
-local map = neoharness.keymap.set
+local bind = neoharness.bind
 local hl = neoharness.hl
 
 -- Pickers.
-map("n", "<leader><leader>", ":ls<CR>")                -- buffers
-map("n", "<leader>pb", ":ls<CR>")
-map("n", "<leader>ps", "<Plug>(neoharness-sessions)")      -- resolved ones too
-map("n", "<leader>pa", ":artifacts<CR>")
-map("n", "<leader>pq", "<Plug>(neoharness-waits)")      -- what waits for you
-map("n", "<leader>pg", "<Plug>(neoharness-grep)")      -- search every transcript
+bind("<leader><leader>", ":ls<CR>")                -- buffers
+bind("<leader>pb", ":ls<CR>")
+bind("<leader>ps", "ui.pick_session")      -- resolved ones too
+bind("<leader>pa", ":artifacts<CR>")
+bind("<leader>pq", "ui.waits")      -- what waits for you
+bind("<leader>pg", "ui.grep")      -- search every transcript
 
 -- Windows that are not pickers.
-map("n", "<leader>s", ":sessions<CR>")                  -- sessions pane
-map("n", "<leader>c", "<Plug>(neoharness-coordinator)")
+bind("<leader>s", "ui.sessions")                  -- sessions pane
+bind("<leader>c", "ui.coordinator")
 
 -- Permissions: the card of the session in this window.
-map("n", "<leader>a", ":allow<CR>")
-map("n", "<leader>A", ":always<CR>")
-map("n", "<leader>x", ":deny<CR>")
+bind("<leader>a", ":allow<CR>")
+bind("<leader>A", ":always<CR>")
+bind("<leader>x", ":deny<CR>")
 
 -- Messages.
-map("n", "<leader>nh", ":messages<CR>")
+bind("<leader>nh", ":messages<CR>")
 
 -- The system clipboard (OSC 52): the line, or the selection.
-map({ "n", "x" }, "<leader>y", "<Plug>(neoharness-yank)")
-map({ "n", "x" }, "<leader>Y", "<Plug>(neoharness-yank)")
+bind("<leader>y", "ui.yank", { mode = { "n", "x" } })
+bind("<leader>Y", "ui.yank", { mode = { "n", "x" } })
 
 -- Write to the session; open or close a turn's tool calls.
-map("n", "<leader>r", "i")
-map("n", "<leader>e", "za")
-map("n", "<leader>T", "<Plug>(neoharness-todo)") -- the todo list above the prompt
+bind("<leader>r", "i")
+bind("<leader>e", "za")
+bind("<leader>T", "ui.todo") -- the todo list above the prompt
 
 -- Windows.
-map("n", "<Tab>", "<C-w>w")
-map("n", "<S-Tab>", "<C-w>W")
-map("n", "<C-h>", "<C-w>h")
-map("n", "<C-j>", "<C-w>j")
-map("n", "<C-k>", "<C-w>k")
-map("n", "<C-l>", "<C-w>l")
+bind("<Tab>", "<C-w>w")
+bind("<S-Tab>", "<C-w>W")
+bind("<C-h>", "<C-w>h")
+bind("<C-j>", "<C-w>j")
+bind("<C-k>", "<C-w>k")
+bind("<C-l>", "<C-w>l")
 
 -- Colors: Rose Pine Moon (https://rosepinetheme.com/palette), by role, with
 -- the brighter Text, Subtle, Muted and Pine the app uses, so each reads at its

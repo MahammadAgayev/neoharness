@@ -147,8 +147,19 @@ func ReadHubSettings(path string) (HubSettings, error) {
 	L.SetField(nh, "keymap", keymap)
 	o := L.NewTable()
 	L.SetField(nh, "o", o)
-	L.SetField(nh, "hl", noop)
-	L.SetField(nh, "cmd", noop)
+	// Only the setup calls count here; the hub's scripts and the TUI run
+	// the rest.
+	for _, k := range []string{"hl", "cmd", "bind", "unbind", "action", "call", "on", "system", "defer", "notify"} {
+		L.SetField(nh, k, noop)
+	}
+	ui := L.NewTable()
+	L.SetField(ui, "select", noop)
+	L.SetField(ui, "notify", noop)
+	L.SetField(nh, "ui", ui)
+	js := L.NewTable()
+	L.SetField(js, "encode", noop)
+	L.SetField(js, "decode", noop)
+	L.SetField(nh, "json", js)
 	L.SetGlobal("neoharness", nh)
 
 	if err := L.DoString(defaultsLua); err != nil {

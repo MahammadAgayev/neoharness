@@ -94,19 +94,20 @@ sessions, and they show in the sessions list.
 
 Every default key, color and setting is in
 [`defaults.lua`](tui/defaults.lua): the model, the context
-warning, the leader and all maps. To change one, copy its line to
+warning, the leader and all binds. To change one, copy its line to
 `~/.neoharness/init.lua` and edit it. For example:
 
 ```lua
 neoharness.o.leader = ","
-neoharness.keymap.set("n", "gt", ":sessions<CR>")
+neoharness.bind("gt", "ui.sessions")
 require("neoharness.agents").setup({ claude = { model = "sonnet" } })
 ```
 
 ## Docs
 
 - [Usage](docs/usage.md): projects, sessions, artifacts, keys, commands
-- [Configuration](docs/configuration.md): `init.lua`, environment variables
+- [Configuration](docs/configuration.md): `init.lua`, actions and signals,
+  environment variables
 - [Architecture](docs/architecture.md): the hub, turns, MCP tools,
   permissions, data on disk
 - [Development](docs/development.md): code map, tests, a scratch hub for

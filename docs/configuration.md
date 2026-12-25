@@ -13,34 +13,48 @@ table.
 neoharness.o.leader = ","                                 -- default <Space>
 neoharness.o.equalalways = false                          -- default true
 neoharness.o.compactwarn = 60                             -- default 80; 0 never
-neoharness.keymap.set("n", "<leader>s", ":sessions<CR>")   -- keys or an ex command
-neoharness.keymap.set("n", "gt", function() neoharness.cmd("sessions") end)
-neoharness.keymap.set("n", "Q", "<leader>s", { remap = true })
-neoharness.keymap.del("n", "<C-d>")
+neoharness.bind("<leader>s", "ui.sessions")               -- an action
+neoharness.bind("gS", ":sessions all<CR>")                -- an ex command, or keys
+neoharness.bind("gt", function() neoharness.cmd("sessions") end)
+neoharness.bind("Q", "<leader>s", { remap = true })
+neoharness.bind("<leader>y", "ui.yank", { mode = { "n", "x" } })
+neoharness.unbind("<C-d>")
 neoharness.hl("Accent", { fg = "#c4a7e7", ctermfg = 183, bold = true })
 neoharness.cmd("sessions")                                 -- runs after start
 ```
 
 | | |
 |---|---|
-| `neoharness.o.leader` | the leader; it moves the default maps |
+| `neoharness.o.leader` | the leader; it moves the default binds |
 | `neoharness.o.equalalways` | a split or a close makes the windows the same size |
 | `neoharness.o.compactwarn` | past this context percent, the status line shows `ctx 82% · /compact` in red: every turn sends the whole context again, so `/compact` then saves tokens |
-| `neoharness.keymap.set(mode, lhs, rhs, opts)` | `n`, `x` or `i`; `rhs` is keys, an ex command or a function; `{ remap = true }` |
-| `neoharness.keymap.del(mode, lhs)` | removes a map |
+| `neoharness.bind(lhs, target, opts)` | `target` is an action (a name with a dot, or one of init.lua's), keys, an ex command or a function. `opts`: `mode` (`n`, `x`, `i` or a list; `n` when left out), `args` for the action, `remap` |
+| `neoharness.unbind(lhs, opts)` | removes a bind; `opts.mode` as in bind |
 | `neoharness.hl(group, opts)` | `Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code Separator CursorLine StatusLine StatusLineNC Selection Search CurSearch`; `fg`, `bg`, `ctermfg`, `ctermbg`, `bold`, `italic`, `underline`. The older names `Text Subtle Muted Iris Gold Love Foam Pine Rose` still work |
 | `neoharness.cmd(line)` | runs an ex command |
+| `neoharness.ui.select(items, opts, fn)` | the picker over items, strings or `{ label, detail }`; `opts.prompt` is its title; `fn(item, index)` |
+| `neoharness.notify(text)` | says text on the command line |
 
-A map can run keys, an ex command, a `<Plug>(neoharness-...)` action, or a
-Lua function. Actions with no ex command:
+`neoharness.keymap.set(mode, lhs, rhs, opts)` and `keymap.del` are the old
+names of bind and unbind. They still work, and init.lua gets a message that
+says so.
+
+The actions that run in the TUI:
 
 | Action | Default |
 |---|---|
-| `<Plug>(neoharness-sessions)` | `<leader>ps` |
-| `<Plug>(neoharness-grep)` | `<leader>pg` |
-| `<Plug>(neoharness-waits)` | `<leader>pq` |
-| `<Plug>(neoharness-coordinator)` | `<leader>c` |
-| `<Plug>(neoharness-yank)` | `<leader>y` |
+| `ui.sessions` | `<leader>s` |
+| `ui.sessions_all` | |
+| `ui.pick_session` | `<leader>ps` |
+| `ui.grep` | `<leader>pg` |
+| `ui.waits` | `<leader>pq` |
+| `ui.coordinator` | `<leader>c` |
+| `ui.todo` | `<leader>T` |
+| `ui.yank` | `<leader>y` |
+| `ui.notify` (`text`) | |
+
+`<Plug>(neoharness-sessions)` and the other `<Plug>` names still work as
+keys. `:do <action> [KEY=VALUE...]` runs any action, here or in the hub.
 
 The colors are Rose Pine Moon, its text levels drawn brighter, so
 each reads at its contrast. They go by role: `Fg` what you read, `Fg2` what
@@ -170,7 +184,7 @@ neoharness events --json | jq ...    # for status bars and pipelines
 
 | | |
 |---|---|
-| `neoharness.action{ name, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` when it may be left out. `run(ctx, args)` returns the result. `where = "tui"` runs it in the TUI that calls it |
+| `neoharness.action{ name, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` when it may be left out. `run(ctx, args)` returns the result. `where = "tui"` runs it in the TUI that calls it, where it can use `neoharness.ui`; define it before a bind names it |
 | `neoharness.call(name, args)` | runs an action and returns its result; `project` and `session` in `args` say where |
 | `neoharness.on(signal, fn)` | `session.state`, `session.waiting` (with `why`), `turn.done`, `artifact.written` (with `artifact`) |
 | `neoharness.system(cmd, fn)` | runs a command and does not wait; `fn` gets `code`, `stdout` and `stderr` |
