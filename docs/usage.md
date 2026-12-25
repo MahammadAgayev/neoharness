@@ -117,7 +117,7 @@ resolved sessions, `:resolve` the open ones.
   shows it: `▸ 3 of 7 · ` and the item in hand. `za` or `<CR>` on the line,
   or `<leader>T`, unfolds it into every item: done ones checked and struck
   through, the one in hand `●`, the next ones `○`. A done list stays,
-  `▸ 7 of 7`, until a later turn starts a new one. A done task in a reply or an artifact (`- [x]`) is struck
+  `▸ 7 of 7`, until your next message; `<leader>T` and `:todo` still show it. A done task in a reply or an artifact (`- [x]`) is struck
   through too.
 - `u` with an empty prompt is Esc in Claude Code: your last message comes
   back to the prompt to edit, while the agent has not answered it yet. A

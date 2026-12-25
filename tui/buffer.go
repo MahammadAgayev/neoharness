@@ -145,6 +145,9 @@ type Buffer struct {
 	// open items; todoOpen unfolds it.
 	todos    []model.Todo
 	todoOpen bool
+	// todoPast says a message came after the list was done, so the folded
+	// line no longer shows.
+	todoPast bool
 	// recap is the recap the dock shows above the todo line; "" when closed.
 	recap string
 	// stream is the reply the thread writes now, from the hub's deltas; the
@@ -277,9 +280,9 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 
 // todoLines are the chat's todo list above the prompt: one line, folded,
 // with the count and the item in hand; unfolded, every item. A done list
-// shows until the agent starts the next.
+// shows until the next message.
 func (b *Buffer) todoLines(w int, th *Theme) []Line {
-	if len(b.todos) == 0 {
+	if len(b.todos) == 0 || b.todoPast && !b.todoOpen {
 		return nil
 	}
 	done, cur := 0, ""
@@ -317,6 +320,15 @@ func (b *Buffer) todoLines(w int, th *Theme) []Line {
 		rows[i].Item = todoRow
 	}
 	return rows
+}
+
+func todosDone(todos []model.Todo) bool {
+	for _, t := range todos {
+		if t.State != model.TodoDone {
+			return false
+		}
+	}
+	return len(todos) > 0
 }
 
 // recapLines are the recap at the top of the prompt dock: dim text that
@@ -374,7 +386,7 @@ func (b *Buffer) SetPending(evs []model.Event) {
 // SetTodos shows the thread's todo list above the prompt.
 func (b *Buffer) SetTodos(todos []model.Todo) {
 	if !slices.Equal(b.todos, todos) {
-		b.todos = todos
+		b.todos, b.todoPast = todos, false
 		b.dirty = true
 	}
 }
@@ -496,6 +508,7 @@ func (b *Buffer) AddEvent(e model.Event) {
 	case model.EventMessage:
 		b.endLive()
 		b.push(&block{kind: bMessage, from: e.From, text: e.Text})
+		b.todoPast = b.todoPast || todosDone(b.todos)
 	case model.EventText:
 		b.endLive()
 		b.stream = ""

@@ -100,6 +100,17 @@ func TestTodoLineShowsAboveThePromptAndUnfolds(t *testing.T) {
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("▸ 3 of 3")
+
+	// The next message leaves the done list behind; <leader>T still shows it.
+	e := model.Event{Kind: model.EventMessage, From: model.User, Text: "what is 2+2?"}
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: v.Name, Event: &e})
+	h.a.draw()
+	if strings.Contains(h.screen(), "3 of 3") {
+		t.Fatalf("a done list stays after the next message:\n%s", h.screen())
+	}
+	h.press("<Space>", "T")
+	h.a.draw()
+	h.see("▾ 3 of 3")
 }
 
 func TestThreadsListShowsEachThreadsTodoProgress(t *testing.T) {
