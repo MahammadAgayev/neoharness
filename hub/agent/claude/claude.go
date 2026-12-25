@@ -346,6 +346,9 @@ type accumulator struct {
 	// creates holds the TaskCreate calls waiting for the id their result
 	// gives the new item.
 	creates map[string]bool
+	// subjects are the todo items' names by id, for the tool row of a
+	// TaskUpdate, whose input names the item only by its id.
+	subjects map[string]string
 	// edits holds the input of Edit and Write calls until their result:
 	// a subagent's result has no patch, so the change comes from the input.
 	edits map[string]edit
@@ -483,7 +486,7 @@ func (a *accumulator) consume(line []byte) {
 					Kind:   agent.KindToolStart,
 					Tool:   c.Name,
 					ID:     c.ID,
-					Detail: detailOf(c.Input),
+					Detail: a.detail(c.Name, c.Input),
 					Tokens: a.tokens,
 				})
 				a.todo(c.Name, c.ID, c.Input)
@@ -520,6 +523,7 @@ func (a *accumulator) consume(line []byte) {
 			}
 			if t := res.Task; a.creates[c.ToolUseID] && t != nil {
 				delete(a.creates, c.ToolUseID)
+				a.subject(t.ID, t.Subject)
 				a.emit(agent.Event{Kind: agent.KindTodo, ID: t.ID, Text: t.Subject, State: agent.TodoPending})
 			}
 			done := agent.Event{Kind: agent.KindToolDone, ID: c.ToolUseID, Output: out, Tokens: a.tokens}
@@ -641,6 +645,30 @@ func (a *accumulator) todo(tool, id string, input json.RawMessage) {
 			a.emit(agent.Event{Kind: agent.KindTodo, ID: in.TaskID, Text: in.Subject, State: todoStates[in.Status]})
 		}
 	}
+}
+
+// detail is what a tool row shows of the call's input.
+func (a *accumulator) detail(tool string, input json.RawMessage) string {
+	if tool != "TaskUpdate" {
+		return detailOf(input)
+	}
+	var in struct {
+		TaskID  string `json:"taskId"`
+		Subject string `json:"subject"`
+	}
+	_ = json.Unmarshal(input, &in)
+	a.subject(in.TaskID, in.Subject)
+	return a.subjects[in.TaskID]
+}
+
+func (a *accumulator) subject(id, text string) {
+	if id == "" || text == "" {
+		return
+	}
+	if a.subjects == nil {
+		a.subjects = map[string]string{}
+	}
+	a.subjects[id] = text
 }
 
 // resultText is a tool result's content: a string, or text blocks.

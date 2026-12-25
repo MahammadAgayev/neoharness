@@ -832,6 +832,16 @@ func TestTaskToolsChangeTheTodoList(t *testing.T) {
 	if !reflect.DeepEqual(todos, want) {
 		t.Fatalf("todo events = %+v\nwant %+v", todos, want)
 	}
+	// The live tool row names the task, not its id.
+	var details []string
+	for _, e := range got {
+		if e.Kind == agent.KindToolStart && e.Tool == "TaskUpdate" {
+			details = append(details, e.Detail)
+		}
+	}
+	if want := []string{"Write the parser", "Write the lexer", ""}; !slices.Equal(details, want) {
+		t.Fatalf("TaskUpdate details = %q, want %q", details, want)
+	}
 }
 
 func TestTodoToolsAreOn(t *testing.T) {
