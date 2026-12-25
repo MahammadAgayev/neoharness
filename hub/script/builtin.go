@@ -1,0 +1,178 @@
+package script
+
+import (
+	"fmt"
+
+	"github.com/MahammadAgayev/neoharness/api/model"
+)
+
+// Hub is what the built-in actions and signals need of the hub.
+type Hub interface {
+	Workspaces() []model.WorkspaceView
+	Threads(workspace string) ([]model.ThreadView, error)
+	OpenThread(workspace, by, name, brief string) error
+	Send(workspace, from, to, text string, images ...[]byte) error
+	Stop(workspace, name string) error
+	Resolve(workspace, by, name string) error
+	Reopen(workspace, name string) error
+	Answer(workspace, name, id string, d model.Decision, msg string) error
+	Artifacts(workspace string) ([]model.Artifact, error)
+	ReadArtifact(workspace, name string) (model.Artifact, string, error)
+	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
+	Subscribe() (<-chan model.Update, func())
+}
+
+// Ctx is where an action runs from.
+type Ctx struct {
+	Project string `json:"project,omitempty"`
+	Session string `json:"session,omitempty"`
+}
+
+type builtin struct {
+	model.Action
+	fn func(Ctx, map[string]any) (any, error)
+}
+
+// UIActions are the built-in actions that run in the TUI that calls them.
+// The hub only lists them.
+var UIActions = []model.Action{
+	{Name: "ui.sessions", Title: "the sessions pane", Where: "tui"},
+	{Name: "ui.sessions_all", Title: "every project and its sessions", Where: "tui"},
+	{Name: "ui.pick_session", Title: "pick a session, resolved ones too", Where: "tui"},
+	{Name: "ui.waits", Title: "what waits for you", Where: "tui"},
+	{Name: "ui.grep", Title: "search every transcript", Where: "tui"},
+	{Name: "ui.coordinator", Title: "go to the coordinator", Where: "tui"},
+	{Name: "ui.todo", Title: "the todo list above the prompt", Where: "tui"},
+	{Name: "ui.yank", Title: "copy the line or selection to the system clipboard", Where: "tui"},
+	{Name: "ui.notify", Title: "say text on the command line", Args: map[string]string{"text": "string"}, Where: "tui"},
+}
+
+func str(args map[string]any, k string) string {
+	s, _ := args[k].(string)
+	return s
+}
+
+// where is the project and session an action is about: its arguments, or
+// else where it runs from.
+func where(c Ctx, args map[string]any) (string, string, error) {
+	p, s := str(args, "project"), str(args, "session")
+	if p == "" {
+		p = c.Project
+	}
+	if s == "" {
+		s = c.Session
+	}
+	if p == "" {
+		return "", "", fmt.Errorf("no project: give project=<name>")
+	}
+	return p, s, nil
+}
+
+func builtins(h Hub) map[string]builtin {
+	in := map[string]string{"project": "string?"}
+	on := map[string]string{"project": "string?", "session": "string?"}
+	with := func(base map[string]string, more ...string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for i := 0; i+1 < len(more); i += 2 {
+			m[more[i]] = more[i+1]
+		}
+		return m
+	}
+	// session runs fn on the session an action is about.
+	session := func(fn func(p, s string, args map[string]any) (any, error)) func(Ctx, map[string]any) (any, error) {
+		return func(c Ctx, args map[string]any) (any, error) {
+			p, s, err := where(c, args)
+			if err == nil && s == "" {
+				err = fmt.Errorf("no session: give session=<name>")
+			}
+			if err != nil {
+				return nil, err
+			}
+			return fn(p, s, args)
+		}
+	}
+	answer := func(d model.Decision) func(Ctx, map[string]any) (any, error) {
+		return session(func(p, s string, args map[string]any) (any, error) {
+			vs, err := h.Threads(p)
+			if err != nil {
+				return nil, err
+			}
+			for _, v := range vs {
+				if v.Name == s && v.Permission != nil {
+					return nil, h.Answer(p, s, v.Permission.ID, d, str(args, "reason"))
+				}
+			}
+			return nil, fmt.Errorf("%s asks no permission", s)
+		})
+	}
+	list := []builtin{
+		{model.Action{Name: "project.list", Title: "every project"}, func(Ctx, map[string]any) (any, error) {
+			return h.Workspaces(), nil
+		}},
+		{model.Action{Name: "session.list", Title: "a project's sessions", Args: in}, func(c Ctx, args map[string]any) (any, error) {
+			p, _, err := where(c, args)
+			if err != nil {
+				return nil, err
+			}
+			return h.Threads(p)
+		}},
+		{model.Action{Name: "session.open", Title: "open a session, on a brief if given", Args: with(in, "name", "string", "brief", "string?")},
+			func(c Ctx, args map[string]any) (any, error) {
+				p, _, err := where(c, args)
+				if err != nil {
+					return nil, err
+				}
+				return nil, h.OpenThread(p, model.User, str(args, "name"), str(args, "brief"))
+			}},
+		{model.Action{Name: "session.send", Title: "write to a session as you", Args: with(on, "text", "string")},
+			session(func(p, s string, args map[string]any) (any, error) {
+				return nil, h.Send(p, model.User, s, str(args, "text"))
+			})},
+		{model.Action{Name: "session.stop", Title: "stop a session's turn", Args: on},
+			session(func(p, s string, _ map[string]any) (any, error) { return nil, h.Stop(p, s) })},
+		{model.Action{Name: "session.resolve", Title: "close a session", Args: on},
+			session(func(p, s string, _ map[string]any) (any, error) { return nil, h.Resolve(p, model.User, s) })},
+		{model.Action{Name: "session.reopen", Title: "bring a session back", Args: on},
+			session(func(p, s string, _ map[string]any) (any, error) { return nil, h.Reopen(p, s) })},
+		{model.Action{Name: "permission.allow", Title: "allow what a session asks", Args: on}, answer(model.Allow)},
+		{model.Action{Name: "permission.always", Title: "allow it always", Args: on}, answer(model.Always)},
+		{model.Action{Name: "permission.deny", Title: "deny it, with a reason if given", Args: with(on, "reason", "string?")}, answer(model.Deny)},
+		{model.Action{Name: "artifact.list", Title: "a project's artifacts", Args: in}, func(c Ctx, args map[string]any) (any, error) {
+			p, _, err := where(c, args)
+			if err != nil {
+				return nil, err
+			}
+			return h.Artifacts(p)
+		}},
+		{model.Action{Name: "artifact.read", Title: "an artifact's text", Args: with(in, "name", "string")}, func(c Ctx, args map[string]any) (any, error) {
+			p, _, err := where(c, args)
+			if err != nil {
+				return nil, err
+			}
+			a, text, err := h.ReadArtifact(p, str(args, "name"))
+			return map[string]any{"artifact": a, "text": text}, err
+		}},
+		{model.Action{Name: "artifact.write", Title: "write an artifact as you", Args: with(in, "name", "string", "text", "string")},
+			func(c Ctx, args map[string]any) (any, error) {
+				p, _, err := where(c, args)
+				if err != nil {
+					return nil, err
+				}
+				base := 0
+				if a, _, err := h.ReadArtifact(p, str(args, "name")); err == nil {
+					base = a.Version
+				}
+				a, _, err := h.EditArtifact(p, str(args, "name"), str(args, "text"), "", base, true)
+				return a, err
+			}},
+	}
+	out := map[string]builtin{}
+	for _, b := range list {
+		b.Where = "hub"
+		out[b.Name] = b
+	}
+	return out
+}

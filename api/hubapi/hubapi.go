@@ -79,6 +79,15 @@ type (
 		Decision model.Decision `json:"decision"`
 		Message  string         `json:"message,omitempty"`
 	}
+	// Call runs an action: a built-in one or one init.lua made. Project and
+	// Session are where it runs from; actions take them when an argument
+	// leaves them out.
+	Call struct {
+		Name    string         `json:"name"`
+		Project string         `json:"project,omitempty"`
+		Session string         `json:"session,omitempty"`
+		Args    map[string]any `json:"args,omitempty"`
+	}
 	Error struct {
 		Error string `json:"error"`
 	}
@@ -127,6 +136,18 @@ func (c *Client) StopHub() error {
 func (c *Client) Cost(workspace string) (model.CostReport, error) {
 	var out model.CostReport
 	return out, c.do("GET", "/cost?workspace="+url.QueryEscape(workspace), nil, &out)
+}
+
+// Actions lists what Do can run.
+func (c *Client) Actions() ([]model.Action, error) {
+	var out []model.Action
+	return out, c.do("GET", "/actions", nil, &out)
+}
+
+// Do runs an action in the hub and returns its result as JSON.
+func (c *Client) Do(call Call) (json.RawMessage, error) {
+	var out json.RawMessage
+	return out, c.do("POST", "/actions/do", call, &out)
 }
 
 func (c *Client) Workspaces() ([]model.WorkspaceView, error) {
