@@ -155,7 +155,7 @@ has passed.
 `recap(text)` keeps where a session's work stands, in one or two short
 sentences, as Claude Code's recap. The session calls it last in a turn in
 which its work moved, so no extra model turn makes it. The hub saves it with
-the thread and sends it in the thread's view; the TUI and the app show it
+the thread and sends it in the thread's view; the TUI shows it
 in a card at the top of the chat when the person comes back (see
 usage.md). Which recap the person closed stays in the client.
 
@@ -195,7 +195,7 @@ first, each with its `workspace`; the notifications list reads it.
 ## Attention
 
 The hub decides how much of the person's attention each event asks for,
-once, so the TUI and the app draw the same thing. A client chooses how to
+once, so every client draws the same thing. A client chooses how to
 draw a level, never which level an event has.
 
 | Level | Events |

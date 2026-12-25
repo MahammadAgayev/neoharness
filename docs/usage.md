@@ -182,7 +182,7 @@ resolved threads, `:resolve` the open ones.
   per message, png, jpeg, gif or webp; a big one is made smaller first, to
   1568 pixels on its long side. On macOS the clipboard is read with
   `osascript`, on Linux with `wl-paste` or `xclip`. `u` that takes a message
-  back brings its pictures back too. In the app, paste it (`⌘V`).
+  back brings its pictures back too.
 - `/` at the start completes slash commands. `@` completes threads and files.
 - `!<command>` at the start runs a shell command in the thread's folder. The
   output goes to Claude with your next message.
@@ -384,8 +384,8 @@ neoharness version       the commit this neoharness was built from
 - After `hub stop`, an open TUI says the hub stopped and waits. It does not
   start a new one; `hub start` brings it back. If the hub goes away by
   itself, the TUI starts a new one.
-- After an update the hub still runs the old build. The TUI and the
-  desktop app see it when they connect and restart the hub on the new
+- After an update the hub still runs the old build. The TUI
+  sees it when it connects and restarts the hub on the new
   build: at once when no turn runs, else when the turns end, so an update
   cuts no turn. `:hub restart` does it by hand, after a yes when turns run.
   `hub status` also says when the hub is from another build.

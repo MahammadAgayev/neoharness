@@ -64,16 +64,6 @@ PATH.
    mkdir -p ~/.local/bin && mv neoharness-*/neoharness ~/.local/bin/
    ```
 
-   The app runs this binary for the hub, so install it for the app too.
-2. For the app, unzip it and move `neoharness.app` to `~/Applications` or
-   `/Applications`. It is signed ad hoc, not notarized, so macOS blocks the
-   first open. Click Done, then System Settings → Privacy & Security → Open
-   Anyway. Or run once:
-
-   ```sh
-   xattr -dr com.apple.quarantine ~/Applications/neoharness.app
-   ```
-
    A binary you downloaded with a browser may need the same command:
    `xattr -d com.apple.quarantine ~/.local/bin/neoharness`.
 
@@ -88,14 +78,6 @@ git clone https://github.com/MahammadAgayev/neoharness
 cd neoharness
 ./install.sh            # builds to ~/.local/bin; BIN=/other/dir ./install.sh to change
 ```
-
-On macOS, `./install_all.sh` installs the desktop app too. It also needs
-Node.js and npm (`brew install node`). It builds the TUI as `install.sh`
-does, then builds the app and copies it to `~/Applications`
-(`APPS=/Applications ./install_all.sh` to change). Quit the app before you
-run it. At the end it restarts the hub on the new binary, which stops the
-running turns, and prints the command that opens the app. The app is signed ad hoc, not
-notarized: that is enough on the Mac that built it.
 
 On Windows, run `.\install.ps1` in PowerShell instead. You also need
 [Git for Windows](https://git-scm.com/download/win): its `sh` lists the files
@@ -145,34 +127,9 @@ require("neoharness.agents").setup({ claude = { model = "sonnet" } })
 - [Configuration](docs/configuration.md): `init.lua`, environment variables
 - [Architecture](docs/architecture.md): the hub, turns, MCP tools,
   permissions, remote threads, data on disk
-- [Desktop app](docs/desktop.md): the macOS app, its keys, how to build it
 - [Development](docs/development.md): code map, tests, a scratch hub for
   end-to-end runs
 
 The GIF is recorded with [VHS](https://github.com/charmbracelet/vhs) from
 [docs/demo/demo.tape](docs/demo/demo.tape), with real agents on a toy
 repository in `/tmp`.
-
-## Desktop app (NOT MAINTAINED)
-
-Note: I'm bad at doing good feature for desktop app, open to ideas and implementation.
-
-The macOS app in `desktop/` shares the same hub, so the TUI and the app show
-the same workspaces and threads at the same time.
-
-![the app: a coordinator opens three threads, you allow one to run a migration, and its plan opens](docs/demo/desktop.gif)
-
-It has:
-
-- the same Vim keys and `:` commands, or keys as in Claude Code if you turn
-  Vim off;
-- one search over threads, artifacts, transcripts and commands (`⌘K`);
-- a sidebar of workspaces that shows what waits for you; `⌘B` folds it to a
-  rail that opens on hover;
-- back and forward arrows, as in Slack (`⌘[` `⌘]`, `<C-o>` `<C-i>`);
-- the `/model` and `/effort` pickers, with Claude Code's own models and
-  versions;
-- docs you write in, rendered as you type, that the coordinator works from.
-
-See [docs/desktop.md](docs/desktop.md).
-

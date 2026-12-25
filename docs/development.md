@@ -17,11 +17,9 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The workflow runs the Go and desktop unit tests. It then builds the binary
-for macOS, Linux and Windows on amd64 and arm64, and the macOS app for arm64
-and x64, with the tag as the app's version. It publishes them with
-`checksums.txt` and notes made from the commits. The app is signed ad hoc,
-not notarized; the README says how to open it the first time.
+The workflow runs the tests. It then builds the binary for macOS, Linux and
+Windows on amd64 and arm64, and publishes them with `checksums.txt` and notes
+made from the commits.
 
 ## Code map
 
@@ -54,7 +52,6 @@ an import through, so `check.sh` also builds each module without it.
 | `hub/prompts` | system prompts and notes for agents |
 | `hub/procgroup` | process groups, so a stop ends a turn's children too |
 | `tui` | the terminal UI |
-| `desktop/` | the macOS app (Electron, React); a hub API client like the TUI, see [desktop.md](desktop.md) |
 
 Import rules, enforced by the modules and by tests:
 

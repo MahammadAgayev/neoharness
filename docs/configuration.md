@@ -44,10 +44,9 @@ Lua function. Actions with no ex command:
 | `<Plug>(neoharness-yank)` | `<leader>y` |
 | `<Plug>(neoharness-dismiss)` | `<leader>nc` |
 
-The colors are Rose Pine Moon, its text levels drawn brighter as in the
-desktop app, so each reads at its contrast. They go by role, with the app's
-names: `Fg` what you read, `Fg2` what you scan, `Fg3` meta, `Accent` where
-you type, `Wait` what waits for you, `Alert` errors, and `Run`, `Done` and
+The colors are Rose Pine Moon, its text levels drawn brighter, so
+each reads at its contrast. They go by role: `Fg` what you read, `Fg2` what
+you scan, `Fg3` meta, `Accent` where you type, `Wait` what waits for you, `Alert` errors, and `Run`, `Done` and
 `Peer` for glyphs and bars. On a terminal without true color (no
 `COLORTERM=truecolor`), each role takes its `ctermfg` from the 256 colors,
 chosen so waiting, errors and another session's words stay apart. Links
@@ -138,10 +137,10 @@ compact off, and the warning still shows. `:setlocal auto_compact=<n>` sets
 it for one workspace.
 
 `textwidth` is the widest column of reading text, in characters: a
-chat's stream and an artifact's page, in the TUI and in the app. `0`, the
+chat's stream and an artifact's page, `0`, the
 default, uses the full width of the pane or window. Set it, for example
 to `90`, if long lines are hard to read for you. `:setlocal textwidth=<n>`
-changes it for one workspace at once, in both clients, and
+changes it for one workspace at once, and
 `:setlocal textwidth&` goes back to the config. The name is Vim's
 `'textwidth'`: the most columns of text, where `0` means no limit.
 

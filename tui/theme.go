@@ -20,8 +20,8 @@ type rgb256 struct {
 
 // Rose Pine Moon. https://rosepinetheme.com/palette
 // Text, Subtle, Muted and Pine are brighter than the palette's, the values
-// the desktop app computes (desktop/src/renderer/lib/themes.ts), so every
-// level reads at its contrast: text 13:1, subtle 7:1, muted 5:1.
+// the desktop app computed (desktop/src/renderer/lib/themes.ts at the tag
+// desktop-last), so every level reads at its contrast: text 13:1, subtle 7:1, muted 5:1.
 var (
 	rpText    = rgb256{0xebe9f8, 255}
 	rpSubtle  = rgb256{0xafacc2, 145}
