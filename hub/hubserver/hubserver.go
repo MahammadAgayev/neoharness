@@ -92,6 +92,10 @@ func Handler(h *hub.Hub, info hubapi.Info, stop func()) http.Handler {
 		}
 		reply(w, evs, err)
 	})
+	mux.HandleFunc("GET /workspaces/{p}/threads/{t}/tools/{id}", func(w http.ResponseWriter, r *http.Request) {
+		res, err := h.Tool(r.PathValue("p"), r.PathValue("t"), r.PathValue("id"))
+		reply(w, res, err)
+	})
 	mux.HandleFunc("GET /workspaces/{p}/threads/{t}/completions", func(w http.ResponseWriter, r *http.Request) {
 		c, err := h.Completions(r.PathValue("p"), r.PathValue("t"), r.URL.Query().Get("q"))
 		reply(w, c, err)

@@ -437,6 +437,21 @@ func (h *Hub) Events(workspaceName, threadName string, n int) ([]model.Event, er
 	return workspace.Events(workspaceName, threadName, n)
 }
 
+// Tool reads what one tool call of a thread returned.
+func (h *Hub) Tool(workspaceName, threadName, id string) (model.ToolResult, error) {
+	h.mu.Lock()
+	_, _, err := h.lookup(workspaceName, threadName)
+	h.mu.Unlock()
+	if err != nil {
+		return model.ToolResult{}, err
+	}
+	r, err := workspace.Tool(workspaceName, threadName, id)
+	if errors.Is(err, os.ErrNotExist) {
+		return r, fmt.Errorf("no result kept for tool call %s", id)
+	}
+	return r, err
+}
+
 // Completions lists what the prompt of a thread can complete. The commands
 // are the ones the thread's last turn reported; before its first turn, those
 // of another thread. In a folder with too many
@@ -1890,6 +1905,21 @@ func (h *Hub) onAgentEvent(ws *space, th *thread, e agent.Event) {
 			r.Hunks = append(r.Hunks, model.Hunk{OldStart: hk.OldStart, OldLines: hk.OldLines, NewStart: hk.NewStart, NewLines: hk.NewLines, Lines: hk.Lines})
 		}
 		_ = workspace.SaveTool(ws.p.Name, th.t.Name, r)
+		done := model.Event{Kind: model.EventToolDone, ID: e.ID}
+		if e.Output != "" {
+			done.Rows = strings.Count(strings.TrimSuffix(e.Output, "\n"), "\n") + 1
+		}
+		for _, hk := range e.Hunks {
+			for _, l := range hk.Lines {
+				switch {
+				case strings.HasPrefix(l, "+"):
+					done.Added++
+				case strings.HasPrefix(l, "-"):
+					done.Removed++
+				}
+			}
+		}
+		h.event(ws, th, done)
 	case agent.KindTodo:
 		if h.cfg.NoTodos {
 			break

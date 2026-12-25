@@ -111,6 +111,10 @@ const (
 	// EventTakeBack takes the person's last message, Text, off the screen:
 	// they took it back to the prompt.
 	EventTakeBack EventKind = "takeback"
+	// EventToolDone is a tool call's result, by the call's ID: Added and
+	// Removed count the lines it changed, Rows the lines of its output. The
+	// result itself is read apart, so the transcript stays small.
+	EventToolDone EventKind = "tool done"
 )
 
 // Event is one transcript entry.
@@ -132,6 +136,10 @@ type Event struct {
 	NeedsYou bool `json:"needsYou,omitempty"`
 	// Options are the choices of a question.
 	Options []string `json:"options,omitempty"`
+	// Added, Removed and Rows describe a tool's result, for EventToolDone.
+	Added   int `json:"added,omitempty"`
+	Removed int `json:"removed,omitempty"`
+	Rows    int `json:"rows,omitempty"`
 }
 
 // ToolResult is what one tool call returned. It is kept apart from the

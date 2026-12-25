@@ -20,6 +20,10 @@ type echo struct{}
 
 func (echo) Name() string { return "echo" }
 func (echo) Run(ctx context.Context, req agent.Request) (agent.Result, error) {
+	if req.Prompt == "edit" {
+		req.OnEvent(agent.Event{Kind: agent.KindToolStart, Tool: "Edit", ID: "tu1"})
+		req.OnEvent(agent.Event{Kind: agent.KindToolDone, ID: "tu1", Output: "edited", File: "a.md"})
+	}
 	text := "echo: " + req.Prompt
 	for _, im := range req.Images {
 		text += " +" + im.Type
@@ -116,6 +120,20 @@ func TestClientServerRoundTrip(t *testing.T) {
 	evs, err := c.Events("demo", "api-tests", 0)
 	if err != nil || len(evs) < 2 {
 		t.Fatalf("events = %+v, %v", evs, err)
+	}
+	if err := c.Send("demo", "api-tests", "edit"); err != nil {
+		t.Fatal(err)
+	}
+	for got := false; !got; {
+		select {
+		case u := <-updates:
+			got = u.Kind == model.UpdateEvent && u.Event.Kind == model.EventText && u.Event.Text == "echo: edit"
+		case <-timeout:
+			t.Fatal("no echo for the edit")
+		}
+	}
+	if r, err := c.Tool("demo", "api-tests", "tu1"); err != nil || r.Output != "edited" || r.File != "a.md" {
+		t.Fatalf("tool result = %+v, %v", r, err)
 	}
 	if err := c.Resolve("demo", "api-tests"); err != nil {
 		t.Fatal(err)

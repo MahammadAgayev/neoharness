@@ -1355,10 +1355,23 @@ func TestToolResultIsKeptOutOfTheTranscript(t *testing.T) {
 		t.Fatalf("kept result = %+v, %v", r, err)
 	}
 	evs, _ := h.Events("demo", model.Coordinator, 0)
+	var done []model.Event
 	for _, e := range evs {
 		if strings.Contains(e.Text, out) {
 			t.Fatalf("the output is in the transcript: %+v", e.Kind)
 		}
+		if e.Kind == model.EventToolDone {
+			done = append(done, e)
+		}
+	}
+	if len(done) != 1 || done[0].ID != "tu1" || done[0].Added != 1 || done[0].Removed != 1 || done[0].Rows != 1 {
+		t.Fatalf("tool done events = %+v, want one with +1 -1 and 1 row", done)
+	}
+	if got, err := h.Tool("demo", model.Coordinator, "tu1"); err != nil || got.Output != out {
+		t.Fatalf("Tool = %d bytes, %v", len(got.Output), err)
+	}
+	if _, err := h.Tool("demo", model.Coordinator, "tu9"); err == nil || !strings.Contains(err.Error(), "no result") {
+		t.Errorf("a result never kept: %v", err)
 	}
 }
 

@@ -154,6 +154,13 @@ func (c *Client) Artifacts(workspace string) ([]model.Artifact, error) {
 	return out, c.do("GET", "/workspaces/"+esc(workspace)+"/artifacts", nil, &out)
 }
 
+// Tool reads what one tool call of a thread returned.
+func (c *Client) Tool(workspace, thread, id string) (model.ToolResult, error) {
+	var out model.ToolResult
+	err := c.do("GET", "/workspaces/"+esc(workspace)+"/threads/"+esc(thread)+"/tools/"+esc(id), nil, &out)
+	return out, err
+}
+
 func (c *Client) Artifact(workspace, name string) (model.Artifact, string, error) {
 	var out ArtifactText
 	err := c.do("GET", "/workspaces/"+esc(workspace)+"/artifacts/"+esc(name), nil, &out)
