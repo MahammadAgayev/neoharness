@@ -113,6 +113,124 @@ func TestDiffShowsTheWorkTreeInline(t *testing.T) {
 	h.see("+line changed here")
 }
 
+func TestStageAndUnstageAFile(t *testing.T) {
+	dir := repo(t)
+	edit(t, dir, map[int]string{3: "changed"})
+	h := startIn(t, dir)
+	h.cursorTo("M a.go")
+	h.press("s")
+	h.see("Staged (1)")
+	if strings.Contains(h.screen(), "Unstaged") {
+		t.Fatalf("still unstaged:\n%s", h.screen())
+	}
+	if out := gitOut(t, dir, "diff", "--cached", "--name-only"); out != "a.go\n" {
+		t.Fatalf("staged %q", out)
+	}
+	h.cursorTo("M a.go")
+	h.press("u")
+	h.see("Unstaged (1)")
+	if out := gitOut(t, dir, "diff", "--cached", "--name-only"); out != "" {
+		t.Fatalf("still staged %q", out)
+	}
+	// - toggles.
+	h.cursorTo("M a.go")
+	h.press("-")
+	h.see("Staged (1)")
+}
+
+func TestStageOneHunk(t *testing.T) {
+	dir := repo(t)
+	edit(t, dir, map[int]string{2: "top change", 28: "bottom change"})
+	h := startIn(t, dir)
+	h.cursorTo("+bottom change")
+	h.press("s")
+	staged := gitOut(t, dir, "diff", "--cached")
+	if !strings.Contains(staged, "+bottom change") || strings.Contains(staged, "top change") {
+		t.Fatalf("staged:\n%s", staged)
+	}
+	h.see("Unstaged (1)")
+	h.see("Staged (1)")
+	// The cursor stays on its row: on what came after the hunk that left.
+	if h.a.cur.Cur >= len(h.a.cur.Buf.git.rows) {
+		t.Fatal("cursor past the end")
+	}
+}
+
+func TestStageSelectedLines(t *testing.T) {
+	dir := repo(t)
+	edit(t, dir, map[int]string{4: "first new", 5: "second new"})
+	h := startIn(t, dir)
+	h.cursorTo("+first new")
+	h.press("V", "s")
+	if h.a.mode != modeNormal {
+		t.Fatal("s ends Visual")
+	}
+	staged := gitOut(t, dir, "diff", "--cached")
+	if !strings.Contains(staged, "+first new") || strings.Contains(staged, "second new") {
+		t.Fatalf("staged:\n%s", staged)
+	}
+	// The removed lines were not selected: they stay in the index.
+	if strings.Contains(staged, "\n-line") {
+		t.Fatalf("staged a removal:\n%s", staged)
+	}
+	// And unstage the line again from the staged section.
+	h.cursorTo("Staged")
+	h.cursorTo("+first new")
+	h.press("V", "u")
+	if out := gitOut(t, dir, "diff", "--cached"); strings.Contains(out, "first new") {
+		t.Fatalf("still staged:\n%s", out)
+	}
+}
+
+func TestDiscardKeepsACopy(t *testing.T) {
+	dir := repo(t)
+	orig := numbered(30)
+	edit(t, dir, map[int]string{3: "oops"})
+	h := startIn(t, dir)
+	h.cursorTo("M a.go")
+	h.press("X")
+	b, _ := os.ReadFile(filepath.Join(dir, "a.go"))
+	if string(b) != orig {
+		t.Fatalf("not discarded:\n%s", b)
+	}
+	if !strings.Contains(h.a.notice, "git apply ") {
+		t.Fatalf("notice %q", h.a.notice)
+	}
+	p := strings.TrimSuffix(strings.TrimPrefix(h.a.notice, "discarded · git apply "), " brings it back")
+	if _, err := git(dir, "", "apply", p); err != nil {
+		t.Fatalf("the copy does not bring it back: %v", err)
+	}
+	b, _ = os.ReadFile(filepath.Join(dir, "a.go"))
+	if !strings.Contains(string(b), "oops") {
+		t.Fatal("not back")
+	}
+	// A new file is not deleted.
+	write(t, dir, "n.txt", "x\n")
+	h.press(":diff", "<CR>")
+	h.cursorTo("? n.txt")
+	h.press("X")
+	if _, err := os.Stat(filepath.Join(dir, "n.txt")); err != nil {
+		t.Fatal("X deleted a new file")
+	}
+}
+
+func TestTheKeysAreOnlyInTheDiff(t *testing.T) {
+	dir := repo(t)
+	edit(t, dir, map[int]string{3: "changed"})
+	h := startIn(t, dir)
+	h.press("<C-o>")
+	if h.a.cur.Buf.Kind != KindChat {
+		t.Fatalf("back in %v", h.a.cur.Buf.Kind)
+	}
+	h.press("s", "u", "X")
+	if out := gitOut(t, dir, "diff", "--cached", "--name-only"); out != "" {
+		t.Fatalf("s in a chat staged %q", out)
+	}
+	if strings.Contains(h.a.notice, "not in :diff") {
+		t.Fatalf("a diff key ran in a chat: %q", h.a.notice)
+	}
+}
+
 func TestWordsThatChangedAreMarked(t *testing.T) {
 	h := start(t)
 	o, n, ok := h.a.wordDiff("return a + b", "return a - b")
@@ -135,6 +253,21 @@ func TestWordsThatChangedAreMarked(t *testing.T) {
 	}
 	if _, _, ok := h.a.wordDiff("completely different words", "zz yy"); ok {
 		t.Fatal("lines with nothing in common are marked")
+	}
+}
+
+func TestTellPutsTheHunkInThePrompt(t *testing.T) {
+	dir := repo(t)
+	edit(t, dir, map[int]string{3: "changed"})
+	h := startIn(t, dir)
+	h.cursorTo("+changed")
+	h.press("ga")
+	if h.a.cur.Buf.Kind != KindChat || h.a.mode != modeInsert {
+		t.Fatalf("in %v, mode %v", h.a.cur.Buf.Kind, h.a.mode)
+	}
+	p := h.prompt()
+	if !strings.HasPrefix(p, "a.go:1\n```diff\n") || !strings.Contains(p, "+changed\n") {
+		t.Fatalf("prompt %q", p)
 	}
 }
 
@@ -179,5 +312,83 @@ func TestAnAgentsEditShowsWithoutMovingTheCursor(t *testing.T) {
 	}
 	if h.a.cur.Cur-h.a.cur.Top != row {
 		t.Fatalf("the line moved on screen: row %d, was %d", h.a.cur.Cur-h.a.cur.Top, row)
+	}
+}
+
+func TestDiscardSomeLinesOfAHunk(t *testing.T) {
+	dir := repo(t)
+	edit(t, dir, map[int]string{4: "first new", 5: "second new"})
+	h := startIn(t, dir)
+	h.cursorTo("+second new")
+	h.press("V", "X")
+	b, _ := os.ReadFile(filepath.Join(dir, "a.go"))
+	if strings.Contains(string(b), "second new") || !strings.Contains(string(b), "first new") {
+		t.Fatalf("notice %q, a.go:\n%s", h.a.notice, b)
+	}
+}
+
+func TestDiscardABinaryFileKeepsIt(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, "b.bin", "\x00\x01old")
+	gitOut(t, dir, "add", "b.bin")
+	gitOut(t, dir, "commit", "-q", "-m", "bin")
+	write(t, dir, "b.bin", "\x00\x01new data")
+	h := startIn(t, dir)
+	h.cursorTo("M b.bin")
+	h.press("X")
+	p := strings.TrimSuffix(strings.TrimPrefix(h.a.notice, "discarded · git apply "), " brings it back")
+	if _, err := git(dir, "", "apply", p); err != nil {
+		t.Fatalf("notice %q: the copy does not bring it back: %v", h.a.notice, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "b.bin")); string(b) != "\x00\x01new data" {
+		t.Fatalf("b.bin is %q", b)
+	}
+}
+
+func TestAPathWithASpace(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, "sp ace.txt", "a\n")
+	gitOut(t, dir, "add", ".")
+	gitOut(t, dir, "commit", "-q", "-m", "sp")
+	write(t, dir, "sp ace.txt", "b\n")
+	h := startIn(t, dir)
+	h.cursorTo("M sp ace.txt")
+	h.press("s")
+	if out := gitOut(t, dir, "diff", "--cached", "--name-only"); out != "sp ace.txt\n" {
+		t.Fatalf("notice %q, staged %q", h.a.notice, out)
+	}
+}
+
+func TestUnstageSomeLinesOfANewFile(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, "n.txt", "p\nq\nr\n")
+	gitOut(t, dir, "add", "n.txt")
+	h := startIn(t, dir)
+	h.cursorTo("+q")
+	h.press("V", "u")
+	if out := gitOut(t, dir, "show", ":n.txt"); out != "p\nr\n" {
+		t.Fatalf("notice %q, index %q", h.a.notice, out)
+	}
+}
+
+func TestALiveRefreshKeepsTheSelection(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, "z.go", "z\n")
+	gitOut(t, dir, "add", "z.go")
+	gitOut(t, dir, "commit", "-q", "-m", "z")
+	write(t, dir, "z.go", "zz\nyy\n")
+	h := startIn(t, dir)
+	h.cursorTo("+yy")
+	h.press("V")
+	edit(t, dir, map[int]string{3: "agent edit"})
+	st, err := readStatus(dir)
+	b := h.a.bufs[gitDiffName]
+	b.git.gen++
+	h.a.handle(evGitStatus{gen: b.git.gen, st: st, err: err})
+	h.a.draw()
+	h.press("s")
+	staged := gitOut(t, dir, "diff", "--cached")
+	if strings.Contains(staged, "+zz") || !strings.Contains(staged, "+yy") || strings.Contains(staged, "agent edit") {
+		t.Fatalf("staged:\n%s", staged)
 	}
 }

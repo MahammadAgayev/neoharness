@@ -229,7 +229,9 @@ reports. They belong to the project, and every session can read them.
 | `:diff turn` | what the turn under the cursor changed, by file. A `sed -i` or other command that edits a file does not show here |
 | `]c` `[c` `gf` | in a diff: next/previous change; the file in `$VISUAL` or `$EDITOR` at that line |
 | `:diff` `<leader>g` | the project's work tree as git sees it: unstaged, staged and new files, each with its diff inline. Changed words in a changed line are marked. It reads git again after each tool call of a session, and your cursor stays on its line |
-| `=` | in `:diff`: show or hide a file's diff |
+| `s` `u` `-` `X` | in `:diff`: stage, unstage, toggle or discard the file, hunk or Visual lines under the cursor, as in fugitive. `X` keeps a copy in the repository's `.git/neoharness/` and says the `git apply` that brings it back; it does not delete new files |
+| `=` `cc` `ca` | in `:diff`: show or hide a file's diff; `git commit`, `git commit --amend` with your editor |
+| `ga` | in `:diff`: the hunk or Visual lines, with file and line, into the prompt of the session you opened `:diff` from (else the coordinator), in Insert |
 | `:Git` `:G` `:Git blame <file>` | [fugitive](https://github.com/tpope/vim-fugitive) in your Neovim, on the project, with the TUI put away; `:q` comes back. It sees what commands changed too. The sessions run on meanwhile |
 | `v V y yy` `<leader>y` | select and yank; every yank also goes to the system clipboard |
 | `<C-v>` | select a block of columns; `c` types the same text on each line. In the sessions list it opens a split |

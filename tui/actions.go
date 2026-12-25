@@ -54,8 +54,21 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 		return a.yank, true
 	case "ui.diff":
 		return need(a.openGitDiff), true
+	case "ui.stage":
+		return func() { a.gitStage(opStage) }, true
+	case "ui.unstage":
+		return func() { a.gitStage(opUnstage) }, true
+	case "ui.toggle_stage":
+		return a.gitToggle, true
+	case "ui.discard":
+		return func() { a.gitStage(opDiscard) }, true
 	case "ui.toggle_diff":
 		return a.gitFold, true
+	case "ui.tell":
+		return a.gitTell, true
+	case "ui.commit":
+		amend, _ := args["amend"].(bool)
+		return func() { a.gitCommit(amend) }, true
 	case "ui.notify":
 		text, _ := args["text"].(string)
 		return func() { a.notify(text, a.th.Fg) }, true

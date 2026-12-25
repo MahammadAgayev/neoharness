@@ -67,10 +67,18 @@ bind("<leader>r", "i")
 bind("<leader>e", "za")
 bind("<leader>T", "ui.todo") -- the todo list above the prompt
 
--- :diff, the work tree with its diffs inline. ft = "diff" keeps a bind to
--- that buffer.
+-- :diff, the work tree with its diffs inline. The keys are fugitive's,
+-- and ft = "diff" keeps them to that buffer. s u - X take a file, a hunk
+-- or the lines of a Visual selection.
 bind("<leader>g", "ui.diff")
+bind("s", "ui.stage", { ft = "diff", mode = { "n", "x" } })
+bind("u", "ui.unstage", { ft = "diff", mode = { "n", "x" } })
+bind("-", "ui.toggle_stage", { ft = "diff", mode = { "n", "x" } })
+bind("X", "ui.discard", { ft = "diff", mode = { "n", "x" } })
 bind("=", "ui.toggle_diff", { ft = "diff" })
+bind("ga", "ui.tell", { ft = "diff", mode = { "n", "x" } }) -- into the session's prompt
+bind("cc", "ui.commit", { ft = "diff" })
+bind("ca", "ui.commit", { ft = "diff", args = { amend = true } })
 
 -- Windows.
 bind("<Tab>", "<C-w>w")
