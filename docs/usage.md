@@ -235,7 +235,8 @@ reports. They belong to the project, and every session can read them.
 | `:diff @` `:diff <branch>` | a branch against its parent in the stack, from the merge base, as its pull request shows it. The parent is `git config branch.<name>.neoharness-base` when set, else the branch's upstream when it is local; else the header says `base guessed`: the nearest local branch it contains, then `main` or `master` |
 | `:diff #123` | pull request 123, with `gh`: its title, base and head, checks and review. It fetches the commits this clone does not have, into `FETCH_HEAD` only. |
 | `<CR>` `gf` | in `:diff`: the file at the line, in your editor; in a range whose head is not checked out, read-only at the head |
-| `ga` | in `:diff`: the hunk or Visual lines, with file and line, into the prompt of the session you opened `:diff` from (else the coordinator), in Insert |
+| `ga` `:note <text>` | in `:diff`: a review note on the hunk or the Visual lines; `ga` opens `:note` for its text |
+| `:send [session]` `:notes` `:notes!` | every note to a session as one message, so it fixes them in one turn: the session you opened `:diff` from, else the coordinator; show the notes; drop them |
 | `:Git` `:G` `:Git blame <file>` | [fugitive](https://github.com/tpope/vim-fugitive) in your Neovim, on the project, with the TUI put away; `:q` comes back. It sees what commands changed too. The sessions run on meanwhile |
 | `v V y yy` `<leader>y` | select and yank; every yank also goes to the system clipboard |
 | `<C-v>` | select a block of columns; `c` types the same text on each line. In the sessions list it opens a split |

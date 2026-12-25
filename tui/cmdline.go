@@ -28,8 +28,8 @@ type cmdline struct {
 }
 
 var commands = []string{
-	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "do", "Git", "edit", "help", "hub", "image", "ls", "messages",
-	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "setlocal", "split", "stop", "todo",
+	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "do", "Git", "edit", "help", "hub", "image", "ls", "messages", "note", "notes",
+	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "send", "setlocal", "split", "stop", "todo",
 	"vsplit", "waits", "wq",
 }
 
@@ -324,6 +324,14 @@ func (a *App) exec(line string) {
 			a.showTurnDiff()
 		case needWorkspace():
 			a.openGitDiff(arg(0))
+		}
+	case "note":
+		a.addNote(strings.Join(args, " "))
+	case "notes", "notes!":
+		a.showNotes(cmd == "notes!")
+	case "send":
+		if needWorkspace() {
+			a.sendNotes(arg(0))
 		}
 
 	case "Git", "G":
@@ -664,9 +672,11 @@ func (a *App) helpBuf() *Buffer {
 		row(":Git  :G  :Git blame <file>", "fugitive in your Neovim, on the project; :q comes back"),
 		row(":diff  <leader>g", "the project's work tree, each file's diff inline; it follows what the sessions change"),
 		row("s u -  X", "in :diff: stage, unstage, toggle, discard a file, a hunk or the Visual lines"),
-		row("=  cc ca  ga", "in :diff: show or hide a diff; commit, amend; the hunk or lines into the session's prompt"),
+		row("=  cc ca", "in :diff: show or hide a diff; commit, amend"),
 		row(":diff <rev>  a..b  a...b", "one commit, a range; read-only"),
 		row(":diff @  <branch>  #123", "a branch against its parent in the stack; a pull request, with gh"),
+		row("ga  :note <text>", "in :diff: a review note on the hunk or the Visual lines"),
+		row(":send [session]  :notes  :notes!", "every note to a session as one message; show them; drop them"),
 		row("<CR>  gf", "in :diff: the file at that line in $VISUAL or $EDITOR; read-only at the head of a range not checked out"),
 		row("]c [c  gf", "in a diff: next / previous change; the file in $VISUAL or $EDITOR at that line"),
 		row("<leader>T", "open or close the todo list above the prompt: what is done, what is in hand, what is next"),

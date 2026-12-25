@@ -36,9 +36,13 @@ type gitView struct {
 	spec string
 	// loading says a source is read in the background, as gh is slow.
 	loading bool
-	// thread is the session ga writes to: the one whose chat :diff was
+	// thread is the session :send writes to: the one whose chat :diff was
 	// opened from.
 	thread string
+	// notes are what ga and :note marked for :send; draft is the lines ga
+	// took, waiting for :note's text.
+	notes []diffNote
+	draft *diffNote
 	// gen counts the refreshes asked for; a live refresh that a newer one
 	// passed is dropped.
 	gen int
@@ -79,7 +83,7 @@ func (a *App) openGitDiff(spec string) {
 		a.cur.Follow = false
 	}
 	if spec != g.spec {
-		g.spec, g.folded = spec, map[string]bool{}
+		g.spec, g.folded, g.draft = spec, map[string]bool{}, nil
 		a.cur.Cur, a.cur.Top = 0, 0
 	}
 	if !strings.HasPrefix(spec, "#") {
@@ -275,6 +279,9 @@ func (a *App) renderGit(b *Buffer) {
 		for _, l := range a.srcHeader(src, g.st.Range) {
 			add(l, none)
 		}
+	}
+	if n := len(g.notes); n > 0 {
+		add(Line{Spans: []Span{{fmt.Sprintf("%d %s · :send gives them to %s", n, plural(n, "note"), a.sendTo(g, "")), th.Wait}}}, none)
 	}
 	empty := true
 	for sec := range secNames {

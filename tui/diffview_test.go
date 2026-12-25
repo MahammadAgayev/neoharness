@@ -256,18 +256,32 @@ func TestWordsThatChangedAreMarked(t *testing.T) {
 	}
 }
 
-func TestTellPutsTheHunkInThePrompt(t *testing.T) {
+func TestNotesGoToASessionAsOneMessage(t *testing.T) {
 	dir := repo(t)
-	edit(t, dir, map[int]string{3: "changed"})
+	edit(t, dir, map[int]string{3: "changed", 25: "later"})
 	h := startIn(t, dir)
 	h.cursorTo("+changed")
 	h.press("ga")
-	if h.a.cur.Buf.Kind != KindChat || h.a.mode != modeInsert {
-		t.Fatalf("in %v, mode %v", h.a.cur.Buf.Kind, h.a.mode)
+	if h.a.mode != modeCommand || string(h.a.cmd.text) != "note " {
+		t.Fatalf("mode %v, command line %q", h.a.mode, string(h.a.cmd.text))
 	}
-	p := h.prompt()
-	if !strings.HasPrefix(p, "a.go:1\n```diff\n") || !strings.Contains(p, "+changed\n") {
-		t.Fatalf("prompt %q", p)
+	h.press("why this name?", "<CR>")
+	h.see("1 note · :send gives them to coordinator")
+	h.cursorTo("+later")
+	h.press("V", "ga", "<CR>")
+	h.see("2 notes")
+	h.press(":send", "<CR>")
+	if len(h.hub.sent) != 1 {
+		t.Fatalf("sent %q", h.hub.sent)
+	}
+	msg := h.hub.sent[0]
+	for _, want := range []string{"coordinator: Review notes on the work tree:", "1. a.go:1\nwhy this name?\n```diff\n", "+changed", "2. a.go:25\n```diff\n+later\n```"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("no %q in:\n%s", want, msg)
+		}
+	}
+	if strings.Contains(h.screen(), "notes ·") {
+		t.Fatal("the notes stay after :send")
 	}
 }
 

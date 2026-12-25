@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"os"
-	"strings"
 	"time"
 )
 
@@ -169,54 +168,6 @@ func keepDiscarded(dir, patch string, now time.Time) (string, error) {
 		return "", fmt.Errorf("discard: could not keep a copy: %v", err)
 	}
 	return p, nil
-}
-
-// gitTell is ga: the hunk or the selected lines go into a session's prompt,
-// with the file and line, and Insert starts there for what to do with them.
-func (a *App) gitTell() {
-	g, r, ok := a.gitHere()
-	if !ok {
-		return
-	}
-	f := g.file(r)
-	if f == nil || r.hunk < 0 {
-		a.gitSelection(g, r)
-		a.notify("ga works on a hunk or on lines of one", a.th.Fg3)
-		return
-	}
-	sel := a.gitSelection(g, r)
-	h := f.Hunks[r.hunk]
-	var body []string
-	line := 0
-	for i, l := range h.Lines {
-		if sel != nil && !sel[i] {
-			continue
-		}
-		if line == 0 {
-			line = a.rowSrc(r.sec, r.file, r.hunk, i)
-		}
-		body = append(body, l)
-	}
-	if len(body) == 0 {
-		return
-	}
-	thread := g.thread
-	if thread == "" || !a.knownThread(thread) {
-		thread = "coordinator"
-	}
-	snippet := fmt.Sprintf("%s:%d\n```diff\n%s\n```\n", f.Path, line, strings.Join(body, "\n"))
-	a.showThread(thread)
-	p := a.cur.Buf.Prompt
-	if p == nil {
-		return
-	}
-	if len(p.Text) > 0 && p.Text[len(p.Text)-1] != '\n' {
-		p.Text = append(p.Text, '\n')
-	}
-	p.Text = append(p.Text, []rune(snippet)...)
-	p.Cur = len(p.Text)
-	a.leavePrompt(a.cur)
-	a.insert('a')
 }
 
 // rowSrc is the line in the new text of hunk line i.

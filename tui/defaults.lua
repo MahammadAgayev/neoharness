@@ -76,7 +76,7 @@ bind("u", "ui.unstage", { ft = "diff", mode = { "n", "x" } })
 bind("-", "ui.toggle_stage", { ft = "diff", mode = { "n", "x" } })
 bind("X", "ui.discard", { ft = "diff", mode = { "n", "x" } })
 bind("=", "ui.toggle_diff", { ft = "diff" })
-bind("ga", "ui.tell", { ft = "diff", mode = { "n", "x" } }) -- into the session's prompt
+bind("ga", "ui.note", { ft = "diff", mode = { "n", "x" } }) -- a review note; :send gives them to a session
 bind("cc", "ui.commit", { ft = "diff" })
 bind("ca", "ui.commit", { ft = "diff", args = { amend = true } })
 

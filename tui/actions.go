@@ -64,8 +64,8 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 		return func() { a.gitStage(opDiscard) }, true
 	case "ui.toggle_diff":
 		return a.gitFold, true
-	case "ui.tell":
-		return a.gitTell, true
+	case "ui.note":
+		return a.gitNote, true
 	case "ui.commit":
 		amend, _ := args["amend"].(bool)
 		return func() { a.gitCommit(amend) }, true
