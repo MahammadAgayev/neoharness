@@ -131,8 +131,17 @@ func TestToolResultsAreKeptApart(t *testing.T) {
 	if _, err := Tool("demo", "old", "toolu_01"); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a result never kept: %v, want os.ErrNotExist", err)
 	}
-	if err := SaveTool("demo", "api", model.ToolResult{ID: "../../x"}); err == nil {
-		t.Error("a path as a tool call id should fail")
+	// Any agent's ids are kept, and none can name a file outside tools/.
+	for _, id := range []string{"call.1", "a:b", "../../x", strings.Repeat("x", 300)} {
+		if err := SaveTool("demo", "api", model.ToolResult{ID: id, Output: id}); err != nil {
+			t.Fatalf("SaveTool(%q): %v", id, err)
+		}
+		if got, err := Tool("demo", "api", id); err != nil || got.Output != id {
+			t.Errorf("Tool(%q) = %q, %v", id, got.Output, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(Dir("demo"), "x.json")); err == nil {
+		t.Error("a path in an id wrote outside the tools folder")
 	}
 }
 

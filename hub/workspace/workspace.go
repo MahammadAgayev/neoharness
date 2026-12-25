@@ -294,14 +294,14 @@ func Image(workspace, thread, name string) ([]byte, error) {
 // start and its end, where a build or test run says what went wrong.
 const MaxToolOutput = 256 << 10
 
-var toolIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}$`)
-
+// toolFile is named by a hash of the call's id: each agent has its own id
+// format, and a path in one would write other files.
 func toolFile(workspace, thread, id string) (string, error) {
-	// The id comes from the agent; a path in it would write other files.
-	if !toolIDRE.MatchString(id) {
-		return "", fmt.Errorf("bad tool call id %q", id)
+	if id == "" {
+		return "", errors.New("a tool call with no id")
 	}
-	return filepath.Join(ThreadDir(workspace, thread), "tools", id+".json"), nil
+	sum := sha256.Sum256([]byte(id))
+	return filepath.Join(ThreadDir(workspace, thread), "tools", hex.EncodeToString(sum[:16])+".json"), nil
 }
 
 // SaveTool keeps a tool call's result, with its output cut to MaxToolOutput.
