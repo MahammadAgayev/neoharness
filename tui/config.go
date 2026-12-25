@@ -26,7 +26,9 @@ func DefaultsLua() string { return defaultsLua }
 // it was made, as Neovim takes it then; "" in defaults.lua, whose maps take
 // the leader the user's init.lua sets.
 type mapOp struct {
-	lhs, rhs, leader string
+	// ft limits the map to buffers of one filetype (bufFT), as a
+	// buffer-local map from a FileType autocmd does in Neovim.
+	lhs, rhs, leader, ft string
 	fn               func(int)
 	remap, del       bool
 	insert           bool
@@ -186,7 +188,7 @@ func (a *App) luaAPI() {
 		if !normal && !insert {
 			return 0
 		}
-		op := mapOp{lhs: l.CheckString(1), remap: lua.LVAsBool(opts.RawGetString("remap"))}
+		op := mapOp{lhs: l.CheckString(1), remap: lua.LVAsBool(opts.RawGetString("remap")), ft: lua.LVAsString(opts.RawGetString("ft"))}
 		switch target := l.Get(2).(type) {
 		case *lua.LFunction:
 			op.fn = func(int) {
@@ -218,8 +220,8 @@ func (a *App) luaAPI() {
 		return 0
 	}))
 	L.SetField(nh, "unbind", L.NewFunction(func(l *lua.LState) int {
-		_, normal, insert := bindOpts(l, 2)
-		add(mapOp{lhs: l.CheckString(1), del: true}, normal, insert)
+		opts, normal, insert := bindOpts(l, 2)
+		add(mapOp{lhs: l.CheckString(1), del: true, ft: lua.LVAsString(opts.RawGetString("ft"))}, normal, insert)
 		return 0
 	}))
 	L.SetField(nh, "action", L.NewFunction(func(l *lua.LState) int {
@@ -318,6 +320,19 @@ func (a *App) luaAPI() {
 	}))
 }
 
+// bufFT is a buffer's filetype, for bind's ft.
+func bufFT(b *Buffer) string {
+	switch b.Kind {
+	case KindChat:
+		return "chat"
+	case KindArtifact:
+		return "artifact"
+	case KindTool:
+		return "tool"
+	}
+	return ""
+}
+
 // opt is a neoharness.o option, nil when it is not set.
 func (a *App) opt(name string) lua.LValue {
 	if a.lua == nil {
@@ -385,7 +400,7 @@ func (a *App) buildMaps() {
 	for _, op := range a.defaultMaps {
 		if op.insert {
 			apply(a.imaps, op)
-		} else {
+		} else if op.ft == "" {
 			apply(base, op)
 		}
 	}
@@ -394,8 +409,23 @@ func (a *App) buildMaps() {
 	for _, op := range a.userMaps {
 		if op.insert {
 			apply(a.imaps, op)
-		} else {
+		} else if op.ft == "" {
 			apply(a.binds, op)
+		}
+	}
+	// A filetype's maps go over the global ones, the user's over the
+	// defaults'.
+	a.ftBinds, a.ftBase = map[string]map[string]func(int){}, map[string]map[string]func(int){}
+	for i, op := range slices.Concat(a.defaultMaps, a.userMaps) {
+		if op.insert || op.ft == "" {
+			continue
+		}
+		if a.ftBinds[op.ft] == nil {
+			a.ftBinds[op.ft], a.ftBase[op.ft] = maps.Clone(a.binds), maps.Clone(a.baseBinds)
+		}
+		apply(a.ftBinds[op.ft], op)
+		if i < len(a.defaultMaps) {
+			apply(a.ftBase[op.ft], op)
 		}
 	}
 }
@@ -474,6 +504,14 @@ func (a *App) feed(keys []string, remap bool) {
 // bindings are the maps a key sequence is looked up in: only the defaults
 // inside a map that is not remap.
 func (a *App) bindings() map[string]func(int) {
+	if a.cur != nil {
+		if ft := bufFT(a.cur.Buf); a.ftBinds[ft] != nil {
+			if a.noremap > 0 {
+				return a.ftBase[ft]
+			}
+			return a.ftBinds[ft]
+		}
+	}
 	if a.noremap > 0 && a.baseBinds != nil {
 		return a.baseBinds
 	}

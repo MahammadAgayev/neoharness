@@ -130,3 +130,22 @@ nh.action{ name = "sys", where = "tui", run = function() nh.system({ "true" }) e
 		t.Fatalf("system in a TUI action gave %q", h.a.notice)
 	}
 }
+
+func TestABindForAFiletypeWorksOnlyThere(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.a.runConfig(`neoharness.bind("gZ", function() neoharness.notify("in a chat") end, { ft = "chat" })`, "init.lua", false)
+	h.press("g", "Z")
+	if h.a.notice != "in a chat" {
+		t.Fatalf("in a chat: notice %q", h.a.notice)
+	}
+	h.a.notify("", h.a.th.Fg)
+	h.press(":sessions", "<CR>")
+	if h.a.cur.Buf.Kind == KindChat {
+		t.Fatal(":sessions did not leave the chat")
+	}
+	h.press("g", "Z")
+	if h.a.notice == "in a chat" {
+		t.Fatal("a chat's bind ran in the sessions list")
+	}
+}

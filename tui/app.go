@@ -146,6 +146,8 @@ type App struct {
 	lua         *lua.LState
 	defaultMaps []mapOp
 	userMaps    []mapOp
+	// ftBinds and ftBase are binds and baseBinds with each filetype's maps.
+	ftBinds, ftBase map[string]map[string]func(int)
 	cfgName     string
 	cfgDefaults bool
 	cfgLoading  bool
