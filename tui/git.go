@@ -35,6 +35,9 @@ type gitHunk struct {
 type gitStatus struct {
 	Head                        string
 	Unstaged, Staged, Untracked []gitFile
+	// Range is the files of Src, when the diff is not of the work tree.
+	Range []gitFile
+	Src   *diffSrc
 }
 
 // maxUntrackedDiff bounds the new files whose text shows: a build folder
