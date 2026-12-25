@@ -37,6 +37,9 @@ type Engine struct {
 	jobs     chan func()
 	done     chan struct{}
 	stopOnce sync.Once
+	// ctx ends with Close, and with it the commands of neoharness.system.
+	ctx    context.Context
+	cancel context.CancelFunc
 	limit    time.Duration
 
 	mu      sync.Mutex
@@ -52,6 +55,7 @@ type Engine struct {
 func New(h Hub, log func(string, ...any), srcs ...Source) (*Engine, error) {
 	e := &Engine{h: h, log: log, limit: Limit, jobs: make(chan func(), 64), done: make(chan struct{}),
 		actions: map[string]luaAction{}, handlers: map[string][]*lua.LFunction{}}
+	e.ctx, e.cancel = context.WithCancel(context.Background())
 	e.builtins = builtins(h)
 	e.L = lua.NewState()
 	e.api()
@@ -68,7 +72,7 @@ func New(h Hub, log func(string, ...any), srcs ...Source) (*Engine, error) {
 
 // Close stops the Lua goroutine; calls after it fail.
 func (e *Engine) Close() {
-	e.stopOnce.Do(func() { close(e.done) })
+	e.stopOnce.Do(func() { e.cancel(); close(e.done) })
 }
 
 func (e *Engine) loop() {

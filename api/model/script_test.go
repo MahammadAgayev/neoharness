@@ -35,3 +35,31 @@ func TestSignalTrackerNamesWhatHappened(t *testing.T) {
 		t.Fatalf("artifact update made %+v", art)
 	}
 }
+
+func TestAPermissionIsNotTheEndOfATurn(t *testing.T) {
+	var tr SignalTracker
+	tr.Seed("demo", []ThreadView{{Name: "api", State: StateRunning}})
+	names := func(s State, perm string) []string {
+		v := &ThreadView{Name: "api", State: s}
+		if perm != "" {
+			v.Permission = &Permission{ID: perm, Tool: "Bash"}
+		}
+		var out []string
+		for _, x := range tr.Next(Update{Kind: UpdateThread, Workspace: "demo", View: v}) {
+			out = append(out, x.Name)
+		}
+		return out
+	}
+	if got := names(StateWaiting, "p1"); !slices.Equal(got, []string{SignalState, SignalWaiting}) {
+		t.Fatalf("a permission in a turn made %v", got)
+	}
+	if got := names(StateWaiting, "p2"); !slices.Equal(got, []string{SignalWaiting}) {
+		t.Fatalf("the next permission made %v", got)
+	}
+	if got := names(StateRunning, ""); !slices.Equal(got, []string{SignalState}) {
+		t.Fatalf("back to running made %v", got)
+	}
+	if got := names(StateIdle, ""); !slices.Equal(got, []string{SignalState, SignalTurnDone}) {
+		t.Fatalf("the end of the turn made %v", got)
+	}
+}

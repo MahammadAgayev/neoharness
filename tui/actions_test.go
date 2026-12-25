@@ -53,8 +53,8 @@ nh.bind("gH", "hello", { args = { who = "you" } })
 	if h.a.notice != "" {
 		t.Fatalf("bind and action should load quietly, got %q", h.a.notice)
 	}
-	if _, ok := h.a.tuiActions["hubonly"]; ok {
-		t.Fatal("a hub action should not run in the TUI")
+	if act, ok := h.a.tuiActions["hubonly"]; !ok || act.fn != nil {
+		t.Fatal("the TUI should know a hub action by name and not run it")
 	}
 	h.press("g", "H")
 	if h.a.notice != `"hi you in demo"` {
@@ -100,5 +100,33 @@ end)`, "init.lua", false)
 	h.press("b", "e", "t", "<CR>")
 	if h.a.notice != "chose beta 2" {
 		t.Fatalf("notice %q", h.a.notice)
+	}
+}
+
+func TestBindToAHubActionWithNoDotRunsIt(t *testing.T) {
+	h := start(t)
+	d := &doHub{fakeClient: h.hub}
+	h.a.c = d
+	h.a.runConfig(`
+local nh = require("neoharness")
+nh.action{ name = "review", args = { pr = "number" }, run = function() end }
+nh.bind("gR", "review", { args = { pr = 7 } })
+nh.action{ name = "enc", where = "tui", run = function() return nh.json.encode({ a = 1 }) end }
+nh.action{ name = "sys", where = "tui", run = function() nh.system({ "true" }) end }
+`, "init.lua", false)
+	if h.a.notice != "" {
+		t.Fatalf("init.lua should load quietly; got %q", h.a.notice)
+	}
+	h.press("g", "R")
+	if len(d.calls) != 1 || d.calls[0].Name != "review" || d.calls[0].Args["pr"] != 7.0 {
+		t.Fatalf("gR should run the hub's review; calls %+v", d.calls)
+	}
+	h.press(":do enc", "<CR>")
+	if h.a.notice != `"{\"a\":1}"` {
+		t.Fatalf("json in a TUI action gave %q", h.a.notice)
+	}
+	h.press(":do sys", "<CR>")
+	if !strings.Contains(h.a.notice, "runs in the hub") {
+		t.Fatalf("system in a TUI action gave %q", h.a.notice)
 	}
 }

@@ -184,9 +184,9 @@ neoharness events --json | jq ...    # for status bars and pipelines
 
 | | |
 |---|---|
-| `neoharness.action{ name, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` when it may be left out. `run(ctx, args)` returns the result. `where = "tui"` runs it in the TUI that calls it, where it can use `neoharness.ui`; define it before a bind names it |
+| `neoharness.action{ name, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` when it may be left out. `run(ctx, args)` returns the result. `where = "tui"` runs it in the TUI that calls it, where it can use `neoharness.ui` but not `on`, `system` or `defer`; define an action before a bind names it |
 | `neoharness.call(name, args)` | runs an action and returns its result; `project` and `session` in `args` say where |
-| `neoharness.on(signal, fn)` | `session.state`, `session.waiting` (with `why`), `turn.done`, `artifact.written` (with `artifact`) |
+| `neoharness.on(signal, fn)` | `session.state`; `session.waiting` (with `why`), again for each new permission; `turn.done`, when a turn ends, not at a permission inside it; `artifact.written` (with `artifact`) |
 | `neoharness.system(cmd, fn)` | runs a command and does not wait; `fn` gets `code`, `stdout` and `stderr` |
 | `neoharness.defer(ms, fn)` | runs `fn` later |
 | `neoharness.json.encode(v)`, `.decode(s)` | JSON |

@@ -110,6 +110,11 @@ func cmdEvents(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Subscribe first, so no change falls between the seed and the stream.
+	ch, err := c.Updates(context.Background())
+	if err != nil {
+		return err
+	}
 	var tr model.SignalTracker
 	ws, err := c.Workspaces()
 	if err != nil {
@@ -119,10 +124,6 @@ func cmdEvents(args []string) error {
 		if vs, err := c.Threads(w.Name); err == nil {
 			tr.Seed(w.Name, vs)
 		}
-	}
-	ch, err := c.Updates(context.Background())
-	if err != nil {
-		return err
 	}
 	for u := range ch {
 		for _, s := range tr.Next(u) {

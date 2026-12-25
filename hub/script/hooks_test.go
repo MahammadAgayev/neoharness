@@ -48,3 +48,27 @@ func waitFor(t *testing.T, f *fakeHub, want string) {
 	}
 	t.Fatalf("the hub saw %q, want %q", f.saw(), want)
 }
+
+func TestSignalsReachHandlersInOrder(t *testing.T) {
+	f := newFake()
+	f.threads = []model.ThreadView{{Name: "api", State: model.StateIdle}}
+	f.updates = make(chan model.Update, 64)
+	engine(t, f, `
+local nh = require("neoharness")
+nh.on("session.state", function(ev)
+  nh.call("session.stop", { project = ev.project, session = ev.new })
+end)`)
+	want := ""
+	for i := range 30 {
+		s := model.StateRunning
+		if i%2 == 1 {
+			s = model.StateIdle
+		}
+		f.updates <- model.Update{Kind: model.UpdateThread, Workspace: "demo", View: &model.ThreadView{Name: "api", State: s}}
+		if want != "" {
+			want += "; "
+		}
+		want += "stop demo/" + string(s)
+	}
+	waitFor(t, f, want)
+}

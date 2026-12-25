@@ -32,26 +32,45 @@ const (
 var Signals = []string{SignalState, SignalWaiting, SignalTurnDone, SignalArtifact}
 
 // SignalTracker turns hub updates into signals. It keeps each session's last
-// state, as an update holds only the new one.
+// view, as an update holds only the new one.
 type SignalTracker struct {
-	last map[string]State
+	last map[string]seen
+}
+
+type seen struct {
+	state State
+	perm  string
+}
+
+func seenOf(v ThreadView) seen {
+	s := seen{state: v.State}
+	if v.Permission != nil {
+		s.perm = v.Permission.ID
+	}
+	return s
+}
+
+// inTurn says a turn runs: a permission shows as waiting, but the turn
+// waits inside it.
+func (s seen) inTurn() bool {
+	return s.state == StateRunning || s.state == StateWaiting && s.perm != ""
 }
 
 // Seed tells the tracker the states sessions have now, so the first update
 // of each does not look like a change.
 func (t *SignalTracker) Seed(project string, vs []ThreadView) {
 	if t.last == nil {
-		t.last = map[string]State{}
+		t.last = map[string]seen{}
 	}
 	for _, v := range vs {
-		t.last[project+"/"+v.Name] = v.State
+		t.last[project+"/"+v.Name] = seenOf(v)
 	}
 }
 
 // Next is the signals one update makes; most make none.
 func (t *SignalTracker) Next(u Update) []Signal {
 	if t.last == nil {
-		t.last = map[string]State{}
+		t.last = map[string]seen{}
 	}
 	switch u.Kind {
 	case UpdateArtifact:
@@ -72,16 +91,21 @@ func (t *SignalTracker) Next(u Update) []Signal {
 	}
 	key := u.Workspace + "/" + v.Name
 	old, had := t.last[key]
-	t.last[key] = v.State
-	if had && old == v.State {
+	now := seenOf(*v)
+	t.last[key] = now
+	if had && old == now {
 		return nil
 	}
-	base := Signal{Project: u.Workspace, Session: v.Name, Old: old, New: v.State}
-	out := []Signal{withName(base, SignalState)}
-	if old == StateRunning {
+	base := Signal{Project: u.Workspace, Session: v.Name, Old: old.state, New: v.State}
+	var out []Signal
+	if !had || old.state != now.state {
+		out = append(out, withName(base, SignalState))
+	}
+	if old.inTurn() && !now.inTurn() {
 		out = append(out, withName(base, SignalTurnDone))
 	}
-	if v.State == StateWaiting {
+	// A new permission waits anew, though the state stays waiting.
+	if v.State == StateWaiting && (old.state != StateWaiting || old.perm != now.perm) {
 		s := withName(base, SignalWaiting)
 		s.Why = v.Waiting
 		if p := v.Permission; p != nil {

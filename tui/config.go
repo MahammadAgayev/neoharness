@@ -224,12 +224,13 @@ func (a *App) luaAPI() {
 	}))
 	L.SetField(nh, "action", L.NewFunction(func(l *lua.LState) int {
 		t := l.CheckTable(1)
-		// The hub runs the others; it read the same file.
-		if lua.LVAsString(t.RawGetString("where")) != "tui" {
-			return 0
-		}
+		// The hub runs the others, as it read the same file; the TUI keeps
+		// their names, so a bind knows them.
 		act := tuiAction{Action: model.Action{Name: lua.LVAsString(t.RawGetString("name")),
-			Title: lua.LVAsString(t.RawGetString("title")), Where: "tui"}}
+			Title: lua.LVAsString(t.RawGetString("title")), Where: "hub"}}
+		if lua.LVAsString(t.RawGetString("where")) == "tui" {
+			act.Where = "tui"
+		}
 		if act.Name == "" {
 			l.ArgError(1, "an action needs a name")
 		}
@@ -241,7 +242,9 @@ func (a *App) luaAPI() {
 		if !ok {
 			l.ArgError(1, "an action needs run = function(ctx, args) ... end")
 		}
-		act.fn = fn
+		if act.Where == "tui" {
+			act.fn = fn
+		}
 		if a.tuiActions == nil {
 			a.tuiActions = map[string]tuiAction{}
 		}
@@ -267,11 +270,34 @@ func (a *App) luaAPI() {
 	L.SetField(ui, "notify", notify)
 	L.SetField(ui, "select", L.NewFunction(a.luaSelect))
 	L.SetField(nh, "ui", ui)
-	// The hub runs these; here they do nothing.
-	hubOnly := L.NewFunction(func(*lua.LState) int { return 0 })
+	// The hub runs these: while init.lua loads they do nothing here, and a
+	// TUI action that calls one fails.
 	for _, k := range []string{"on", "system", "defer"} {
-		L.SetField(nh, k, hubOnly)
+		L.SetField(nh, k, L.NewFunction(func(l *lua.LState) int {
+			if !a.cfgLoading {
+				l.RaiseError("neoharness.%s runs in the hub; make the action without where = \"tui\"", k)
+			}
+			return 0
+		}))
 	}
+	js := L.NewTable()
+	L.SetField(js, "encode", L.NewFunction(func(l *lua.LState) int {
+		b, err := json.Marshal(goValue(l.Get(1)))
+		if err != nil {
+			l.RaiseError("%v", err)
+		}
+		l.Push(lua.LString(b))
+		return 1
+	}))
+	L.SetField(js, "decode", L.NewFunction(func(l *lua.LState) int {
+		var x any
+		if err := json.Unmarshal([]byte(l.CheckString(1)), &x); err != nil {
+			l.RaiseError("%v", err)
+		}
+		l.Push(luaValue(l, x))
+		return 1
+	}))
+	L.SetField(nh, "json", js)
 	L.SetField(nh, "hl", L.NewFunction(func(l *lua.LState) int {
 		if err := a.setHighlight(l.CheckString(1), l.CheckTable(2)); err != nil {
 			a.notify(fmt.Sprintf("%s: %v", a.cfgName, err), a.th.Wait)

@@ -86,8 +86,20 @@ func (e *Engine) watch() {
 			if !ok {
 				return
 			}
-			for _, s := range tr.Next(u) {
-				e.later(func() { e.fire(s) })
+			// This one goroutine queues the signals, so handlers see them in
+			// the order they happened.
+			sigs := tr.Next(u)
+			if len(sigs) == 0 {
+				continue
+			}
+			select {
+			case e.jobs <- func() {
+				for _, s := range sigs {
+					e.fire(s)
+				}
+			}:
+			case <-e.done:
+				return
 			}
 		case <-e.done:
 			return
@@ -112,7 +124,7 @@ func (e *Engine) fire(s model.Signal) {
 // on it.
 func (e *Engine) system(argv []string, cb *lua.LFunction) {
 	go func() {
-		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd := exec.CommandContext(e.ctx, argv[0], argv[1:]...)
 		var out, errOut strings.Builder
 		cmd.Stdout, cmd.Stderr = &out, &errOut
 		err := cmd.Run()

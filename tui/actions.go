@@ -79,7 +79,7 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 		fn()
 		return nil, nil
 	}
-	if t, ok := a.tuiActions[name]; ok {
+	if t, ok := a.tuiActions[name]; ok && t.fn != nil {
 		if err := model.CheckArgs(name, t.Args, args); err != nil {
 			return nil, err
 		}
