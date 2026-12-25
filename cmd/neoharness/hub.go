@@ -20,6 +20,7 @@ import (
 	agentclaude "github.com/MahammadAgayev/neoharness/hub/agent/claude"
 	"github.com/MahammadAgayev/neoharness/hub/hubserver"
 	"github.com/MahammadAgayev/neoharness/hub/mcpserver"
+	"github.com/MahammadAgayev/neoharness/hub/script"
 	"github.com/MahammadAgayev/neoharness/hub/workspace"
 	"github.com/MahammadAgayev/neoharness/tui"
 )
@@ -120,11 +121,21 @@ func startHub(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 
+	// The scripts start after the hub, as their actions call it. An error in
+	// init.lua is logged: the settings read above already passed.
+	initPath := filepath.Join(filepath.Dir(sock), "init.lua")
+	initSrc, _ := os.ReadFile(initPath)
+	eng, err := script.New(h, logf, script.Source{Name: "defaults.lua", Text: tui.DefaultsLua()},
+		script.Source{Name: initPath, Text: string(initSrc)})
+	if err != nil {
+		logf("%v", err)
+	}
+
 	mcpMux := http.NewServeMux()
 	mcpMux.Handle("/mcp", mcpserver.Handler(h))
 	mcpSrv := &http.Server{Handler: mcpMux}
 	info := hubapi.Info{Version: version(), PID: os.Getpid(), Started: time.Now()}
-	apiSrv := &http.Server{Handler: hubserver.Handler(h, info, asked)}
+	apiSrv := &http.Server{Handler: hubserver.Handler(h, info, asked, eng)}
 	go mcpSrv.Serve(mcpLn)
 	go apiSrv.Serve(apiLn)
 
@@ -134,6 +145,7 @@ func startHub(asked func()) (stop func(), err error) {
 
 	return func() {
 		logf("hub stopping")
+		eng.Close()
 		// Turns end first, so their final events still reach anyone listening.
 		h.Close()
 		for _, p := range providers {

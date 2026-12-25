@@ -13,12 +13,34 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/hub"
+	"github.com/MahammadAgayev/neoharness/hub/script"
 )
+
+// Actions runs the actions of init.lua and the built-in ones.
+type Actions interface {
+	Actions() []model.Action
+	Call(c script.Ctx, name string, args map[string]any) (any, error)
+}
 
 // Handler routes the API. stop asks the process that runs the hub to stop
 // it; it must not wait for that, because the stop waits for this request.
-func Handler(h *hub.Hub, info hubapi.Info, stop func()) http.Handler {
+func Handler(h *hub.Hub, info hubapi.Info, stop func(), acts Actions) http.Handler {
 	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /actions", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, acts.Actions(), nil)
+	})
+	mux.HandleFunc("POST /actions/do", func(w http.ResponseWriter, r *http.Request) {
+		var in hubapi.Call
+		if !decode(w, r, &in) {
+			return
+		}
+		out, err := acts.Call(script.Ctx{Project: in.Project, Session: in.Session}, in.Name, in.Args)
+		if out == nil {
+			out = struct{}{}
+		}
+		reply(w, out, err)
+	})
 
 	mux.HandleFunc("GET /hub", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, info, nil)

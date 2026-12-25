@@ -138,6 +138,58 @@ model's whole window, far past `context_window`, so the hub compacts first.
 goes back to the setting. With no name they list the choices: the models
 come from `claude` itself, with the version each runs now.
 
+## Actions and signals
+
+An action is a thing to run, by name: a built-in one, such as
+`session.send`, or one `init.lua` makes. A key, `neoharness do`, a script and
+the socket all run the same actions. A signal is a named thing that
+happened; `neoharness.on` runs a function when it does. Both run in the
+hub, so they work with no TUI open.
+
+```lua
+local nh = require("neoharness")
+
+nh.action{
+  name = "review", title = "Review a PR", args = { pr = "number" },
+  run = function(ctx, args)          -- ctx: project, session
+    nh.call("session.open", { project = ctx.project,
+      name = "review-" .. args.pr, brief = "Review PR #" .. args.pr })
+  end,
+}
+
+nh.on("turn.done", function(ev)      -- ev: project, session, old, new
+  nh.system({ "say", ev.session .. " is done" })
+end)
+```
+
+```sh
+neoharness do review pr=42           # from the project of this folder
+neoharness actions                   # the list, with each one's arguments
+neoharness events --json | jq ...    # for status bars and pipelines
+```
+
+| | |
+|---|---|
+| `neoharness.action{ name, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` when it may be left out. `run(ctx, args)` returns the result. `where = "tui"` runs it in the TUI that calls it |
+| `neoharness.call(name, args)` | runs an action and returns its result; `project` and `session` in `args` say where |
+| `neoharness.on(signal, fn)` | `session.state`, `session.waiting` (with `why`), `turn.done`, `artifact.written` (with `artifact`) |
+| `neoharness.system(cmd, fn)` | runs a command and does not wait; `fn` gets `code`, `stdout` and `stderr` |
+| `neoharness.defer(ms, fn)` | runs `fn` later |
+| `neoharness.json.encode(v)`, `.decode(s)` | JSON |
+| `neoharness.notify(text)` | writes to the hub log |
+
+The built-in actions: `project.list`, `session.list`, `session.open`,
+`session.send`, `session.stop`, `session.resolve`, `session.reopen`,
+`permission.allow`, `permission.always`, `permission.deny`,
+`artifact.list`, `artifact.read`, `artifact.write`. The `ui.*` actions run in
+the TUI. An action that leaves out `project` or `session` takes the one it
+runs from.
+
+One call may run for 5 seconds; after that it stops with an error. Wait
+with `neoharness.system` and `neoharness.defer` instead. An error in a
+handler goes to the hub log. Run `neoharness hub restart` after you change
+`init.lua`.
+
 ## Environment
 
 `NEOHARNESS_HOME` is the data folder, and the folder of `init.lua`, instead

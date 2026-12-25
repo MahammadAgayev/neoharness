@@ -271,6 +271,9 @@ The first `neoharness` starts it, and every other one shares it.
 
 ```
 neoharness ls            every project and its sessions, with their states; starts no hub
+neoharness do <action> [KEY=VALUE...]   run an action, from this folder's project
+neoharness actions       every action, with its arguments
+neoharness events [--json]   what happens, a line each, until the hub stops
 neoharness hub start     start the hub in the background
 neoharness hub stop      stop the running turns and the hub
 neoharness hub restart   stop it and start a new one, e.g. after an upgrade or an init.lua change

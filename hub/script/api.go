@@ -38,6 +38,7 @@ func (e *Engine) api() {
 		e.log("init.lua: %s", l.CheckString(1))
 		return 0
 	}))
+	e.helpers(nh)
 
 	L.SetGlobal("neoharness", nh)
 	L.PreloadModule("neoharness", func(l *lua.LState) int { l.Push(nh); return 1 })

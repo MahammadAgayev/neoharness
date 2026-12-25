@@ -68,7 +68,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: Handler(h, hubapi.Info{}, func() {})}
+	srv := &http.Server{Handler: Handler(h, hubapi.Info{}, func() {}, nil)}
 	go srv.Serve(ln)
 	defer srv.Close()
 
@@ -193,7 +193,7 @@ func TestStopRequest(t *testing.T) {
 	}
 	asked := make(chan struct{}, 1)
 	started := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
-	srv := &http.Server{Handler: Handler(h, hubapi.Info{Version: "abc", PID: 42, Started: started}, func() { asked <- struct{}{} })}
+	srv := &http.Server{Handler: Handler(h, hubapi.Info{Version: "abc", PID: 42, Started: started}, func() { asked <- struct{}{} }, nil)}
 	go srv.Serve(ln)
 	defer srv.Close()
 
@@ -250,7 +250,7 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: Handler(h, hubapi.Info{}, func() {})}
+	srv := &http.Server{Handler: Handler(h, hubapi.Info{}, func() {}, nil)}
 	go srv.Serve(ln)
 	defer srv.Close()
 	c := hubapi.New(sock)

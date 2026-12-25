@@ -17,6 +17,9 @@ import (
 //go:embed defaults.lua
 var defaultsLua string
 
+// DefaultsLua is defaults.lua, which the hub runs too, before init.lua.
+func DefaultsLua() string { return defaultsLua }
+
 // mapOp is one neoharness.keymap.set or neoharness.keymap.del. leader is the leader when
 // it was made, as Neovim takes it then; "" in defaults.lua, whose maps take
 // the leader the user's init.lua sets.

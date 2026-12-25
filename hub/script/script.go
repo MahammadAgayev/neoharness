@@ -62,6 +62,7 @@ func New(h Hub, log func(string, ...any), srcs ...Source) (*Engine, error) {
 		}
 	}
 	go e.loop()
+	go e.watch()
 	return e, errors.Join(errs...)
 }
 
