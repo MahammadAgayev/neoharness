@@ -1,12 +1,16 @@
 package workspace
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
@@ -110,5 +114,39 @@ func TestImagesAreKeptByContent(t *testing.T) {
 	}
 	if _, err := Image("demo", "api", "../../other/thread.json"); err == nil {
 		t.Error("a path as an image name should fail")
+	}
+}
+
+func TestToolResultsAreKeptApart(t *testing.T) {
+	t.Setenv("NEOHARNESS_HOME", t.TempDir())
+	r := model.ToolResult{ID: "toolu_01", Output: "ok\n", File: "a.md", Hunks: []model.Hunk{{NewStart: 1, NewLines: 1, Lines: []string{"+a"}}}}
+	if err := SaveTool("demo", "api", r); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Tool("demo", "api", "toolu_01")
+	if err != nil || !reflect.DeepEqual(got, r) {
+		t.Fatalf("Tool = %+v, %v; want %+v", got, err, r)
+	}
+	// A transcript from before results were kept has no tools folder.
+	if _, err := Tool("demo", "old", "toolu_01"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a result never kept: %v, want os.ErrNotExist", err)
+	}
+	if err := SaveTool("demo", "api", model.ToolResult{ID: "../../x"}); err == nil {
+		t.Error("a path as a tool call id should fail")
+	}
+}
+
+func TestALongToolOutputKeepsItsStartAndEnd(t *testing.T) {
+	t.Setenv("NEOHARNESS_HOME", t.TempDir())
+	out := "START" + strings.Repeat("é", MaxToolOutput) + "END"
+	if err := SaveTool("demo", "api", model.ToolResult{ID: "t1", Output: out}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := Tool("demo", "api", "t1")
+	if !strings.HasPrefix(got.Output, "START") || !strings.HasSuffix(got.Output, "END") {
+		t.Errorf("output starts %q and ends %q, want the start and end kept", got.Output[:5], got.Output[len(got.Output)-3:])
+	}
+	if len(got.Output) > MaxToolOutput || got.Cut != len(out)-len(got.Output) || !utf8.ValidString(got.Output) {
+		t.Errorf("kept %d bytes, cut %d of %d, valid %v", len(got.Output), got.Cut, len(out), utf8.ValidString(got.Output))
 	}
 }

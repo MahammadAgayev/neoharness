@@ -228,6 +228,7 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/workspaces/<workspace>/threads/<name>/thread.json    state, queue, session (0600: it holds the MCP token)
 ~/.neoharness/workspaces/<workspace>/threads/<name>/events.jsonl   transcript, append-only
 ~/.neoharness/workspaces/<workspace>/threads/<name>/images/        images the person sent, named by content
+~/.neoharness/workspaces/<workspace>/threads/<name>/tools/<id>.json  a tool call's output and file change; the output's start and end, 256 KB at most
 ~/.neoharness/workspaces/<workspace>/artifacts/<name>.md / .json   artifact text / metadata
 ~/.neoharness/workspaces/<workspace>/costs.jsonl                   one line per paid turn: when, session, model, cost
 ~/.neoharness/workspaces/<workspace>/journal.jsonl                 the journal: what happened to its sessions

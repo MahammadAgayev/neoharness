@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"sort"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
@@ -287,6 +288,64 @@ func Image(workspace, thread, name string) ([]byte, error) {
 		return nil, fmt.Errorf("bad image name %q", name)
 	}
 	return os.ReadFile(filepath.Join(imageDir(workspace, thread), name))
+}
+
+// MaxToolOutput is the most of a tool's output kept. A longer one keeps its
+// start and its end, where a build or test run says what went wrong.
+const MaxToolOutput = 256 << 10
+
+var toolIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}$`)
+
+func toolFile(workspace, thread, id string) (string, error) {
+	// The id comes from the agent; a path in it would write other files.
+	if !toolIDRE.MatchString(id) {
+		return "", fmt.Errorf("bad tool call id %q", id)
+	}
+	return filepath.Join(ThreadDir(workspace, thread), "tools", id+".json"), nil
+}
+
+// SaveTool keeps a tool call's result, with its output cut to MaxToolOutput.
+func SaveTool(workspace, thread string, r model.ToolResult) error {
+	path, err := toolFile(workspace, thread, r.ID)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	r.Output, r.Cut = cutMiddle(r.Output, MaxToolOutput)
+	data, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	return writeFile(path, data, 0o600)
+}
+
+// Tool reads a result SaveTool kept. A call with none, as in a transcript
+// from before results were kept, is os.ErrNotExist.
+func Tool(workspace, thread, id string) (model.ToolResult, error) {
+	var r model.ToolResult
+	path, err := toolFile(workspace, thread, id)
+	if err != nil {
+		return r, err
+	}
+	return r, readJSON(path, &r)
+}
+
+// cutMiddle keeps the first and last max/2 bytes of s, on rune bounds, and
+// says how many bytes it cut.
+func cutMiddle(s string, max int) (string, int) {
+	if len(s) <= max {
+		return s, 0
+	}
+	head, tail := max/2, len(s)-max/2
+	for head > 0 && !utf8.RuneStart(s[head]) {
+		head--
+	}
+	for tail < len(s) && !utf8.RuneStart(s[tail]) {
+		tail++
+	}
+	return s[:head] + s[tail:], tail - head
 }
 
 func threadFile(workspace, thread string) string {

@@ -1881,6 +1881,15 @@ func (h *Hub) onAgentEvent(ws *space, th *thread, e agent.Event) {
 		h.event(ws, th, model.Event{Kind: model.EventTool, Tool: e.Tool, Detail: e.Detail, ID: e.ID})
 	case agent.KindToolFailed:
 		h.event(ws, th, model.Event{Kind: model.EventTool, ID: e.ID, Exit: 1, Text: e.Text})
+	case agent.KindToolDone:
+		if th.deleted || e.ID == "" {
+			break
+		}
+		r := model.ToolResult{ID: e.ID, Output: e.Output, File: e.File}
+		for _, hk := range e.Hunks {
+			r.Hunks = append(r.Hunks, model.Hunk{OldStart: hk.OldStart, OldLines: hk.OldLines, NewStart: hk.NewStart, NewLines: hk.NewLines, Lines: hk.Lines})
+		}
+		_ = workspace.SaveTool(ws.p.Name, th.t.Name, r)
 	case agent.KindTodo:
 		if h.cfg.NoTodos {
 			break

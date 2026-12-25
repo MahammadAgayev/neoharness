@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -1330,6 +1331,34 @@ func TestFailedToolCallIsRecordedOnItsID(t *testing.T) {
 	}
 	if len(tools) != 2 || tools[0].ID != "tu1" || tools[1].ID != "tu1" || tools[1].Exit != 1 || tools[1].Text != "denied" {
 		t.Fatalf("tool events = %+v", tools)
+	}
+}
+
+func TestToolResultIsKeptOutOfTheTranscript(t *testing.T) {
+	f := &fake{}
+	out := strings.Repeat("x", 4096)
+	f.script = func(ctx context.Context, req agent.Request) agent.Result {
+		req.OnEvent(agent.Event{Kind: agent.KindToolStart, Tool: "Edit", Detail: "a.md", ID: "tu1"})
+		req.OnEvent(agent.Event{Kind: agent.KindToolDone, ID: "tu1", Output: out, File: "a.md",
+			Hunks: []agent.Hunk{{OldStart: 2, OldLines: 1, NewStart: 2, NewLines: 1, Lines: []string{"-a", "+b"}}}})
+		return agent.Result{Text: "done", Tools: 1}
+	}
+	h := newHub(t, f)
+	pinned(t, h, "demo")
+	if err := h.Send("demo", model.User, model.Coordinator, "edit"); err != nil {
+		t.Fatal(err)
+	}
+	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	r, err := workspace.Tool("demo", model.Coordinator, "tu1")
+	want := model.ToolResult{ID: "tu1", Output: out, File: "a.md", Hunks: []model.Hunk{{OldStart: 2, OldLines: 1, NewStart: 2, NewLines: 1, Lines: []string{"-a", "+b"}}}}
+	if err != nil || !reflect.DeepEqual(r, want) {
+		t.Fatalf("kept result = %+v, %v", r, err)
+	}
+	evs, _ := h.Events("demo", model.Coordinator, 0)
+	for _, e := range evs {
+		if strings.Contains(e.Text, out) {
+			t.Fatalf("the output is in the transcript: %+v", e.Kind)
+		}
 	}
 }
 

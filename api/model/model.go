@@ -134,6 +134,28 @@ type Event struct {
 	Options []string `json:"options,omitempty"`
 }
 
+// ToolResult is what one tool call returned. It is kept apart from the
+// transcript, which holds only the call.
+type ToolResult struct {
+	ID     string `json:"id"`
+	Output string `json:"output,omitempty"`
+	// Cut is how many bytes were cut from the middle of Output.
+	Cut int `json:"cut,omitempty"`
+	// File is the file the call changed, and Hunks the change.
+	File  string `json:"file,omitempty"`
+	Hunks []Hunk `json:"hunks,omitempty"`
+}
+
+// Hunk is one changed part of a file, as in a unified diff. Lines start
+// with ' ', '-' or '+'. A start of 0 means the line number is not known.
+type Hunk struct {
+	OldStart int      `json:"oldStart,omitempty"`
+	OldLines int      `json:"oldLines,omitempty"`
+	NewStart int      `json:"newStart,omitempty"`
+	NewLines int      `json:"newLines,omitempty"`
+	Lines    []string `json:"lines"`
+}
+
 // WaitKind says what a wait is and how it is resolved.
 type WaitKind string
 
