@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/gdamore/tcell/v2"
 )
 
@@ -105,4 +106,19 @@ func fakeNvim(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+// The hub's updates go on while a program has the terminal, and tcell's
+// queue drops what it cannot hold; the chat reads the hub again after.
+func TestUpdatesLostWhileAsideComeBack(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.a.runTTY = func(dir string, command ...string) error {
+		h.hub.events[model.Coordinator] = append(h.hub.events[model.Coordinator],
+			model.Event{Kind: model.EventText, Text: "written while you were in your editor"})
+		return nil
+	}
+	h.a.aside("sh", "-c", "true")
+	h.a.draw()
+	h.see("written while you were in your editor")
 }
