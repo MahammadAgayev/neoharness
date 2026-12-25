@@ -130,6 +130,20 @@ func TestUnknownTokenIsRejected(t *testing.T) {
 	}
 }
 
+// The person reads a decision a session needs in its reply; there is no
+// question tool.
+func TestNoSessionGetsAnAskTool(t *testing.T) {
+	h, srv := setup(t)
+	if err := h.OpenThread("demo", model.User, "api-tests", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []string{model.Coordinator, "api-tests"} {
+		if names := toolNames(t, connect(t, srv, token(t, who))); slices.Contains(names, "ask") {
+			t.Fatalf("%s tools = %v", who, names)
+		}
+	}
+}
+
 func TestCoordinatorOpensThreadsAndThreadsCannot(t *testing.T) {
 	h, srv := setup(t)
 	coord := connect(t, srv, token(t, model.Coordinator))

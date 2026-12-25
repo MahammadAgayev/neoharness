@@ -125,7 +125,7 @@ so no session can act for another session or another workspace.
 
 | Who | Tools |
 |---|---|
-| all sessions | `whoami`, `workspace_status`, `send_message` (to sessions only), `ask`, `wake_me`, `write_artifact`, `read_artifact`, `recap` |
+| all sessions | `whoami`, `workspace_status`, `send_message` (to sessions only), `wake_me`, `write_artifact`, `read_artifact`, `recap` |
 | sessions only | `read_session` |
 | coordinator only | `open_session`, `resolve_session` |
 | internal | `permission_prompt` |

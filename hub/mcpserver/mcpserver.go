@@ -1,5 +1,5 @@
 // Package mcpserver exposes the hub to agent sessions as the `neoharness` MCP
-// server: status, messaging, progress, questions, permission prompts, and the
+// server: status, messaging, progress, permission prompts, and the
 // coordinator's thread tools.
 //
 // Every session sends its thread's token as a bearer token, and the token
@@ -63,11 +63,6 @@ type empty struct{}
 type sendIn struct {
 	To   string `json:"to" jsonschema:"session name"`
 	Text string `json:"text" jsonschema:"the message"`
-}
-
-type askIn struct {
-	Question string   `json:"question" jsonschema:"the decision you need, in one short sentence, without the options"`
-	Options  []string `json:"options,omitempty" jsonschema:"two to four choices as plain strings, each a few words, and what it means after a colon when that is not plain, such as SQLite: one file, no server; leave out for an open question"`
 }
 
 type wakeIn struct {
@@ -170,14 +165,6 @@ func newServer(h *hub.Hub, id hub.Identity) *mcp.Server {
 				return text("No wake-up."), nil, nil
 			}
 			return text(fmt.Sprintf("You will be woken in %d minutes.", in.Minutes)), nil, nil
-		})
-
-	mcp.AddTool(s, &mcp.Tool{Name: "ask", Description: "Ask the person a decision you cannot go on without. It does not wait: your turn ends, the question shows after your reply, and their answer comes as their next message, maybe much later. Your reply gives the context, the question the decision in one short sentence, and options, when the answer is one of a few, the two to four choices: each says its part once, so the question does not list the options and the reply repeats neither. The person may answer with an option's number or in their own words."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in askIn) (*mcp.CallToolResult, any, error) {
-			if err := h.Ask(p, me, in.Question, in.Options); err != nil {
-				return nil, nil, err
-			}
-			return text("Asked. The question and its numbered options show right after your reply, so your reply must not list the options or ask the question again: give only the context they need, in a few lines, or nothing; then end your turn. Their answer comes as their next message."), nil, nil
 		})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "recap", Description: "Say where your work stands, so the person gets back on track when they come back. It shows at the top of your chat when they come back; it replaces your last one. Call it last in a turn in which your work moved. Plain words, short: outcomes, not steps."},
