@@ -8,7 +8,7 @@ import (
 
 func TestSessionPromptsFillEveryPlaceholder(t *testing.T) {
 	in := SessionInput{Workspace: "demo", Name: "api-tests", Location: "/src/proj"}
-	for name, got := range map[string]string{"coordinator": Coordinator(in), "thread": Thread(in)} {
+	for name, got := range map[string]string{"coordinator": Coordinator(in), "session": Thread(in)} {
 		if strings.Contains(got, "{{") {
 			t.Errorf("%s prompt has an unfilled placeholder", name)
 		}
@@ -17,7 +17,7 @@ func TestSessionPromptsFillEveryPlaceholder(t *testing.T) {
 		}
 	}
 	if !strings.Contains(Thread(in), `"api-tests"`) {
-		t.Error("thread prompt must name the thread")
+		t.Error("session prompt must name the session")
 	}
 }
 

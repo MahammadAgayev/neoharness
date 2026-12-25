@@ -43,7 +43,7 @@ an import through, so `check.sh` also builds each module without it.
 | `api/hubapi` | the local API client (unix socket, SSE) |
 | `api/linediff` | line diff for the artifact merge and diff mode |
 | `hub` | the core: queues, turns, state, routing, permissions, slash commands, artifacts |
-| `hub/workspace` | disk storage of workspaces, threads, transcripts, artifacts |
+| `hub/workspace` | disk storage of workspaces, sessions, transcripts, artifacts |
 | `hub/hubserver` | the local API server |
 | `hub/mcpserver` | MCP tools to hub methods |
 | `hub/agent` | the agent interface: one `Run` per turn, and a `Provider` per kind that lives as long as the hub |

@@ -37,13 +37,13 @@ func Coordinator(in SessionInput) string { return fill(coordinatorMD, in) }
 
 // Thread is the system prompt for a thread.
 func Thread(in SessionInput) string {
-	todos, from, task, board := "", "the person or from other threads", "", "`workspace_status()`\n  shows your state."
+	todos, from, task, board := "", "the person or from other sessions", "", "`workspace_status()`\n  shows your state."
 	if in.Todos {
 		todos = "\n\n" + strings.TrimSpace(todosMD)
 	}
 	if in.Coordinator {
 		from = "the person, from the coordinator, or from other\nthreads"
-		task = " The coordinator splits the work\ninto threads and keeps its overall status."
+		task = " The coordinator splits the work\ninto sessions and keeps its overall status."
 		board = "the board\n  shows your state and your recap. You cannot message the coordinator."
 	}
 	return fill(strings.NewReplacer("{{todos}}", todos, "{{from}}", from, "{{task}}", task, "{{board}}", board).Replace(threadMD), in)
@@ -211,7 +211,7 @@ func sentence(s string) string {
 
 // Board starts a coordinator turn with every open thread.
 func Board(lines []string) string {
-	return "Threads:\n" + strings.Join(lines, "\n")
+	return "Sessions:\n" + strings.Join(lines, "\n")
 }
 
 // clip puts s on one line and cuts it to n runes.

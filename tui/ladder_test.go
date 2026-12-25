@@ -35,7 +35,7 @@ func TestNeedsYouRowsArePinnedOnTopWithWhatTheyNeed(t *testing.T) {
 	})
 	head, row, detail, running := h.rowOf("waiting · 1"), h.rowOf("◆ api-tests"), h.rowOf("permission · Bash"), h.rowOf("running · 1")
 	if head < 0 || row != head+1 || detail != row+1 || running < detail {
-		t.Fatalf("the waiting thread should be on top, with what it needs under it; rows %d %d %d %d:\n%s", head, row, detail, running, h.screen())
+		t.Fatalf("the waiting session should be on top, with what it needs under it; rows %d %d %d %d:\n%s", head, row, detail, running, h.screen())
 	}
 	h.see(`permission · Bash  psql -c "alter table"`)
 	if h.fgAt("permission · Bash") != fgOf(h.a.th.Wait) || h.fgAt("psql -c") != fgOf(h.a.th.Fg) {
@@ -49,13 +49,13 @@ func TestAFailedThreadShowsFailedNotIdle(t *testing.T) {
 	h.setThread("api-tests", func(v *model.ThreadView) { v.State = model.StateFailed })
 	head, row := h.rowOf("failed · 1"), h.rowOf("✗ api-tests")
 	if head < 0 || row != head+1 || row > h.rowOf("running · 1") {
-		t.Fatalf("a failed thread should be on top, in its own group:\n%s", h.screen())
+		t.Fatalf("a failed session should be on top, in its own group:\n%s", h.screen())
 	}
 	if h.fgAt("✗ api-tests") != fgOf(h.a.th.Alert) {
 		t.Fatal("failed is in alert")
 	}
 	if strings.Contains(h.screen(), "idle · 2") {
-		t.Fatal("a failed thread is not idle")
+		t.Fatal("a failed session is not idle")
 	}
 	h.press(":b api-tests", "<CR>", "<C-w>w")
 	h.see("✗ failed")
@@ -292,10 +292,10 @@ func TestEnterFromTheBoardOpensTheThreadInItsPlaceAndCtrlOBringsItBack(t *testin
 	h.press("<CR>")
 	wins := h.a.root.windows()
 	if len(wins) != 2 || wins[0] != coord || coord.Buf.Thread != model.Coordinator || wins[1] != pane || h.a.cur != pane || pane.Buf.Thread != "auth-refactor" {
-		t.Fatalf("<CR> should open the thread in the list's place, beside the coordinator; got %d windows:\n%s", len(wins), h.screen())
+		t.Fatalf("<CR> should open the session in the list's place, beside the coordinator; got %d windows:\n%s", len(wins), h.screen())
 	}
 	if d := coord.rect.W - pane.rect.W; d < -2 || d > 2 {
-		t.Fatalf("the coordinator and the thread should be half and half; widths %d %d", coord.rect.W, pane.rect.W)
+		t.Fatalf("the coordinator and the session should be half and half; widths %d %d", coord.rect.W, pane.rect.W)
 	}
 	h.press("<C-o>")
 	if pane.Buf.Kind != KindThreads || h.a.cur != pane {

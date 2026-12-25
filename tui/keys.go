@@ -305,7 +305,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"@":          func(n int) { a.macroKey, a.macroN = "@", n },
 		// Actions with no ex command, for maps in defaults.lua and init.lua.
 		"<Plug>(neoharness-grep)":        func(int) { a.pickGrep() },
-		"<Plug>(neoharness-threads)":     func(int) { a.pickThreads() },
+		"<Plug>(neoharness-sessions)":    func(int) { a.pickThreads() },
 		"<Plug>(neoharness-waits)":       func(int) { a.openWaits() },
 		"<Plug>(neoharness-yank)":        func(int) { a.yank() },
 		"<Plug>(neoharness-coordinator)": func(int) { a.goCoordinator() },
@@ -1155,7 +1155,7 @@ func (a *App) insert(k rune) {
 		return
 	}
 	if a.cur.Buf.Prompt == nil {
-		a.notify("this buffer is read-only; i writes in a thread or the coordinator", a.th.Fg3)
+		a.notify("this buffer is read-only; i writes in a session or the coordinator", a.th.Fg3)
 		return
 	}
 	if v := a.threads[a.cur.Buf.Thread]; v.State == model.StateResolved {

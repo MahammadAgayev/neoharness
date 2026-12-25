@@ -44,7 +44,7 @@ func TestCostShowsTheCostAndOpensAThread(t *testing.T) {
 		t.Fatalf("buffer %v %q, asked %q", b.Kind, b.Workspace, sh.asked)
 	}
 	screen := h.screen()
-	for _, want := range []string{"$24.75 in all", "$1.50 today", "$4.50 last 14 days", "by thread", "api-tests", "$12.50", "opus-5-5", "turns that cost the most"} {
+	for _, want := range []string{"$24.75 in all", "$1.50 today", "$4.50 last 14 days", "by session", "api-tests", "$12.50", "opus-5-5", "turns that cost the most"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("screen lacks %q:\n%s", want, screen)
 		}

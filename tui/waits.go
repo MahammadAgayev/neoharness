@@ -90,7 +90,7 @@ func (a *App) dismissWait(key string) {
 	}
 	w := a.waits[i]
 	if w.Kind == model.WaitPermission || w.Kind == model.WaitQuestion {
-		a.notify("answer it in its thread: <CR> goes there", a.th.Fg3)
+		a.notify("answer it in its session: <CR> goes there", a.th.Fg3)
 		return
 	}
 	if err := a.c.Dismiss(w.Workspace, w.Thread, w.ID); err != nil {

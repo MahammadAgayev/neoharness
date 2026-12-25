@@ -21,7 +21,7 @@ func (a *App) showTodo(thread string) {
 	}
 	v, ok := a.threads[thread]
 	if !ok {
-		a.notify("no thread "+thread, a.th.Alert)
+		a.notify("no session "+thread, a.th.Alert)
 		return
 	}
 	name := todoName(a.workspace, thread)

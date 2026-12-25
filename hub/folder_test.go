@@ -71,7 +71,7 @@ func TestOpenFolderFindsAnOldWorkspace(t *testing.T) {
 		t.Fatalf("opened %q, want old", got)
 	}
 	if vs, _ := h.Threads("old"); len(vs) != 2 {
-		t.Errorf("threads = %+v, want the two it had", vs)
+		t.Errorf("sessions = %+v, want the two it had", vs)
 	}
 }
 

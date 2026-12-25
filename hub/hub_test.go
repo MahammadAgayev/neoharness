@@ -92,7 +92,7 @@ func view(t *testing.T, h *Hub, p, name string) model.ThreadView {
 			return v
 		}
 	}
-	t.Fatalf("no thread %s", name)
+	t.Fatalf("no session %s", name)
 	return model.ThreadView{}
 }
 
@@ -123,7 +123,7 @@ func TestAProjectGetsOneCoordinatorOnDemand(t *testing.T) {
 	}
 	vs, _ := h.Threads(name)
 	if len(vs) != 2 || vs[0].Name != model.Coordinator || vs[0].Role != model.RoleCoordinator || vs[1].Name != firstThread {
-		t.Fatalf("threads = %+v", vs)
+		t.Fatalf("sessions = %+v", vs)
 	}
 }
 
@@ -301,7 +301,7 @@ func TestCoordinatorTurnsStartWithTheBoard(t *testing.T) {
 	}
 	// Turns that only talked are no news.
 	for _, c := range coord {
-		if want := "Threads:\n- docs: idle.\n- lint: idle.\n\n---\n\n"; !strings.HasPrefix(c, want) {
+		if want := "Sessions:\n- docs: idle.\n- lint: idle.\n\n---\n\n"; !strings.HasPrefix(c, want) {
 			t.Errorf("turn = %q, want it to start with %q", c, want)
 		}
 	}
@@ -331,7 +331,7 @@ func TestOnlyTheCoordinatorIsHarnessOnly(t *testing.T) {
 		}
 	}
 	if coord == 0 || thread == 0 {
-		t.Fatalf("%d coordinator and %d thread turns", coord, thread)
+		t.Fatalf("%d coordinator and %d session turns", coord, thread)
 	}
 }
 
@@ -347,10 +347,10 @@ func TestNamesAreChecked(t *testing.T) {
 		}
 	}
 	if err := h.Send("demo", model.User, "nobody", "hi"); err == nil {
-		t.Error("sending to a missing thread should fail")
+		t.Error("sending to a missing session should fail")
 	}
 	if err := h.Send("demo", "api-tests", "api-tests", "hi"); err == nil {
-		t.Error("a thread messaging itself should fail")
+		t.Error("a session messaging itself should fail")
 	}
 }
 
@@ -494,7 +494,7 @@ func TestQuestionHoldsOtherMessagesUntilTheAnswer(t *testing.T) {
 	h, f := askThenHold(t)
 	time.Sleep(50 * time.Millisecond)
 	if n := len(f.requests()); n != 1 {
-		t.Fatalf("%d turns; a thread's message must wait behind the question", n)
+		t.Fatalf("%d turns; a session's message must wait behind the question", n)
 	}
 	if v := view(t, h, "demo", model.Coordinator); v.Waiting != "which database?" || v.Queued != 1 {
 		t.Fatalf("waiting %q, queued %d", v.Waiting, v.Queued)
@@ -546,7 +546,7 @@ func TestResolveRefusesMessagesAndReopenKeepsSession(t *testing.T) {
 	}
 	stateIs(t, h, "demo", "docs", model.StateResolved)
 	if err := h.Send("demo", "api", "docs", "more"); err == nil {
-		t.Fatal("a resolved thread must refuse another thread's messages")
+		t.Fatal("a resolved session must refuse another session's messages")
 	}
 	if err := h.Resolve("demo", model.User, model.Coordinator); err == nil {
 		t.Fatal("the coordinator cannot be resolved")
@@ -562,7 +562,7 @@ func TestResolveRefusesMessagesAndReopenKeepsSession(t *testing.T) {
 	reqs := f.requests()
 	last := reqs[len(reqs)-1]
 	if !last.Resume || last.Conversation != reqs[0].Conversation {
-		t.Errorf("reopened thread must resume its session: %+v", last)
+		t.Errorf("reopened session must resume its session: %+v", last)
 	}
 }
 
@@ -737,14 +737,14 @@ func TestCompletionsCommandsFilesAndThreads(t *testing.T) {
 func TestComposeNotesThreadMentions(t *testing.T) {
 	threads := map[string]*thread{"api": {}, model.Coordinator: {}}
 	got := compose([]workspace.Message{{From: model.User, Text: "compare @api and @coordinator, not @api.go, @nope or a@api"}}, threads, false)
-	if strings.Count(got, "read_thread") != 2 || !strings.Contains(got, "@api is the thread api") || !strings.Contains(got, "@coordinator is the thread") {
+	if strings.Count(got, "read_session") != 2 || !strings.Contains(got, "@api is the session api") || !strings.Contains(got, "@coordinator is the session") {
 		t.Fatalf("prompt = %q", got)
 	}
-	if strings.Contains(got, "nope is the thread") {
+	if strings.Contains(got, "nope is the session") {
 		t.Fatal("an unknown name got a note")
 	}
-	// The coordinator has no read_thread: it asks the thread.
-	if got := compose([]workspace.Message{{From: model.User, Text: "what did @api find?"}}, threads, true); strings.Contains(got, "read_thread") || !strings.Contains(got, "send_message") {
+	// The coordinator has no read_session: it asks the thread.
+	if got := compose([]workspace.Message{{From: model.User, Text: "what did @api find?"}}, threads, true); strings.Contains(got, "read_session") || !strings.Contains(got, "send_message") {
 		t.Fatalf("coordinator prompt = %q", got)
 	}
 }
@@ -798,10 +798,10 @@ func TestDeleteStopsTheTurnAndRemovesTheThread(t *testing.T) {
 	<-ended
 	h.Close()
 	if _, err := os.Stat(workspace.ThreadDir("demo", "api")); !os.IsNotExist(err) {
-		t.Fatalf("the thread folder is still there or came back: %v", err)
+		t.Fatalf("the session folder is still there or came back: %v", err)
 	}
 	if vs, _ := h.Threads("demo"); len(vs) != 1 {
-		t.Fatalf("threads = %+v", vs)
+		t.Fatalf("sessions = %+v", vs)
 	}
 	deleted := false
 	for len(ch) > 0 {
@@ -1433,7 +1433,7 @@ func TestConfigModelUnlessTheThreadChoseOne(t *testing.T) {
 	}
 	stateIs(t, h, "demo", "lint", model.StateIdle)
 	if reqs := f.requests(); reqs[len(reqs)-1].Model != "haiku" {
-		t.Fatalf("thread model = %q, want the threads' setting", reqs[len(reqs)-1].Model)
+		t.Fatalf("session model = %q, want the sessions' setting", reqs[len(reqs)-1].Model)
 	}
 }
 
@@ -1467,7 +1467,7 @@ func TestThreadsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
 	}
 	stateIs(t, h, "demo", "lint", model.StateIdle)
 	if got := last(); got != "big" {
-		t.Fatalf("thread ran %q, want the coordinator's agent", got)
+		t.Fatalf("session ran %q, want the coordinator's agent", got)
 	}
 
 	// The workspace's coordinator agent reaches its threads too.
@@ -1477,9 +1477,9 @@ func TestThreadsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
 	_ = h.Send("demo", model.User, "lint", "again")
 	stateIs(t, h, "demo", "lint", model.StateIdle)
 	if got := last(); got != "small" {
-		t.Fatalf("thread ran %q after :setlocal coordinator=small", got)
+		t.Fatalf("session ran %q after :setlocal coordinator=small", got)
 	}
-	if err := h.SetLocal("demo", "threads", "big"); err != nil {
+	if err := h.SetLocal("demo", "sessions", "big"); err != nil {
 		t.Fatal(err)
 	}
 	_ = h.Send("demo", model.User, model.Coordinator, "hi")
@@ -1490,13 +1490,13 @@ func TestThreadsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
 	_ = h.Send("demo", model.User, "lint", "more")
 	stateIs(t, h, "demo", "lint", model.StateIdle)
 	if got := last(); got != "big" {
-		t.Fatalf("thread ran %q after :setlocal threads=big", got)
+		t.Fatalf("session ran %q after :setlocal sessions=big", got)
 	}
 	if reqs := f.requests(); reqs[len(reqs)-1].Model != "opus" {
 		t.Fatalf("model %q, want big's", reqs[len(reqs)-1].Model)
 	}
 
-	if err := h.SetLocal("demo", "threads", "nope"); err == nil {
+	if err := h.SetLocal("demo", "sessions", "nope"); err == nil {
 		t.Error("an agent not in the config should be refused")
 	}
 	if err := h.SetLocal("demo", "coordinator", ""); err != nil {
@@ -1540,7 +1540,7 @@ func TestTheSummarySaysTheCoordinatorsState(t *testing.T) {
 	}
 	for _, s := range h.Workspaces() {
 		if s.Name == "demo" && (s.Coordinator != model.StateWaiting || s.Counts[model.StateWaiting] != 0) {
-			t.Fatalf("summary = %+v; the coordinator waits, and it is not a thread", s)
+			t.Fatalf("summary = %+v; the coordinator waits, and it is not a session", s)
 		}
 	}
 }
@@ -1807,7 +1807,7 @@ func TestWakeMeStartsATurn(t *testing.T) {
 	_ = h.WakeMe("demo", model.Coordinator, time.Hour, "old note")
 	_ = h.WakeMe("demo", model.Coordinator, 50*time.Millisecond, "check the benchmark")
 	if v := view(t, h, "demo", model.Coordinator); v.WakeAt.IsZero() {
-		t.Fatal("the view should say when the thread wakes")
+		t.Fatal("the view should say when the session wakes")
 	}
 	eventually(t, "the wake-up turn", func() bool { return len(f.requests()) == 1 })
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
@@ -1937,7 +1937,7 @@ func TestYourMessageReopensAResolvedThread(t *testing.T) {
 		t.Fatalf("last prompt = %q, want the coordinator's message to run", reqs[len(reqs)-1].Prompt)
 	}
 	if evs, _ := h.Events("demo", "docs", 0); !slices.ContainsFunc(evs, func(e model.Event) bool { return e.Text == "Reopened by coordinator" }) {
-		t.Fatal("the thread should say the coordinator reopened it")
+		t.Fatal("the session should say the coordinator reopened it")
 	}
 }
 
@@ -2070,7 +2070,7 @@ func TestCostAddsUpTurnsByThreadModelDayAndWorkspace(t *testing.T) {
 		t.Fatalf("total %v today %v days %+v", sp.Total, sp.Today, sp.Days)
 	}
 	if len(sp.Threads) != 1 || sp.Threads[0].Name != model.Coordinator || sp.Threads[0].Turns != 3 {
-		t.Fatalf("threads = %+v", sp.Threads)
+		t.Fatalf("sessions = %+v", sp.Threads)
 	}
 	if len(sp.Models) != 2 || sp.Models[0].Name != "model-a" || sp.Models[1].Cost != 0.75 {
 		t.Fatalf("models = %+v", sp.Models)
@@ -2163,7 +2163,7 @@ func TestAFailedTurnShowsOnTheBoardUntilTheThreadRunsAgain(t *testing.T) {
 	}
 	var coord []string
 	for _, r := range f.requests() {
-		if strings.HasPrefix(r.Prompt, "Threads:") {
+		if strings.HasPrefix(r.Prompt, "Sessions:") {
 			coord = append(coord, r.Prompt)
 		}
 	}
@@ -2229,7 +2229,7 @@ func TestThreadsDoNotMessageTheCoordinator(t *testing.T) {
 		t.Fatalf("err = %v, want a refusal that points to the board", err)
 	}
 	if err := h.Send("demo", "api", "docs", "I change README.md"); err != nil {
-		t.Fatalf("a thread messages a thread: %v", err)
+		t.Fatalf("a session messages a session: %v", err)
 	}
 }
 
@@ -2311,7 +2311,7 @@ func TestAutoCompactBeforeTheNextTurn(t *testing.T) {
 	}
 	stateIs(t, h, "demo", "docs", model.StateIdle)
 	if n := len(f.requests()); n != 1 {
-		t.Fatalf("a thread with nothing to do should not compact: %d turns", n)
+		t.Fatalf("a session with nothing to do should not compact: %d turns", n)
 	}
 	if err := h.Send("demo", model.Coordinator, "docs", "more work"); err != nil {
 		t.Fatal(err)

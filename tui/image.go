@@ -163,7 +163,7 @@ func (a *App) attachImage(path string) {
 	w := a.cur
 	p := w.Buf.Prompt
 	if p == nil {
-		a.notify(":image puts a picture in the prompt of a thread or the coordinator", a.th.Fg3)
+		a.notify(":image puts a picture in the prompt of a session or the coordinator", a.th.Fg3)
 		return
 	}
 	data, err := readImage(path)

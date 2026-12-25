@@ -8,17 +8,17 @@ project. The project's workspace is the one pinned to that folder; the first
 time, neoharness makes it, named after the folder, with one session, `main`.
 
 It starts with one window, on the session that moved last. `<leader>t` opens
-the threads list beside it, and `:open <name>` another session in its place.
+the sessions list beside it, and `:open <name>` another session in its place.
 
 ```
-:setlocal coordinator=<agent>   this project's coordinator runs that agent; threads=<agent> for its threads
-:setlocal reopen_compact=ask    a thread the coordinator reopens past compactwarn: compact first, ask you, or off
+:setlocal coordinator=<agent>   this project's coordinator runs that agent; sessions=<agent> for its sessions
+:setlocal reopen_compact=ask    a session the coordinator reopens past compactwarn: compact first, ask you, or off
 :setlocal auto_compact=90       past this context %, a session compacts before its next turn; 0 never
 :setlocal textwidth=90          the widest column of chats and artifacts; 0, the default, is the full width
-:setlocal threads&      back to the config; threads? shows it; no argument shows all
+:setlocal sessions&      back to the config; sessions? shows it; no argument shows all
 ```
 
-- `<CR>`, `:b` or `:open` from the threads list opens the thread in the
+- `<CR>`, `:b` or `:open` from the sessions list opens the session in the
   list's place, so it shares the screen half and half. `<C-o>` there brings
   the list back. `<leader>t` goes to the list, or brings it back in a column
   of its own.
@@ -28,8 +28,8 @@ the threads list beside it, and `:open <name>` another session in its place.
   bold, and the branch, model and context in their colors; the others have
   a quieter bar (`StatusLineNC`) and dim text. The last
   row of the screen is the command line, with the project, `◆ N waiting`
-  (the count of the waits list) and how many threads run on its right.
-- The screen holds still. A running thread's `●` turns to `◉` and back
+  (the count of the waits list) and how many sessions run on its right.
+- The screen holds still. A running session's `●` turns to `◉` and back
   every 0.8 s, the live tool row spins 4 times a second, and times change
   once a minute (`now`, `4m`, `1h05m`). A reply streams in as the agent
   writes it, drawn at most 8 times a second. Nothing else moves on its own:
@@ -37,29 +37,29 @@ the threads list beside it, and `:open <name>` another session in its place.
   cursor is a block in Normal and Visual mode and a line in Insert, as in
   Vim, and it does not blink.
 
-## Threads
+## Sessions
 
 A project starts with one session, `main`, and `:open` adds more. For work
 you want split, `<leader>c` or `:coordinator` makes a coordinator the first
-time and opens it after that: tell it the goal, and it opens threads for the
+time and opens it after that: tell it the goal, and it opens sessions for the
 parts. It has no tools to read files, run commands or change code: it
-manages, and threads do the work. Threads cannot message it, so its chat
-holds only your talk with it. You can open and close threads yourself, with
+manages, and sessions do the work. Sessions cannot message it, so its chat
+holds only your talk with it. You can open and close sessions yourself, with
 or without one:
 
 ```
-:open <name>                      open a thread, and write its brief in its prompt
-:open <name> <brief>              open a thread that starts on the brief at once
-:resolve [name]                   close a thread
-:reopen [name]                    bring it back with its session
-:stop [name]                      stop the running turn of a thread
+:open <name>                      open a session, and write its brief in its prompt
+:open <name> <brief>              open a session that starts on the brief at once
+:resolve [name]                   close a session
+:reopen [name]                    bring it back with its conversation
+:stop [name]                      stop the running turn of a session
 ```
 
-A thread runs in the project folder. A long brief is easier to write in the
-prompt, where `<C-j>` starts a new line. To send a thread a message, write
-in its chat. With no name, a command acts on the thread in the window or on
-the threads list's row. `<Tab>` completes the names: `:reopen` offers the
-resolved threads, `:resolve` the open ones.
+A session runs in the project folder. A long brief is easier to write in the
+prompt, where `<C-j>` starts a new line. To send a session a message, write
+in its chat. With no name, a command acts on the session in the window or on
+the sessions list's row. `<Tab>` completes the names: `:reopen` offers the
+resolved sessions, `:resolve` the open ones.
 
 | State | Meaning |
 |---|---|
@@ -70,25 +70,25 @@ resolved threads, `:resolve` the open ones.
 | failed | its turn ended in an error, and nothing came after it; the next message clears it |
 | resolved | closed; `:reopen`, or a message from you or the coordinator, brings it back |
 
-- The threads pane groups threads by state, each group with its count
+- The sessions pane groups sessions by state, each group with its count
   (`waiting · 1`): what waits for you and what failed on top, then what
-  runs, then background work, then what is idle. Resolved threads fold into `▸ N resolved`. A
-  row is the state's glyph, the name, and on the right how long the thread
-  has been in its state (`now`, `4m`, `2h`, `6d`); a waiting thread has a second row
+  runs, then background work, then what is idle. Resolved sessions fold into `▸ N resolved`. A
+  row is the state's glyph, the name, and on the right how long the session
+  has been in its state (`now`, `4m`, `2h`, `6d`); a waiting session has a second row
   with what it waits for, such as `permission · Bash  psql -c …`. Any other
-  thread with a todo list has a second row with its progress and the item
+  session with a todo list has a second row with its progress and the item
   in hand, `3/7 · wire the parser`, or `7/7 done`. `K` on a
-  row shows the thread's last reply on the command line.
-- A thread in the background state shows `◌` and how much runs, `2 in
+  row shows the session's last reply on the command line.
+- A session in the background state shows `◌` and how much runs, `2 in
   background`, on its row and its status line. When the work ends, the agent
-  starts a turn by itself to read the result. A message to the thread runs at once; it does not wait for the
+  starts a turn by itself to read the result. A message to the session runs at once; it does not wait for the
   work. A hub restart ends the work, so an update waits for it.
 - A row that changes group moves only when your cursor is not in the
-  threads pane or on the command line, so nothing moves under you; then it
+  sessions pane or on the command line, so nothing moves under you; then it
   shows a light background for 1.5 s.
-- To delete a thread, press `<C-d>` on it in a picker, then `y`. This cannot
+- To delete a session, press `<C-d>` on it in a picker, then `y`. This cannot
   be undone. This works for the coordinator too.
-- A thread runs at most 20 turns in a row that you did not start. Then it
+- A session runs at most 20 turns in a row that you did not start. Then it
   waits for you.
 
 ### Writing to a session
@@ -97,23 +97,23 @@ resolved threads, `:resolve` the open ones.
   `<C-j>` makes a new line, `<Esc>` goes to Normal mode.
 - The prompt is a part of the chat buffer. Vim motions, changes, undo and
   Visual mode work in it.
-- A message from the coordinator longer than 3 rows, such as a thread's
+- A message from the coordinator longer than 3 rows, such as a session's
   brief, folds to one row, `▎ from coordinator · brief ▸`. `za` on it
   opens it.
-- Messages sent while a thread is busy wait in a queue and show dim at the
+- Messages sent while a session is busy wait in a queue and show dim at the
   end of the chat. `<CR>` on one sends it now: the running turn stops, and
   the queue goes in the next turn at once.
-- A question waits in a card above the prompt, and the thread waits for
+- A question waits in a card above the prompt, and the session waits for
   you. It comes at the end of its turn, after the reply that explains it,
   and holds one short decision, with two to four numbered options when the
-  answer is one of a few. Asking does not hold the thread's turn: it ends,
+  answer is one of a few. Asking does not hold the session's turn: it ends,
   and the question stays, over a restart too. You answer by writing: your
   next message is the answer, in a new turn, and it may carry a picture.
   An option's number alone, such as `2`, answers with that option: the
-  thread reads `2 · assign`. `<leader>x` skips it: the thread hears that
+  session reads `2 · assign`. `<leader>x` skips it: the session hears that
   you skipped it and goes on without the answer.
   Once answered, the question shows as a block in the chat. The
-  coordinator's and the other threads' messages wait behind it, dim; your
+  coordinator's and the other sessions' messages wait behind it, dim; your
   answer goes first, with them, and `<CR>` on one sends them without an
   answer, and the question closes.
 - When you come back after 2 minutes or more away, a chat shows its recap
@@ -124,7 +124,7 @@ resolved threads, `:resolve` the open ones.
   the session; it comes back
   only with a newer recap. A running turn hides it. `:recap` shows the
   recap of the chat in the window again, even after you closed it.
-- While the thread has a todo list, one line above the prompt
+- While the session has a todo list, one line above the prompt
   shows it: `▸ 3 of 7 · ` and the item in hand. `za` or `<CR>` on the line,
   or `<leader>T`, unfolds it into every item: done ones checked and struck
   through, the one in hand `●`, the next ones `○`. A done list stays,
@@ -136,7 +136,7 @@ resolved threads, `:resolve` the open ones.
   leaves the chat. If the agent had begun on it, its next turn hears that
   you took it back.
 - `<C-c>` in Normal mode stops the running turn of the chat in the window,
-  or of the thread on the threads list's row, as Vim's interrupt key does.
+  or of the session on the sessions list's row, as Vim's interrupt key does.
   `x` on the chat's transcript and `:stop [name]` do the same. The running
   glyph stops and the chat says `Interrupted.`; the agent keeps the work it
   did, and your next message starts a new turn. A permission request is
@@ -152,11 +152,11 @@ resolved threads, `:resolve` the open ones.
   1568 pixels on its long side. On macOS the clipboard is read with
   `osascript`, on Linux with `wl-paste` or `xclip`. `u` that takes a message
   back brings its pictures back too.
-- `/` at the start completes slash commands. `@` completes threads and files.
-- `!<command>` at the start runs a shell command in the thread's folder. The
+- `/` at the start completes slash commands. `@` completes sessions and files.
+- `!<command>` at the start runs a shell command in the session's folder. The
   output goes to Claude with your next message.
 - `/clear`, `/compact`, `/model <name>` and `/effort <level>` work per
-  thread.
+  session.
 
 ### Permissions
 
@@ -182,13 +182,13 @@ line counts them, `◆ 2 waiting`, and the title of the terminal's tab says
 you.
 
 - `]q` and `[q`, or `:cn` and `:cp`, go to the next or previous one, oldest
-  first, and open its thread at its card. `<C-o>` goes back.
+  first, and open its session at its card. `<C-o>` goes back.
 - `:waits`, `:copen` or `<leader>pq` shows the list, with how long each has
   waited. `<CR>` goes to one, `<C-d>` dismisses a failure, and typing filters.
   The list follows the hub while it is open: one that is done stays, muted,
   until you close it.
 - One leaves the list when it is done: answered, skipped, stopped, or the
-  thread runs again.
+  session runs again.
 - `:messages` or `<leader>nh` keeps what the command line said and what
   waited.
 - When a session's context passes 80%, its status line shows
@@ -224,19 +224,19 @@ reports. They belong to the project, and every session can read them.
 
 | Keys | What |
 |---|---|
-| `<leader><leader>` `<leader>pb` | pick a buffer (threads and artifacts included) |
-| `<leader>pt` | pick a thread, resolved ones too |
+| `<leader><leader>` `<leader>pb` | pick a buffer (sessions and artifacts included) |
+| `<leader>pt` | pick a session, resolved ones too |
 | `<leader>pa` | pick an artifact |
 | `<leader>ps` | search every transcript |
 | `<leader>pq` | what waits for you |
 | `]q` `[q` | next/previous thing that waits for you |
-| `<leader>t` | threads pane |
+| `<leader>t` | sessions pane |
 | `<leader>c` | the coordinator; made the first time |
-| `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in an artifact) / thread / alternate buffer |
+| `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in an artifact) / session / alternate buffer |
 | `gO` | outline: messages, or headings in an artifact |
 | `za` `<leader>e` | open or close a turn's tool calls, or a brief from the coordinator |
 | `v V y yy` `<leader>y` | select and yank; every yank also goes to the system clipboard |
-| `<C-v>` | select a block of columns; `c` types the same text on each line. In the threads list it opens a split |
+| `<C-v>` | select a block of columns; `c` types the same text on each line. In the sessions list it opens a split |
 | `<C-h/j/k/l>` `<Tab>` | move between windows |
 | `<leader>nh` | `:messages` |
 | in pickers: `<CR>` `<C-v>` `<C-x>` `<C-d>` | open, split right, split above, delete (after `y`) |
@@ -248,26 +248,26 @@ to select text with the terminal.
 
 ## Commands
 
-`:b <name>`, `:ls`, `:split`, `:vsplit`, `:only`, `:threads`, `:artifacts`,
+`:b <name>`, `:ls`, `:split`, `:vsplit`, `:only`, `:sessions`, `:artifacts`,
 `:waits`, `:messages`, `:help`, `:q`, `:qa`, `:q!`, `:qa!`.
 
-`:todo` shows the todo list of the thread in the window: what it plans to do,
+`:todo` shows the todo list of the session in the window: what it plans to do,
 what it does now and what is done, struck through. It follows the work as
-the thread changes the list, and `<C-o>` goes back. `:todo <name>` shows another thread's. The
+the session changes the list, and `<C-o>` goes back. `:todo <name>` shows another session's. The
 list belongs to the conversation, so `/clear` and `/compact` empty it. The
-thread prompt asks threads to keep one for work of more than a few steps;
+session prompt asks sessions to keep one for work of more than a few steps;
 the coordinator keeps none. `todos = false` in `setup()` turns todo lists
 off (see [configuration](configuration.md)).
 
 `:cost` shows what the project cost: in all, today, the last 14 days as
-bars, by thread and by model, and the turns that cost the most. `<CR>` on a
-thread or a turn opens it. `:cost all` adds up every project. The days,
+bars, by session and by model, and the turns that cost the most. `<CR>` on a
+session or a turn opens it. `:cost all` adds up every project. The days,
 the models and the turns count from when the hub began to log each turn;
 the totals count every turn. Cost shows nowhere else, not on the status
 line.
 
 `:q` on the last window and `:qa` quit. The hub and its turns run on, so a
-thread that works keeps working, and the next `neoharness` shows where it
+session that works keeps working, and the next `neoharness` shows where it
 is. `:qa!` also drops unsaved artifact changes.
 
 ## The hub
@@ -292,5 +292,5 @@ neoharness version       the commit this neoharness was built from
   build: at once when no turn runs, else when the turns end, so an update
   cuts no turn. `:hub restart` does it by hand, after a yes when turns run.
   `hub status` also says when the hub is from another build.
-- Each thread keeps its Claude session, so a new hub continues every
+- Each session keeps its Claude session, so a new hub continues every
   conversation.

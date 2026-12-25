@@ -71,7 +71,7 @@ func token(t *testing.T, name string) string {
 			return th.Token
 		}
 	}
-	t.Fatalf("no thread %s", name)
+	t.Fatalf("no session %s", name)
 	return ""
 }
 
@@ -133,23 +133,23 @@ func TestUnknownTokenIsRejected(t *testing.T) {
 func TestCoordinatorOpensThreadsAndThreadsCannot(t *testing.T) {
 	h, srv := setup(t)
 	coord := connect(t, srv, token(t, model.Coordinator))
-	if names := toolNames(t, coord); !slices.Contains(names, "open_thread") || !slices.Contains(names, "resolve_thread") {
+	if names := toolNames(t, coord); !slices.Contains(names, "open_session") || !slices.Contains(names, "resolve_session") {
 		t.Fatalf("coordinator tools = %v", names)
 	}
-	if out, isErr := call(t, coord, "open_thread", map[string]any{"name": "api-tests", "brief": "write tests"}); isErr {
-		t.Fatalf("open_thread failed: %s", out)
+	if out, isErr := call(t, coord, "open_session", map[string]any{"name": "api-tests", "brief": "write tests"}); isErr {
+		t.Fatalf("open_session failed: %s", out)
 	}
-	if out, isErr := call(t, coord, "open_thread", map[string]any{"name": "api-tests", "brief": "again"}); !isErr || !strings.Contains(out, "already exists") {
+	if out, isErr := call(t, coord, "open_session", map[string]any{"name": "api-tests", "brief": "again"}); !isErr || !strings.Contains(out, "already exists") {
 		t.Fatalf("duplicate name should be a tool error, got %q", out)
 	}
 
 	th := connect(t, srv, token(t, "api-tests"))
 	names := toolNames(t, th)
-	if slices.Contains(names, "open_thread") || slices.Contains(names, "resolve_thread") {
-		t.Fatalf("a thread must not get coordinator tools: %v", names)
+	if slices.Contains(names, "open_session") || slices.Contains(names, "resolve_session") {
+		t.Fatalf("a session must not get coordinator tools: %v", names)
 	}
 	out, _ := call(t, th, "whoami", nil)
-	if !strings.Contains(out, "api-tests (thread) in workspace demo") {
+	if !strings.Contains(out, "the session api-tests in workspace demo") {
 		t.Errorf("whoami = %q", out)
 	}
 	out, _ = call(t, coord, "workspace_status", nil)
@@ -157,7 +157,7 @@ func TestCoordinatorOpensThreadsAndThreadsCannot(t *testing.T) {
 		t.Errorf("workspace_status = %q", out)
 	}
 	if out, isErr := call(t, th, "send_message", map[string]any{"to": "coordinator", "text": "done?"}); !isErr || !strings.Contains(out, "board") {
-		t.Fatalf("a thread messaged the coordinator: %q", out)
+		t.Fatalf("a session messaged the coordinator: %q", out)
 	}
 	if out, isErr := call(t, coord, "send_message", map[string]any{"to": "api-tests", "text": "add a test"}); isErr {
 		t.Fatalf("send_message: %s", out)
@@ -222,14 +222,14 @@ func TestPermissionReplyDeny(t *testing.T) {
 // asks a thread when that is not enough, so it cannot retell a transcript.
 func TestOnlyThreadsReadThreads(t *testing.T) {
 	h, srv := setup(t)
-	if slices.Contains(toolNames(t, connect(t, srv, token(t, model.Coordinator))), "read_thread") {
-		t.Fatal("the coordinator has read_thread")
+	if slices.Contains(toolNames(t, connect(t, srv, token(t, model.Coordinator))), "read_session") {
+		t.Fatal("the coordinator has read_session")
 	}
 	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(toolNames(t, connect(t, srv, token(t, "api"))), "read_thread") {
-		t.Fatal("a thread has no read_thread")
+	if !slices.Contains(toolNames(t, connect(t, srv, token(t, "api"))), "read_session") {
+		t.Fatal("a session has no read_session")
 	}
 }
 
@@ -256,20 +256,20 @@ func TestReadThreadNeedsATail(t *testing.T) {
 		t.Fatal(err)
 	}
 	th := connect(t, srv, token(t, "api"))
-	res, err := th.CallTool(context.Background(), &mcp.CallToolParams{Name: "read_thread", Arguments: map[string]any{"name": model.Coordinator}})
+	res, err := th.CallTool(context.Background(), &mcp.CallToolParams{Name: "read_session", Arguments: map[string]any{"name": model.Coordinator}})
 	if err == nil && !res.IsError {
-		t.Fatal("read_thread without a tail should fail")
+		t.Fatal("read_session without a tail should fail")
 	}
-	out, isErr := call(t, th, "read_thread", map[string]any{"name": model.Coordinator, "tail": 10, "query": "token"})
+	out, isErr := call(t, th, "read_session", map[string]any{"name": model.Coordinator, "tail": 10, "query": "token"})
 	if isErr || !strings.Contains(out, "message from user: plan the token fix") {
-		t.Fatalf("read_thread = %q", out)
+		t.Fatalf("read_session = %q", out)
 	}
 }
 
 func TestArtifactsBelongToTheWorkspace(t *testing.T) {
 	h, srv := setup(t)
 	coord := connect(t, srv, token(t, model.Coordinator))
-	call(t, coord, "open_thread", map[string]any{"name": "api-tests", "brief": "write tests"})
+	call(t, coord, "open_session", map[string]any{"name": "api-tests", "brief": "write tests"})
 	th := connect(t, srv, token(t, "api-tests"))
 
 	out, isErr := call(t, th, "write_artifact", map[string]any{"name": "test-plan", "content": "# Test plan\n\n- unit\n"})

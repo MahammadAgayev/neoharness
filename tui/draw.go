@@ -613,7 +613,7 @@ func bufTitle(b *Buffer) string {
 	case KindChat:
 		return b.Thread
 	case KindThreads:
-		return "threads"
+		return "sessions"
 	case KindMessages:
 		return "messages"
 	case KindHelp:

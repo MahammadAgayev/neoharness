@@ -39,7 +39,7 @@ func TestNewsLeftOnAThreadMovesToTheJournal(t *testing.T) {
 	ts, _ := workspace.Threads("demo")
 	for _, t2 := range ts {
 		if t2.News != nil {
-			t.Fatalf("%s still keeps its news on the thread", t2.Name)
+			t.Fatalf("%s still keeps its news on the session", t2.Name)
 		}
 	}
 }

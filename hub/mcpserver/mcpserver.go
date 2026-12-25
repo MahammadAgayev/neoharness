@@ -61,7 +61,7 @@ func bearer(r *http.Request) string {
 type empty struct{}
 
 type sendIn struct {
-	To   string `json:"to" jsonschema:"thread name"`
+	To   string `json:"to" jsonschema:"session name"`
 	Text string `json:"text" jsonschema:"the message"`
 }
 
@@ -81,7 +81,7 @@ type openIn struct {
 }
 
 type readIn struct {
-	Name  string `json:"name" jsonschema:"thread to read, or coordinator"`
+	Name  string `json:"name" jsonschema:"session to read, or coordinator"`
 	Tail  int    `json:"tail" jsonschema:"how many of its last events to return, 1 to 200"`
 	Query string `json:"query,omitempty" jsonschema:"only events that contain this text; empty for all"`
 }
@@ -100,7 +100,7 @@ type recapIn struct {
 }
 
 type resolveIn struct {
-	Name string `json:"name" jsonschema:"thread to close"`
+	Name string `json:"name" jsonschema:"session to close"`
 }
 
 type permissionIn struct {
@@ -119,10 +119,10 @@ func newServer(h *hub.Hub, id hub.Identity) *mcp.Server {
 			if err != nil {
 				return nil, nil, err
 			}
-			return text(fmt.Sprintf("You are %s (%s) in workspace %s, running in %s.", v.Name, v.Role, v.Workspace, v.Location)), nil, nil
+			return text(fmt.Sprintf("You are the session %s in workspace %s, running in %s.", v.Name, v.Workspace, v.Location)), nil, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "workspace_status", Description: "Every thread in the workspace: state, last progress report, last update. Also the workspace's artifacts."},
+	mcp.AddTool(s, &mcp.Tool{Name: "workspace_status", Description: "Every session in the workspace: state, last progress report, last update. Also the workspace's artifacts."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, any, error) {
 			vs, err := h.Threads(p)
 			if err != nil {
@@ -153,7 +153,7 @@ func newServer(h *hub.Hub, id hub.Identity) *mcp.Server {
 			return text(body), nil, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "send_message", Description: "Send a message to a thread. It arrives as their next turn; replies come back to you the same way."},
+	mcp.AddTool(s, &mcp.Tool{Name: "send_message", Description: "Send a message to a session. It arrives as their next turn; replies come back to you the same way."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*mcp.CallToolResult, any, error) {
 			if err := h.Send(p, me, in.To, in.Text); err != nil {
 				return nil, nil, err
@@ -203,7 +203,7 @@ func newServer(h *hub.Hub, id hub.Identity) *mcp.Server {
 		})
 
 	if id.Role != model.RoleCoordinator {
-		mcp.AddTool(s, &mcp.Tool{Name: "read_thread", Description: "Read the transcript of a thread in this workspace: messages, replies, and tool calls, oldest first. Ask for only as much as you need."},
+		mcp.AddTool(s, &mcp.Tool{Name: "read_session", Description: "Read the transcript of a session in this workspace: messages, replies, and tool calls, oldest first. Ask for only as much as you need."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
 				evs, err := h.ReadThread(p, in.Name, in.Tail, in.Query)
 				if err != nil {
@@ -214,7 +214,7 @@ func newServer(h *hub.Hub, id hub.Identity) *mcp.Server {
 		return s
 	}
 
-	mcp.AddTool(s, &mcp.Tool{Name: "open_thread", Description: "Open a new thread: a separate agent session that starts on the brief at once."},
+	mcp.AddTool(s, &mcp.Tool{Name: "open_session", Description: "Open a new session: a separate agent that starts on the brief at once."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in openIn) (*mcp.CallToolResult, any, error) {
 			if err := h.OpenThread(p, me, in.Name, in.Brief); err != nil {
 				return nil, nil, err
@@ -222,7 +222,7 @@ func newServer(h *hub.Hub, id hub.Identity) *mcp.Server {
 			return text("Opened " + in.Name + "."), nil, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "resolve_thread", Description: "Close a thread whose work is finished. A message from you or the person reopens it."},
+	mcp.AddTool(s, &mcp.Tool{Name: "resolve_session", Description: "Close a session whose work is finished. A message from you or the person reopens it."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in resolveIn) (*mcp.CallToolResult, any, error) {
 			if err := h.Resolve(p, me, in.Name); err != nil {
 				return nil, nil, err

@@ -131,10 +131,10 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 			l.Spans[0].Text = pad(sp.Workspaces[i].Name, width(l.Spans[0].Text))
 			out = append(out, l)
 		}
-		out = append(out, head("threads that cost the most")...)
+		out = append(out, head("sessions that cost the most")...)
 		out = append(out, bar(sp.Threads[:min(len(sp.Threads), 10)], true)...)
 	} else {
-		out = append(out, head("by thread")...)
+		out = append(out, head("by session")...)
 		out = append(out, bar(sp.Threads, false)...)
 	}
 	if len(sp.Models) > 0 {

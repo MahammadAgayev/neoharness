@@ -2,10 +2,13 @@
 
 ```
  neoharness (TUI) ──unix socket, HTTP + SSE──▶ hub (background process)
-                                               ├─ state of all workspaces and threads (only writer)
-                                               ├─ one turn at a time per thread → a kept claude -p process
-                                               └─ MCP server http://127.0.0.1:<free port>/mcp (token = which thread)
+                                               ├─ state of all workspaces and sessions (only writer)
+                                               ├─ one turn at a time per session → a kept claude -p process
+                                               └─ MCP server http://127.0.0.1:<free port>/mcp (token = which session)
 ```
+
+In the code, the API and the files on disk, a project is a `workspace` and a
+session a `thread`: there `session` is the running `claude` process.
 
 ## The hub
 
@@ -19,9 +22,9 @@
   running turns, sends a last `stopped` update and exits; SIGHUP and SIGTERM
   do the same. A TUI that gets `stopped` waits for a hub and does not start
   one. A TUI that loses the hub without it starts a new one.
-- Reopening loses nothing. Each thread keeps its Claude session UUID on
+- Reopening loses nothing. Each session keeps its Claude session UUID on
   disk, and the next turn continues it with `--resume`. A message from the
-  person or the coordinator reopens a resolved thread; another thread's is
+  person or the coordinator reopens a resolved session; another session's is
   refused. When the coordinator reopens one past `compactwarn`,
   `reopen_compact` compacts first, holds the message as a question, or
   does nothing. Past `auto_compact`, the next turn of any session is a
@@ -51,7 +54,7 @@ UUID.
 - Stopping a turn asks claude to interrupt it, and the process stays. A
   turn that does not end in 3 seconds is killed.
 - The coordinator runs with `--tools ""` and `--strict-mcp-config`: only the
-  neoharness tools. It manages and cannot do a thread's work, and its context
+  neoharness tools. It manages and cannot do a session's work, and its context
   stays small.
 
 - The reply streams as the model writes it. The adapter sends the text so
@@ -60,42 +63,42 @@ UUID.
   transcript: the `text` event that follows replaces it, and a turn that
   ends without one sends an empty delta, which drops it. An agent that
   cannot stream sends none, and the reply comes whole.
-- Messages that arrive while a thread is busy wait in a queue. All of them
+- Messages that arrive while a session is busy wait in a queue. All of them
   go into the next turn as one prompt.
 - `ask(question, options)` does not wait: it keeps the question with the
-  thread (an `asked` entry in the journal, with its options) and the agent
+  session (an `asked` entry in the journal, with its options) and the agent
   ends its turn. The question is one short decision; the agent's reply
   gives the context, and the question's event goes into the transcript
   when the turn ends, after the reply. Options are none, or two to four
-  short strings; the thread's view carries them while the question is
+  short strings; the session's view carries them while the question is
   open. A message of the person that is only an option's number becomes
-  `<n> · <option>`. The thread waits for
-  the person, and the others' messages wait too, so the thread does not
+  `<n> · <option>`. The session waits for
+  the person, and the others' messages wait too, so the session does not
   move on from it. The person's next message is the answer and goes first
   in the next turn, with them; send now with nothing written sends them
-  without one. A deny skips it: the thread gets the person's message that
+  without one. A deny skips it: the session gets the person's message that
   they skipped it. The adapter turns off Claude's own question tool, which
   no one can answer under `-p`.
 - The person's message can hold images: png, jpeg, gif or webp, at most 5
   per message and 3.75 MB each (5 MB as base64). The hub reads the type from
-  the bytes and keeps each image in the thread's `images/` folder. The text
+  the bytes and keeps each image in the session's `images/` folder. The text
   names them `[image 1]`, `[image 2]`; when one turn reads several messages,
   the hub numbers them again for the whole turn. The Claude adapter sends
   them as image content blocks before the text, on the session's stdin.
-- Every coordinator turn starts with the board: each open thread, its state,
+- Every coordinator turn starts with the board: each open session, its state,
   the question or permission it waits for, the error of a failed last turn,
   its recap, and its tasks (`3/5 done, now: …`). A turn end is not progress
-  by itself: a thread can end a turn only to answer a message. So the hub
-  keeps the threads' news instead, in the workspace's journal (below): a
+  by itself: a session can end a turn only to answer a message. So the hub
+  keeps the sessions' news instead, in the workspace's journal (below): a
   new recap, todo items done, artifacts written, a failed turn, and, for a
   turn that ran tools and wrote no recap, the start of its reply. The board
   shows what came after the workspace's `boardSeq` once, as a `New:` line
-  under the thread, then moves `boardSeq` to the end; a restart keeps it.
+  under the session, then moves `boardSeq` to the end; a restart keeps it.
   Nothing wakes the coordinator for news: only the person's messages do.
-- The coordinator's chat is the person's. Threads cannot message the
+- The coordinator's chat is the person's. Sessions cannot message the
   coordinator; it learns of them from the board.
 - Send now stops the running turn, so the queue goes in the next turn at
-  once. Stop leaves the queue waiting: the thread is paused until the
+  once. Stop leaves the queue waiting: the session is paused until the
   person writes or sends now. It closes a question of the turn: nothing
   waits for the person.
 - To an agent, a stop cancels the turn's context: the agent asks its CLI
@@ -104,7 +107,7 @@ UUID.
 - A turn can leave work running in the background: Claude's background
   shells and subagents. The adapter counts it from claude's
   `background_tasks_changed` records and gives the count with the turn's
-  result. The thread is then `background`, not idle, and the hub keeps
+  result. The session is then `background`, not idle, and the hub keeps
   reading the session: when the work ends, claude starts a turn by itself
   to read its result. That turn shows and ends as any other, and the
   process is not ended for idleness while work runs. A message goes in at
@@ -117,34 +120,34 @@ UUID.
 
 ## MCP tools
 
-The server is named `neoharness`. The bearer token tells which thread calls,
-so no thread can act for another thread or another workspace.
+The server is named `neoharness`. The bearer token tells which session calls,
+so no session can act for another session or another workspace.
 
 | Who | Tools |
 |---|---|
-| all sessions | `whoami`, `workspace_status`, `send_message` (to threads only), `ask`, `wake_me`, `write_artifact`, `read_artifact`, `recap` |
-| threads only | `read_thread` |
-| coordinator only | `open_thread`, `resolve_thread` |
+| all sessions | `whoami`, `workspace_status`, `send_message` (to sessions only), `ask`, `wake_me`, `write_artifact`, `read_artifact`, `recap` |
+| sessions only | `read_session` |
+| coordinator only | `open_session`, `resolve_session` |
 | internal | `permission_prompt` |
 
-The coordinator has no `read_thread`: it decides from the board, and asks a
-thread with `send_message` when the board is not enough. So it cannot read a
-transcript and retell it; the person opens the thread for its details.
+The coordinator has no `read_session`: it decides from the board, and asks a
+session with `send_message` when the board is not enough. So it cannot read a
+transcript and retell it; the person opens the session for its details.
 
 A turn ends when Claude's reply ends, and only a message starts the next
 one. `wake_me(minutes, note)` asks the hub for that message later, for work
-that outlives the turn, such as a long benchmark. A thread has at most one
-wake-up; it is saved with the thread, so it survives a restart, and one
+that outlives the turn, such as a long benchmark. A session has at most one
+wake-up; it is saved with the session, so it survives a restart, and one
 whose time passed while the hub was down comes at once. Go timers stop while
 the computer sleeps, so the hub also checks the wall clock each minute: a
-wake-up comes at most a minute after the computer wakes. The threads list
-shows `wakes at 16:52` on an idle thread that has one, and never a time that
+wake-up comes at most a minute after the computer wakes. The sessions list
+shows `wakes at 16:52` on an idle session that has one, and never a time that
 has passed.
 
 `recap(text)` keeps where a session's work stands, in one or two short
 sentences, as Claude Code's recap. The session calls it last in a turn in
 which its work moved, so no extra model turn makes it. The hub saves it with
-the thread and sends it in the thread's view; the TUI shows it
+the session and sends it in the session's view; the TUI shows it
 in a card at the top of the chat when the person comes back (see
 usage.md). Which recap the person closed stays in the client.
 
@@ -165,7 +168,7 @@ the waits list), `resolved`, `reopened`.
 The journal is the only record of what waits on a session and why its queue
 holds. The hub keeps a cache of it per
 session, built from the journal at start and changed by each new entry
-through the same function, so the thread's state, its view, the board and
+through the same function, so the session's state, its view, the board and
 the waits list cannot disagree with it. `thread.json` keeps none of it.
 
 The coordinator's board reads what came after `boardSeq` (in
@@ -198,21 +201,21 @@ writes it as `decided`.
 ## Permissions
 
 When Claude asks for approval, it calls `permission_prompt`. The hub holds
-the call open, sets the thread to waiting, and the TUI shows a card. The
+the call open, sets the session to waiting, and the TUI shows a card. The
 turn's 4-hour limit stops while a permission waits.
 
 - Your own Claude settings and allow-lists still apply.
 - The hub's own tools are always allowed.
-- "Allow always" stores a rule per thread for the request's scope, which
+- "Allow always" stores a rule per session for the request's scope, which
   the card shows. The adapter chooses the scope: for Bash the command and,
   for tools such as git, go and npm, its subcommand (`git push`); for a
-  file edit the thread's folder; for a fetch the domain; else the whole
+  file edit the session's folder; for a fetch the domain; else the whole
   tool.
 - Some requests have no scope, so they always ask and the card offers no
   "always": a Bash command with `;`, `&`, `|`, `` ` ``, `<`, `>`, a newline
   or `$(`; a destructive flag such as `--force`, `--hard` or `-rf`; a
   command that runs other commands or deletes, such as `sh`, `env`,
-  `python`, `rm` or `curl`; a file edit outside the thread's folder.
+  `python`, `rm` or `curl`; a file edit outside the session's folder.
 - A pending request is denied when its turn ends.
 
 ## Data on disk
@@ -226,12 +229,12 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/workspaces/<workspace>/threads/<name>/events.jsonl   transcript, append-only
 ~/.neoharness/workspaces/<workspace>/threads/<name>/images/        images the person sent, named by content
 ~/.neoharness/workspaces/<workspace>/artifacts/<name>.md / .json   artifact text / metadata
-~/.neoharness/workspaces/<workspace>/costs.jsonl                   one line per paid turn: when, thread, model, cost
+~/.neoharness/workspaces/<workspace>/costs.jsonl                   one line per paid turn: when, session, model, cost
 ~/.neoharness/workspaces/<workspace>/journal.jsonl                 the journal: what happened to its sessions
 ```
 
 `GET /cost?workspace=<name>` adds up what a workspace cost; with no name,
-every workspace. The totals per thread count every turn. The days, the
+every workspace. The totals per session count every turn. The days, the
 models and the turns that cost the most come from the cost log, which
 began later, so they start at its first line (`since`).
 
@@ -251,7 +254,7 @@ it conflicts, and each conflict gives its line ranges, `[first, end)` from
 0, in the base, the edit (`ours`), the newest version (`theirs`) and
 `merged`. A client maps the ranges to its own blocks.
 
-A thread's state is not stored. The hub calculates it from the stored
+A session's state is not stored. The hub calculates it from the stored
 fields each time, so it cannot drift. `failed` comes after resolved,
 waiting and running: the last turn failed and nothing came after it. It
-stays until the thread runs again or the person dismisses the failure.
+stays until the session runs again or the person dismisses the failure.

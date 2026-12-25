@@ -251,7 +251,7 @@ func (a *App) pickThreads() {
 		return
 	}
 	items := a.threadItems()
-	a.openPicker("threads", func(q string) []pickItem { return fuzzy(items, q) })
+	a.openPicker("sessions", func(q string) []pickItem { return fuzzy(items, q) })
 }
 
 func (a *App) pickBuffers() {
@@ -260,7 +260,7 @@ func (a *App) pickBuffers() {
 		items = append(a.threadItems(), a.artifactItems()...)
 		if a.threadsBuf != nil {
 			b := a.threadsBuf
-			items = append(items, pickItem{glyph: Span{"≡", a.th.Fg3}, label: "threads", detail: b.Name, run: func() { a.showBuf(a.cur, b) },
+			items = append(items, pickItem{glyph: Span{"≡", a.th.Fg3}, label: "sessions", detail: b.Name, run: func() { a.showBuf(a.cur, b) },
 				split: func(vert bool) { a.splitCur(vert, b) }})
 		}
 	}

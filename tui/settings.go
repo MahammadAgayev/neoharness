@@ -123,7 +123,8 @@ func ReadHubSettings(path string) (HubSettings, error) {
 		switch module + "." + key {
 		case "neoharness.coordinator":
 			s.Coordinator = text(v)
-		case "neoharness.threads":
+		// threads is its older name.
+		case "neoharness.sessions", "neoharness.threads":
 			s.Threads = text(v)
 		case "neoharness.reopen_compact":
 			s.ReopenCompact = text(v)

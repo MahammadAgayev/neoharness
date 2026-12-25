@@ -325,9 +325,9 @@ func TestInsertSendsToTheFocusedThread(t *testing.T) {
 		t.Fatal("<Esc> should return to Normal")
 	}
 	// Read-only buffers refuse Insert.
-	h.press(":threads", "<CR>", "i")
+	h.press(":sessions", "<CR>", "i")
 	if h.a.mode != modeNormal || h.a.cur.Buf.Kind != KindThreads {
-		t.Fatalf("Insert in the threads list: mode %v buf %v", h.a.mode, h.a.cur.Buf.Kind)
+		t.Fatalf("Insert in the sessions list: mode %v buf %v", h.a.mode, h.a.cur.Buf.Kind)
 	}
 }
 
@@ -351,7 +351,7 @@ func TestThreadsPaneGoesBackToTheRight(t *testing.T) {
 		}
 	}
 	h.press("<Space>", "t")
-	onRight("after the pane's windows show threads")
+	onRight("after the pane's windows show sessions")
 }
 
 func TestThreadsPaneShowsTheListThenThreads(t *testing.T) {
@@ -360,7 +360,7 @@ func TestThreadsPaneShowsTheListThenThreads(t *testing.T) {
 	h.press("<Space>", "t")
 	wins := h.a.root.windows()
 	if len(wins) != 2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindThreads || wins[0].Buf.Thread != model.Coordinator {
-		t.Fatalf("<leader>t should focus the threads pane on the right; got %d windows", len(wins))
+		t.Fatalf("<leader>t should focus the sessions pane on the right; got %d windows", len(wins))
 	}
 	coord, pane := wins[0], wins[1]
 	// Rows: running, auth-refactor, blank, idle, api-tests. <CR> opens the
@@ -544,7 +544,7 @@ func TestCommandsAndCompletion(t *testing.T) {
 		t.Fatalf("opened = %q", h.hub.opened)
 	}
 	if h.a.cur.Buf.Thread != "docs" || h.a.mode != modeInsert {
-		t.Fatalf(":open should show the new thread ready to write; buf %q mode %v", h.a.cur.Buf.Name, h.a.mode)
+		t.Fatalf(":open should show the new session ready to write; buf %q mode %v", h.a.cur.Buf.Name, h.a.mode)
 	}
 	h.press("<Esc>", ":nonsense", "<CR>")
 	h.see("not a command: nonsense")
@@ -562,7 +562,7 @@ func TestOpenTakesABrief(t *testing.T) {
 	}
 	h.press("<Esc>", ":open fresh check the logs", "<CR>")
 	if h.a.cur.Buf.Thread != "fresh" || h.a.mode != modeNormal {
-		t.Fatalf("a thread opened on a brief is busy, so it shows in Normal; buf %q mode %v", h.a.cur.Buf.Name, h.a.mode)
+		t.Fatalf("a session opened on a brief is busy, so it shows in Normal; buf %q mode %v", h.a.cur.Buf.Name, h.a.mode)
 	}
 }
 
@@ -574,11 +574,11 @@ func TestThreadCommandsCompleteTheThreadsTheyFit(t *testing.T) {
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: "api-tests", View: &v})
 	h.press(":reopen ", "<Tab>")
 	if got := string(h.a.cmd.text); got != "reopen api-tests" {
-		t.Fatalf(":reopen should complete only a resolved thread; got %q", got)
+		t.Fatalf(":reopen should complete only a resolved session; got %q", got)
 	}
 	h.press("<Esc>", ":resolve ", "<Tab>")
 	if got := string(h.a.cmd.text); got != "resolve auth-refactor" {
-		t.Fatalf(":resolve should complete only an open thread; got %q", got)
+		t.Fatalf(":resolve should complete only an open session; got %q", got)
 	}
 	h.press("<Esc>", ":sto", "<Tab>")
 	if got := string(h.a.cmd.text); got != "stop" {
@@ -698,7 +698,7 @@ func TestQuitWhileThreadsRun(t *testing.T) {
 		h := start(t)
 		h.press(cmd, "<CR>")
 		if !h.a.quit {
-			t.Fatalf("%s did not quit with a thread running", cmd)
+			t.Fatalf("%s did not quit with a session running", cmd)
 		}
 	}
 }
@@ -860,7 +860,7 @@ func TestCompletionMenu(t *testing.T) {
 	h.see("#auth-refactor")
 	h.see("#api-tests")
 	if it := h.a.menu.items[0]; it.label != "auth-refactor" || it.glyph.Text != "#" {
-		t.Fatalf("first row = %+v, want the thread auth-refactor", it)
+		t.Fatalf("first row = %+v, want the session auth-refactor", it)
 	}
 	h.press("<C-n>", "<CR>")
 	if len(h.hub.sent) != 0 {
@@ -902,7 +902,7 @@ func TestDeleteThreadFromThePicker(t *testing.T) {
 	h.see("delete auth-refactor and its transcript? y/n")
 	h.press("n")
 	if len(h.hub.deleted) != 0 {
-		t.Fatal("n deleted the thread")
+		t.Fatal("n deleted the session")
 	}
 	h.press("<Space>", "<Space>", "coord", "<C-d>")
 	h.see("delete coordinator and its transcript? y/n")
@@ -918,7 +918,7 @@ func TestDeleteThreadFromThePicker(t *testing.T) {
 		t.Fatalf("the window still shows %q", h.a.cur.Buf.Thread)
 	}
 	if _, ok := h.a.threads["auth-refactor"]; ok || slices.Contains(h.a.order, "auth-refactor") {
-		t.Fatal("the thread is still listed")
+		t.Fatal("the session is still listed")
 	}
 	h.see("auth-refactor deleted")
 }
@@ -1041,7 +1041,7 @@ func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	if strings.Contains(h.screen(), "working") {
-		t.Fatal("an idle thread should not show working")
+		t.Fatal("an idle session should not show working")
 	}
 }
 
@@ -1084,20 +1084,20 @@ func TestSetlocalChoosesTheWorkspacesAgents(t *testing.T) {
 	h.a.workspaces[i].AgentNames = []string{"big", "small"}
 	h.a.workspaces[i].ReopenCompact = "ask"
 
-	h.press(":setlocal threads=small coordinator&", "<CR>")
-	if want := []string{"demo:threads=small", "demo:coordinator="}; !slices.Equal(h.hub.locals, want) {
+	h.press(":setlocal sessions=small coordinator&", "<CR>")
+	if want := []string{"demo:sessions=small", "demo:coordinator="}; !slices.Equal(h.hub.locals, want) {
 		t.Fatalf("locals = %q, want %q", h.hub.locals, want)
 	}
 	h.press(":setlocal", "<CR>")
-	if h.a.notice != "coordinator=big  threads=small  reopen_compact=ask  auto_compact=0  textwidth=0" {
+	if h.a.notice != "coordinator=big  sessions=small  reopen_compact=ask  auto_compact=0  textwidth=0" {
 		t.Fatalf("notice = %q", h.a.notice)
 	}
-	h.press(":setlocal threads?", "<CR>")
-	if h.a.notice != "threads=small" {
+	h.press(":setlocal sessions?", "<CR>")
+	if h.a.notice != "sessions=small" {
 		t.Fatalf("notice = %q", h.a.notice)
 	}
-	h.press(":setlocal threads=b", "<Tab>")
-	if got := string(h.a.cmd.text); got != "setlocal threads=big" {
+	h.press(":setlocal sessions=b", "<Tab>")
+	if got := string(h.a.cmd.text); got != "setlocal sessions=big" {
 		t.Fatalf("completed to %q", got)
 	}
 	h.press("<Esc>", ":setlocal reopen_compact=c", "<Tab>")
@@ -1166,12 +1166,12 @@ func TestThreadsPicker(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Space>pt")
-	if h.a.picker == nil || h.a.picker.title != "threads" {
-		t.Fatal("<leader>pt should open the threads picker")
+	if h.a.picker == nil || h.a.picker.title != "sessions" {
+		t.Fatal("<leader>pt should open the sessions picker")
 	}
 	h.press("auth", "<CR>")
 	if h.a.cur.Buf.Thread != "auth-refactor" {
-		t.Fatalf("<CR> in the threads picker showed %q", h.a.cur.Buf.Thread)
+		t.Fatalf("<CR> in the sessions picker showed %q", h.a.cur.Buf.Thread)
 	}
 }
 
@@ -1367,7 +1367,7 @@ func TestFramesSendOnlyWhatChangedAndTheCursorIsDrawn(t *testing.T) {
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>")
 	if !h.a.chat("auth-refactor").Live() {
-		t.Fatal("the running thread should have a spinner")
+		t.Fatal("the running session should have a spinner")
 	}
 	s.n = 0
 	h.a.draw()
@@ -2226,7 +2226,7 @@ func TestACutRowEndsWithAnEllipsis(t *testing.T) {
 			return
 		}
 	}
-	t.Fatalf("no threads row:\n%s", h.screen())
+	t.Fatalf("no sessions row:\n%s", h.screen())
 }
 
 func TestPlainDropsMarkdownMarks(t *testing.T) {
@@ -2680,7 +2680,7 @@ func TestInitLuaMapsAndColors(t *testing.T) {
 -- as in a Neovim config
 neoharness.o.leader = ","
 neoharness.keymap.set("n", "<leader>t", ":help<CR>")
-neoharness.keymap.set("n", "gz", function() neoharness.cmd("threads") end)
+neoharness.keymap.set("n", "gz", function() neoharness.cmd("sessions") end)
 neoharness.keymap.set("n", "Q", "<leader>t", { remap = true })
 neoharness.keymap.set("n", "R", "<leader>t")
 neoharness.keymap.del("n", "<C-d>")
@@ -2717,7 +2717,7 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 	h.a.cur = coord
 	h.press("R")
 	if h.a.cur.Buf.Kind != KindThreads {
-		t.Fatalf("a map that is not remap should reach the default ,t (threads), got %v", h.a.cur.Buf.Kind)
+		t.Fatalf("a map that is not remap should reach the default ,t (sessions), got %v", h.a.cur.Buf.Kind)
 	}
 	h.a.pane.show(h.a.chat(model.Coordinator))
 	h.a.cur = coord
@@ -2829,7 +2829,7 @@ func TestTranscriptSearchShowsTheMatch(t *testing.T) {
 		t.Fatalf("items = %+v", items)
 	}
 	if items[0].glyph.Text == "›" {
-		t.Fatal("a result should show its thread's state, not the prompt glyph")
+		t.Fatal("a result should show its session's state, not the prompt glyph")
 	}
 }
 
@@ -3146,7 +3146,7 @@ func TestMouseClickFocusesAWindow(t *testing.T) {
 	chat := h.a.cur
 	h.click(h.at("○ api-tests"))
 	if h.a.cur.Buf.Kind != KindThreads {
-		t.Fatal("a click on the threads pane should focus it")
+		t.Fatal("a click on the sessions pane should focus it")
 	}
 	if h.a.line(h.a.cur).Item != "api-tests" {
 		t.Fatalf("the cursor should be on the clicked row, is on %q", h.a.line(h.a.cur).Text())
@@ -3435,9 +3435,9 @@ func TestColonClearsTheLastMessage(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.a.notify("allow · Bash · api", h.a.th.Done)
-	h.press(":threads", "<CR>")
+	h.press(":sessions", "<CR>")
 	if h.a.notice != "" {
-		t.Fatalf("after :threads the bottom line still says %q", h.a.notice)
+		t.Fatalf("after :sessions the bottom line still says %q", h.a.notice)
 	}
 }
 

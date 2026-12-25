@@ -13,12 +13,12 @@ table.
 neoharness.o.leader = ","                                 -- default <Space>
 neoharness.o.equalalways = false                          -- default true
 neoharness.o.compactwarn = 60                             -- default 80; 0 never
-neoharness.keymap.set("n", "<leader>t", ":threads<CR>")   -- keys or an ex command
-neoharness.keymap.set("n", "gt", function() neoharness.cmd("threads") end)
+neoharness.keymap.set("n", "<leader>t", ":sessions<CR>")   -- keys or an ex command
+neoharness.keymap.set("n", "gt", function() neoharness.cmd("sessions") end)
 neoharness.keymap.set("n", "Q", "<leader>t", { remap = true })
 neoharness.keymap.del("n", "<C-d>")
 neoharness.hl("Accent", { fg = "#c4a7e7", ctermfg = 183, bold = true })
-neoharness.cmd("threads")                                 -- runs after start
+neoharness.cmd("sessions")                                 -- runs after start
 ```
 
 | | |
@@ -36,7 +36,7 @@ Lua function. Actions with no ex command:
 
 | Action | Default |
 |---|---|
-| `<Plug>(neoharness-threads)` | `<leader>pt` |
+| `<Plug>(neoharness-sessions)` | `<leader>pt` |
 | `<Plug>(neoharness-grep)` | `<leader>ps` |
 | `<Plug>(neoharness-waits)` | `<leader>pq` |
 | `<Plug>(neoharness-coordinator)` | `<leader>c` |
@@ -62,18 +62,18 @@ the hub starts: run `neoharness hub restart` after a change.
 
 ```lua
 require("neoharness").setup({
-  reopen_compact = "ask",               -- the coordinator reopens a thread past compactwarn: "compact", "ask" or "off"
+  reopen_compact = "ask",               -- the coordinator reopens a session past compactwarn: "compact", "ask" or "off"
   auto_compact = 90,                    -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                        -- the widest column of chats and artifacts; 0: the full width
-  todos = true,                         -- threads keep a task list; false: none, and no todo line or progress
+  todos = true,                         -- sessions keep a task list; false: none, and no todo line or progress
   coordinator = "claude",               -- the agent coordinators run
-  threads = "quick",                    -- the agent threads run; left out: the coordinator's
+  sessions = "quick",                   -- the agent sessions run; left out: the coordinator's
 })
 
 require("neoharness.agents").setup({
   claude = {
     command = "claude",                 -- a wrapper that adds credentials works too
-    model = "claude-opus-5-5[1m]",      -- for threads with no /model of their own
+    model = "claude-opus-5-5[1m]",      -- for sessions with no /model of their own
     effort = "high",                    -- low, medium, high, xhigh, max; leave out for claude's own
     context_window = 400000,            -- ctx % counts up to this; claude itself can go further
   },
@@ -83,17 +83,17 @@ require("neoharness.agents").setup({
 
 An agent has a name you choose. `kind` is the adapter that runs it; leave it
 out when the name is the kind. `claude` is the only kind for now. By default
-the coordinator runs `claude` with opus, and threads run the coordinator's
+the coordinator runs `claude` with opus, and sessions run the coordinator's
 agent.
 
-In a project, `:setlocal coordinator=<agent>` and `threads=<agent>` choose
-other agents for it, from each session's next turn. `:setlocal threads&`
-goes back to the config, and `:setlocal` alone shows both. Threads with no
+In a project, `:setlocal coordinator=<agent>` and `sessions=<agent>` choose
+other agents for it, from each session's next turn. `:setlocal sessions&`
+goes back to the config, and `:setlocal` alone shows both. Sessions with no
 agent of their own follow the coordinator's here too. A new model or command
 restarts claude with `--resume`, so the conversation goes on.
 
-When the coordinator writes to a resolved thread, the thread comes back with
-its session. Every turn sends the whole session again, so a thread whose
+When the coordinator writes to a resolved session, the session comes back with
+its conversation. Every turn sends all of it again, so a session whose
 context is past `neoharness.o.compactwarn` does what `reopen_compact` says:
 
 - `"ask"` (the default) holds the message and asks you: `/compact` first,
@@ -104,7 +104,7 @@ context is past `neoharness.o.compactwarn` does what `reopen_compact` says:
 `:setlocal reopen_compact=<value>` sets it for one project.
 
 A session whose context is past `auto_compact` percent (90 by default)
-compacts by itself before its next turn, so a thread or a coordinator that
+compacts by itself before its next turn, so a session or a coordinator that
 runs for a long time goes on without you. It compacts only between turns,
 when a message waits for the session, and never while a permission card or
 a question waits. The transcript says `Context 92% full: compacting first.`,
@@ -123,9 +123,9 @@ changes it for one project at once, and
 `:setlocal textwidth&` goes back to the config. The name is Vim's
 `'textwidth'`: the most columns of text, where `0` means no limit.
 
-With `todos = true` (the default) the thread prompt asks each thread to
+With `todos = true` (the default) the session prompt asks each session to
 keep a task list for work of more than a few steps. It shows above the
-thread's prompt and on its row in the threads list. `todos = false` drops
+session's prompt and on its row in the sessions list. `todos = false` drops
 the request and the lists, so neither shows.
 
 Claude Code's own auto-compact stays as it is. It starts only near the
@@ -134,7 +134,7 @@ model's whole window, far past `context_window`, so the hub compacts first.
 `require("neoharness.claude").setup({...})` still works: it sets the entry
 `claude`.
 
-`/model` and `/effort` change a thread's model and effort; `/model default`
+`/model` and `/effort` change a session's model and effort; `/model default`
 goes back to the setting. With no name they list the choices: the models
 come from `claude` itself, with the version each runs now.
 

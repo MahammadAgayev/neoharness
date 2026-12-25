@@ -590,7 +590,7 @@ func (a *App) dropThread(name string) {
 // roles run, what a reopened thread with a full context does, the context
 // percent at which a session compacts by itself, and the widest column of
 // reading text.
-var localOptions = []string{"coordinator", "threads", "reopen_compact", "auto_compact", "textwidth"}
+var localOptions = []string{"coordinator", "sessions", "reopen_compact", "auto_compact", "textwidth"}
 
 // setLocal runs :setlocal in the open workspace, as Vim does: name=agent
 // sets an option, name& goes back to the config, and name or name? shows
@@ -601,7 +601,7 @@ func (a *App) setLocal(args []string) {
 		return
 	}
 	v := a.workspaces[i]
-	values := map[string]string{"coordinator": v.CoordinatorAgent, "threads": v.ThreadsAgent, "reopen_compact": v.ReopenCompact,
+	values := map[string]string{"coordinator": v.CoordinatorAgent, "sessions": v.ThreadsAgent, "reopen_compact": v.ReopenCompact,
 		"auto_compact": strconv.Itoa(v.AutoCompact), "textwidth": strconv.Itoa(v.TextWidth)}
 	if len(args) == 0 {
 		args = localOptions
@@ -694,7 +694,7 @@ func (a *App) chat(thread string) *Buffer {
 // enterWorkspace opens a project: one window, on the session that moved last.
 func (a *App) enterWorkspace(name string) {
 	a.workspace = name
-	a.threadsBuf = newBuffer("neoharness://"+name+"/threads", KindThreads)
+	a.threadsBuf = newBuffer("neoharness://"+name+"/sessions", KindThreads)
 	a.bufs[a.threadsBuf.Name] = a.threadsBuf
 	a.resync()
 
@@ -753,7 +753,7 @@ func (a *App) knownThread(name string) bool {
 		return false
 	}
 	if _, ok := a.threads[name]; !ok {
-		a.notify("no thread "+name, a.th.Alert)
+		a.notify("no session "+name, a.th.Alert)
 		return false
 	}
 	return true
@@ -1246,7 +1246,7 @@ func (a *App) renderThreads() {
 		}
 	}
 	if len(lines) == 0 {
-		lines = []Line{{Prefix: []Span{{" ", th.Fg}}, Spans: []Span{{"no threads yet", th.Fg3}}}}
+		lines = []Line{{Prefix: []Span{{" ", th.Fg}}, Spans: []Span{{"no sessions yet", th.Fg3}}}}
 	}
 	a.threadsBuf.SetLines(lines)
 }

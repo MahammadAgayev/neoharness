@@ -40,7 +40,7 @@ const (
 	// filesTTL is how long a folder's file list is reused: the prompt asks on
 	// every Insert.
 	filesTTL = 30 * time.Second
-	// MaxReadTail is the most events read_thread returns at once.
+	// MaxReadTail is the most events read_session returns at once.
 	MaxReadTail = 200
 )
 
@@ -380,10 +380,10 @@ func (h *Hub) SetLocal(name, option, value string) error {
 	switch option {
 	case "coordinator":
 		p.Coordinator, who = agentName, "The coordinator runs"
-	case "threads":
-		p.Threads, who = agentName, "Threads run"
+	case "sessions":
+		p.Threads, who = agentName, "Sessions run"
 	default:
-		return fmt.Errorf("no option %q; the options are coordinator, threads, reopen_compact, auto_compact and textwidth", option)
+		return fmt.Errorf("no option %q; the options are coordinator, sessions, reopen_compact, auto_compact and textwidth", option)
 	}
 	if err := workspace.Save(p); err != nil {
 		return err
@@ -393,7 +393,7 @@ func (h *Hub) SetLocal(name, option, value string) error {
 		co := h.agentOf(ws, th.t)
 		threads := h.agentOf(ws, &workspace.Thread{Role: model.RoleThread})
 		text := fmt.Sprintf("%s %s from the next turn.", who, co)
-		if option == "threads" {
+		if option == "sessions" {
 			text = fmt.Sprintf("%s %s from their next turn.", who, threads)
 		}
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: text})
@@ -562,7 +562,7 @@ func (h *Hub) OpenThread(workspaceName, by, name, brief string) error {
 		return fmt.Errorf("%q is reserved", name)
 	}
 	if _, ok := ws.threads[name]; ok {
-		return fmt.Errorf("thread %q already exists in %s; choose another name", name, workspaceName)
+		return fmt.Errorf("session %q already exists in %s; choose another name", name, workspaceName)
 	}
 	if fi, err := os.Stat(ws.p.Pin); err != nil || !fi.IsDir() {
 		return fmt.Errorf("the project folder %q is gone", ws.p.Pin)
@@ -739,10 +739,10 @@ func (h *Hub) send(workspaceName, from, to, text string, images [][]byte) (*thre
 		return nil, err
 	}
 	if from == to {
-		return nil, errors.New("a thread cannot message itself")
+		return nil, errors.New("a session cannot message itself")
 	}
 	if to == model.Coordinator && from != model.User {
-		return nil, errors.New("threads do not message the coordinator: its board shows your state and your recap; ask the person with ask")
+		return nil, errors.New("sessions do not message the coordinator: its board shows your state and your recap; ask the person with ask")
 	}
 	switch {
 	case th.t.Resolved && from == model.User:
@@ -753,7 +753,7 @@ func (h *Hub) send(workspaceName, from, to, text string, images [][]byte) (*thre
 		h.reopen(ws, th, from)
 		h.compactReopened(ws, th)
 	case th.t.Resolved:
-		return nil, fmt.Errorf("thread %q is resolved; only the coordinator or the person can reopen it", to)
+		return nil, fmt.Errorf("session %q is resolved; only the coordinator or the person can reopen it", to)
 	}
 	if from == model.User {
 		if done, err := h.command(ws, th, text); done {
@@ -960,7 +960,7 @@ func (h *Hub) Resolve(workspaceName, by, name string) error {
 	if th.cancel != nil {
 		th.cancel()
 	}
-	h.denyAll(ws, th, "the thread was resolved")
+	h.denyAll(ws, th, "the session was resolved")
 	h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Resolved by " + by})
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalResolved, Text: by})
 	h.changed(ws, th)
@@ -984,7 +984,7 @@ func (h *Hub) Delete(workspaceName, name string) error {
 	if th.cancel != nil {
 		th.cancel()
 	}
-	h.denyAll(ws, th, "the thread was deleted")
+	h.denyAll(ws, th, "the session was deleted")
 	delete(ws.threads, name)
 	delete(h.tokens, th.t.Token)
 	if err := workspace.DeleteThread(workspaceName, name); err != nil {
@@ -1523,7 +1523,7 @@ func (h *Hub) Answer(workspaceName, name, id string, d model.Decision, msg strin
 	if q := questionID(th); th.f.ask != nil && (id != "" && id == q || id == "" && len(th.perms) == 0) {
 		// Only a skip answers a question here; the answer itself is a message.
 		if d != model.Deny {
-			return errors.New("answer the question by writing to the thread")
+			return errors.New("answer the question by writing to the session")
 		}
 		h.enqueue(ws, th, model.User, "I skipped your question. Go on without the answer.")
 		return nil
@@ -2065,12 +2065,12 @@ func compose(batch []workspace.Message, threads map[string]*thread, coordinator 
 		}
 	}
 	prompt := strings.Join(parts, "\n\n---\n\n")
-	how := "Read its transcript with read_thread if you need it."
+	how := "Read its transcript with read_session if you need it."
 	if coordinator {
 		how = "Ask it with send_message if the board is not enough."
 	}
 	for _, n := range named {
-		prompt += "\n\n@" + n + " is the thread " + n + " in this workspace. " + how
+		prompt += "\n\n@" + n + " is the session " + n + " in this workspace. " + how
 	}
 	return prompt
 }
@@ -2367,7 +2367,7 @@ func (h *Hub) lookup(workspaceName, name string) (*space, *thread, error) {
 	}
 	th, ok := ws.threads[name]
 	if !ok {
-		return nil, nil, fmt.Errorf("no thread %q in %s", name, workspaceName)
+		return nil, nil, fmt.Errorf("no session %q in %s", name, workspaceName)
 	}
 	return ws, th, nil
 }

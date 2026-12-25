@@ -22,13 +22,13 @@ Type ":new todo /tmp/nhdemo/todo" Sleep 700ms Enter
 Sleep 1.5s
 
 Set TypingSpeed 15ms
-Type "Improve todo.py in three threads: tests adds pytest tests, json adds a --json flag to list, priorities writes a short design note on task priorities as an artifact."
+Type "Improve todo.py in three sessions: tests adds pytest tests, json adds a --json flag to list, priorities writes a short design note on task priorities as an artifact."
 Sleep 800ms
 Enter
 Wait+Screen@60s /● priorities/
 Sleep 4s
 
-# Open a running thread from the picker, and its artifact once written.
+# Open a running session from the picker, and its artifact once written.
 Escape
 Type " pt"
 Sleep 1s

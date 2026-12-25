@@ -52,11 +52,11 @@ func TestTodoOutsideAThreadNamesTheCoordinator(t *testing.T) {
 	}
 	h.press(":todo api-tests", "<CR>")
 	if b := h.a.cur.Buf; b.Thread != "api-tests" {
-		t.Fatalf(":todo with a name shows that thread's list, not %q", b.Thread)
+		t.Fatalf(":todo with a name shows that session's list, not %q", b.Thread)
 	}
 	h.press(":todo nobody", "<CR>")
-	if !strings.Contains(h.screen(), "no thread nobody") {
-		t.Fatal("an unknown thread is an error")
+	if !strings.Contains(h.screen(), "no session nobody") {
+		t.Fatal("an unknown session is an error")
 	}
 }
 

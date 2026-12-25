@@ -5,7 +5,7 @@
 -- operators, :commands, <C-w> windows) are built in and not listed here.
 --
 -- Maps here take the leader that init.lua sets, so a new neoharness.o.leader
--- moves all of them. A map runs keys, an ex command (":threads<CR>"), a
+-- moves all of them. A map runs keys, an ex command (":sessions<CR>"), a
 -- <Plug>(neoharness-...) action, or a Lua function. Maps are noremap unless
 -- { remap = true }.
 
@@ -15,18 +15,18 @@ neoharness.o.compactwarn = 80   -- past this context %, the status line says /co
 
 -- The hub. Its settings take effect when it starts.
 require("neoharness").setup({
-  reopen_compact = "ask",        -- the coordinator reopens a thread past compactwarn: "compact" first, "ask" you, or "off"
+  reopen_compact = "ask",        -- the coordinator reopens a session past compactwarn: "compact" first, "ask" you, or "off"
   auto_compact = 90,             -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                 -- the widest column of chats and artifacts; 0: the full width. :setlocal textwidth=<n> in a workspace
-  todos = true,                  -- threads keep a task list, shown above the prompt and in the threads list; false: none
+  todos = true,                  -- sessions keep a task list, shown above the prompt and in the sessions list; false: none
   coordinator = "claude",        -- the agent below that coordinators run
-  -- threads = "claude",         -- the threads' agent; left out: the coordinator's
+  -- sessions = "claude",        -- the sessions' agent; left out: the coordinator's
 })
 
 -- Agents, by a name you choose. kind is the adapter that runs one; leave it
 -- out when the name is the kind. claude is the only kind for now. Leave
 -- effort out for the agent's own. In a workspace, :setlocal coordinator=<name>
--- and threads=<name> choose others; /model and /effort change one session.
+-- and sessions=<name> choose others; /model and /effort change one session.
 require("neoharness.agents").setup({
   claude = {
     command = "claude",          -- a wrapper works too
@@ -41,16 +41,16 @@ local hl = neoharness.hl
 -- Pickers.
 map("n", "<leader><leader>", ":ls<CR>")                -- buffers
 map("n", "<leader>pb", ":ls<CR>")
-map("n", "<leader>pt", "<Plug>(neoharness-threads)")       -- resolved ones too
+map("n", "<leader>pt", "<Plug>(neoharness-sessions)")      -- resolved ones too
 map("n", "<leader>pa", ":artifacts<CR>")
 map("n", "<leader>pq", "<Plug>(neoharness-waits)")      -- what waits for you
 map("n", "<leader>ps", "<Plug>(neoharness-grep)")      -- search every transcript
 
 -- Windows that are not pickers.
-map("n", "<leader>t", ":threads<CR>")                  -- threads pane
+map("n", "<leader>t", ":sessions<CR>")                  -- sessions pane
 map("n", "<leader>c", "<Plug>(neoharness-coordinator)")
 
--- Permissions: the card of the thread in this window.
+-- Permissions: the card of the session in this window.
 map("n", "<leader>a", ":allow<CR>")
 map("n", "<leader>A", ":always<CR>")
 map("n", "<leader>x", ":deny<CR>")
@@ -62,7 +62,7 @@ map("n", "<leader>nh", ":messages<CR>")
 map({ "n", "x" }, "<leader>y", "<Plug>(neoharness-yank)")
 map({ "n", "x" }, "<leader>Y", "<Plug>(neoharness-yank)")
 
--- Write to the thread; open or close a turn's tool calls.
+-- Write to the session; open or close a turn's tool calls.
 map("n", "<leader>r", "i")
 map("n", "<leader>e", "za")
 map("n", "<leader>T", "<Plug>(neoharness-todo)") -- the todo list above the prompt

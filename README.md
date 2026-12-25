@@ -6,17 +6,16 @@ It runs in a project, as Claude Code does: open it in a folder, and it shows the
 
 ## Terminal UI
 
-![a coordinator opens three threads; one writes a design note](docs/demo/demo.gif)
+![a coordinator opens three sessions; one writes a design note](docs/demo/demo.gif)
 
 ## Three concepts
 
 - **Project**: a git checkout or a folder. It can have a coordinator: a
-  Claude session that splits your request into threads, and sends them
+  Claude session that splits your request into sessions, and sends them
   corrections and your answers.
-- **Thread**: a separate Claude session that does one task in the
-  project's folder. The threads pane shows each thread
-  and its state (running, waiting on you, idle). You can open any thread and
-  write to it directly. Threads report progress, message each other and read
+- **Session**: a Claude Code conversation that does one task in the
+  project's folder. The sessions list shows each one and its state (running,
+  waiting on you, idle). You can open any session and write to it directly. Sessions report progress, message each other and read
   each other's transcripts.
 - **Artifact**: a markdown document an agent writes for you, such as a plan
   or a report. It opens in the window and you can edit it; the agent sees
@@ -81,15 +80,15 @@ with one session.
 ```
 :open fix-auth          open another session
 i                       write to the session; <CR> sends, <Esc> goes to Normal
-<leader>t               show the threads list; <CR> on a thread opens it, <C-o> goes back
-<leader>pt              pick a thread (<leader> is <Space>)
+<leader>t               show the sessions list; <CR> on a session opens it, <C-o> goes back
+<leader>pt              pick a session (<leader> is <Space>)
 <leader>pa              pick an artifact
 :help                   every key and command
 ```
 
 For work you want split, `<leader>c` opens a coordinator, made the first time.
-Ask it, for example, "split this refactor into three threads". It opens the
-threads, and they show in the threads list.
+Ask it, for example, "split this refactor into three sessions". It opens the
+sessions, and they show in the sessions list.
 
 ## Configure
 
@@ -100,13 +99,13 @@ warning, the leader and all maps. To change one, copy its line to
 
 ```lua
 neoharness.o.leader = ","
-neoharness.keymap.set("n", "gt", ":threads<CR>")
+neoharness.keymap.set("n", "gt", ":sessions<CR>")
 require("neoharness.agents").setup({ claude = { model = "sonnet" } })
 ```
 
 ## Docs
 
-- [Usage](docs/usage.md): projects, threads, artifacts, keys, commands
+- [Usage](docs/usage.md): projects, sessions, artifacts, keys, commands
 - [Configuration](docs/configuration.md): `init.lua`, environment variables
 - [Architecture](docs/architecture.md): the hub, turns, MCP tools,
   permissions, data on disk
