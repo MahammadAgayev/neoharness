@@ -70,6 +70,7 @@ bind("<leader>T", "ui.todo") -- the todo list above the prompt
 -- :diff, the work tree with its diffs inline. ft = "diff" keeps a bind to
 -- that buffer.
 bind("<leader>g", "ui.diff")
+bind("=", "ui.toggle_diff", { ft = "diff" })
 
 -- Windows.
 bind("<Tab>", "<C-w>w")

@@ -54,6 +54,7 @@ The actions that run in the TUI:
 | `ui.yank` | `<leader>y` |
 | `ui.notify` (`text`) | |
 | `ui.diff` | `<leader>g` |
+| `ui.toggle_diff` | `=` in `:diff` |
 
 `<Plug>(neoharness-sessions)` and the other `<Plug>` names still work as
 keys. `:do <action> [KEY=VALUE...]` runs any action, here or in the hub.

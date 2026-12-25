@@ -54,6 +54,8 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 		return a.yank, true
 	case "ui.diff":
 		return need(a.openGitDiff), true
+	case "ui.toggle_diff":
+		return a.gitFold, true
 	case "ui.notify":
 		text, _ := args["text"].(string)
 		return func() { a.notify(text, a.th.Fg) }, true

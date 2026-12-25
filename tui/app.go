@@ -403,6 +403,11 @@ func (a *App) handle(ev tcell.Event) {
 		}
 	case evError:
 		a.notify(ev.text, a.th.Alert)
+	case evGitStatus:
+		if b := a.bufs[gitDiffName]; b != nil && ev.gen == b.git.gen {
+			a.setGitStatus(b, ev.st, ev.err, true)
+			a.dirty = true
+		}
 	case evTick:
 		if ev.at.Equal(a.wakeAt) {
 			a.wakeAt, a.dirty = time.Time{}, true
@@ -560,6 +565,9 @@ func (a *App) apply(u model.Update) {
 			return
 		}
 		a.chat(u.Thread).AddEvent(*u.Event)
+		if k := u.Event.Kind; k == model.EventToolDone || k == model.EventTurnEnd {
+			a.liveRefresh()
+		}
 	case model.UpdateArtifact:
 		if u.Workspace != a.workspace || u.Artifact == nil {
 			return
@@ -1368,6 +1376,8 @@ func (a *App) focus(in bool) {
 	}
 	// The person is here now; their next key is not a second return.
 	a.blurAt, a.lastKey = time.Time{}, a.now()
+	// They may have changed files in another program.
+	a.liveRefresh()
 }
 
 // cameBack opens the recap card of each chat with a recap the person has not

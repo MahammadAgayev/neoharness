@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
 // repo makes a git repository with one commit of a.go, 30 numbered lines,
@@ -100,4 +103,81 @@ func TestDiffShowsTheWorkTreeInline(t *testing.T) {
 	h.see("Untracked (1)")
 	h.see("? new.txt  +1")
 	h.see("+brand new")
+	// = folds a file's diff, and opens it again.
+	h.cursorTo("M a.go")
+	h.press("=")
+	if strings.Contains(h.screen(), "line changed here") {
+		t.Fatalf("= did not fold:\n%s", h.screen())
+	}
+	h.press("=")
+	h.see("+line changed here")
+}
+
+func TestWordsThatChangedAreMarked(t *testing.T) {
+	h := start(t)
+	o, n, ok := h.a.wordDiff("return a + b", "return a - b")
+	if !ok {
+		t.Fatal("not marked")
+	}
+	var struck, under string
+	for _, s := range o {
+		if s.Style == h.a.th.DiffDelete.StrikeThrough(true) {
+			struck += s.Text
+		}
+	}
+	for _, s := range n {
+		if s.Style == h.a.th.DiffText {
+			under += s.Text
+		}
+	}
+	if struck != "+" || under != "-" {
+		t.Fatalf("struck %q, marked %q", struck, under)
+	}
+	if _, _, ok := h.a.wordDiff("completely different words", "zz yy"); ok {
+		t.Fatal("lines with nothing in common are marked")
+	}
+}
+
+func TestAnAgentsEditShowsWithoutMovingTheCursor(t *testing.T) {
+	dir := repo(t)
+	// z.go's diff is longer than the window, so it can scroll.
+	write(t, dir, "z.go", "z\n")
+	gitOut(t, dir, "add", "z.go")
+	gitOut(t, dir, "commit", "-q", "-m", "z")
+	write(t, dir, "z.go", "zz\n"+strings.Repeat("more\n", 60))
+	h := startIn(t, dir)
+	h.cursorTo("+zz")
+	// Past scrolloff, so the window can keep the line where it is.
+	h.press("1", "2", "j")
+	want := h.a.line(h.a.cur).Text()
+	row := h.a.cur.Cur - h.a.cur.Top
+	// An agent edits a.go, which sorts above z.go.
+	edit(t, dir, map[int]string{3: "agent edit"})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator,
+		Event: &model.Event{Kind: model.EventToolDone, ID: "t1", Added: 1, Removed: 1}})
+	has := func() bool {
+		for _, l := range h.a.rows(h.a.cur) {
+			if l.Text() == "+agent edit" {
+				return true
+			}
+		}
+		return false
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for !has() && time.Now().Before(deadline) {
+		for h.s.HasPendingEvent() {
+			h.a.handle(h.s.PollEvent())
+		}
+		h.a.draw()
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !has() {
+		t.Fatal("the agent's edit does not show")
+	}
+	if got := h.a.line(h.a.cur).Text(); got != want || h.a.line(h.a.cur).Item != "z.go" {
+		t.Fatalf("cursor moved to %q", got)
+	}
+	if h.a.cur.Cur-h.a.cur.Top != row {
+		t.Fatalf("the line moved on screen: row %d, was %d", h.a.cur.Cur-h.a.cur.Top, row)
+	}
 }

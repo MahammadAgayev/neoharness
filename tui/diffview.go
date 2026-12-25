@@ -4,6 +4,10 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
+	"unicode"
+
+	"github.com/MahammadAgayev/neoharness/api/linediff"
 )
 
 // The sections of the diff buffer, in the order they show.
@@ -17,7 +21,8 @@ var secNames = [...]string{"Unstaged", "Staged", "Untracked"}
 
 // gitView is the diff buffer: the project's work tree as git sees it,
 // every file's diff inline under its name, as fugitive's status with = open
-// on each file.
+// on each file. It reads git again after each action and after each tool
+// call of a session, so what the agents change shows as they change it.
 type gitView struct {
 	st  gitStatus
 	err string
@@ -28,6 +33,9 @@ type gitView struct {
 	// thread is the session ga writes to: the one whose chat :diff was
 	// opened from.
 	thread string
+	// gen counts the refreshes asked for; a live refresh that a newer one
+	// passed is dropped.
+	gen int
 }
 
 // gitRow is what a line of the diff buffer shows. hunk is -1 on the
@@ -37,6 +45,15 @@ type gitRow struct {
 }
 
 const gitDiffName = "neoharness://diff"
+
+// evGitStatus is a status that a live refresh read in the background.
+type evGitStatus struct {
+	gen int
+	st  gitStatus
+	err error
+}
+
+func (evGitStatus) When() time.Time { return time.Now() }
 
 // openGitDiff is :diff: the work tree of the project, in the window.
 func (a *App) openGitDiff() {
@@ -79,7 +96,24 @@ func (a *App) refreshGit(anchor bool) {
 		return
 	}
 	st, err := readStatus(a.dir)
+	b.git.gen++
 	a.setGitStatus(b, st, err, anchor)
+}
+
+// liveRefresh reads git in the background, a moment after a session's tool
+// call ends, so a burst of edits costs one read.
+func (a *App) liveRefresh() {
+	b := a.gitBuf()
+	if b == nil {
+		return
+	}
+	b.git.gen++
+	gen, dir := b.git.gen, a.dir
+	// The event loop drops the result if a newer refresh was asked for.
+	time.AfterFunc(150*time.Millisecond, func() {
+		st, err := readStatus(dir)
+		_ = a.s.PostEvent(evGitStatus{gen: gen, st: st, err: err})
+	})
 }
 
 func (a *App) setGitStatus(b *Buffer, st gitStatus, err error, anchor bool) {
@@ -271,6 +305,8 @@ func gutterWidth(f gitFile) int {
 
 // hunkLines draws a hunk's lines: a gutter with the line's number in the
 // new text (in the old one for a removed line), then the line. A removed
+// line followed by the added line that replaced it marks only the words
+// that differ.
 func (a *App) hunkLines(f gitFile, h gitHunk, gut int) []Line {
 	th := a.th
 	out := make([]Line, len(h.Lines))
@@ -304,7 +340,125 @@ func (a *App) hunkLines(f gitFile, h gitHunk, gut int) []Line {
 		}
 		out[i] = Line{Prefix: []Span{{g, th.Fg3}}, Spans: []Span{{untab(l), st}}, Item: f.Path, Src: max(src, 1)}
 	}
+	// A run of removed lines then added ones: the i-th of each is a pair.
+	for i := 0; i < len(h.Lines); {
+		if h.Lines[i][0] != '-' {
+			i++
+			continue
+		}
+		d := i
+		for i < len(h.Lines) && h.Lines[i][0] == '-' {
+			i++
+		}
+		p := i
+		for i < len(h.Lines) && h.Lines[i][0] == '+' {
+			i++
+		}
+		for k := 0; k < min(p-d, i-p); k++ {
+			if o, n, ok := a.wordDiff(untab(h.Lines[d+k][1:]), untab(h.Lines[p+k][1:])); ok {
+				out[d+k].Spans = append([]Span{{"-", th.DiffDelete}}, o...)
+				out[p+k].Spans = append([]Span{{"+", th.DiffAdd}}, n...)
+			}
+		}
+	}
 	return out
 }
 
 func untab(s string) string { return strings.ReplaceAll(s, "\t", "    ") }
+
+// wordDiff marks the words that differ between a removed line and the line
+// that replaced it: struck through in the old one, DiffText in the new.
+// Lines with too little in common are not marked: every word would be.
+func (a *App) wordDiff(old, new string) (o, n []Span, ok bool) {
+	ow, nw := words(old), words(new)
+	ops := linediff.Lines(ow, nw)
+	same := 0
+	for _, op := range ops {
+		if op.Kind == ' ' && strings.TrimSpace(op.Text) != "" {
+			same += len(op.Text)
+		}
+	}
+	if same*2 < len(strings.TrimSpace(old)) && same*2 < len(strings.TrimSpace(new)) {
+		return nil, nil, false
+	}
+	th := a.th
+	push := func(spans []Span, text string, st Span) []Span {
+		if k := len(spans) - 1; k >= 0 && spans[k].Style == st.Style {
+			spans[k].Text += text
+			return spans
+		}
+		return append(spans, Span{text, st.Style})
+	}
+	for _, op := range ops {
+		switch op.Kind {
+		case ' ':
+			o = push(o, op.Text, Span{Style: th.DiffDelete})
+			n = push(n, op.Text, Span{Style: th.DiffAdd})
+		case '-':
+			o = push(o, op.Text, Span{Style: th.DiffDelete.StrikeThrough(true)})
+		case '+':
+			n = push(n, op.Text, Span{Style: th.DiffText})
+		}
+	}
+	return o, n, true
+}
+
+// words splits a line into words, runs of spaces and single other runes.
+func words(s string) []string {
+	var out []string
+	kind := func(r rune) int {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_':
+			return 1
+		case unicode.IsSpace(r):
+			return 2
+		}
+		return 0
+	}
+	start, prev := 0, -1
+	for i, r := range s {
+		k := kind(r)
+		if i > start && (k != prev || k == 0) {
+			out = append(out, s[start:i])
+			start = i
+		}
+		prev = k
+	}
+	if start < len(s) {
+		out = append(out, s[start:])
+	}
+	return out
+}
+
+// gitHere is the diff buffer and the row under the cursor, or a notice.
+func (a *App) gitHere() (*gitView, gitRow, bool) {
+	b := a.cur.Buf
+	if b.Kind != KindGit || b.git == nil {
+		a.notify("not in :diff", a.th.Fg3)
+		return nil, gitRow{}, false
+	}
+	g := b.git
+	if a.cur.Cur >= len(g.rows) || g.rows[a.cur.Cur].sec < 0 {
+		a.notify("no file here", a.th.Fg3)
+		return nil, gitRow{}, false
+	}
+	return g, g.rows[a.cur.Cur], true
+}
+
+// gitFold is fugitive's =: show or hide a file's diff.
+func (a *App) gitFold() {
+	g, r, ok := a.gitHere()
+	if !ok {
+		return
+	}
+	f := g.file(r)
+	if f == nil {
+		return
+	}
+	k := foldKey(r.sec, f.Path)
+	g.folded[k] = !g.folded[k]
+	at := g.fileRow(r.sec, r.file)
+	a.renderGit(a.cur.Buf)
+	a.cur.Cur = at
+	a.clampCol(a.cur)
+}
