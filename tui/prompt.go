@@ -19,7 +19,9 @@ func (a *App) promptRowsAt(w *Window, textW int) []Line {
 		caret = a.th.Accent
 	}
 	first := []Span{{" › ", caret}}
-	rest := []Span{{"   ", a.th.Fg}}
+	// The bar of a sent message, so a draft longer than the prompt, its
+	// first row scrolled away, still does not look like the agent's reply.
+	rest := []Span{{" ", a.th.Fg}, {"▎", caret}, {" ", a.th.Fg}}
 	tw := max(textW-width(" › "), 8)
 	var rows []Line
 	for li, l := range splitRunes(p.Text) {

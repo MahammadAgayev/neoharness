@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -20,6 +21,36 @@ func (h *neoharness) rowOf(want string) int {
 }
 
 func (h *neoharness) line(y int) string { return strings.Split(h.screen(), "\n")[y] }
+
+// TestEachDraftRowHasTheBar: a draft longer than the prompt scrolls its first
+// row away; its other rows must still not look like the agent's reply.
+func TestEachDraftRowHasTheBar(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("<C-w>o", "i")
+	for i := 1; i <= maxPromptLines+2; i++ {
+		h.press("draft line "+strconv.Itoa(i), "<C-j>")
+	}
+	h.a.draw()
+	for i := 4; i <= maxPromptLines+2; i++ {
+		want := "draft line " + strconv.Itoa(i)
+		found := false
+		for _, l := range strings.Split(h.screen(), "\n") {
+			if strings.HasSuffix(strings.TrimRight(l, " "), want) {
+				found = true
+				if !strings.Contains(l, "▎ "+want) {
+					t.Fatalf("draft row %q has no bar:\n%s", l, h.screen())
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("%q is not on screen:\n%s", want, h.screen())
+		}
+	}
+	if got := h.fgAt("▎ draft line 14"); got != fgOf(h.a.th.Accent) {
+		t.Errorf("the bar is %v while you write, want the accent", got)
+	}
+}
 
 func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 	h := start(t)
