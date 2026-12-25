@@ -110,7 +110,6 @@ func TestAnIdleWorkspaceSchedulesOnlyTheBoardsTimes(t *testing.T) {
 	for _, bl := range b.blocks {
 		bl.live = false
 	}
-	c.h.a.toasts = nil
 	c.h.a.settleUntil = map[string]time.Time{}
 	c.timers = nil
 	c.h.a.wakeAt = time.Time{}

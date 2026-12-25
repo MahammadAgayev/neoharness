@@ -51,11 +51,7 @@ type Client interface {
 	Reopen(workspace, thread string) error
 	Answer(workspace, thread, id string, d model.Decision, msg string) error
 	Waits() ([]model.Wait, error)
-	Status() (model.Status, error)
-	Journal(limit int) ([]model.JournalEntry, error)
-	Seen(workspace, thread string, at time.Time) error
 	Dismiss(workspace, thread, id string) error
-	SetFocusOff(off bool) error
 	Updates(ctx context.Context) (<-chan model.Update, error)
 }
 
@@ -148,6 +144,8 @@ type App struct {
 	cfgDefaults bool
 	cfgLoading  bool
 	cfgCmds     []string
+	// cfgGone are the settings it sets that no longer exist.
+	cfgGone []string
 	// imaps are the Insert maps; iheld and ikeys are the keys that wait for
 	// one, iflush is set while they go in as typed.
 	imaps    map[string]func(int)
@@ -160,7 +158,6 @@ type App struct {
 	cmd      *cmdline
 	picker   *picker
 	menu     *menu
-	toasts   []*toast
 	menuShut int // the word whose menu <Esc> closed, or -1
 	// mouseDown is the left button's state, as the terminal sends a press
 	// and a release; lastClick is the last press, for double clicks.
@@ -182,23 +179,12 @@ type App struct {
 	// row moves under them. settleUntil is when a moved row's tint goes.
 	boardAt     map[string]model.State
 	settleUntil map[string]time.Time
-	// waits is the hub's waits list, every workspace, in the order ]q walks
-	// it (waits.go). waitAt is the key of the wait ]q went to last. seenFrom is when each chat on
-	// screen began to show, for the seen dwell; seenSent the chats said seen
-	// since.
+	// waits is what waits for the person in this project, oldest first
+	// (waits.go). waitAt is the key of the wait ]q went to last.
 	waits  []model.Wait
 	waitAt string
-	// landed is the thread ]q went to and the brief of its wait when that
-	// wait has no card, as a review: it shows until the thread runs again,
-	// though the hub drops the review once the person sees the thread.
-	landed struct{ workspace, thread, brief string }
-	// status is how all the work stands, from the attention agent, and
-	// backShown keeps the card that says it and what is next, from when the
-	// person comes back to their next key.
-	status    model.Status
-	backShown bool
-	seenFrom  map[string]time.Time
-	seenSent  map[string]bool
+	// title is the terminal's title as set last.
+	title string
 	// replacing is set by r: the next key replaces replaceN runes.
 	replacing bool
 	// finding is f F t T, after an operator if one came first: the next key
@@ -329,8 +315,6 @@ func newApp(s tcell.Screen, c Client) *App {
 		recapOpen:   map[string]bool{},
 		recapSeen:   map[string]time.Time{},
 		boardAt:     map[string]model.State{},
-		seenFrom:    map[string]time.Time{},
-		seenSent:    map[string]bool{},
 		settleUntil: map[string]time.Time{},
 	}
 	a.after = func(d time.Duration, ev tcell.Event) {
@@ -404,8 +388,6 @@ func (a *App) handle(ev tcell.Event) {
 				a.notify("lost the hub; reconnecting…", a.th.Alert)
 			}
 		}
-	case evRedraw:
-		a.dirty = true
 	case evError:
 		a.notify(ev.text, a.th.Alert)
 	case evTick:
@@ -547,11 +529,6 @@ func (a *App) apply(u model.Update) {
 		a.restartWhenIdle()
 	case model.UpdateWaits:
 		a.setWaits(u.Waits)
-	case model.UpdateStatus:
-		if u.Status != nil {
-			a.status = *u.Status
-			a.followWaits()
-		}
 	case model.UpdateDelta:
 		// The text lands in the buffer now and shows on the next frame, so a
 		// fast stream costs at most the frame budget.
@@ -566,23 +543,8 @@ func (a *App) apply(u model.Update) {
 		if u.Event == nil || u.Workspace != a.workspace {
 			return
 		}
-		switch u.Event.Kind {
-		case model.EventNotice:
-			a.showNotice(*u.Event)
-		case model.EventError:
-			a.toast(u.Thread, Span{"✗", a.th.Alert}, u.Event.Text, a.th.Alert, 8*time.Second)
-		}
 		a.chat(u.Thread).AddEvent(*u.Event)
-		if u.Event.Kind == model.EventTurnEnd && u.Event.Level == model.LevelNotice {
-			a.turnEnded(u.Thread)
-		}
 	case model.UpdateArtifact:
-		if u.Workspace == model.HubScope && u.Artifact != nil {
-			if b, ok := a.bufs[artifactName(model.HubScope, u.Artifact.Name)]; ok {
-				a.loadArtifact(b)
-			}
-			return
-		}
 		if u.Workspace != a.workspace || u.Artifact == nil {
 			return
 		}
@@ -699,9 +661,6 @@ func (a *App) onView(v model.ThreadView) {
 	// A turn makes the recap old news; its next one waits for the next return.
 	if v.State == model.StateRunning {
 		delete(a.recapOpen, a.recapKey(v.Name))
-		if a.landed.workspace == a.workspace && a.landed.thread == v.Name {
-			a.landed = struct{ workspace, thread, brief string }{}
-		}
 	}
 	// A turn that ended may have reported the thread's first command list.
 	if had && old.State == model.StateRunning && v.State != model.StateRunning {
@@ -714,12 +673,6 @@ func (a *App) onView(v model.ThreadView) {
 		a.chat(v.Name).settle(false)
 	}
 	a.refreshTodo(v)
-	// The person stopped it: the chat says so, and a toast would repeat it.
-	if had && old.State != v.State && a.stopping[v.Name] {
-		delete(a.stopping, v.Name)
-	} else {
-		a.toastView(old, v, had)
-	}
 	a.renderThreads()
 }
 
@@ -1402,16 +1355,9 @@ func (a *App) focus(in bool) {
 }
 
 // cameBack opens the recap card of each chat with a recap the person has not
-// closed, and the card of how all the work stands and what is next. ]q
-// starts again at the top, so one key goes to what the card names.
+// closed, and starts ]q again at the top.
 func (a *App) cameBack() {
 	a.waitAt = ""
-	if lines := a.backLines(); len(lines) > 0 {
-		a.backShown = true
-		for _, l := range lines {
-			a.logMessage(spansText(l), a.th.Fg2)
-		}
-	}
 	for n, v := range a.threads {
 		if k := a.recapKey(n); v.Recap != "" && v.RecapAt.After(a.recapSeen[k]) {
 			a.recapOpen[k] = true

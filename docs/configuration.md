@@ -37,12 +37,10 @@ Lua function. Actions with no ex command:
 | Action | Default |
 |---|---|
 | `<Plug>(neoharness-threads)` | `<leader>pt` |
-| `<Plug>(neoharness-local-threads)` | `<leader>pl` |
 | `<Plug>(neoharness-grep)` | `<leader>ps` |
-| `<Plug>(neoharness-messages)` | `<leader>pm` |
+| `<Plug>(neoharness-waits)` | `<leader>pq` |
 | `<Plug>(neoharness-coordinator)` | `<leader>c` |
 | `<Plug>(neoharness-yank)` | `<leader>y` |
-| `<Plug>(neoharness-dismiss)` | `<leader>nc` |
 
 The colors are Rose Pine Moon, its text levels drawn brighter, so
 each reads at its contrast. They go by role: `Fg` what you read, `Fg2` what
@@ -65,14 +63,11 @@ the hub starts: run `neoharness hub restart` after a change.
 ```lua
 require("neoharness").setup({
   mcp_port = 47821,                     -- remote hosts reach the hub through a tunnel on it
-  notify = "threads",                   -- every thread notifies you; "coordinator": the coordinator decides
   reopen_compact = "ask",               -- the coordinator reopens a thread past compactwarn: "compact", "ask" or "off"
   auto_compact = 90,                    -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                        -- the widest column of chats and artifacts; 0: the full width
   todos = true,                         -- threads keep a task list; false: none, and no todo line or progress
   coordinator = "claude",               -- the agent coordinators run
-  attention = "attention",              -- the agent that orders what waits for you by your focus; false: none
-  focus_edit = "ask",                   -- its edits of your focus: "ask" you, "allow" (saved at once) or "off"
   threads = "quick",                    -- the agent threads run; left out: the coordinator's
 })
 
@@ -85,22 +80,8 @@ require("neoharness.agents").setup({
     context_window = 400000,            -- ctx % counts up to this; claude itself can go further
   },
   quick = { kind = "claude", model = "sonnet" },
-  attention = { kind = "claude", model = "haiku" },  -- in defaults.lua
 })
 ```
-
-The attention agent orders the waits list, which `]q` walks, by your focus
-(`:focus`), and writes for each stop why it is there and a brief of what
-is at stake and what it suggests. Each of its turns is new, with no tools: a few seconds after what
-waits or a thread changes, it reads the waits, every open thread as the
-coordinator sees it, and the focus, and replies with the order, the
-places to go next with what to do there, and one line on how all the work
-stands, which you see when you come back.
-`attention = false` turns it off; the hub's own order stands then, as it
-does while the agent has not answered. It may also suggest an edit of your
-focus, mostly striking through what is done; `focus_edit` says whether the
-edit waits for you (`"ask"`), is saved at once as the agent's version
-(`"allow"`), or is never asked for (`"off"`).
 
 An agent has a name you choose. `kind` is the adapter that runs it; leave it
 out when the name is the kind. `claude` is the only kind for now. By default

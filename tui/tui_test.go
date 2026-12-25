@@ -16,7 +16,6 @@ import (
 
 // fakeClient is a hub that records what the UI asked of it.
 type fakeClient struct {
-	journal []model.JournalEntry
 	// version is the commit the hub says it runs.
 	version    string
 	workspaces []model.WorkspaceView
@@ -36,10 +35,7 @@ type fakeClient struct {
 	// merged is what an edit from an old version merges to; empty refuses.
 	merged    string
 	waits     []model.Wait
-	seen      []string
 	dismissed []string
-	// focusOff is each :focus off (true) and on (false).
-	focusOff []bool
 
 	// images are what each Send carried, by the index of its sent line.
 	images map[int][][]byte
@@ -152,19 +148,7 @@ func (f *fakeClient) Updates(ctx context.Context) (<-chan model.Update, error) {
 	return make(chan model.Update), nil
 }
 
-func (f *fakeClient) Waits() ([]model.Wait, error)  { return slices.Clone(f.waits), nil }
-func (f *fakeClient) Status() (model.Status, error) { return model.Status{}, nil }
-func (f *fakeClient) Journal(limit int) ([]model.JournalEntry, error) {
-	return f.journal[:min(limit, len(f.journal))], nil
-}
-func (f *fakeClient) Seen(p, t string, at time.Time) error {
-	f.seen = append(f.seen, p+"/"+t)
-	return nil
-}
-func (f *fakeClient) SetFocusOff(off bool) error {
-	f.focusOff = append(f.focusOff, off)
-	return nil
-}
+func (f *fakeClient) Waits() ([]model.Wait, error) { return slices.Clone(f.waits), nil }
 func (f *fakeClient) Dismiss(p, t, id string) error {
 	f.dismissed = append(f.dismissed, p+"/"+t+"/"+id)
 	return nil
@@ -1185,85 +1169,6 @@ func TestThreadsPicker(t *testing.T) {
 	if h.a.cur.Buf.Thread != "auth-refactor" {
 		t.Fatalf("<CR> in the threads picker showed %q", h.a.cur.Buf.Thread)
 	}
-}
-
-func TestMessagesPickerOpensTheThread(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.hub.journal = []model.JournalEntry{
-		{Seq: 3, At: time.Now(), Workspace: "demo", Thread: "api-tests", Kind: model.JournalFailed, Text: "tests failed"},
-		{Seq: 2, At: time.Now(), Workspace: "demo", Thread: "auth-refactor", Kind: model.JournalStarted},
-		{Seq: 1, At: time.Now(), Workspace: "ops", Thread: "git-init", Kind: model.JournalFailed, Text: "the agent failed"},
-	}
-
-	h.press("<Esc>", "<Space>pm")
-	if h.a.picker == nil || h.a.picker.title != "messages" {
-		t.Fatal("<leader>pm should open the messages picker")
-	}
-	// Only what is news, and only of this project.
-	if items := h.a.picker.items; len(items) != 1 || items[0].label != "api-tests" || !strings.HasSuffix(items[0].detail, "  tests failed") {
-		t.Fatalf("items = %+v", items)
-	}
-	h.press("<CR>")
-	if h.a.cur.Buf.Thread != "api-tests" {
-		t.Fatalf("<CR> opened %q", h.a.cur.Buf.Thread)
-	}
-}
-
-func TestToastsForThreadsOffScreen(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	// The open board shows a waiting thread as its row; the notice is for
-	// a closed board.
-	h.press("<C-w>o")
-	v := h.a.threads["api-tests"]
-	v.State = model.StateWaiting
-	v.Waiting = "Which branch?"
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
-	h.a.draw()
-	h.see("asks: Which branch?")
-
-	// A thread on screen needs no toast.
-	run := h.a.threads[model.Coordinator]
-	run.State = model.StateRunning
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: run.Name, View: &run})
-	run.State = model.StateIdle
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: run.Name, View: &run})
-	if len(h.a.toasts) != 1 {
-		t.Fatalf("toasts = %d, want only api-tests", len(h.a.toasts))
-	}
-
-	// A finished turn off screen shows the reply's first line.
-	h.a.chat("auth-refactor").AddEvent(model.Event{Kind: model.EventText, Text: "Moved the store.\nDetails follow."})
-	h.turnEnd("demo", "auth-refactor", model.LevelNotice)
-	h.a.draw()
-	h.see("Moved the store.")
-
-	// Going to the waiting thread clears its toast; <leader>nc clears the rest.
-	h.press(":b api-tests", "<CR>")
-	h.a.draw()
-	for _, ts := range h.a.toasts {
-		if ts.thread == "api-tests" {
-			t.Fatal("the waiting toast stayed after going to the thread")
-		}
-	}
-	h.press("<Space>nc")
-	h.a.draw()
-	if len(h.a.toasts) != 0 || strings.Contains(h.screen(), "Moved the store.") {
-		t.Fatal("<leader>nc should dismiss every toast")
-	}
-	h.press("<Space>nh")
-	h.see("auth-refactor: Moved the store.")
-
-	// A resolved thread the coordinator writes to comes back.
-	h.press(":q", "<CR>")
-	gone := h.a.threads["auth-refactor"]
-	gone.State = model.StateResolved
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: gone.Name, View: &gone})
-	gone.State = model.StateRunning
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: gone.Name, View: &gone})
-	h.a.draw()
-	h.see("reopened")
 }
 
 func TestStoppedTurnStopsSpinning(t *testing.T) {
@@ -2294,7 +2199,6 @@ func TestACutRowEndsWithAnEllipsis(t *testing.T) {
 	v := h.a.threads["auth-refactor"]
 	v.State, v.Permission = model.StateWaiting, &model.Permission{Tool: strings.Repeat("longtool ", 20) + "END"}
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
-	h.a.toasts = nil
 	h.a.draw()
 	for _, l := range strings.Split(h.screen(), "\n") {
 		if strings.Contains(l, "auth-refactor") && strings.Contains(l, "longtool") {
@@ -2412,13 +2316,15 @@ func TestLinewiseMotions(t *testing.T) {
 			t.Errorf("%v = %q, want %q", c.keys, got, c.want)
 		}
 	}
-	// In the rendered focus, as in the source.
+	// In a rendered artifact, as in the source.
 	h := start(t)
-	h.hub.arts = append(h.hub.arts, model.Artifact{Name: model.FocusDoc, Title: "Focus", Version: 1})
-	h.hub.docs = map[string]string{model.FocusDoc: "# Focus\n\n## Now\n- one\n"}
-	h.press(":focus", "<CR>", "gg", "dG", ":w", "<CR>")
-	if got := h.hub.docs[model.FocusDoc]; strings.TrimSpace(got) != "" {
-		t.Fatalf("ggdG should empty the focus, saved %q", got)
+	h.hub.arts = append(h.hub.arts, model.Artifact{Name: "notes", Title: "Notes", Version: 1})
+	h.hub.docs = map[string]string{"notes": "# Notes\n\n## Now\n- one\n"}
+	h.openDemo()
+	h.a.openDoc("demo", "notes")
+	h.press("gg", "dG", ":w", "<CR>")
+	if got := h.hub.docs["notes"]; strings.TrimSpace(got) != "" {
+		t.Fatalf("ggdG should empty it, saved %q", got)
 	}
 }
 
@@ -3139,7 +3045,6 @@ func TestAQuestionWaitsInACardLikeAPermission(t *testing.T) {
 	v := h.a.threads[model.Coordinator]
 	v.State, v.Waiting, v.QuestionID = model.StateWaiting, q, "q1"
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
-	h.a.toasts = nil
 	h.press("<Esc>")
 	h.a.draw()
 	if n := strings.Count(h.screen(), "Which phase first?"); n != 1 {
@@ -3319,12 +3224,9 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 		t.Fatalf("sent %q, notice %q", got, h.a.notice)
 	}
 	// Stopped with a message queued, it waits paused: its tool calls stop
-	// spinning, and no toast repeats what the person did.
+	// spinning, as after any stop.
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: "auth-refactor",
 		View: &model.ThreadView{Workspace: "demo", Name: "auth-refactor", Role: model.RoleThread, State: model.StateWaiting, Waiting: "paused"}})
-	if len(h.a.toasts) != 0 {
-		t.Fatalf("toasts = %+v", h.a.toasts[0])
-	}
 	for _, bl := range h.a.chat("auth-refactor").blocks {
 		if bl.live {
 			t.Fatalf("%+v still spins", bl)
@@ -3360,23 +3262,6 @@ func TestMouseWheelMovesTheWindowUnderIt(t *testing.T) {
 	if chat.Cur != before-wheelLines {
 		t.Fatalf("Cur = %d, want %d", chat.Cur, before-wheelLines)
 	}
-}
-
-func TestToastsStayInMessages(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	// The open board shows a waiting thread as its row; the notice is for
-	// a closed board.
-	h.press("<C-w>o")
-	v := h.a.threads["api-tests"]
-	v.State = model.StateWaiting
-	v.Waiting = "Which branch?"
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
-	h.a.draw()
-	h.see("◆ api-tests")
-	h.see("asks: Which branch?")
-	h.press("<Esc>", ":messages", "<CR>")
-	h.see("api-tests: asks: Which branch?")
 }
 
 func TestAtSearchesAFolderWithManyFiles(t *testing.T) {
@@ -3498,42 +3383,7 @@ func TestAnIdleThreadSaysWhenItWakes(t *testing.T) {
 	}
 }
 
-// TestQuietThreadsToastOnlyWhenTheyWait: when the coordinator notifies the
-// person, a thread's finished turn makes no toast; its question still does.
-func TestQuietThreadsToastOnlyWhenTheyWait(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	// The open board shows a waiting thread as its row; the notice is for
-	// a closed board.
-	h.press("<C-w>o")
-	done := h.a.threads["auth-refactor"]
-	done.Quiet, done.State = true, model.StateIdle
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: done.Name, View: &done})
-	if len(h.a.toasts) != 0 {
-		t.Fatalf("a quiet thread's turn made a toast: %+v", h.a.toasts[0])
-	}
-	v := h.a.threads["api-tests"]
-	v.Quiet, v.State, v.Waiting = true, model.StateWaiting, "Which branch?"
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
-	h.a.draw()
-	h.see("asks: Which branch?")
-}
-
-// A notice of the coordinator shows while its chat is not on screen, and one
-// that needs the person stays.
-func TestCoordinatorNotices(t *testing.T) {
-	h := start(t)
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator,
-		Event: &model.Event{Kind: model.EventNotice, Text: "json needs your pick of format", NeedsYou: true}})
-	h.a.draw()
-	h.see("↗ coordinator")
-	h.see("json needs your pick of format")
-	h.a.pruneToasts()
-	if len(h.a.toasts) != 1 || !h.a.toasts[0].until.IsZero() {
-		t.Fatal("a notice that needs the person should stay")
-	}
-}
-
+// An old transcript may hold what a coordinator told the person with notify.
 func TestNoticeShowsInTheCoordinatorChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
@@ -3541,9 +3391,6 @@ func TestNoticeShowsInTheCoordinatorChat(t *testing.T) {
 		Event: &model.Event{Kind: model.EventNotice, Text: "tests are done"}})
 	h.a.draw()
 	h.see("notified you: tests are done")
-	if len(h.a.toasts) != 0 {
-		t.Fatal("the coordinator is on screen; its notice needs no toast")
-	}
 }
 
 // TestCompactWarning: past compactwarn, the status line says /compact.
@@ -3563,9 +3410,6 @@ func TestCompactWarning(t *testing.T) {
 	}
 	set(820)
 	h.see("ctx 82% · /compact")
-	if len(h.a.toasts) != 0 {
-		t.Fatal("the warning belongs in the status line, not a toast")
-	}
 }
 
 // An old message must not read as the answer to the next command.
@@ -3576,23 +3420,6 @@ func TestColonClearsTheLastMessage(t *testing.T) {
 	h.press(":threads", "<CR>")
 	if h.a.notice != "" {
 		t.Fatalf("after :threads the bottom line still says %q", h.a.notice)
-	}
-}
-
-// The hub sends a failed turn's error, then the idle view. The toast must
-// still say it failed.
-func TestFailedTurnToastStaysAnError(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: "auth-refactor",
-		Event: &model.Event{Kind: model.EventError, Text: "the agent failed: out of memory"}})
-	done := h.a.threads["auth-refactor"]
-	done.State = model.StateIdle
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: done.Name, View: &done})
-	h.a.draw()
-	h.see("the agent failed: out of memory")
-	if strings.Contains(h.screen(), "finished a turn") {
-		t.Fatalf("a failed turn shows as finished:\n%s", h.screen())
 	}
 }
 
@@ -3712,7 +3539,6 @@ func TestAQuestionShowsItsOptionsNumbered(t *testing.T) {
 	v := h.a.threads[model.Coordinator]
 	v.State, v.Waiting, v.QuestionID, v.Options = model.StateWaiting, q, "q1", opts
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
-	h.a.toasts = nil
 	h.press("<Esc>")
 	h.a.draw()
 	for _, want := range []string{"1 suggest only: no one is notified", "2 assign"} {
@@ -3748,7 +3574,6 @@ func TestAQuestionWaitingAtLoadShowsOnce(t *testing.T) {
 	}
 	h.hub.events[model.Coordinator] = append(h.hub.events[model.Coordinator], model.Event{Kind: model.EventAsk, ID: "q1", Text: q, Options: []string{"suggest only", "assign"}})
 	h.openDemo()
-	h.a.toasts = nil
 	h.a.draw()
 	if n := strings.Count(h.screen(), q); n != 1 {
 		t.Fatalf("the question shows %d times:\n%s", n, h.screen())

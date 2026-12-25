@@ -89,9 +89,6 @@ func (a *App) key(ev *tcell.EventKey) {
 		return
 	}
 	back := a.keyAfterAway()
-	if !back {
-		a.backShown = false
-	}
 	if run := a.confirm; run != nil {
 		a.confirm = nil
 		a.notice = ""
@@ -309,10 +306,8 @@ func (a *App) normalBindings() map[string]func(n int) {
 		// Actions with no ex command, for maps in defaults.lua and init.lua.
 		"<Plug>(neoharness-grep)":        func(int) { a.pickGrep() },
 		"<Plug>(neoharness-threads)":     func(int) { a.pickThreads() },
-		"<Plug>(neoharness-messages)":    func(int) { a.pickMessages() },
-		"<Plug>(neoharness-waits)":       func(int) { a.openWaits(false) },
+		"<Plug>(neoharness-waits)":       func(int) { a.openWaits() },
 		"<Plug>(neoharness-yank)":        func(int) { a.yank() },
-		"<Plug>(neoharness-dismiss)":     func(int) { a.toasts = nil },
 		"<Plug>(neoharness-coordinator)": func(int) { a.goCoordinator() },
 		"<Plug>(neoharness-todo)":        func(int) { a.toggleTodo() },
 	}

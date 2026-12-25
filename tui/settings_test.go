@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -16,44 +17,9 @@ func TestHubSettingsDefaultToOpus(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := s.Agents[s.Coordinator]
-	if s.MCPPort != 47821 || s.Notify != "threads" || s.ReopenCompact != "ask" || s.CompactWarn != 80 || s.AutoCompact != 90 || s.Coordinator != "claude" || s.Threads != "" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.NoTodos || s.TextWidth != 0 ||
+	if s.MCPPort != 47821 || s.ReopenCompact != "ask" || s.CompactWarn != 80 || s.AutoCompact != 90 || s.Coordinator != "claude" || s.Threads != "" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.NoTodos || s.TextWidth != 0 ||
 		!slices.Equal(a.Command, []string{"claude"}) || !slices.Equal(a.RemoteCommand, []string{"claude"}) {
 		t.Fatalf("settings = %+v", s)
-	}
-}
-
-func TestTheAttentionAgentIsOnByDefaultAndFalseTurnsItOff(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "init.lua")
-	s, err := ReadHubSettings(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.Attention != "attention" || s.Kind("attention") != "claude" || s.Agents["attention"].Model != "haiku" {
-		t.Fatalf("settings = %+v", s)
-	}
-	if err := os.WriteFile(path, []byte(`require("neoharness").setup({ attention = false })`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ = ReadHubSettings(path); s.Attention != "" {
-		t.Fatalf("attention = false left %q", s.Attention)
-	}
-	if err := os.WriteFile(path, []byte(`require("neoharness").setup({ focus_edit = "allow" })`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ = ReadHubSettings(path); s.FocusEdit != "allow" || s.Check() != nil {
-		t.Fatalf("focus_edit = %q", s.FocusEdit)
-	}
-	if err := os.WriteFile(path, []byte(`require("neoharness").setup({ focus_edit = "sometimes" })`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ = ReadHubSettings(path); s.Check() == nil {
-		t.Fatal("a bad focus_edit passed the check")
-	}
-	if err := os.WriteFile(path, []byte(`require("neoharness").setup({ attention = "nobody" })`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ = ReadHubSettings(path); s.Check() == nil {
-		t.Fatal("an attention agent that is not set up passed the check")
 	}
 }
 
@@ -161,5 +127,27 @@ func TestTUIAcceptsTheSetupCalls(t *testing.T) {
 require("neoharness.agents").setup({ claude = { model = "sonnet" } })`, "init.lua", false)
 	if h.a.notice != "" {
 		t.Fatalf("the TUI should accept setup calls, got %q", h.a.notice)
+	}
+}
+
+// An init.lua of an older version still loads: its settings that are gone
+// give one message, and do nothing.
+func TestAnOldInitLuaLoadsWithOneMessage(t *testing.T) {
+	src := `
+require("neoharness").setup({ attention = "attention", focus_edit = "ask", todos = false })
+require("neoharness.agents").setup({ attention = { kind = "claude", model = "haiku" } })
+`
+	path := filepath.Join(t.TempDir(), "init.lua")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := ReadHubSettings(path); err != nil || s.Check() != nil || !s.NoTodos {
+		t.Fatalf("settings = %+v, %v", s, err)
+	}
+	h := start(t)
+	n := len(h.a.messages)
+	h.a.loadConfig(path)
+	if len(h.a.messages) != n+1 || !strings.Contains(h.a.notice, "no longer has attention, focus_edit") {
+		t.Fatalf("%d messages, the last %q", len(h.a.messages)-n, h.a.notice)
 	}
 }

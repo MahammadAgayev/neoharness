@@ -19,55 +19,6 @@ func (h *neoharness) board() *Window {
 	return nil
 }
 
-func TestToastsFloatAtTheTopRightNewestOnTop(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.a.toast("api-tests", Span{"✓", h.a.th.Done}, "Moved the store.", h.a.th.Done, 4*time.Second)
-	h.a.toast("auth-refactor", Span{"✓", h.a.th.Done}, "Split the session.", h.a.th.Done, 4*time.Second)
-	h.a.draw()
-	W, _ := h.s.Size()
-	newest, older := h.rowOf("Split the session."), h.rowOf("Moved the store.")
-	if newest < 0 || older <= newest || newest > 4 {
-		t.Fatalf("toasts should stack at the top, the newest first; rows %d %d:\n%s", newest, older, h.screen())
-	}
-	if !strings.Contains(h.line(newest-1), "✓ auth-refactor") {
-		t.Fatalf("a toast's first row is its glyph and thread:\n%s", h.screen())
-	}
-	if top := []rune(h.line(newest - 2)); !strings.ContainsRune(string(top), '╭') || top[W-margin-1] != '╮' {
-		t.Fatalf("a toast is a box at the right edge:\n%s", h.screen())
-	}
-	_, H := h.s.Size()
-	if strings.Contains(h.line(H-1), "Moved the store.") {
-		t.Fatal("a toast never goes in the command line")
-	}
-}
-
-func TestANoticeWaitsWhileYouTypeAndNeedsYouDoesNot(t *testing.T) {
-	c := startClocked(t)
-	h := c.h
-	h.openDemo()
-	h.press("i")
-	h.a.toast("api-tests", Span{"✓", h.a.th.Done}, "Moved the store.", h.a.th.Done, 4*time.Second)
-	h.a.draw()
-	if strings.Contains(h.screen(), "Moved the store.") {
-		t.Fatal("a notice should wait while you are in Insert")
-	}
-	h.a.cur.show(h.a.chat("auth-refactor"))
-	h.a.showNotice(model.Event{Text: "needs you · Bash", NeedsYou: true})
-	h.a.draw()
-	h.see("needs you · Bash")
-	c.now = c.now.Add(10 * time.Second)
-	h.press("<Esc>")
-	h.see("Moved the store.")
-	h.press(":")
-	h.see("Moved the store.")
-	c.now = c.now.Add(5 * time.Second)
-	h.a.draw()
-	if strings.Contains(h.screen(), "Moved the store.") {
-		t.Fatal("a notice's 4 s should count from when it showed")
-	}
-}
-
 func (h *neoharness) setThread(name string, f func(v *model.ThreadView)) {
 	v := h.a.threads[name]
 	f(&v)
@@ -200,21 +151,6 @@ func TestBoardRowsShowTheirTimeOnTheRight(t *testing.T) {
 	h.see("1h")
 }
 
-func TestNoFootNoticeForAWaitingThreadTheBoardShows(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.setThread("api-tests", func(v *model.ThreadView) {
-		v.State = model.StateWaiting
-		v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "curl -X POST"}
-	})
-	if strings.Contains(h.screen(), "needs permission") {
-		t.Fatalf("the board's row says it already:\n%s", h.screen())
-	}
-	h.press("<C-w>o")
-	h.a.draw()
-	h.see("needs permission · Bash")
-}
-
 func TestThePermissionCardIsAWaitBarWithTheFullCommand(t *testing.T) {
 	h := start(t)
 	h.openDemo()
@@ -326,30 +262,6 @@ func TestOpeningFromTheBoardTakesItsPlaceBesideTheCoordinator(t *testing.T) {
 		if h.a.cur.Buf.Kind != KindChat || h.a.cur.Buf.Thread != want {
 			t.Fatalf("%q should open %s in the board's place, got %q", keys, want, h.a.cur.Buf.Thread)
 		}
-	}
-}
-
-// turnEnd sends the end of a thread's turn at the level the hub gave it.
-func (h *neoharness) turnEnd(workspace, thread string, l model.Level) {
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: workspace, Thread: thread, Event: &model.Event{Kind: model.EventTurnEnd, Level: l}})
-}
-
-func TestATurnEndToastsAtTheHubsLevel(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.a.toasts = nil
-	h.setThread("api-tests", func(v *model.ThreadView) { v.State = model.StateRunning })
-	h.setThread("api-tests", func(v *model.ThreadView) { v.State = model.StateIdle })
-	if len(h.a.toasts) != 0 {
-		t.Fatal("a thread going idle is no toast by itself: the hub decides")
-	}
-	h.turnEnd("demo", "api-tests", model.LevelAmbient)
-	if len(h.a.toasts) != 0 {
-		t.Fatal("an ambient turn end changes in place, with no toast")
-	}
-	h.turnEnd("demo", "api-tests", model.LevelNotice)
-	if len(h.a.toasts) != 1 || h.a.toasts[0].glyph.Text != "✓" {
-		t.Fatalf("a notice-level turn end toasts: %+v", h.a.toasts)
 	}
 }
 

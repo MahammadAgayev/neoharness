@@ -47,15 +47,15 @@ tcell simulation screen. A bug fix starts with a test that fails without it.
 ## TUI design rules
 
 1. Minimal: names, states, the conversation, the permission and question
-   cards, the status line and toasts. Key hints and extra data go in `:help`.
+   cards, and the status line. Key hints and extra data go in `:help`.
 2. Vim motions and ex commands, not new shortcuts.
 3. Start simple and unfold: a project opens as one window, on the session
-   that moved last; the threads list shows only when you open it; an artifact opens in
-   the window, and `<C-o>` goes back.
+   that moved last; the threads list shows only when you open it; an artifact
+   opens in the window, and `<C-o>` goes back.
 4. A thing shows its own state. No mode labels, except a muted `visual` /
    `v-line`. The cursor follows the Vim mode: a block in Normal and Visual,
-   a line in Insert, no blink. A needs-you item is counted on the command
-   line until it is done.
+   a line in Insert, no blink. What waits for the person is counted on
+   the command line, and marks the terminal title, until it is done.
 5. Love only for errors. Gold for what waits for you. One accent (Iris) for
    "you type here". Bold only for names with focus.
 6. No all-caps labels.

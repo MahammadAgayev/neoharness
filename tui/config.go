@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,6 +54,10 @@ func (a *App) runConfig(src, name string, defaults bool) {
 		a.notify(fmt.Sprintf("%s: %v", name, err), a.th.Alert)
 	}
 	a.cfgLoading = false
+	if len(a.cfgGone) > 0 {
+		a.notify(fmt.Sprintf("%s: neoharness no longer has %s; delete it there", name, strings.Join(a.cfgGone, ", ")), a.th.Wait)
+		a.cfgGone = nil
+	}
 	a.buildMaps()
 	// The commands run once the maps are in place, as Neovim runs init.lua
 	// before the first screen.
@@ -60,6 +65,10 @@ func (a *App) runConfig(src, name string, defaults bool) {
 		a.exec(c)
 	}
 }
+
+// goneSettings are the hub settings of older versions, which an init.lua may
+// still set.
+var goneSettings = []string{"attention", "focus_edit", "notify"}
 
 // luaAPI makes the neoharness table that configs see.
 func (a *App) luaAPI() {
@@ -70,7 +79,11 @@ func (a *App) luaAPI() {
 	L.SetField(nh, "keymap", keymap)
 	L.SetGlobal("neoharness", nh)
 	// The hub read the setup calls before the TUI started.
-	setupModules(L, nh, nil)
+	setupModules(L, nh, func(module, key string, _ lua.LValue) {
+		if module == "neoharness" && slices.Contains(goneSettings, key) {
+			a.cfgGone = append(a.cfgGone, key)
+		}
+	})
 	// modes says which of Normal (with Visual) and Insert a map is for.
 	modes := func(l *lua.LState) (normal, insert bool) {
 		check := func(m string) {

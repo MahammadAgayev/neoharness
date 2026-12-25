@@ -22,7 +22,7 @@ type pickItem struct {
 	split func(vert bool)
 	// thread is set on a row that is a thread, so <C-d> can delete it.
 	thread string
-	// wait is set on a row of the focus list, so <C-d> can dismiss it, and
+	// wait is set on a row of the waits list, so <C-d> can dismiss it, and
 	// done on one that left the list while the picker is open.
 	wait string
 	done bool
@@ -37,7 +37,7 @@ type picker struct {
 	source func(q string) []pickItem
 	// all is how many rows the picker has before a query; its box fits them.
 	all int
-	// waits says the picker is the focus list, which follows the hub.
+	// waits says the picker is the waits list, which follows the hub.
 	waits bool
 }
 
@@ -252,71 +252,6 @@ func (a *App) pickThreads() {
 	}
 	items := a.threadItems()
 	a.openPicker("threads", func(q string) []pickItem { return fuzzy(items, q) })
-}
-
-// notificationsShown is how many journal entries the notifications list
-// reads.
-const notificationsShown = 300
-
-// pickMessages lists what happened in the project, newest first, from
-// the hub's journals, so it outlives the TUI: turns that ended, questions,
-// permission requests, failures, notices, threads opened and resolved. A
-// row opens its thread.
-func (a *App) pickMessages() {
-	es, err := a.c.Journal(notificationsShown)
-	if err != nil {
-		a.notify(err.Error(), a.th.Alert)
-		return
-	}
-	th := a.th
-	var items []pickItem
-	for _, e := range es {
-		if e.Workspace != a.workspace {
-			continue
-		}
-		var glyph Span
-		text := e.Text
-		switch e.Kind {
-		case model.JournalTurn:
-			if e.Level < model.LevelNotice {
-				continue
-			}
-			glyph = Span{"✓", th.Done}
-			if text == "" {
-				text = "finished a turn"
-			}
-		case model.JournalFailed:
-			glyph = Span{"✗", th.Alert}
-		case model.JournalAsked:
-			glyph, text = Span{"◆", th.Wait}, "asks: "+text
-		case model.JournalPermission:
-			glyph, text = Span{"◆", th.Wait}, "needs permission · "+text
-		case model.JournalNotice:
-			glyph = Span{"↗", th.Run}
-			if e.NeedsYou {
-				glyph = Span{"↗", th.Wait}
-			}
-		case model.JournalOpened:
-			glyph, text = Span{"+", th.Accent}, "opened"
-		case model.JournalResolved:
-			glyph, text = Span{"✓", th.Fg3}, "resolved"
-		case model.JournalReopened:
-			glyph, text = Span{"↺", th.Run}, "reopened"
-		default:
-			continue
-		}
-		items = append(items, pickItem{
-			glyph:  glyph,
-			label:  e.Thread,
-			detail: e.At.Local().Format("15:04") + "  " + text,
-			run:    func() { a.goThread(e.Workspace, e.Thread) },
-		})
-	}
-	if len(items) == 0 {
-		a.notify("no messages yet", th.Fg3)
-		return
-	}
-	a.openPicker("messages", func(q string) []pickItem { return fuzzy(items, q) })
 }
 
 func (a *App) pickBuffers() {

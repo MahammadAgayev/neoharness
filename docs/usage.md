@@ -80,10 +80,8 @@ resolved threads, `:resolve` the open ones.
   in hand, `3/7 · wire the parser`, or `7/7 done`. `K` on a
   row shows the thread's last reply on the command line.
 - A thread in the background state shows `◌` and how much runs, `2 in
-  background`, on its row and its status line. Its turn end does not
-  notify you. When the work ends, the agent starts a turn by itself to
-  read the result, and the end of that turn notifies you as any turn end
-  does. A message to the thread runs at once; it does not wait for the
+  background`, on its row and its status line. When the work ends, the agent
+  starts a turn by itself to read the result. A message to the thread runs at once; it does not wait for the
   work. A hub restart ends the work, so an update waits for it.
 - A row that changes group moves only when your cursor is not in the
   threads pane or on the command line, so nothing moves under you; then it
@@ -118,13 +116,6 @@ resolved threads, `:resolve` the open ones.
   coordinator's and the other threads' messages wait behind it, dim; your
   answer goes first, with them, and `<CR>` on one sends them without an
   answer, and the question closes.
-- When you come back after 2 minutes or more away, a card at the top
-  right says how all the work stands, in every workspace, in one line by
-  the attention agent (or as counts without it, `◆ 2 waiting · ✓ 3 to
-  read`), and then the next three things to do, the top of the waits list,
-  each with its brief: `◆ api-tests  read-only · suggest: allow`. `]q`
-  goes to the first, as a come-back starts the walk at the top again. The
-  card closes at your next key; `:messages` keeps the status.
 - When you come back after 2 minutes or more away, a chat shows its recap
   as dim text just above the todo line and the prompt, `※ recap: …`: where
   the session's work stands, in its own words, as in Claude Code. Away is
@@ -183,64 +174,23 @@ up to 8 rows. It has no key hints; these are the keys:
 a domain. A request that is risky every time, such as a force push, a
 chained command or `rm`, offers no "always".
 
-## Notifications
+## What waits for you
 
-Toasts float at the top right, the newest on top, at most 3: a box with
-the glyph and the thread, and its text under them. Each names the
-workspace too when it is not the open one; `:messages` keeps them all.
-A toast that does not need you waits while you are in Insert or on the
-command line, and shows when you leave it. What needs you shows at once,
-except a thread of the open workspace while the threads pane is open: its
-row already says it.
-What needs you is also in one list, as Vim's
-quickfix list, in the order to go through it: permission requests and
-questions, which block a turn, then failed turns and notices that need
-you, then reviews, each oldest first. A review (`✓`) is a thread whose
-news you have not read: a turn that ended or a notice. A place to go
-(`→`) is a thread or a coordinator where the work goes on only when you
-move, with what to do there, such as "build ended · give it the docs
-task": the attention agent adds them, and with nothing else in the list
-the coordinator of the workspace that moved last is there, so a next
-thing is always ready. The command line counts what blocks on you as
-`◆ N waiting`; reviews and places to go are not counted. `]q`
-and `[q`, or `:cn` and `:cp`, go to the next or previous one and open its
-thread at its card. `<C-o>` goes back. `:waits`, `:copen` or
-`<leader>pq` opens the list as a picker, the focus list: only what you
-can go to, each wait with how long it has waited and its brief, wrapped
-whole beside its name, or under it when the terminal is narrow. It
-follows the hub while it is open: a row moves only when something comes,
-goes or changes there, never because you move,
-and one that goes stays, muted, until the list closes. `<CR>` goes to a
-wait, `<C-d>` dismisses a notice, a failure or a place to go, or reads a
-review; typing
-filters. `:waits!` shows it oldest first.
-The attention agent (see [configuration](configuration.md)) orders the list
-by your focus: what is under Now first, what is under Leave alone last.
-After a jump the command line says why the stop is there, and a
-permission or question card ends with its brief, muted: what is at stake
-and what the agent suggests. A review, a failure, a notice or a place to
-go has no card,
-so its brief shows alone above the prompt, until the thread runs again. An item leaves the list only when
-it is done: answered, skipped, stopped, or the thread runs again; a review
-when you read the thread. A thread on screen for 2 seconds tells the hub
-you saw it; that quiets what it said since, but never what needs you.
+Permission requests, questions and failed turns wait for you. The command
+line counts them, `◆ 2 waiting`, and the title of the terminal's tab says
+`◆ api` in place of `api`, so you see it from another tab. Nothing else calls
+you.
 
-`<leader>nc` dismisses them and `<leader>nh` shows their history.
-`<leader>pm` lists what happened in every workspace, newest first: turns
-that ended, questions, permission requests, failures, notices, threads
-opened and resolved. It reads the hub's journal, so it holds what came
-while the TUI was closed. `<CR>` opens the row's thread, in its workspace.
-
-- By default every thread that ends a turn shows a toast with the first
-  line of its reply. One from a workspace that is not open stays longer.
-- Questions, permission requests and errors always come to you directly.
-- The coordinator can send you a notice when something needs you. Its
-  notices show in its chat as `↗ notified you: …`, and one that needs you
-  stays until you open the coordinator.
-- With `notify = "coordinator"` in the hub setup, the coordinator decides
-  what reaches you instead. A thread that ends a turn wakes it; it sends
-  corrections on its own, and notifies you when the work you asked for is
-  done or needs you. Tell it how often you want to hear from it.
+- `]q` and `[q`, or `:cn` and `:cp`, go to the next or previous one, oldest
+  first, and open its thread at its card. `<C-o>` goes back.
+- `:waits`, `:copen` or `<leader>pq` shows the list, with how long each has
+  waited. `<CR>` goes to one, `<C-d>` dismisses a failure, and typing filters.
+  The list follows the hub while it is open: one that is done stays, muted,
+  until you close it.
+- One leaves the list when it is done: answered, skipped, stopped, or the
+  thread runs again.
+- `:messages` or `<leader>nh` keeps what the command line said and what
+  waited.
 - When a session's context passes 80%, its status line shows
   `ctx 82% · /compact` in red: every turn sends the whole context again, so
   `/compact` then saves tokens. `neoharness.o.compactwarn` changes the
@@ -266,25 +216,6 @@ reports. They belong to the project, and every session can read them.
 - `:page <name>` makes a page, unless it is there already, and links it at
   the cursor as the agents write a link: `` `name` ``.
 
-### Your focus
-
-The focus is your document of what you work on now, in every workspace. It
-belongs to the hub, not to a workspace, and only you write it.
-
-- `<leader>f` or `:focus` opens it, from any workspace or none. Before you
-  write one it is a template: `## Now`, `## Keep moving`, `## Leave alone`.
-  It edits and saves as any artifact.
-- `:focus off` sets it aside and `:focus on` brings it back; the text stays.
-  While it is aside, its top line says `set aside · :focus on`.
-- The attention agent orders what waits for you by it, and may suggest an
-  edit, such as striking through an action the waits show is done. The edit
-  is the last stop of `]q` (`◇ focus`), and the focus's top line says
-  `an edit waits · :diffsplit`. Either opens the focus beside the edit, in
-  diff mode: `do` takes a change, `]c` `[c` move, and `:w` saves your focus
-  as it is then. `<C-d>` on its row in `:waits` drops it, and the agent does
-  not suggest the same edit again. `focus_edit = "allow"` saves its edits
-  at once instead, and `"off"` stops them.
-
 ## Keys
 
 `<leader>` is `<Space>`. Vim motions, operators, search, marks, macros and
@@ -295,10 +226,9 @@ belongs to the hub, not to a workspace, and only you write it.
 | `<leader><leader>` `<leader>pb` | pick a buffer (threads and artifacts included) |
 | `<leader>pt` | pick a thread, resolved ones too |
 | `<leader>pa` | pick an artifact |
-| `<leader>f` | your focus |
 | `<leader>ps` | search every transcript |
-| `<leader>pm` | pick a notification and open its thread |
-| `<leader>pq` | the focus list: what to do next |
+| `<leader>pq` | what waits for you |
+| `]q` `[q` | next/previous thing that waits for you |
 | `<leader>t` | threads pane |
 | `<leader>c` | coordinator |
 | `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in an artifact) / thread / alternate buffer |
@@ -307,7 +237,7 @@ belongs to the hub, not to a workspace, and only you write it.
 | `v V y yy` `<leader>y` | select and yank; every yank also goes to the system clipboard |
 | `<C-v>` | select a block of columns; `c` types the same text on each line. In the threads list it opens a split |
 | `<C-h/j/k/l>` `<Tab>` | move between windows |
-| `<leader>nc` / `<leader>nh` | dismiss notifications / their history |
+| `<leader>nh` | `:messages` |
 | in pickers: `<CR>` `<C-v>` `<C-x>` `<C-d>` | open, split right, split above, delete (after `y`) |
 
 The mouse works too: a click focuses a window and puts the cursor there, a
@@ -318,8 +248,7 @@ to select text with the terminal.
 ## Commands
 
 `:b <name>`, `:ls`, `:split`, `:vsplit`, `:only`, `:threads`, `:artifacts`,
-`:focus`, `:focus on`, `:focus off`, `:messages`, `:help`, `:q`, `:qa`, `:q!`,
-`:qa!`.
+`:waits`, `:messages`, `:help`, `:q`, `:qa`, `:q!`, `:qa!`.
 
 `:todo` shows the todo list of the thread in the window: what it plans to do,
 what it does now and what is done, struck through. It follows the work as

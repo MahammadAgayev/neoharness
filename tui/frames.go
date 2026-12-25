@@ -42,7 +42,7 @@ func (a *App) glyph(s model.State) string {
 func (a *App) take(ev tcell.Event) bool {
 	a.handle(ev)
 	switch ev.(type) {
-	case evUpdate, evTick, evRedraw:
+	case evUpdate, evTick:
 		return false
 	}
 	return true
@@ -96,11 +96,6 @@ func (a *App) scheduleNext(now time.Time, live bool) {
 		}
 		if !v.Since.IsZero() && board {
 			consider(agoTurns(v.Since, now))
-		}
-	}
-	for k, t := range a.seenFrom {
-		if l := a.threads[k].Level; !a.seenSent[k] && (l == model.LevelAmbient || l == model.LevelNotice) {
-			consider(t.Add(model.SeenDwell))
 		}
 	}
 	for _, t := range a.settleUntil {

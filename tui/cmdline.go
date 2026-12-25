@@ -30,7 +30,7 @@ type cmdline struct {
 }
 
 var commands = []string{
-	"allow", "always", "artifacts", "b", "buffer", "cn", "copen", "cp", "deny", "diffoff", "diffsplit", "edit", "focus", "help", "hub", "image", "ls", "messages",
+	"allow", "always", "artifacts", "b", "buffer", "cn", "copen", "cp", "deny", "diffoff", "edit", "help", "hub", "image", "ls", "messages",
 	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "setlocal", "split", "stop", "threads",
 	"vsplit", "waits", "wq",
 }
@@ -350,8 +350,6 @@ func (a *App) exec(line string) {
 		if edit != nil {
 			a.dropEdit()
 		}
-	case "diffsplit", "diffs":
-		a.openSuggestion()
 	case "diffoff", "diffo":
 		if e := diffOf(a.cur); e != nil {
 			a.closeDiff(e)
@@ -448,20 +446,9 @@ func (a *App) exec(line string) {
 		a.nextWait(1)
 	case "cp", "cprevious", "cN", "cNext":
 		a.nextWait(-1)
-	case "waits", "copen", "cope", "cw", "cwindow", "waits!":
-		a.openWaits(cmd == "waits!")
+	case "waits", "copen", "cope", "cw", "cwindow":
+		a.openWaits()
 		a.cur.Follow = false
-	case "focus":
-		switch arg(0) {
-		case "":
-			a.openDoc(model.HubScope, model.FocusDoc)
-		case "on", "off":
-			if err := a.c.SetFocusOff(arg(0) == "off"); err != nil {
-				a.notify(err.Error(), a.th.Alert)
-			}
-		default:
-			a.notify(":focus takes on or off", a.th.Alert)
-		}
 	case "messages", "mes":
 		a.cur.show(a.messagesBuf)
 		a.cur.Follow = true
@@ -712,9 +699,8 @@ func (a *App) helpBuf() *Buffer {
 		row("<C-w>v  <C-w>s", "split vertically / horizontally"),
 		row("<C-w>c  <C-w>o  <C-w>=", "close, only, equal sizes"),
 		row("]b [b  <C-^>", "next / previous thread, alternate"),
-		row("]q [q  :cn :cp", "next / previous wait, in this project: what blocks a turn first, then failures and notices, then reviews and places to go (→), then an edit of your focus; back after 2 min away, a card says how all the work stands and the next three things, and ]q goes to the first"),
-		row(":waits  :copen  <leader>pq", "the focus list: what to do next; it moves only when the hub does; <CR> goes to one, <C-d> dismisses a notice, a failure or a place to go, or reads a review"),
-		row(":waits!", "the waits list, oldest first"),
+		row("]q [q  :cn :cp", "next / previous wait in this project: a permission, a question or a failure, oldest first"),
+		row(":waits  :copen  <leader>pq", "what waits for you; <CR> goes to one, <C-d> dismisses a failure. The terminal title shows ◆ while something waits"),
 		row("<C-o>", "back to the buffer the window showed before"),
 		row("<CR>", "switch to the thread (threads list)"),
 		row("K", "the last reply of the thread on the row (threads list)"),
@@ -725,14 +711,9 @@ func (a *App) helpBuf() *Buffer {
 		row("<leader><leader>  <leader>pb", "pick a buffer"),
 		row("<leader>pt", "pick a thread, resolved ones too"),
 		row("<leader>pa", "pick an artifact; <CR> on a name in a chat opens it too"),
-		row("<leader>f  :focus", "your focus: what you work on now; it edits as any artifact"),
-		row(":focus off  :focus on", "set the focus aside and bring it back; the text stays"),
-		row(":diffsplit", "in the focus: the edit the attention agent suggests, beside it; do takes a change, :w saves"),
 		row("<leader>ps", "search every transcript"),
-		row("<leader>pm", "what happened in this project, newest first, also while the TUI was closed; it opens the thread"),
 		row("<leader>t", "threads list: goes to it, or opens it in a new column on the right; <CR> opens a thread in its place, and <C-o> brings the list back"),
 		row("<leader>c", "coordinator"),
-		row("<leader>nc  <leader>nh", "dismiss notifications, their history"),
 		row("<leader>a A x", "allow, allow always (what the card names), deny a permission; x also skips a question"),
 		row("2<CR>", "in the prompt under a question with options: answer with option 2"),
 		{},
@@ -751,7 +732,7 @@ func (a *App) helpBuf() *Buffer {
 		row(":vsplit :split [name]", "split with a buffer"),
 		row(":threads", "threads pane, as <leader>t"),
 		row(":artifacts", "pick an artifact; <CR> on ◇ in a chat opens it too"),
-		row(":messages", "notice history"),
+		row(":messages  <leader>nh", "what the command line said, and what waited for you"),
 		row(":hub restart", "restart the hub on this neoharness; after an update it does so on its own once no turn runs"),
 		row(":image [file]", "put the clipboard's picture, or a file's, in the prompt as [image 1]; it goes with the message"),
 		row(":recap", "show the recap of this chat again, even after you closed it"),
@@ -767,11 +748,10 @@ func (a *App) helpBuf() *Buffer {
 		row("neoharness.o.equalalways", "on: a split or a close makes the windows the same size"),
 		row("neoharness.o.compactwarn", "past this context %, the status line says /compact; 0 never"),
 		row("neoharness.keymap.set / del", "n x i maps: keys, an ex command (:threads<CR>), a function"),
-		row("<Plug>(neoharness-…)", "threads grep yank dismiss coordinator: actions with no ex command"),
+		row("<Plug>(neoharness-…)", "threads grep waits yank todo coordinator: actions with no ex command"),
 		row("neoharness.hl", "a color: Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code …; ctermfg for 256 colors"),
 		row("neoharness.cmd", "run a command"),
 		row("require(\"neoharness\").setup", "hub settings; coordinator = and threads = name agents of require(\"neoharness.agents\").setup"),
-		row("notify = \"coordinator\"", "in the hub setup: the coordinator decides what reaches you, not every thread"),
 		row("auto_compact = 90", "in the hub setup: past this context %, a session compacts before its next turn; 0 never"),
 		{},
 		sec("edit an artifact"),

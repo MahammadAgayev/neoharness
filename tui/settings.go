@@ -14,9 +14,6 @@ import (
 // require("neoharness.agents").setup.
 type HubSettings struct {
 	MCPPort int
-	// Notify is "coordinator" when the coordinator decides what reaches the
-	// person, or "threads" when every thread notifies them itself.
-	Notify string
 	// Coordinator names the entry of Agents that coordinators run, and
 	// Threads the one threads run; empty runs the coordinator's.
 	Coordinator, Threads string
@@ -33,12 +30,6 @@ type HubSettings struct {
 	NoTodos bool
 	// TextWidth is the widest column of reading text; 0 is the full width.
 	TextWidth int
-	// Attention names the agent that orders the waits list by the focus;
-	// empty, from attention = false, is none.
-	Attention string
-	// FocusEdit is what an edit of the focus the attention agent suggests
-	// does: ask, allow or off.
-	FocusEdit string
 }
 
 // AgentSettings configure one agent.
@@ -61,14 +52,11 @@ type AgentSettings struct {
 // global neoharness table nh, and require("neoharness.agents") the agents'.
 // require("neoharness.claude").setup(t) is agents.setup({ claude = t }), as
 // it was before there were agents. Each setup call sets only the keys it
-// names, so init.lua changes what defaults.lua set. set is nil in the TUI,
-// which reads none of it.
+// names, so init.lua changes what defaults.lua set.
 func setupModules(L *lua.LState, nh *lua.LTable, set func(module, key string, v lua.LValue)) {
 	setup := func(name string) *lua.LFunction {
 		return L.NewFunction(func(l *lua.LState) int {
-			if set != nil {
-				l.CheckTable(1).ForEach(func(k, v lua.LValue) { set(name, k.String(), v) })
-			}
+			l.CheckTable(1).ForEach(func(k, v lua.LValue) { set(name, k.String(), v) })
 			return 0
 		})
 	}
@@ -141,8 +129,6 @@ func ReadHubSettings(path string) (HubSettings, error) {
 			if n, ok := v.(lua.LNumber); ok {
 				s.MCPPort = int(n)
 			}
-		case "neoharness.notify":
-			s.Notify = text(v)
 		case "neoharness.coordinator":
 			s.Coordinator = text(v)
 		case "neoharness.threads":
@@ -155,13 +141,6 @@ func ReadHubSettings(path string) (HubSettings, error) {
 			}
 		case "neoharness.todos":
 			s.NoTodos = v == lua.LFalse
-		case "neoharness.focus_edit":
-			s.FocusEdit = text(v)
-		case "neoharness.attention":
-			s.Attention = ""
-			if v != lua.LFalse {
-				s.Attention = text(v)
-			}
 		case "neoharness.auto_compact":
 			if n, ok := v.(lua.LNumber); ok {
 				s.AutoCompact = int(n)
@@ -212,9 +191,6 @@ func (s HubSettings) Check() error {
 	if s.Threads != "" {
 		names = append(names, s.Threads)
 	}
-	if s.Attention != "" {
-		names = append(names, s.Attention)
-	}
 	for _, n := range names {
 		if _, ok := s.Agents[n]; !ok {
 			return fmt.Errorf("agent %q is not in require(\"neoharness.agents\").setup", n)
@@ -224,11 +200,6 @@ func (s HubSettings) Check() error {
 	case "", "compact", "ask", "off":
 	default:
 		return fmt.Errorf("reopen_compact is compact, ask or off, not %q", s.ReopenCompact)
-	}
-	switch s.FocusEdit {
-	case "", "ask", "allow", "off":
-	default:
-		return fmt.Errorf("focus_edit is ask, allow or off, not %q", s.FocusEdit)
 	}
 	if s.TextWidth < 0 {
 		return fmt.Errorf("textwidth is a column count, 0 for the full width, not %d", s.TextWidth)

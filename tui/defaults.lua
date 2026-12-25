@@ -16,14 +16,11 @@ neoharness.o.compactwarn = 80   -- past this context %, the status line says /co
 -- The hub. Its settings take effect when it starts.
 require("neoharness").setup({
   mcp_port = 47821,              -- remote hosts reach the hub through a tunnel on it
-  notify = "threads",            -- every thread notifies you; "coordinator": the coordinator decides
   reopen_compact = "ask",        -- the coordinator reopens a thread past compactwarn: "compact" first, "ask" you, or "off"
   auto_compact = 90,             -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                 -- the widest column of chats and artifacts; 0: the full width. :setlocal textwidth=<n> in a workspace
   todos = true,                  -- threads keep a task list, shown above the prompt and in the threads list; false: none
   coordinator = "claude",        -- the agent below that coordinators run
-  attention = "attention",       -- the agent that orders what waits for you by your focus, so ]q goes to the best next thing; false: none
-  focus_edit = "ask",            -- its edits of your focus, such as striking a done line: "ask" you, "allow" (saved at once), or "off"
   -- threads = "claude",         -- the threads' agent; left out: the coordinator's
 })
 
@@ -38,8 +35,6 @@ require("neoharness.agents").setup({
     model = "claude-opus-5-5[1m]",
     context_window = 400000,     -- ctx % counts up to this, though the model takes more
   },
-  -- Orders the waits list: short turns with no tools, so a small model.
-  attention = { kind = "claude", model = "haiku" },
 })
 
 local map = neoharness.keymap.set
@@ -50,9 +45,7 @@ map("n", "<leader><leader>", ":ls<CR>")                -- buffers
 map("n", "<leader>pb", ":ls<CR>")
 map("n", "<leader>pt", "<Plug>(neoharness-threads)")       -- resolved ones too
 map("n", "<leader>pa", ":artifacts<CR>")
-map("n", "<leader>f", ":focus<CR>")                    -- what you work on now
-map("n", "<leader>pm", "<Plug>(neoharness-messages)")   -- notifications; a row opens its thread
-map("n", "<leader>pq", "<Plug>(neoharness-waits)")      -- the focus list: what to do next, in the attention agent's order
+map("n", "<leader>pq", "<Plug>(neoharness-waits)")      -- what waits for you
 map("n", "<leader>ps", "<Plug>(neoharness-grep)")      -- search every transcript
 
 -- Windows that are not pickers.
@@ -64,8 +57,7 @@ map("n", "<leader>a", ":allow<CR>")
 map("n", "<leader>A", ":always<CR>")
 map("n", "<leader>x", ":deny<CR>")
 
--- Notifications.
-map("n", "<leader>nc", "<Plug>(neoharness-dismiss)")
+-- Messages.
 map("n", "<leader>nh", ":messages<CR>")
 
 -- The system clipboard (OSC 52): the line, or the selection.

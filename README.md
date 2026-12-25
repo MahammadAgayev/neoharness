@@ -2,7 +2,7 @@
 
 neoharness is an engineering tool for working with coding agents, inspired from noevim. It's simply an agent multiplexer with cherries on top.
 
-The idea is to keep "human attention" on the most important next thing so our minds are easier.
+It runs in a project, as Claude Code does: open it in a folder, and it shows the sessions of that folder.
 
 ## Terminal UI
 
@@ -11,8 +11,8 @@ The idea is to keep "human attention" on the most important next thing so our mi
 ## Three concepts
 
 - **Project**: a git checkout or a folder. It can have a coordinator: a
-  Claude session that splits your
-  request into threads, and sends them corrections and your answers.
+  Claude session that splits your request into threads, and sends them
+  corrections and your answers.
 - **Thread**: a separate Claude session that does one task, in a local
   folder or on another machine over ssh. The threads pane shows each thread
   and its state (running, waiting on you, idle). You can open any thread and
@@ -24,7 +24,9 @@ The idea is to keep "human attention" on the most important next thing so our mi
 
 Also:
 
-- Permission requests and questions show as cards, and come to you at once.
+- Permission requests and questions show as cards. The command line counts
+  what waits for you, `◆ 2 waiting`, and the terminal title shows `◆`. `]q`
+  goes to the next one.
 - Normal Vim motions, operators, search, marks, macros, splits and `:`
   commands. Configuration is in `init.lua`.
 
@@ -34,28 +36,11 @@ run on when you close the TUI. `neoharness hub stop` stops it. Agents talk to
 it through an MCP server that it adds to each session, so you change nothing
 in your Claude setup.
 
-## Focus mode
-
-neoharness always keeps your next thing ready, in every workspace:
-
-- **The next list** holds what needs you: permissions and questions, failed
-  turns, threads with news to read, and places where the work waits for your
-  move, each with a short brief of what to do. When nothing waits, it still
-  names a place to go, such as a coordinator that needs the next task.
-- **`]q`** goes to the next item and `[q` to the previous one. `:waits`
-  shows the whole list.
-- **When you come back** after a break, a card says in one line how the work
-  stands and shows the next three things. One `]q` takes you to the first.
-- **Your focus** (`:focus`) is a short document of what you work on now. A
-  small agent orders the list by it, so what you put under Now comes first.
-  `attention = false` in `init.lua` turns that agent off.
-
 ## Download
 
 Every [release](https://github.com/MahammadAgayev/neoharness/releases) has
-the `neoharness` binary for macOS, Linux and Windows, and the macOS app for
-Apple silicon (`mac-arm64`) and Intel (`mac-x64`). You need `claude` on your
-PATH.
+the `neoharness` binary for macOS, Linux and Windows. You need `claude` on
+your PATH.
 
 1. Put the binary on your PATH, for example:
 
@@ -64,7 +49,7 @@ PATH.
    mkdir -p ~/.local/bin && mv neoharness-*/neoharness ~/.local/bin/
    ```
 
-   A binary you downloaded with a browser may need the same command:
+   A binary you downloaded with a browser may need this command:
    `xattr -d com.apple.quarantine ~/.local/bin/neoharness`.
 
 `checksums.txt` has the SHA-256 of each file.
@@ -109,8 +94,8 @@ threads". It opens the threads, and they show in the pane.
 ## Configure
 
 Every default key, color and setting is in
-[`defaults.lua`](tui/defaults.lua): the model, notifications, the
-context warning, the leader and all maps. To change one, copy its line to
+[`defaults.lua`](tui/defaults.lua): the model, the context
+warning, the leader and all maps. To change one, copy its line to
 `~/.neoharness/init.lua` and edit it. For example:
 
 ```lua
