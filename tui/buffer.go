@@ -57,7 +57,11 @@ const (
 )
 
 // toolCall is one tool call; failed holds why it failed or was denied.
-type toolCall struct{ tool, detail, id, failed string }
+// added, removed and rows describe its result.
+type toolCall struct {
+	tool, detail, id, failed string
+	added, removed, rows     int
+}
 
 // block is one logical piece of a transcript. It renders itself to lines and
 // caches them per width, so appending to a long transcript only renders the
@@ -525,6 +529,12 @@ func (b *Buffer) AddEvent(e model.Event) {
 			}
 		}
 		b.push(&block{kind: bTools, live: true, tools: []toolCall{{tool: e.Tool, detail: e.Detail, id: e.ID}}})
+	case model.EventToolDone:
+		if bl, k := b.toolByID(e.ID); bl != nil {
+			bl.tools[k].added, bl.tools[k].removed, bl.tools[k].rows = e.Added, e.Removed, e.Rows
+			bl.cache = nil
+			b.dirty = true
+		}
 	case model.EventTurnEnd:
 		// A question or permission card after the tool calls is the last
 		// block, so ending only the last one left the tools spinning.
@@ -740,19 +750,38 @@ func (bl *block) renderShell(w int, th *Theme, spin int) []Line {
 	return lines
 }
 
-// failTool marks the tool call with this ID as failed, newest first.
+// failTool marks the tool call with this ID as failed.
 func (b *Buffer) failTool(id, why string) {
+	if bl, k := b.toolByID(id); bl != nil {
+		bl.tools[k].failed = cmp.Or(why, "failed")
+		bl.cache = nil
+		b.dirty = true
+	}
+}
+
+// toolByID finds a tool call by its ID, newest first.
+func (b *Buffer) toolByID(id string) (*block, int) {
 	for i := len(b.blocks) - 1; i >= 0 && id != ""; i-- {
 		bl := b.blocks[i]
 		for k := range bl.tools {
 			if bl.tools[k].id == id {
-				bl.tools[k].failed = cmp.Or(why, "failed")
-				bl.cache = nil
-				b.dirty = true
-				return
+				return bl, k
 			}
 		}
 	}
+	return nil, 0
+}
+
+// changed is a tool call's lines as +12 −3, empty when it changed none.
+func changed(added, removed int) string {
+	var parts []string
+	if added > 0 {
+		parts = append(parts, "+"+strconv.Itoa(added))
+	}
+	if removed > 0 {
+		parts = append(parts, "−"+strconv.Itoa(removed))
+	}
+	return strings.Join(parts, " ")
 }
 
 func (bl *block) renderTools(w int, th *Theme, spin int) []Line {
@@ -762,15 +791,19 @@ func (bl *block) renderTools(w int, th *Theme, spin int) []Line {
 	if n == 1 {
 		count = "1 tool call"
 	}
-	failed := 0
+	failed, added, removed := 0, 0, 0
 	for _, t := range bl.tools {
 		if t.failed != "" {
 			failed++
 		}
+		added, removed = added+t.added, removed+t.removed
 	}
 	var mark []Span
+	if c := changed(added, removed); c != "" {
+		mark = []Span{{" · " + c, th.Fg3}}
+	}
 	if failed > 0 {
-		mark = []Span{{fmt.Sprintf(" · %d failed", failed), th.Alert}}
+		mark = append(mark, Span{fmt.Sprintf(" · %d failed", failed), th.Alert})
 	}
 	var head Line
 	switch {
@@ -795,10 +828,18 @@ func (bl *block) renderTools(w int, th *Theme, spin int) []Line {
 				// spell checker marks a word; plain where the terminal has no curl.
 				detail = detail.Underline(tcell.UnderlineStyleCurly, fgOf(th.Alert))
 			}
+			tail := changed(t.added, t.removed)
+			if tail == "" && t.rows > 0 {
+				tail = strconv.Itoa(t.rows) + " rows"
+			}
+			if tail != "" {
+				tail = "  " + tail
+			}
 			lines = append(lines, Line{Prefix: []Span{{"      ", th.Fg}}, Spans: []Span{
 				{shortTool(t.tool), th.Fg2},
-				{"  " + truncate(shortTools(t.detail), max(w-24, 10)), detail},
-			}})
+				{"  " + truncate(shortTools(t.detail), max(w-24-width(tail), 10)), detail},
+				{tail, th.Fg3},
+			}, Item: toolRow + t.id})
 			if t.failed != "" {
 				// The reason wraps, at most three rows: it says why.
 				why := truncate(strings.Join(strings.Fields(t.failed), " "), 3*max(w-12, 10))

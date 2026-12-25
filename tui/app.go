@@ -1112,6 +1112,10 @@ const queuedRow = "\x00queued"
 // todoRow is the Item of the rows of the todo list above the prompt.
 const todoRow = "\x00todo"
 
+// toolRow starts the Item of a tool call's row, then the call's ID: <CR> on
+// one opens its diff or output.
+const toolRow = "\x00tool"
+
 // recapRow is the Item of the recap's rows in the prompt dock.
 const recapRow = "\x00recap"
 
