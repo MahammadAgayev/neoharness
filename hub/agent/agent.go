@@ -44,6 +44,10 @@ const (
 	// KindBackground says how much work the agent runs in the background
 	// now, in Background: shells or subagents that go on after the turn.
 	KindBackground
+	// KindToolDone is a tool call's result: ID is the KindToolStart's,
+	// Output what it returned. A call that changed a file names it in File,
+	// with the change in Hunks.
+	KindToolDone
 )
 
 // The states of a todo item, for KindTodo.
@@ -72,6 +76,8 @@ func (k Kind) String() string {
 		return "text delta"
 	case KindBackground:
 		return "background"
+	case KindToolDone:
+		return "tool done"
 	}
 	return "unknown"
 }
@@ -93,10 +99,22 @@ type Event struct {
 	State string
 	// Background is the number of background tasks, for KindBackground.
 	Background int
+	// Output, File and Hunks are a tool's result, for KindToolDone.
+	Output string
+	File   string
+	Hunks  []Hunk
 	// Tokens is cumulative total tokens as last reported. Providers report this
 	// at unpredictable points and some only at the end, so it is monotonic
 	// rather than incremental: see Result.Tokens.
 	Tokens int
+}
+
+// Hunk is one changed part of a file, as in a unified diff. Lines start
+// with ' ', '-' or '+'. A start of 0 means the line number is not known.
+type Hunk struct {
+	OldStart, OldLines int
+	NewStart, NewLines int
+	Lines              []string
 }
 
 // Request is one agent invocation: one turn of a thread.

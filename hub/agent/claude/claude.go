@@ -7,6 +7,7 @@
 package claude
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -345,6 +346,9 @@ type accumulator struct {
 	// creates holds the TaskCreate calls waiting for the id their result
 	// gives the new item.
 	creates map[string]bool
+	// edits holds the input of Edit and Write calls until their result:
+	// a subagent's result has no patch, so the change comes from the input.
+	edits map[string]edit
 	// partial is the text so far of the message the model writes now.
 	partial string
 	// background is how many background tasks run now; turned says the
@@ -371,12 +375,8 @@ type wire struct {
 		Usage *usage `json:"usage"`
 	} `json:"message"`
 	// What a tool returned, as data, in a "user" record.
-	ToolUseResult struct {
-		Task *struct {
-			ID      string `json:"id"`
-			Subject string `json:"subject"`
-		} `json:"task"`
-	} `json:"tool_use_result"`
+	// Raw, as a failed call has a string here and others an object.
+	ToolUseResult json.RawMessage `json:"tool_use_result"`
 	// Terminal record.
 	Result  string `json:"result"`
 	IsError bool   `json:"is_error"`
@@ -487,6 +487,12 @@ func (a *accumulator) consume(line []byte) {
 					Tokens: a.tokens,
 				})
 				a.todo(c.Name, c.ID, c.Input)
+				if c.Name == "Edit" || c.Name == "Write" {
+					if a.edits == nil {
+						a.edits = map[string]edit{}
+					}
+					a.edits[c.ID] = edit{tool: c.Name, input: c.Input}
+				}
 			}
 		}
 		if len(prose) > 0 {
@@ -502,14 +508,28 @@ func (a *accumulator) consume(line []byte) {
 		if e.Message == nil {
 			return
 		}
+		var res toolUseResult
+		_ = json.Unmarshal(e.ToolUseResult, &res)
 		for _, c := range e.Message.Content {
-			if c.Type == "tool_result" && c.IsError {
-				a.emit(agent.Event{Kind: agent.KindToolFailed, ID: c.ToolUseID, Text: firstLine(resultText(c.Result))})
+			if c.Type != "tool_result" {
+				continue
 			}
-			if t := e.ToolUseResult.Task; c.Type == "tool_result" && a.creates[c.ToolUseID] && t != nil {
+			out := resultText(c.Result)
+			if c.IsError {
+				a.emit(agent.Event{Kind: agent.KindToolFailed, ID: c.ToolUseID, Text: firstLine(out)})
+			}
+			if t := res.Task; a.creates[c.ToolUseID] && t != nil {
 				delete(a.creates, c.ToolUseID)
 				a.emit(agent.Event{Kind: agent.KindTodo, ID: t.ID, Text: t.Subject, State: agent.TodoPending})
 			}
+			done := agent.Event{Kind: agent.KindToolDone, ID: c.ToolUseID, Output: out, Tokens: a.tokens}
+			if ed, ok := a.edits[c.ToolUseID]; ok {
+				delete(a.edits, c.ToolUseID)
+				if !c.IsError {
+					done.File, done.Hunks = ed.change(res)
+				}
+			}
+			a.emit(done)
 		}
 
 	case "result":
@@ -533,6 +553,65 @@ func (a *accumulator) consume(line []byte) {
 		a.emit(agent.Event{Kind: agent.KindTurnEnd, Tokens: a.tokens})
 	}
 	// Other "system" records are hooks and progress — machinery, not work.
+}
+
+type toolUseResult struct {
+	Task *struct {
+		ID      string `json:"id"`
+		Subject string `json:"subject"`
+	} `json:"task"`
+	FilePath string `json:"filePath"`
+	Patch    []struct {
+		OldStart int      `json:"oldStart"`
+		OldLines int      `json:"oldLines"`
+		NewStart int      `json:"newStart"`
+		NewLines int      `json:"newLines"`
+		Lines    []string `json:"lines"`
+	} `json:"structuredPatch"`
+}
+
+type edit struct {
+	tool  string
+	input json.RawMessage
+}
+
+// change is the file an Edit or Write changed and how. The result's patch
+// has line numbers; without one, the input gives the lines but no numbers,
+// and a Write shows as all added.
+func (ed edit) change(res toolUseResult) (string, []agent.Hunk) {
+	var in struct {
+		Path    string `json:"file_path"`
+		Old     string `json:"old_string"`
+		New     string `json:"new_string"`
+		Content string `json:"content"`
+	}
+	_ = json.Unmarshal(ed.input, &in)
+	file := cmp.Or(res.FilePath, in.Path)
+	if len(res.Patch) > 0 {
+		hunks := make([]agent.Hunk, len(res.Patch))
+		for i, p := range res.Patch {
+			hunks[i] = agent.Hunk{OldStart: p.OldStart, OldLines: p.OldLines, NewStart: p.NewStart, NewLines: p.NewLines, Lines: p.Lines}
+		}
+		return file, hunks
+	}
+	if ed.tool == "Write" {
+		lines := prefixed("+", in.Content)
+		return file, []agent.Hunk{{NewStart: 1, NewLines: len(lines), Lines: lines}}
+	}
+	old, new := prefixed("-", in.Old), prefixed("+", in.New)
+	return file, []agent.Hunk{{OldLines: len(old), NewLines: len(new), Lines: append(old, new...)}}
+}
+
+// prefixed splits text into lines, each with the mark in front.
+func prefixed(mark, text string) []string {
+	if text == "" {
+		return nil
+	}
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	for i := range lines {
+		lines[i] = mark + lines[i]
+	}
+	return lines
 }
 
 // todoStates are Claude's task states in the hub's terms.

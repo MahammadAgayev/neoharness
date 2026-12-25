@@ -78,11 +78,13 @@ func TestRealRunFixture(t *testing.T) {
 		t.Error("commands include doctor, a terminal-only command")
 	}
 
-	var tools, texts, turns int
+	var tools, texts, turns, results int
 	for _, e := range got {
 		switch e.Kind {
 		case agent.KindToolStart:
 			tools++
+		case agent.KindToolDone:
+			results++
 		case agent.KindAssistantText:
 			texts++
 		case agent.KindTurnEnd:
@@ -95,10 +97,13 @@ func TestRealRunFixture(t *testing.T) {
 	if turns != 1 {
 		t.Errorf("emitted %d turn events, want 1 — the result record ends the turn", turns)
 	}
-	// The six `system` and one `user` records are machinery and tool results;
-	// surfacing them is the firehose this design exists to avoid.
-	if texts+tools+turns != len(got) {
-		t.Errorf("emitted %d events, more than the %d accounted for", len(got), texts+tools+turns)
+	if results != 1 {
+		t.Errorf("emitted %d tool results, want 1", results)
+	}
+	// The six `system` records are machinery; surfacing them is the
+	// firehose this design exists to avoid.
+	if texts+tools+turns+results != len(got) {
+		t.Errorf("emitted %d events, more than the %d accounted for", len(got), texts+tools+turns+results)
 	}
 }
 
@@ -460,6 +465,7 @@ func TestFailedToolResultIsReported(t *testing.T) {
 		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu2","content":[{"type":"text","text":"ok"}]}]}}`,
 		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu3","is_error":true,"content":[{"type":"text","text":"no such file"}]}]}}`,
 	})
+	got = slices.DeleteFunc(got, func(e agent.Event) bool { return e.Kind == agent.KindToolDone })
 	if len(got) != 4 || got[0].ID != "tu1" {
 		t.Fatalf("events = %+v", got)
 	}
@@ -1013,5 +1019,60 @@ func TestAnIdleProcessWithBackgroundWorkStays(t *testing.T) {
 	p.pool.mu.Unlock()
 	if n != 1 {
 		t.Fatalf("%d idle sessions, want the one with background work kept", n)
+	}
+}
+
+// TestToolsRunFixture replays a recorded run (testdata/record-tools.sh): a
+// subagent writes and edits a file, then the main agent edits it and runs
+// Bash twice, once failing.
+func TestToolsRunFixture(t *testing.T) {
+	f, err := os.Open(filepath.Join("testdata", "tools-run.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	done := map[string]agent.Event{}
+	failed := map[string]string{}
+	acc := &accumulator{onEvent: func(e agent.Event) {
+		switch e.Kind {
+		case agent.KindToolDone:
+			done[e.ID] = e
+		case agent.KindToolFailed:
+			failed[e.ID] = e.Text
+		}
+	}}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for sc.Scan() {
+		acc.consume(sc.Bytes())
+	}
+	const file = "/tmp/nhtools/notes.md"
+	for _, c := range []struct {
+		name, id, output string
+		hunks            []agent.Hunk
+	}{
+		{"subagent Write", "toolu_01RVkkdkQLi8dzgNNK6pDtvW", "", []agent.Hunk{{NewStart: 1, NewLines: 3, Lines: []string{"+one", "+two", "+three"}}}},
+		{"subagent Edit, no patch in the stream", "toolu_01MzWRvQss26oA4QHY31LpGa", "", []agent.Hunk{{OldLines: 1, NewLines: 1, Lines: []string{"-two", "+TWO"}}}},
+		{"Edit", "toolu_01SuGvQzbG7b815Rc8fFE1N9", "", []agent.Hunk{{OldStart: 1, OldLines: 3, NewStart: 1, NewLines: 3, Lines: []string{" one", " TWO", "-three", "+THREE"}}}},
+		{"Bash", "toolu_01KYaAisrEbdktm2ccEiPd8J", "ONE\nTWO\nTHREE\n", nil},
+		{"failed Bash", "toolu_01MEQk8aZd1PcuxHrkjkLH9L", "Exit code 3\nfailing", nil},
+	} {
+		e, ok := done[c.id]
+		if !ok {
+			t.Errorf("%s: no tool done event", c.name)
+			continue
+		}
+		if c.output != "" && !strings.HasPrefix(e.Output, c.output) {
+			t.Errorf("%s: output %q, want it to start with %q", c.name, e.Output, c.output)
+		}
+		if c.hunks != nil && (e.File != file || !reflect.DeepEqual(e.Hunks, c.hunks)) {
+			t.Errorf("%s: file %q hunks %+v, want %q %+v", c.name, e.File, e.Hunks, file, c.hunks)
+		}
+		if c.hunks == nil && (e.File != "" || e.Hunks != nil) {
+			t.Errorf("%s: file %q hunks %+v, want none", c.name, e.File, e.Hunks)
+		}
+	}
+	if failed["toolu_01MEQk8aZd1PcuxHrkjkLH9L"] != "Exit code 3" {
+		t.Errorf("failed Bash mark = %q, want Exit code 3", failed["toolu_01MEQk8aZd1PcuxHrkjkLH9L"])
 	}
 }
