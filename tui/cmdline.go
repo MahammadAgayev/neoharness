@@ -28,7 +28,7 @@ type cmdline struct {
 }
 
 var commands = []string{
-	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "Git", "edit", "help", "hub", "image", "ls", "messages",
+	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "do", "Git", "edit", "help", "hub", "image", "ls", "messages",
 	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "setlocal", "split", "stop", "todo",
 	"vsplit", "waits", "wq",
 }
@@ -431,6 +431,8 @@ func (a *App) exec(line string) {
 		a.cur.Follow = true
 	case "cost":
 		a.showCost(arg(0) == "all")
+	case "do":
+		a.doCmd(args)
 	case "todo":
 		if needWorkspace() {
 			a.showTodo(arg(0))
@@ -705,6 +707,7 @@ func (a *App) helpBuf() *Buffer {
 		row(":image [file]", "put the clipboard's picture, or a file's, in the prompt as [image 1]; it goes with the message"),
 		row(":recap", "show the recap of this chat again, even after you closed it"),
 		row(":todo [name]", "the todo list this session, or another, keeps while it works; it follows the work, <C-o> goes back"),
+		row(":do <action> [k=v]", "run an action, as neoharness do from the shell; neoharness actions lists them"),
 		row(":cost  :cost all", "what this project, or every project, cost: by day, session and model; <CR> opens a session"),
 		row(":q  :qa", "close window, quit; the hub and its turns run on"),
 		row(":q!  :qa!", "quit and drop unsaved artifact changes"),
@@ -715,8 +718,11 @@ func (a *App) helpBuf() *Buffer {
 		row("neoharness.o.leader", "the leader, <Space> by default; it moves the default maps"),
 		row("neoharness.o.equalalways", "on: a split or a close makes the windows the same size"),
 		row("neoharness.o.compactwarn", "past this context %, the status line says /compact; 0 never"),
-		row("neoharness.keymap.set / del", "n x i maps: keys, an ex command (:sessions<CR>), a function"),
-		row("<Plug>(neoharness-…)", "sessions grep waits yank todo coordinator: actions with no ex command"),
+		row("neoharness.bind / unbind", "a key to an action (ui.sessions), keys, an ex command or a function; { mode, args, remap }"),
+		row("neoharness.action{}", "an action: name, title, args, run(ctx, args); where = \"tui\" runs it here, else in the hub"),
+		row("neoharness.call / on", "run an action; on session.state, session.waiting, turn.done, artifact.written (in the hub)"),
+		row("neoharness.ui.select", "the picker over a list; neoharness.notify says text"),
+		row("ui.*", "sessions sessions_all pick_session waits grep coordinator todo yank notify: actions in the TUI"),
 		row("neoharness.hl", "a color: Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code …; ctermfg for 256 colors"),
 		row("neoharness.cmd", "run a command"),
 		row("require(\"neoharness\").setup", "hub settings; coordinator = and sessions = name agents of require(\"neoharness.agents\").setup"),

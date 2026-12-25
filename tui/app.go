@@ -152,6 +152,10 @@ type App struct {
 	cfgCmds     []string
 	// cfgGone are the settings it sets that no longer exist.
 	cfgGone []string
+	// cfgKeymap says it used neoharness.keymap, the old name of bind.
+	cfgKeymap bool
+	// tuiActions are init.lua's actions with where = "tui".
+	tuiActions map[string]tuiAction
 	// imaps are the Insert maps; iheld and ikeys are the keys that wait for
 	// one, iflush is set while they go in as typed.
 	imaps    map[string]func(int)

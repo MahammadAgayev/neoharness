@@ -2708,8 +2708,14 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 	if fg, _, attrs := h.a.th.Accent.Decompose(); fg != tcell.GetColor("#ff0000") || attrs&tcell.AttrBold == 0 {
 		t.Fatal("neoharness.hl should set the theme color")
 	}
-	if !strings.Contains(h.a.notice, "only Normal, Visual and Insert maps") {
-		t.Fatalf("a Command-line map should give a notice, got %q", h.a.notice)
+	said := ""
+	for _, l := range h.a.messages {
+		for _, sp := range l.Spans {
+			said += sp.Text
+		}
+	}
+	if !strings.Contains(said, "only Normal, Visual and Insert maps") {
+		t.Fatalf("a Command-line map should give a message, got %q", said)
 	}
 	coord := h.a.cur
 	h.press(",", "s")

@@ -2,6 +2,7 @@ package tui
 
 import (
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/gdamore/tcell/v2"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -57,6 +59,10 @@ func (a *App) runConfig(src, name string, defaults bool) {
 		a.notify(fmt.Sprintf("%s: %v", name, err), a.th.Alert)
 	}
 	a.cfgLoading = false
+	if a.cfgKeymap {
+		a.notify(name+": neoharness.keymap.set is now neoharness.bind; it still works for now", a.th.Wait)
+		a.cfgKeymap = false
+	}
 	if len(a.cfgGone) > 0 {
 		slices.Sort(a.cfgGone)
 		a.notify(fmt.Sprintf("%s: neoharness no longer has %s; delete it there", name, strings.Join(a.cfgGone, ", ")), a.th.Wait)
@@ -97,21 +103,27 @@ func (a *App) luaAPI() {
 		}
 	})
 	// modes says which of Normal (with Visual) and Insert a map is for.
-	modes := func(l *lua.LState) (normal, insert bool) {
+	modeOf := func(v lua.LValue) (normal, insert bool) {
 		check := func(m string) {
 			normal = normal || m == "n" || m == "v" || m == "x" || m == ""
 			insert = insert || m == "i"
 		}
-		switch m := l.Get(1).(type) {
+		switch m := v.(type) {
 		case lua.LString:
 			check(string(m))
 		case *lua.LTable:
 			m.ForEach(func(_, v lua.LValue) { check(v.String()) })
 		}
 		if !normal && !insert {
-			a.notify(fmt.Sprintf("%s: only Normal, Visual and Insert maps work, not %q", a.cfgName, l.Get(1).String()), a.th.Wait)
+			a.notify(fmt.Sprintf("%s: only Normal, Visual and Insert maps work, not %q", a.cfgName, v.String()), a.th.Wait)
 		}
 		return normal, insert
+	}
+	modes := func(l *lua.LState) (normal, insert bool) {
+		if !a.cfgDefaults {
+			a.cfgKeymap = true
+		}
+		return modeOf(l.Get(1))
 	}
 	add := func(op mapOp, normal, insert bool) {
 		if !a.cfgDefaults {
@@ -158,6 +170,108 @@ func (a *App) luaAPI() {
 		add(mapOp{lhs: l.CheckString(2), del: true}, normal, insert)
 		return 0
 	}))
+	// bindOpts is bind's and unbind's { mode, args, remap }; mode is "n" when
+	// left out.
+	bindOpts := func(l *lua.LState, n int) (*lua.LTable, bool, bool) {
+		opts := l.OptTable(n, l.NewTable())
+		mode := opts.RawGetString("mode")
+		if mode == lua.LNil {
+			mode = lua.LString("n")
+		}
+		normal, insert := modeOf(mode)
+		return opts, normal, insert
+	}
+	L.SetField(nh, "bind", L.NewFunction(func(l *lua.LState) int {
+		opts, normal, insert := bindOpts(l, 3)
+		if !normal && !insert {
+			return 0
+		}
+		op := mapOp{lhs: l.CheckString(1), remap: lua.LVAsBool(opts.RawGetString("remap"))}
+		switch target := l.Get(2).(type) {
+		case *lua.LFunction:
+			op.fn = func(int) {
+				if err := L.CallByParam(lua.P{Fn: target, NRet: 0, Protect: true}); err != nil {
+					a.notify(err.Error(), a.th.Alert)
+				}
+			}
+		case lua.LString:
+			// An action has a dot in its name, or is init.lua's; anything
+			// else is keys or an ex command, as in keymap.set.
+			name := string(target)
+			if _, mine := a.tuiActions[name]; !mine && !strings.Contains(name, ".") || strings.ContainsAny(name, "<: ") {
+				op.rhs = name
+				break
+			}
+			args, _ := goValue(opts.RawGetString("args")).(map[string]any)
+			op.fn = func(int) {
+				if out, err := a.runAction(name, args); err != nil {
+					a.notify(err.Error(), a.th.Alert)
+				} else if out != nil {
+					b, _ := json.Marshal(out)
+					a.notify(string(b), a.th.Fg)
+				}
+			}
+		default:
+			l.ArgError(2, "an action name, keys, an ex command or a function")
+		}
+		add(op, normal, insert)
+		return 0
+	}))
+	L.SetField(nh, "unbind", L.NewFunction(func(l *lua.LState) int {
+		_, normal, insert := bindOpts(l, 2)
+		add(mapOp{lhs: l.CheckString(1), del: true}, normal, insert)
+		return 0
+	}))
+	L.SetField(nh, "action", L.NewFunction(func(l *lua.LState) int {
+		t := l.CheckTable(1)
+		// The hub runs the others; it read the same file.
+		if lua.LVAsString(t.RawGetString("where")) != "tui" {
+			return 0
+		}
+		act := tuiAction{Action: model.Action{Name: lua.LVAsString(t.RawGetString("name")),
+			Title: lua.LVAsString(t.RawGetString("title")), Where: "tui"}}
+		if act.Name == "" {
+			l.ArgError(1, "an action needs a name")
+		}
+		if args, ok := t.RawGetString("args").(*lua.LTable); ok {
+			act.Args = map[string]string{}
+			args.ForEach(func(k, v lua.LValue) { act.Args[k.String()] = v.String() })
+		}
+		fn, ok := t.RawGetString("run").(*lua.LFunction)
+		if !ok {
+			l.ArgError(1, "an action needs run = function(ctx, args) ... end")
+		}
+		act.fn = fn
+		if a.tuiActions == nil {
+			a.tuiActions = map[string]tuiAction{}
+		}
+		a.tuiActions[act.Name] = act
+		return 0
+	}))
+	L.SetField(nh, "call", L.NewFunction(func(l *lua.LState) int {
+		name := l.CheckString(1)
+		args, _ := goValue(l.OptTable(2, l.NewTable())).(map[string]any)
+		out, err := a.runAction(name, args)
+		if err != nil {
+			l.RaiseError("%s: %v", name, err)
+		}
+		l.Push(luaValue(l, out))
+		return 1
+	}))
+	notify := L.NewFunction(func(l *lua.LState) int {
+		a.notify(l.CheckString(1), a.th.Fg)
+		return 0
+	})
+	L.SetField(nh, "notify", notify)
+	ui := L.NewTable()
+	L.SetField(ui, "notify", notify)
+	L.SetField(ui, "select", L.NewFunction(a.luaSelect))
+	L.SetField(nh, "ui", ui)
+	// The hub runs these; here they do nothing.
+	hubOnly := L.NewFunction(func(*lua.LState) int { return 0 })
+	for _, k := range []string{"on", "system", "defer"} {
+		L.SetField(nh, k, hubOnly)
+	}
 	L.SetField(nh, "hl", L.NewFunction(func(l *lua.LState) int {
 		if err := a.setHighlight(l.CheckString(1), l.CheckTable(2)); err != nil {
 			a.notify(fmt.Sprintf("%s: %v", a.cfgName, err), a.th.Wait)
