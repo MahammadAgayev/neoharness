@@ -12,7 +12,6 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/hub/agent"
-	"github.com/MahammadAgayev/neoharness/hub/prompts"
 	"github.com/MahammadAgayev/neoharness/hub/workspace"
 )
 
@@ -644,7 +643,6 @@ func TestCloseDoesNotWaitForeverOnAStuckTurn(t *testing.T) {
 	defer func(d time.Duration) { closeWait = d }(closeWait)
 	closeWait = 100 * time.Millisecond
 	block := make(chan struct{})
-	defer close(block)
 	f := &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
 		<-block
 		return agent.Result{}
@@ -664,6 +662,9 @@ func TestCloseDoesNotWaitForeverOnAStuckTurn(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("Close still waits for the stuck turn")
 	}
+	// The turn must not write into the next test's home.
+	close(block)
+	h.Close()
 }
 
 func TestSubscribersSeeUpdates(t *testing.T) {
@@ -1547,16 +1548,16 @@ func TestTheSummarySaysTheCoordinatorsState(t *testing.T) {
 	}
 }
 
-func TestTheSummaryCountsNoticesAndSaysWhenTheWorkspaceWasLastUsed(t *testing.T) {
+func TestTheSummarySaysWhenTheWorkspaceWasLastUsed(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	before := time.Now().UTC()
-	if err := h.Notify("demo", model.Coordinator, "pick a phase", true); err != nil {
+	if err := h.Recap("demo", model.Coordinator, "picked a phase"); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range h.Workspaces() {
-		if s.Name == "demo" && (s.Notices != 1 || s.LastUsed.Before(before)) {
-			t.Fatalf("summary = %+v; one notice waits, and the workspace was used just now", s)
+		if s.Name == "demo" && s.LastUsed.Before(before) {
+			t.Fatalf("summary = %+v; the workspace was used just now", s)
 		}
 	}
 }
@@ -1751,7 +1752,7 @@ func TestStopClosesAWaitingQuestion(t *testing.T) {
 	if v := view(t, h, "demo", model.Coordinator); v.Waiting != "" || v.QuestionID != "" {
 		t.Fatalf("after stop: waiting %q, question %q", v.Waiting, v.QuestionID)
 	}
-	if w := needs(h.Waits()); len(w) != 0 {
+	if w := h.Waits(); len(w) != 0 {
 		t.Fatalf("waits = %+v", w)
 	}
 	evs, _ := h.Events("demo", model.Coordinator, 50)
@@ -1872,9 +1873,9 @@ func TestAWakeUpComesAfterTheComputerSleeps(t *testing.T) {
 	}
 }
 
-// TestARestartedSessionGetsTheCurrentPrompt: a workspace lives for long, so
-// after a restart its coordinator continues its conversation with the prompt
-// as it is now, here changed by the notify setting.
+// TestARestartedSessionGetsTheCurrentPrompt: a session lives for long, so
+// after a restart it continues its conversation with the prompt as it is
+// now, here changed by the todos setting.
 func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
@@ -1884,112 +1885,25 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "hello")
+	_ = h.OpenThread("demo", model.User, "api", "hello", "")
 	eventually(t, "the first turn", func() bool { return len(f.requests()) == 1 })
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", "api", model.StateIdle)
 	h.Close()
 
-	cfg.Notify = true
+	cfg.NoTodos = true
 	h2, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(h2.Close)
-	_ = h2.Send("demo", model.User, model.Coordinator, "again")
+	_ = h2.Send("demo", model.User, "api", "again")
 	eventually(t, "the turn after the restart", func() bool { return len(f.requests()) == 2 })
 	first, second := f.requests()[0], f.requests()[1]
 	if !second.Resume || second.Conversation != first.Conversation {
-		t.Fatalf("the restarted coordinator must continue its conversation: %+v / %+v", first, second)
+		t.Fatalf("the restarted session must continue its conversation: %+v / %+v", first, second)
 	}
-	if second.SystemPrompt == first.SystemPrompt || !strings.Contains(second.SystemPrompt, "when threads end a turn") {
-		t.Errorf("the restarted coordinator got the old prompt: %q", second.SystemPrompt)
-	}
-}
-
-// TestThreadTurnsWakeTheCoordinator: with Notify on, threads whose turns
-// bring news close together wake the coordinator once, and those turns do
-// not count toward the pause.
-func TestThreadTurnsWakeTheCoordinator(t *testing.T) {
-	defer func(d time.Duration) { reportDelay = d }(reportDelay)
-	reportDelay = 50 * time.Millisecond
-	f := &fake{}
-	f.script = func(ctx context.Context, req agent.Request) agent.Result {
-		return agent.Result{Text: "Ran the tests.", Tools: 1}
-	}
-	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }, Notify: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(h.Close)
-	pinned(t, h, "demo")
-	for _, n := range []string{"tests", "json"} {
-		if err := h.OpenThread("demo", model.Coordinator, n, "work", ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	reports := func() []agent.Request {
-		var out []agent.Request
-		for _, r := range f.requests() {
-			if strings.Contains(r.Prompt, "Message from threads") {
-				out = append(out, r)
-			}
-		}
-		return out
-	}
-	eventually(t, "the coordinator to hear of the threads", func() bool { return len(reports()) > 0 })
-	time.Sleep(4 * reportDelay)
-	rs := reports()
-	if len(rs) != 1 || !strings.Contains(rs[0].Prompt, "tests") || !strings.Contains(rs[0].Prompt, "json") {
-		t.Fatalf("report prompts = %d, want one about both threads: %+v", len(rs), rs)
-	}
-	if !strings.Contains(rs[0].SystemPrompt, "notify(") {
-		t.Fatal("the coordinator's prompt should tell it to notify")
-	}
-	h.mu.Lock()
-	turns := h.workspaces["demo"].threads[model.Coordinator].t.AgentTurns
-	h.mu.Unlock()
-	if turns != 0 {
-		t.Fatalf("agent turns = %d; reports must not count toward the pause", turns)
-	}
-}
-
-func TestThreadTurnsDoNotWakeTheCoordinatorWithoutNotify(t *testing.T) {
-	defer func(d time.Duration) { reportDelay = d }(reportDelay)
-	reportDelay = 10 * time.Millisecond
-	f := &fake{}
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "tests", "work", ""); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "tests", model.StateIdle)
-	time.Sleep(10 * reportDelay)
-	for _, r := range f.requests() {
-		if strings.Contains(r.Prompt, "Message from threads") {
-			t.Fatal("without Notify a thread's turn must not wake the coordinator")
-		}
-	}
-	if err := h.Notify("demo", model.Coordinator, "done", false); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestOnlyTheCoordinatorNotifies(t *testing.T) {
-	h := newHub(t, &fake{})
-	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "tests", "work", ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.Notify("demo", "tests", "hi", false); err == nil {
-		t.Fatal("a thread must not notify the person")
-	}
-	if err := h.Notify("demo", model.Coordinator, "tests are done", true); err != nil {
-		t.Fatal(err)
-	}
-	evs, _ := h.Events("demo", model.Coordinator, 1)
-	if len(evs) != 1 || evs[0].Kind != model.EventNotice || !evs[0].NeedsYou || evs[0].Text != "tests are done" {
-		t.Fatalf("last event = %+v", evs)
+	if second.SystemPrompt == first.SystemPrompt || strings.Contains(second.SystemPrompt, "task list") {
+		t.Errorf("the restarted session got the old prompt: %q", second.SystemPrompt)
 	}
 }
 
@@ -2295,7 +2209,7 @@ func workspaceView(t *testing.T, h *Hub, name string) model.WorkspaceView {
 }
 
 // hubMessage queues a message from the hub itself for the coordinator of
-// "demo", as a wake-up or a report does.
+// "demo", as a wake-up does.
 func hubMessage(h *Hub, from, text string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -2319,35 +2233,6 @@ func TestThreadsDoNotMessageTheCoordinator(t *testing.T) {
 	}
 	if err := h.Send("demo", "api", "docs", "I change README.md"); err != nil {
 		t.Fatalf("a thread messages a thread: %v", err)
-	}
-}
-
-// TestTurnsAboutThreadsStayOutOfTheCoordinatorChat: the hub wakes the
-// coordinator to manage; that turn says nothing in its chat, but what it
-// shows the person on purpose, as a notice, still shows.
-func TestTurnsAboutThreadsStayOutOfTheCoordinatorChat(t *testing.T) {
-	f := &fake{}
-	h := newHub(t, f)
-	f.script = func(ctx context.Context, req agent.Request) agent.Result {
-		if strings.Contains(req.Prompt, "has news") {
-			_ = h.Notify("demo", model.Coordinator, "tests are done", false)
-		}
-		return agent.Result{Text: "Nothing to tell."}
-	}
-	pinned(t, h, "demo")
-	hubMessage(h, reportFrom, prompts.Reports([]string{"tests"}))
-	eventually(t, "the report turn", func() bool { return len(f.requests()) == 1 })
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	evs, _ := h.Events("demo", model.Coordinator, 50)
-	if len(evs) != 1 || evs[0].Kind != model.EventNotice {
-		t.Fatalf("events = %+v, want only the notice", evs)
-	}
-	// The person's own turn shows as before.
-	_ = h.Send("demo", model.User, model.Coordinator, "status?")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	evs, _ = h.Events("demo", model.Coordinator, 50)
-	if !slices.ContainsFunc(evs, func(e model.Event) bool { return e.Kind == model.EventTurnEnd }) {
-		t.Fatalf("events = %+v, want the person's turn", evs)
 	}
 }
 
@@ -2625,20 +2510,6 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 	}
 }
 
-// newsHub is a hub whose coordinator hears of the threads' news at once.
-func newsHub(t *testing.T, f *fake, notify bool) *Hub {
-	t.Helper()
-	defer func(d time.Duration) { t.Cleanup(func() { reportDelay = d }) }(reportDelay)
-	reportDelay = 30 * time.Millisecond
-	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }, Notify: notify})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(h.Close)
-	return h
-}
-
 // newsScript is a thread that does what its message asks: talk, recap,
 // finish a todo item, write an artifact, fail, or run tools without a recap.
 func newsScript(h **Hub) func(ctx context.Context, req agent.Request) agent.Result {
@@ -2665,51 +2536,6 @@ func newsScript(h **Hub) func(ctx context.Context, req agent.Request) agent.Resu
 	}
 }
 
-func reportTurns(f *fake) []agent.Request {
-	var out []agent.Request
-	for _, r := range f.requests() {
-		if strings.Contains(r.Prompt, "Message from threads") {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// TestOnlyNewsWakesTheCoordinator: a turn that only talks is no progress; a
-// recap, a done todo item, an artifact or a failure is, and wakes the
-// coordinator with it on the board.
-func TestOnlyNewsWakesTheCoordinator(t *testing.T) {
-	f := &fake{}
-	var h *Hub
-	f.script = newsScript(&h)
-	h = newsHub(t, f, true)
-	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "chat", "just talk as chat", ""); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "chat", model.StateIdle)
-	time.Sleep(10 * reportDelay)
-	if rs := reportTurns(f); len(rs) != 0 {
-		t.Fatalf("a turn that only talked woke the coordinator: %q", rs[0].Prompt)
-	}
-	for _, c := range []struct{ name, brief, want string }{
-		{"rec", "please recap as rec", "- rec: idle. Recap: Cache added.\n  New: recap."},
-		{"todo", "please finish as todo", "- todo: idle. Tasks: 1/1 done.\n  New: done: Add the route."},
-		{"art", "please write as art", "- art: idle.\n  New: wrote plan."},
-		{"bad", "please fail as bad", "- bad: failed. Last turn failed: the agent failed: fake: crashed."},
-	} {
-		n := len(reportTurns(f))
-		if err := h.OpenThread("demo", model.Coordinator, c.name, c.brief, ""); err != nil {
-			t.Fatal(err)
-		}
-		eventually(t, c.name+" to wake the coordinator", func() bool { return len(reportTurns(f)) == n+1 })
-		if p := reportTurns(f)[n].Prompt; !strings.Contains(p, c.want) || !strings.Contains(p, c.name+" has news") {
-			t.Errorf("report = %q, want %q", p, c.want)
-		}
-		stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	}
-}
-
 // TestNewsShowsOnceAndARunWithoutARecapShowsItsReply: each piece of news is
 // on one board; a turn that ran tools and wrote no recap brings the start
 // of its reply, and one with a recap does not.
@@ -2717,17 +2543,13 @@ func TestNewsShowsOnceAndARunWithoutARecapShowsItsReply(t *testing.T) {
 	f := &fake{}
 	var h *Hub
 	f.script = newsScript(&h)
-	h = newsHub(t, f, false)
+	h = newHub(t, f)
 	pinned(t, h, "demo")
-	for _, c := range [][2]string{{"run", "please run as run"}, {"rec", "please recap as rec"}} {
+	for _, c := range [][2]string{{"run", "please run as run"}, {"rec", "please recap as rec"}, {"todo", "please finish as todo"}, {"art", "please write as art"}} {
 		if err := h.OpenThread("demo", model.Coordinator, c[0], c[1], ""); err != nil {
 			t.Fatal(err)
 		}
 		stateIs(t, h, "demo", c[0], model.StateIdle)
-	}
-	time.Sleep(5 * reportDelay)
-	if rs := reportTurns(f); len(rs) != 0 {
-		t.Fatal("without Notify news must not wake the coordinator")
 	}
 	board := func(msg string) string {
 		_ = h.Send("demo", model.User, model.Coordinator, msg)
@@ -2736,8 +2558,15 @@ func TestNewsShowsOnceAndARunWithoutARecapShowsItsReply(t *testing.T) {
 		return rs[len(rs)-1].Prompt
 	}
 	first := board("status?")
-	if !strings.Contains(first, "- run: idle.\n  New: reply: Moved the store.") || !strings.Contains(first, "- rec: idle. Recap: Cache added.\n  New: recap.\n") {
-		t.Fatalf("first board = %q", first)
+	for _, want := range []string{
+		"- run: idle.\n  New: reply: Moved the store.",
+		"- rec: idle. Recap: Cache added.\n  New: recap.\n",
+		"- todo: idle. Tasks: 1/1 done.\n  New: done: Add the route.",
+		"- art: idle.\n  New: wrote plan.",
+	} {
+		if !strings.Contains(first, want) {
+			t.Errorf("first board = %q, want %q", first, want)
+		}
 	}
 	if second := board("and now?"); strings.Contains(second, "New:") {
 		t.Fatalf("news came twice: %q", second)
@@ -2745,12 +2574,12 @@ func TestNewsShowsOnceAndARunWithoutARecapShowsItsReply(t *testing.T) {
 }
 
 // TestNewsOutlivesARestart: news the coordinator has not seen is saved with
-// the thread, and wakes the coordinator when the hub starts again.
+// the journal, and on its board after the hub starts again.
 func TestNewsOutlivesARestart(t *testing.T) {
 	f := &fake{}
 	var h *Hub
 	f.script = newsScript(&h)
-	h = newsHub(t, f, false)
+	h = newHub(t, f)
 	pinned(t, h, "demo")
 	if err := h.OpenThread("demo", model.Coordinator, "rec", "please recap as rec", ""); err != nil {
 		t.Fatal(err)
@@ -2758,13 +2587,14 @@ func TestNewsOutlivesARestart(t *testing.T) {
 	stateIs(t, h, "demo", "rec", model.StateIdle)
 	h.Close()
 	f2 := &fake{}
-	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f2 }, Notify: true})
+	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f2 }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	eventually(t, "the news to wake the coordinator", func() bool { return len(reportTurns(f2)) == 1 })
-	if p := reportTurns(f2)[0].Prompt; !strings.Contains(p, "New: recap.") {
+	_ = h2.Send("demo", model.User, model.Coordinator, "status?")
+	eventually(t, "the turn", func() bool { return len(f2.requests()) == 1 })
+	if p := f2.requests()[0].Prompt; !strings.Contains(p, "New: recap.") {
 		t.Fatalf("report after restart = %q", p)
 	}
 }
@@ -2793,8 +2623,7 @@ func bgFake(done chan struct{}) *fake {
 }
 
 // TestBackgroundWorkOutlivesTheTurn: a turn that leaves work running is not
-// done. Its turn end does not notify; the turn the agent starts when the
-// work ends does.
+// done until the turn the agent starts when the work ends.
 func TestBackgroundWorkOutlivesTheTurn(t *testing.T) {
 	done := make(chan struct{})
 	f := bgFake(done)
@@ -2804,8 +2633,8 @@ func TestBackgroundWorkOutlivesTheTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateBackground)
-	if v := view(t, h, "demo", "api"); v.Background != 1 || v.Level != model.LevelQuiet {
-		t.Fatalf("view %+v, want 1 in the background and nothing to notify", v)
+	if v := view(t, h, "demo", "api"); v.Background != 1 {
+		t.Fatalf("view %+v, want 1 in the background", v)
 	}
 	if s := h.Workspaces()[0]; s.Counts[model.StateBackground] != 1 {
 		t.Errorf("workspace counts %v", s.Counts)
@@ -2813,17 +2642,17 @@ func TestBackgroundWorkOutlivesTheTurn(t *testing.T) {
 	close(done)
 	stateIs(t, h, "demo", "api", model.StateIdle)
 	v := view(t, h, "demo", "api")
-	if v.Background != 0 || v.Level != model.LevelNotice || v.Reply != "the tests passed" {
-		t.Fatalf("view %+v, want a finished turn to notify", v)
+	if v.Background != 0 || v.Reply != "the tests passed" {
+		t.Fatalf("view %+v, want a finished turn", v)
 	}
 	evs, _ := h.Events("demo", "api", 0)
 	var got []string
 	for _, e := range evs {
 		if e.Kind == model.EventTurnEnd || e.Kind == model.EventText {
-			got = append(got, fmt.Sprintf("%s:%s:%d", e.Kind, e.Text, e.Level))
+			got = append(got, fmt.Sprintf("%s:%s:%d", e.Kind, e.Text, e.Background))
 		}
 	}
-	want := []string{"text:started:0", "turn::0", "text:the tests passed:0", "turn::2"}
+	want := []string{"text:started:0", "turn::1", "text:the tests passed:0", "turn::0"}
 	if !slices.Equal(got, want) {
 		t.Errorf("events %v, want %v", got, want)
 	}

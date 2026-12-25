@@ -93,17 +93,9 @@ UUID.
   turn that ran tools and wrote no recap, the start of its reply. The board
   shows what came after the workspace's `boardSeq` once, as a `New:` line
   under the thread, then moves `boardSeq` to the end; a restart keeps it.
-  With `notify = "coordinator"`, news also wakes the coordinator, 15
-  seconds later so that news close together makes one turn, and again when
-  the hub starts if news waits. A turn with no news wakes nothing. The
-  coordinator decides with `notify` what reaches the person; these turns do
-  not count toward the pause. With `notify = "threads"` (the default), only
-  the person's messages wake it, and its next board has the news.
+  Nothing wakes the coordinator for news: only the person's messages do.
 - The coordinator's chat is the person's. Threads cannot message the
-  coordinator; it learns of them from the board. A turn that only the hub's
-  report about threads starts is quiet: its message, reply, tool calls and
-  turn end stay out of the chat. A notice, a question or an error from it
-  still shows.
+  coordinator; it learns of them from the board.
 - Send now stops the running turn, so the queue goes in the next turn at
   once. Stop leaves the queue waiting: the thread is paused until the
   person writes or sends now. It closes a question of the turn: nothing
@@ -135,7 +127,7 @@ so no thread can act for another thread or another workspace.
 |---|---|
 | all sessions | `whoami`, `workspace_status`, `send_message` (to threads only), `ask`, `wake_me`, `write_artifact`, `read_artifact`, `recap` |
 | threads only | `read_thread` |
-| coordinator only | `open_thread`, `resolve_thread`, `notify` |
+| coordinator only | `open_thread`, `resolve_thread` |
 | internal | `permission_prompt` |
 
 The coordinator has no `read_thread`: it decides from the board, and asks a
@@ -164,118 +156,47 @@ usage.md). Which recap the person closed stays in the client.
 The transcript is what a session said and did; the journal is what
 happened to it that matters outside its chat (`hub/journal.go`). Each
 workspace has one, `journal.jsonl`, append-only. An entry is `{seq, at,
-thread, kind, id, text, tools, needsYou, level}`, and `seq` rises across
-the hub; `level` is the attention level, set once, as for events.
+thread, kind, id, text, tools}`, and `seq` rises across the hub.
 The kinds: `opened`, `started` (a turn), `turn` (it ended well: the reply's
 first line and how many tools it ran), `failed`, `recap`, `done` (a todo
-item), `artifact`, `asked`, `permission`, `decided`, `notice`, `paused`
+item), `artifact`, `asked`, `permission`, `decided`, `paused`
 (the queue waits for the person: after too many agent turns, a stop, or a
 full context), `resumed` (it goes on, or is empty), `wrote` (the person
-wrote to the session), `dismissed` (a skip, or `x` on a wait), `seen`,
-`resolved`, `reopened`.
+wrote to the session), `dismissed` (a skip, or a failure taken off
+the waits list), `resolved`, `reopened`.
 
-The journal is the only record of what waits on a session, why its queue
-holds, and when the person last saw it. The hub keeps a cache of it per
+The journal is the only record of what waits on a session and why its queue
+holds. The hub keeps a cache of it per
 session, built from the journal at start and changed by each new entry
 through the same function, so the thread's state, its view, the board and
 the waits list cannot disagree with it. `thread.json` keeps none of it.
 
-Nobody empties it; each reader keeps its place. The coordinator's board
-reads after `boardSeq` (in `workspace.json`), and the attention agent after
-the person last saw each session (`seen`). An entry goes once both have
-read it, or its session is gone, and it is 7 days old; a journal keeps at
-most 2000 entries. An entry that something open rests on, such as a
-question not answered yet or the last `seen`, stays however old. At start
-the hub moves what came before the journal into it once: the old
-`news.jsonl`, and the news, question, pause, notices, failure and seen time
-a `thread.json` kept. `GET
-/journal?limit=N` gives the newest N entries of every workspace, newest
-first, each with its `workspace`; the notifications list reads it.
+The coordinator's board reads what came after `boardSeq` (in
+`workspace.json`). An entry goes once it is 7 days old and, where the
+project has a coordinator, its board has read it; a journal keeps at most
+2000 entries. An entry that something open rests on, such as a question not
+answered yet, stays however old. At start the hub moves what came before the
+journal into it once: the old `news.jsonl`, and the news, question, pause
+and failure a `thread.json` kept.
 
-## Attention
+## What waits for the person
 
-The hub decides how much of the person's attention each event asks for,
-once, so every client draws the same thing. A client chooses how to
-draw a level, never which level an event has.
+The waits list is each pending permission, open question and failed last
+turn, in every workspace, oldest first (`hub/waits.go`). It comes from the
+journal: an entry opens a wait, and a later one closes it.
 
-| Level | Events |
-|---|---|
-| 0 quiet | text, tool calls, progress, messages, notes |
-| 1 ambient | a new artifact; a thread's turn end when `notify = "coordinator"` |
-| 2 notice | a turn end, unless it left work running in the background (then 0); a notice from the coordinator |
-| 3 needs you | a permission, a question, an error, a notice that needs the person |
+- A permission closes when it is `decided`, answered or not.
+- A question closes when the person writes or skips it.
+- A failure closes when a turn starts, or when the person dismisses it:
+  `DELETE /workspaces/{w}/threads/{t}/waits/{id}`. A permission or a question
+  is answered instead.
+- `resolved` closes everything.
 
-- Each event carries its `level`. A thread's view carries the highest level
-  still open on it: 3 while something waits on the person, else the highest
-  level 1 or 2 since it was last seen.
-- `POST /workspaces/{w}/threads/{t}/seen {at}` says the person saw the
-  thread. A client sends it after the thread was on screen, in a window in
-  front, for `model.SeenDwell` (2 s) without a break. It quiets levels 1 and
-  2 that came before `at`, in every client. It never clears level 3.
-- The waits list, a thread's level and its review come from the journal
-  (`needsOf`): an entry that needs the person opens a wait, and a later one
-  closes it. A permission closes when it is `decided`, answered or not. A
-  question closes when the person writes or skips it. A failure closes
-  when a turn starts, and a notice when the person writes to the
-  coordinator or dismisses it. A pause closes when the person writes or
-  sends now, or the queue is empty; `resolved` closes everything. `seen` marks
-  what came before it as read. At start the hub makes the journal agree
-  with the threads: a permission is `decided` as lost, since its turn died
-  with the hub.
-- The waits list is what needs the person in every workspace, in the order
-  to go through it: pending permissions and questions, which block a turn;
-  then failed turns and notices that need the person; then reviews; each
-  oldest first. A review (`kind: review`, `id: review`) is a resting thread
-  with unseen news at level 2, a turn end or a notice, and nothing else
-  waiting on it. It does not raise the thread to level 3, clients do not
-  count it as waiting, and seen or a dismiss takes it off.
-- A place to go (`kind: next`, `id: next`) is a thread, or a workspace's
-  coordinator, where the work waits for the person's move, with what to
-  do there as its text and brief. The attention agent names them; with no
-  other item, the hub puts the coordinator of the workspace whose journal
-  moved last, so the list is never empty while a workspace is open. One
-  on a thread that has a wait, or a resolved or deleted thread, is left
-  out. Clients do not count it as waiting. A dismiss drops it until the
-  agent's next order; the hub keeps them in memory only.
-- With an attention agent (`attention` in `setup()`), the hub orders the
-  list by it (`hub/next.go`). When the waits, an open thread's line on
-  the board (its todo progress aside), or the focus change, it waits
-  `AttentionDelay` (4 s) for the burst to end, then runs one turn: a new
-  conversation with `NoTools`, the focus unless it is set aside, the
-  waits numbered from 1, and every open thread as the coordinator's board
-  shows it, with the news since the person last saw each one. The reply is a JSON object,
-  `{"status": "...", "next": [{"i", "why", "brief"}, {"go", "why",
-  "brief"}]}`. An item is a wait by its number, or a place to go, `go`
-  naming it `"workspace · thread"` or `"workspace"` for its coordinator,
-  with a brief of what to do there. Ordered items come first, in its
-  order, with `why` and `brief`; the rest follow in the hub's order.
-  `status` is one line on how all the work stands, kept as one
-  `model.StatusLine` with one part; an older reply with a list of lines
-  keeps its first. The hub
-  keeps it as `model.Status`, `GET /status` returns it, and a `status`
-  update carries it when it changes. Clients show it when the person comes
-  back. A brief is kept while its
-  wait is the same, so the agent writes it once. Its own order changes
-  nothing it reads, so it does not wake itself. A failed turn or a reply
-  with no object keeps the order there was.
-- With a focus, and `focus_edit` not `off`, the reply may hold `"edit":
-  {"text", "why"}`: the whole focus as the agent would have it. Under
-  `ask` it is the focus's `suggestion`, and a wait of `kind: focus`, `id:
-  suggestion`, in `workspace: "~"` and `thread: "focus"`, after the
-  reviews. The person's save of the focus ends it; `DELETE
-  /workspaces/~/threads/focus/waits/suggestion`
-  dismisses it, and the same text is not suggested again. Under `allow` it
-  is saved at once as a version by `attention`. `GET /waits` returns it, and a `waits` update carries the whole
-  list each time it changes (no `waits` field is an empty list). An item
-  leaves only when it is resolved: a permission is answered, a question
-  answered or skipped, a turn stopped, a thread resolved or deleted, a
-  failed thread runs again, the person writes to the coordinator that sent
-  the notice. `DELETE /workspaces/{w}/threads/{t}/waits/{id}` dismisses a
-  notice, a failure or a place to go, or reads a review; a permission or a question is
-  answered instead.
-- Failures, notices, questions and seen times are in the journal, so the
-  list survives a restart. A pending permission does not: its turn ends
-  with the hub.
+`GET /waits` returns the list, and a `waits` update carries the whole list
+each time it changes (no `waits` field is an empty list). A client shows its
+own project's part. Failures and questions survive a restart, as the journal
+does. A permission does not, as its turn ends with the hub: at start the hub
+writes it as `decided`.
 
 ## Permissions
 
@@ -318,16 +239,7 @@ command.
 ~/.neoharness/workspaces/<workspace>/artifacts/<name>.md / .json   artifact text / metadata
 ~/.neoharness/workspaces/<workspace>/costs.jsonl                   one line per paid turn: when, thread, model, cost
 ~/.neoharness/workspaces/<workspace>/journal.jsonl                 the journal: what happened to its sessions
-~/.neoharness/artifacts/focus.md / .json                           the person's focus: text / metadata
-~/.neoharness/focus.json                                           the focus set aside, and the edit suggested to it
 ```
-
-The focus is the one document of the hub, in no workspace. The API reaches
-it as the artifact `focus` of the workspace `~`, which is no valid
-workspace name, so a client edits and merges it as any artifact. It reads
-as `model.FocusTemplate` at version 0 until the person saves it; nothing
-else can be written under `~`. Its summary carries `off`, which `POST /focus
-{off}` sets, and an update for it has `workspace: "~"`.
 
 `GET /cost?workspace=<name>` adds up what a workspace cost; with no name,
 every workspace. The totals per thread count every turn. The days, the

@@ -32,6 +32,17 @@ func TestThreadPromptAsksForATaskListOnlyWhenTodosAreOn(t *testing.T) {
 	}
 }
 
+func TestThreadPromptNamesACoordinatorOnlyWhenThereIsOne(t *testing.T) {
+	in := SessionInput{Workspace: "demo", Name: "api", Location: "/src"}
+	if got := Thread(in); strings.Contains(got, "coordinator") {
+		t.Errorf("no coordinator: %q", got)
+	}
+	in.Coordinator = true
+	if got := Thread(in); !strings.Contains(got, "cannot message the coordinator") {
+		t.Errorf("with a coordinator: %q", got)
+	}
+}
+
 func TestCompactPrompt(t *testing.T) {
 	if got := Compact(""); strings.Contains(got, "{{") || strings.Contains(got, "Focus on") {
 		t.Errorf("no focus: %q", got)
@@ -52,9 +63,6 @@ func TestTheBoardShowsTheRecapTasksAndNews(t *testing.T) {
 	}
 	if got := BoardLine(BoardThread{Name: "api", State: "idle", News: News{Reply: "Moved the store."}}); got != "- api: idle.\n  New: reply: Moved the store." {
 		t.Errorf("reply: %q", got)
-	}
-	if got := BoardLine(BoardThread{Name: "api", State: "idle", Recap: "Done", Reply: "Asked SQLite or Postgres"}); got != "- api: idle. Recap: Done. Last reply: Asked SQLite or Postgres." {
-		t.Errorf("last reply: %q", got)
 	}
 	if got := BoardLine(BoardThread{Name: "api", State: "idle", Recap: "Done"}); got != "- api: idle. Recap: Done." {
 		t.Errorf("no news: %q", got)

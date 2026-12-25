@@ -13,7 +13,7 @@ var streamEvery = 50 * time.Millisecond
 // streamText keeps the reply so far and sends the newest of it once per
 // streamEvery. Callers hold h.mu.
 func (h *Hub) streamText(ws *space, th *thread, text string) {
-	if th.quiet || th.deleted {
+	if th.deleted {
 		return
 	}
 	th.stream = text

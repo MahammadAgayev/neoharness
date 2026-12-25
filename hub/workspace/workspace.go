@@ -89,8 +89,7 @@ type Thread struct {
 	Token string `json:"token"`
 
 	Resolved bool `json:"resolved,omitempty"`
-	// Asking, AskedAt, Paused, Failed, FailedAt, Notices, SeenAt, Unseen
-	// and UnseenAt are what a thread kept before the journal held it; the
+	// Asking, AskedAt, Paused, Failed and FailedAt are what a thread kept before the journal held it; the
 	// hub only reads them, to move them to the journal.
 	Asking  string    `json:"asking,omitempty"`
 	AskedAt time.Time `json:"askedAt,omitzero"`
@@ -131,13 +130,9 @@ type Thread struct {
 	Edits map[string]Edit `json:"edits,omitempty"`
 	// Reply is the start of the last turn's reply, for the coordinator's
 	// board and the threads pane.
-	Reply    string      `json:"reply,omitempty"`
-	Failed   string      `json:"failed,omitempty"`
-	FailedAt time.Time   `json:"failedAt,omitzero"`
-	Notices  []Notice    `json:"notices,omitempty"`
-	SeenAt   time.Time   `json:"seenAt,omitzero"`
-	Unseen   model.Level `json:"unseen,omitempty"`
-	UnseenAt time.Time   `json:"unseenAt,omitzero"`
+	Reply    string    `json:"reply,omitempty"`
+	Failed   string    `json:"failed,omitempty"`
+	FailedAt time.Time `json:"failedAt,omitzero"`
 	// News is what changed since the coordinator's last board; nil when
 	// nothing did.
 	News *News `json:"news,omitempty"`
@@ -150,14 +145,6 @@ type Thread struct {
 	Since     time.Time `json:"since"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
-}
-
-// Notice is a notice that waited for the person, as a thread kept it
-// before the journal.
-type Notice struct {
-	ID   string    `json:"id"`
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
 }
 
 // News is what a thread kept for the coordinator's next board before the
@@ -227,10 +214,6 @@ func ThreadDir(workspace, thread string) string {
 }
 
 func artifactDir(workspace string) string {
-	if workspace == model.HubScope {
-		// Beside the workspaces, not among them.
-		return filepath.Join(filepath.Dir(Root()), "artifacts")
-	}
 	return filepath.Join(Dir(workspace), "artifacts")
 }
 
@@ -603,31 +586,4 @@ func writeFile(path string, data []byte, mode os.FileMode) error {
 		return err
 	}
 	return os.Rename(name, path)
-}
-
-// Focus is the state of the person's focus beside its text: set aside, and
-// the edit the attention agent suggests.
-type Focus struct {
-	Off        bool              `json:"off,omitempty"`
-	Suggestion *model.Suggestion `json:"suggestion,omitempty"`
-	// Dismissed is the text of the edit the person dismissed last, so the
-	// agent's next turn does not suggest it again.
-	Dismissed string `json:"dismissed,omitempty"`
-}
-
-func focusFile() string { return filepath.Join(filepath.Dir(Root()), "focus.json") }
-
-// LoadFocus reads the focus state; none is the zero Focus.
-func LoadFocus() Focus {
-	var f Focus
-	_ = readJSON(focusFile(), &f)
-	return f
-}
-
-// SaveFocus writes the focus state.
-func SaveFocus(f Focus) error {
-	if err := os.MkdirAll(filepath.Dir(focusFile()), 0o755); err != nil {
-		return err
-	}
-	return writeJSON(focusFile(), f, 0o644)
 }

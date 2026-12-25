@@ -133,8 +133,7 @@ func TestUnknownTokenIsRejected(t *testing.T) {
 func TestCoordinatorOpensThreadsAndThreadsCannot(t *testing.T) {
 	h, srv := setup(t)
 	coord := connect(t, srv, token(t, model.Coordinator))
-	// notify too, so a coordinator can reach the person in any notify mode.
-	if names := toolNames(t, coord); !slices.Contains(names, "open_thread") || !slices.Contains(names, "resolve_thread") || !slices.Contains(names, "notify") {
+	if names := toolNames(t, coord); !slices.Contains(names, "open_thread") || !slices.Contains(names, "resolve_thread") {
 		t.Fatalf("coordinator tools = %v", names)
 	}
 	if out, isErr := call(t, coord, "open_thread", map[string]any{"name": "api-tests", "brief": "write tests"}); isErr {
@@ -146,7 +145,7 @@ func TestCoordinatorOpensThreadsAndThreadsCannot(t *testing.T) {
 
 	th := connect(t, srv, token(t, "api-tests"))
 	names := toolNames(t, th)
-	if slices.Contains(names, "open_thread") || slices.Contains(names, "resolve_thread") || slices.Contains(names, "notify") {
+	if slices.Contains(names, "open_thread") || slices.Contains(names, "resolve_thread") {
 		t.Fatalf("a thread must not get coordinator tools: %v", names)
 	}
 	out, _ := call(t, th, "whoami", nil)
@@ -337,15 +336,13 @@ func TestTheCoordinatorPromptNamesItsTools(t *testing.T) {
 	}
 	slices.Sort(want)
 	named := regexp.MustCompile("`([a-z_]+)\\(")
-	for _, notify := range []bool{false, true} {
-		var got []string
-		for _, m := range named.FindAllStringSubmatch(prompts.Coordinator(prompts.SessionInput{Notify: notify}), -1) {
-			got = append(got, m[1])
-		}
-		slices.Sort(got)
-		if got = slices.Compact(got); !slices.Equal(got, want) {
-			t.Errorf("notify=%v: the prompt names %v, the coordinator has %v", notify, got, want)
-		}
+	var got []string
+	for _, m := range named.FindAllStringSubmatch(prompts.Coordinator(prompts.SessionInput{}), -1) {
+		got = append(got, m[1])
+	}
+	slices.Sort(got)
+	if got = slices.Compact(got); !slices.Equal(got, want) {
+		t.Errorf("the prompt names %v, the coordinator has %v", got, want)
 	}
 }
 

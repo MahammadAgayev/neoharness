@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -240,16 +239,10 @@ func TestWaitsOverTheAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	openDemo(t, c)
-	if ws, err := c.Waits(); err != nil || len(ws) != 1 || ws[0].Kind != model.WaitNext {
+	if ws, err := c.Waits(); err != nil || len(ws) != 0 {
 		t.Fatalf("waits = %+v, %v", ws, err)
 	}
-	if s, err := c.Status(); err != nil || len(s.Lines) != 0 {
-		t.Fatalf("status without the attention agent = %+v, %v", s, err)
-	}
-	if es, err := c.Journal(5); err != nil || len(es) != 0 {
-		t.Fatalf("journal = %+v, %v", es, err)
-	}
-	if err := h.Notify("demo", model.Coordinator, "pick a database", true); err != nil {
+	if err := h.Ask("demo", model.Coordinator, "which database?", nil); err != nil {
 		t.Fatal(err)
 	}
 	timeout := time.After(3 * time.Second)
@@ -257,65 +250,23 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	for w.ID == "" {
 		select {
 		case u := <-updates:
-			if u.Kind == model.UpdateWaits && len(u.Waits) == 1 && u.Waits[0].Kind == model.WaitNotice {
+			if u.Kind == model.UpdateWaits && len(u.Waits) == 1 && u.Waits[0].Kind == model.WaitQuestion {
 				w = u.Waits[0]
 			}
 		case <-timeout:
 			t.Fatal("no waits update")
 		}
 	}
-	if ws, _ := c.Waits(); len(ws) != 1 || ws[0].ID != w.ID || ws[0].Kind != model.WaitNotice {
+	if ws, _ := c.Waits(); len(ws) != 1 || ws[0].ID != w.ID || ws[0].Kind != model.WaitQuestion {
 		t.Fatalf("waits = %+v", ws)
 	}
-	if err := c.Seen("demo", model.Coordinator, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if vs, _ := c.Threads("demo"); vs[0].SeenAt.IsZero() || vs[0].Level != model.LevelNeedsYou {
-		t.Fatalf("after seen = %+v", vs[0])
-	}
-	if err := c.Dismiss("demo", model.Coordinator, w.ID); err != nil {
-		t.Fatal(err)
-	}
 	if err := c.Dismiss("demo", model.Coordinator, w.ID); err == nil {
-		t.Fatal("dismissed twice")
+		t.Fatal("a question is answered, not dismissed")
 	}
-	if ws, _ := c.Waits(); len(ws) != 1 || ws[0].Kind != model.WaitNext {
-		t.Fatalf("waits after dismiss = %+v", ws)
-	}
-}
-
-// The focus is reached through the API as the artifact focus of ~, and
-// its suggested edit is dismissed as any wait.
-func TestTheFocusOverTheAPI(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("NEOHARNESS_HOME", home)
-	h, err := hub.New(hub.Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return echo{} }})
-	if err != nil {
+	if err := c.Send("demo", model.Coordinator, "SQLite"); err != nil {
 		t.Fatal(err)
 	}
-	defer h.Close()
-	sock := filepath.Join(home, "hub.sock")
-	ln, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := &http.Server{Handler: Handler(h, hubapi.Info{}, func() {})}
-	go srv.Serve(ln)
-	defer srv.Close()
-	c := hubapi.New(sock)
-	if a, text, err := c.Artifact(model.HubScope, model.FocusDoc); err != nil || a.Version != 0 || text != model.FocusTemplate {
-		t.Fatalf("focus = %+v %q %v", a, text, err)
-	}
-	if _, _, err := c.EditArtifact(model.HubScope, model.FocusDoc, "# Focus\n\n- one\n", model.FocusTemplate, 0, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.SetFocusOff(true); err != nil {
-		t.Fatal(err)
-	}
-	if a, _, _ := c.Artifact(model.HubScope, model.FocusDoc); !a.Off || a.Version != 1 {
-		t.Fatalf("focus = %+v", a)
-	}
-	if err := c.Dismiss(model.HubScope, model.FocusDoc, model.SuggestionID); err == nil || !strings.Contains(err.Error(), "nothing waits") {
-		t.Fatalf("err = %v, want the hub's own answer", err)
+	if ws, _ := c.Waits(); len(ws) != 0 {
+		t.Fatalf("waits after the answer = %+v", ws)
 	}
 }

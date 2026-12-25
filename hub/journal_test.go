@@ -14,60 +14,6 @@ import (
 	"github.com/MahammadAgayev/neoharness/hub/workspace"
 )
 
-// TestNewsIsReadByTheCoordinatorAndThePersonApart: one journal, two
-// readers. The coordinator's board takes a thread's news once; the
-// attention agent reads what the person has not seen, until they see the
-// thread.
-func TestNewsIsReadByTheCoordinatorAndThePersonApart(t *testing.T) {
-	f := &fake{}
-	var h *Hub
-	f.script = newsScript(&h)
-	attn := &fake{script: func(context.Context, agent.Request) agent.Result { return agent.Result{Text: `{"next":[]}`} }}
-	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{
-		Factory: func(name string, _ workspace.Workspace, _ workspace.Thread) agent.Agent {
-			if name == "attention" {
-				return attn
-			}
-			return f
-		},
-		Attention:      "attention",
-		AttentionDelay: 10 * time.Millisecond,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(h.Close)
-	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "rec", "please recap as rec", ""); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "rec", model.StateIdle)
-	_ = h.Send("demo", model.User, model.Coordinator, "status?")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-
-	last := func() string {
-		rs := attn.requests()
-		return rs[len(rs)-1].Prompt
-	}
-	h.mu.Lock()
-	h.wakeAttention()
-	h.mu.Unlock()
-	eventually(t, "the agent to read rec's news", func() bool {
-		return len(attn.requests()) > 0 && strings.Contains(last(), "- demo · rec: idle. Recap: Cache added.") && strings.Contains(last(), "\n  New: recap.")
-	})
-
-	_ = h.Seen("demo", "rec", time.Now())
-	n := len(attn.requests())
-	h.mu.Lock()
-	h.wakeAttention()
-	h.mu.Unlock()
-	eventually(t, "another turn", func() bool { return len(attn.requests()) > n })
-	if p := last(); !strings.Contains(p, "- demo · rec: idle. Recap: Cache added.") || strings.Contains(p, "New: recap") {
-		t.Fatalf("news the person saw is still new: %s", p)
-	}
-}
-
 // TestNewsLeftOnAThreadMovesToTheJournal: news a thread kept from before the
 // journal still reaches the coordinator.
 func TestNewsLeftOnAThreadMovesToTheJournal(t *testing.T) {
@@ -98,37 +44,43 @@ func TestNewsLeftOnAThreadMovesToTheJournal(t *testing.T) {
 	}
 }
 
-// TestRotateJournalDropsWhatBothHaveReadAndIsOld: an item goes when the
-// coordinator's board passed it, the person saw its thread or the thread is
-// gone, and it is older than journalKeep, unless what is open rests on it;
-// and the journal never holds more than journalMax.
-func TestRotateJournalDropsWhatBothHaveReadAndIsOld(t *testing.T) {
+// TestRotateJournalDropsWhatIsReadAndOld: an entry goes when it is read and
+// older than journalKeep, unless what is open rests on it; and the journal
+// never holds more than journalMax.
+func TestRotateJournalDropsWhatIsReadAndOld(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-journalKeep - time.Hour)
-	seen := map[string]time.Time{"a": now, "b": old.Add(-time.Hour)}
 	items := []model.JournalEntry{
-		{Seq: 1, At: old, Thread: "a", Kind: model.JournalRecap},    // read by both, old: goes
-		{Seq: 2, At: old, Thread: "b", Kind: model.JournalRecap},    // the person has not seen it: stays
-		{Seq: 3, At: old, Thread: "gone", Kind: model.JournalRecap}, // its thread is gone: goes
-		{Seq: 9, At: old, Thread: "a", Kind: model.JournalRecap},    // the board has not passed it: stays
-		{Seq: 4, At: now, Thread: "a", Kind: model.JournalArtifact}, // too new: stays
-		{Seq: 5, At: old, Thread: "a", Kind: model.JournalAsked},    // still open: stays
+		{Seq: 1, At: old, Kind: model.JournalRecap},    // read and old: goes
+		{Seq: 9, At: old, Kind: model.JournalRecap},    // the board has not passed it: stays
+		{Seq: 4, At: now, Kind: model.JournalArtifact}, // too new: stays
+		{Seq: 5, At: old, Kind: model.JournalAsked},    // still open: stays
 	}
 	live := map[int64]bool{5: true}
-	got := rotateJournal(items, 5, func(name string) (time.Time, bool) {
-		at, ok := seen[name]
-		return at, ok
-	}, live, now, 10)
 	var seqs []int64
-	for _, it := range got {
+	for _, it := range rotateJournal(items, 5, live, now, 10) {
 		seqs = append(seqs, it.Seq)
 	}
-	if !slices.Equal(seqs, []int64{2, 9, 4, 5}) {
+	if !slices.Equal(seqs, []int64{9, 4, 5}) {
 		t.Fatalf("kept %v", seqs)
 	}
-	got = rotateJournal(items, 0, func(string) (time.Time, bool) { return time.Time{}, true }, live, now, 2)
+	got := rotateJournal(items, 0, live, now, 2)
 	if len(got) != 2 || got[0].Seq != 4 || got[1].Seq != 5 {
 		t.Fatalf("the cap keeps the newest and the live: %+v", got)
+	}
+}
+
+// With no coordinator nobody reads the journal, so what is old goes.
+func TestTheJournalIsTrimmedWithNoCoordinator(t *testing.T) {
+	h := newHub(t, &fake{})
+	name := openFolder(t, h, t.TempDir())
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ws := h.workspaces[name]
+	h.note(ws, ws.threads[firstThread], model.JournalEntry{At: time.Now().Add(-journalKeep - time.Hour), Kind: model.JournalRecap})
+	h.rotateJournal(ws)
+	if len(ws.journal) != 0 {
+		t.Fatalf("journal = %+v", ws.journal)
 	}
 }
 
@@ -157,8 +109,6 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 	}
 	<-asked
 	stateIs(t, h, "demo", "api", model.StateIdle)
-	_ = h.Notify("demo", model.Coordinator, "pick a database", true)
-	_ = h.Seen("demo", "api", time.Now())
 	if err := h.Resolve("demo", model.User, "api"); err != nil {
 		t.Fatal(err)
 	}
@@ -170,11 +120,11 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 	for _, e := range es {
 		got = append(got, e.Thread+" "+e.Kind)
 	}
-	want := []string{"api opened", "api started", "api permission", "api decided", "api turn", "coordinator notice", "api seen", "api resolved"}
+	want := []string{"api opened", "api started", "api permission", "api decided", "api turn", "api resolved"}
 	if strings.Join(got, ", ") != strings.Join(want, ", ") {
 		t.Fatalf("journal = %v\nwant      %v", got, want)
 	}
-	if e := es[4]; e.Text != "Tests pass." || e.Tools != 1 || es[2].Text != "Bash: go test ./..." || !es[5].NeedsYou {
+	if e := es[4]; e.Text != "Tests pass." || e.Tools != 1 || es[2].Text != "Bash: go test ./..." {
 		t.Fatalf("entries = %+v", es)
 	}
 	for i := 1; i < len(es); i++ {
@@ -193,7 +143,7 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	h0.Close()
-	old := `{"seq":3,"at":"2026-11-17T15:00:04Z","thread":"run","kind":"reply","text":"Moved the store."}` + "\n"
+	old := `{"seq":3,"at":"` + time.Now().UTC().Format(time.RFC3339) + `","thread":"run","kind":"reply","text":"Moved the store."}` + "\n"
 	if err := os.WriteFile(filepath.Join(workspace.Dir("demo"), "news.jsonl"), []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -219,8 +169,8 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 	}
 }
 
-// TestWhatThreadsKeptBeforeTheJournalStillWaits: a question, a notice and
-// unseen news a thread kept from before the journal still wait after the
+// TestWhatThreadsKeptBeforeTheJournalStillWaits: a question and a
+// failure a thread kept from before the journal still wait after the
 // upgrade, once, and a permission does not outlive the hub.
 func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	h0 := newHub(t, &fake{})
@@ -244,12 +194,7 @@ func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 		}
 	}
 	edit("asks", func(th *workspace.Thread) { th.Asking, th.AskedAt = "which branch?", at })
-	edit(model.Coordinator, func(th *workspace.Thread) {
-		th.Notices = []workspace.Notice{{ID: "n1", Text: "approve the plan", At: at}}
-	})
-	edit("done", func(th *workspace.Thread) {
-		th.Unseen, th.UnseenAt, th.Reply = model.LevelNotice, at, "Moved the store."
-	})
+	edit("done", func(th *workspace.Thread) { th.Failed, th.FailedAt = "crashed", at.Add(time.Second) })
 
 	open := func() (*Hub, []string) {
 		h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return &fake{} }})
@@ -263,7 +208,7 @@ func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 		return h, got
 	}
 	h, got := open()
-	want := "asks question which branch?, coordinator notice approve the plan, done review Moved the store."
+	want := "asks question which branch?, done failed crashed"
 	if strings.Join(got, ", ") != want {
 		t.Fatalf("waits = %v\nwant    %s", got, want)
 	}
@@ -280,25 +225,8 @@ func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	}
 }
 
-// TestJournalMergesEveryWorkspaceNewestFirst: the hub-wide view of the
-// journals, for the notifications list, names each entry's workspace.
-func TestJournalMergesEveryWorkspaceNewestFirst(t *testing.T) {
-	h := newHub(t, &fake{})
-	pinned(t, h, "alpha")
-	pinned(t, h, "beta")
-	_ = h.Notify("alpha", model.Coordinator, "approve the plan", true)
-	_ = h.Notify("beta", model.Coordinator, "pick a database", true)
-	es := h.Journal(10)
-	if len(es) != 2 || es[0].Workspace != "beta" || es[0].Text != "pick a database" || es[1].Workspace != "alpha" {
-		t.Fatalf("journal = %+v", es)
-	}
-	if es := h.Journal(1); len(es) != 1 || es[0].Workspace != "beta" {
-		t.Fatalf("limit 1 = %+v", es)
-	}
-}
-
-// TestThreadStateComesBackFromTheJournalAlone: what a thread waits for, a
-// failure and when the person saw it are in the journal only, so a restart
+// TestThreadStateComesBackFromTheJournalAlone: what a thread waits for
+// and a failure are in the journal only, so a restart
 // brings them back from it, and the thread's own file keeps none of them.
 func TestThreadStateComesBackFromTheJournalAlone(t *testing.T) {
 	f := &fake{}
@@ -323,14 +251,12 @@ func TestThreadStateComesBackFromTheJournalAlone(t *testing.T) {
 	stateIs(t, h, "demo", "loop", model.StateWaiting)
 	_ = h.Send("demo", model.User, "fails", "break")
 	stateIs(t, h, "demo", "fails", model.StateFailed)
-	seen := time.Now().Add(-time.Minute).UTC().Truncate(time.Millisecond)
-	_ = h.Seen("demo", "fails", seen)
 	qid := view(t, h, "demo", "asks").QuestionID
 	h.Close()
 
 	ts, _ := workspace.Threads("demo")
 	for _, th := range ts {
-		if th.Asking != "" || th.Paused || th.Failed != "" || len(th.Notices) > 0 || !th.SeenAt.IsZero() {
+		if th.Asking != "" || th.Paused || th.Failed != "" {
 			t.Fatalf("%s keeps state outside the journal: %+v", th.Name, th)
 		}
 	}
@@ -345,8 +271,8 @@ func TestThreadStateComesBackFromTheJournalAlone(t *testing.T) {
 	if v := view(t, h2, "demo", "loop"); v.State != model.StateWaiting || v.Waiting != "paused" || v.Queued != 1 {
 		t.Fatalf("loop = %s %q, %d queued; want paused with 1", v.State, v.Waiting, v.Queued)
 	}
-	if v := view(t, h2, "demo", "fails"); v.State != model.StateFailed || !v.SeenAt.Equal(seen) {
-		t.Fatalf("fails = %s seen %v, want failed and seen %v", v.State, v.SeenAt, seen)
+	if v := view(t, h2, "demo", "fails"); v.State != model.StateFailed {
+		t.Fatalf("fails = %s, want failed", v.State)
 	}
 	// The pause still holds what others send, until the person writes.
 	_ = h2.Send("demo", model.Coordinator, "loop", "ping")
@@ -367,12 +293,12 @@ func TestAReopenedThreadDoesNotShowItsOldFailure(t *testing.T) {
 	stateIs(t, h, "demo", "api", model.StateFailed)
 	_ = h.Resolve("demo", model.User, "api")
 	_ = h.Reopen("demo", "api")
-	if v := view(t, h, "demo", "api"); v.State != model.StateIdle || len(needs(h.Waits())) != 0 {
+	if v := view(t, h, "demo", "api"); v.State != model.StateIdle || len(h.Waits()) != 0 {
 		t.Fatalf("reopened = %s, waits %+v", v.State, h.Waits())
 	}
 }
 
-// TestRotationKeepsWhatStillWaits: an old question the person saw but did
+// TestRotationKeepsWhatStillWaits: an old question the person did
 // not answer is not dropped with the read entries around it.
 func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	h := newHub(t, &fake{})
@@ -383,7 +309,6 @@ func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	ws := h.workspaces["demo"]
 	h.note(ws, ws.threads["asks"], model.JournalEntry{At: old, Kind: model.JournalAsked, ID: "q1", Text: "which branch?"})
 	h.mu.Unlock()
-	_ = h.Seen("demo", "asks", time.Now())
 	h.mu.Lock()
 	h.boardRead(ws)
 	h.rotateJournal(ws)

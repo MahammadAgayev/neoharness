@@ -80,15 +80,6 @@ type (
 		Decision model.Decision `json:"decision"`
 		Message  string         `json:"message,omitempty"`
 	}
-	// Seen says when the person saw a thread: on screen, in a window in
-	// front, for model.SeenDwell.
-	Seen struct {
-		At time.Time `json:"at"`
-	}
-	// FocusOff sets the focus aside (:focus off) or brings it back.
-	FocusOff struct {
-		Off bool `json:"off"`
-	}
 	Error struct {
 		Error string `json:"error"`
 	}
@@ -247,33 +238,9 @@ func (c *Client) Answer(workspace, thread, id string, d model.Decision, msg stri
 	return c.do("POST", threadPath(workspace, thread)+"/answer", Answer{ID: id, Decision: d, Message: msg}, nil)
 }
 
-// Waits is what needs the person in every workspace, oldest first.
-// SetFocusOff sets the focus aside, or brings it back. The focus itself is
-// the artifact model.FocusDoc in model.HubScope.
-func (c *Client) SetFocusOff(off bool) error {
-	return c.do("POST", "/focus", FocusOff{Off: off}, nil)
-}
-
 func (c *Client) Waits() ([]model.Wait, error) {
 	var ws []model.Wait
 	return ws, c.do("GET", "/waits", nil, &ws)
-}
-
-// Status is how all the work stands, as the attention agent last wrote it.
-func (c *Client) Status() (model.Status, error) {
-	var s model.Status
-	return s, c.do("GET", "/status", nil, &s)
-}
-
-// Journal is the newest limit entries of every workspace's journal, newest
-// first.
-func (c *Client) Journal(limit int) ([]model.JournalEntry, error) {
-	var es []model.JournalEntry
-	return es, c.do("GET", fmt.Sprintf("/journal?limit=%d", limit), nil, &es)
-}
-
-func (c *Client) Seen(workspace, thread string, at time.Time) error {
-	return c.do("POST", threadPath(workspace, thread)+"/seen", Seen{At: at}, nil)
 }
 
 // Dismiss takes a notice or a failure off the waits list.

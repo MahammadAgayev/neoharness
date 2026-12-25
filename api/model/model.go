@@ -144,7 +144,7 @@ const (
 	// EventArtifact is a document the thread wrote: Detail is its name, Text
 	// its title.
 	EventArtifact EventKind = "artifact"
-	// EventNotice is what the coordinator told the person with notify;
+	// EventNotice is what a coordinator told the person with notify, in an old transcript;
 	// NeedsYou says the person must act.
 	EventNotice EventKind = "notice"
 	// EventTakeBack takes the person's last message, Text, off the screen:
@@ -171,32 +171,7 @@ type Event struct {
 	NeedsYou bool `json:"needsYou,omitempty"`
 	// Options are the choices of a question.
 	Options []string `json:"options,omitempty"`
-	// Level is how much of the person's attention the event asks for. The
-	// hub sets it once, so every client draws the same thing.
-	Level Level `json:"level,omitempty"`
 }
-
-// Level is a step of the attention ladder. A client chooses how to draw a
-// level, never which level an event has.
-type Level int
-
-const (
-	// LevelQuiet is the work itself: text, tool calls, progress.
-	LevelQuiet Level = iota
-	// LevelAmbient changes in place: a new artifact, a thread's turn end
-	// when the coordinator decides what reaches the person.
-	LevelAmbient
-	// LevelNotice may show a short notice, but never while the person types.
-	LevelNotice
-	// LevelNeedsYou waits for the person: a permission, a question, a
-	// failure, a notice that needs them. Being seen does not clear it.
-	LevelNeedsYou
-)
-
-// SeenDwell is how long a thread must be on screen, in a window in front,
-// before a client says it was seen. A glance while moving past is not
-// reading.
-const SeenDwell = 2 * time.Second
 
 // WaitKind says what a wait is and how it is resolved.
 type WaitKind string
@@ -209,38 +184,10 @@ const (
 	// WaitFailed is a turn that failed; it goes when the thread runs again
 	// or the person dismisses it.
 	WaitFailed WaitKind = "failed"
-	// WaitNotice is a notice that needs the person; it goes when they write
-	// to the session or dismiss it.
-	WaitNotice WaitKind = "notice"
-	// WaitReview is news the person has not read: a turn that ended or a
-	// notice. It blocks nothing, so it is not counted as waiting; it goes
-	// when they read the thread or dismiss it.
-	WaitReview WaitKind = "review"
-	// WaitFocus is an edit of the focus the attention agent suggests. It is
-	// in model.HubScope, its thread is model.FocusDoc, it blocks nothing, and goes when the
-	// person saves the focus or dismisses it.
-	WaitFocus WaitKind = "focus"
-	// WaitNext is a place the attention agent says to go next: a thread, or
-	// a workspace's coordinator, with what to do there. Nothing blocks on
-	// it, so it is not counted as waiting. It goes at the agent's next order,
-	// or when the person dismisses it. With nothing else in the list, the
-	// hub puts the coordinator of the workspace that moved last.
-	WaitNext WaitKind = "next"
-)
-
-// ReviewID names a thread's review in the waits list; a thread has at most
-// one. SuggestionID names the focus's suggested edit; there is at most one.
-// NextID names a place to go next; a thread has at most one.
-const (
-	ReviewID     = "review"
-	SuggestionID = "suggestion"
-	NextID       = "next"
 )
 
 // Wait is one item of the waits list: something that needs the person, in
-// any workspace. ID names it to Answer or Dismiss. The list is in the order
-// to go through it: what blocks a turn, then failures and notices, then
-// reviews, each oldest first.
+// any workspace. ID names it to Answer or Dismiss. The list is oldest first.
 type Wait struct {
 	Workspace string    `json:"workspace"`
 	Thread    string    `json:"thread"`
@@ -248,32 +195,12 @@ type Wait struct {
 	ID        string    `json:"id"`
 	Text      string    `json:"text"`
 	Since     time.Time `json:"since"`
-	// Why says in a few words why the attention agent put it where it is,
-	// and Brief what it asks and what to do, in two short sentences. Empty
-	// without the agent.
-	Why   string `json:"why,omitempty"`
-	Brief string `json:"brief,omitempty"`
-}
-
-// Status is how all the work stands, in every workspace, as the attention
-// agent last wrote it: a few short lines, for the person to read when they
-// come back.
-type Status struct {
-	Lines []StatusLine `json:"lines,omitempty"`
-	At    time.Time    `json:"at,omitzero"`
-}
-
-// StatusLine is the work of one workspace, or of one goal across them:
-// Where names it, and Parts say what moved, what is stuck and what runs.
-type StatusLine struct {
-	Where string   `json:"where,omitempty"`
-	Parts []string `json:"parts"`
 }
 
 // JournalEntry is one fact of a workspace's journal: what happened to a
 // session that matters outside its chat. Kind says what; ID names the
-// permission, question or notice it is about; Tools counts a turn's tool
-// calls; Level is the attention it asks for, as the hub set it once. Seq
+// permission or question it is about; Tools counts a turn's tool
+// calls. Seq
 // rises across the hub. Workspace is set when it leaves the hub.
 type JournalEntry struct {
 	Seq       int64     `json:"seq"`
@@ -284,8 +211,6 @@ type JournalEntry struct {
 	ID        string    `json:"id,omitempty"`
 	Text      string    `json:"text,omitempty"`
 	Tools     int       `json:"tools,omitempty"`
-	NeedsYou  bool      `json:"needsYou,omitempty"`
-	Level     Level     `json:"level,omitempty"`
 	// Options are the choices of a question.
 	Options []string `json:"options,omitempty"`
 }
@@ -303,34 +228,12 @@ const (
 	JournalPaused     = "paused"  // the queue waits for the person: Text says why
 	JournalResumed    = "resumed" // the queue goes on, or is empty
 	JournalPermission = "permission"
-	JournalDecided    = "decided" // a permission's answer
-	JournalNotice     = "notice"
+	JournalDecided    = "decided"   // a permission's answer
 	JournalWrote      = "wrote"     // the person wrote to the session
-	JournalDismissed  = "dismissed" // the person skipped a question, or dismissed a notice, a failure or news
-	JournalSeen       = "seen"
+	JournalDismissed  = "dismissed" // the person skipped a question, or dismissed a failure
 	JournalResolved   = "resolved"
 	JournalReopened   = "reopened"
 )
-
-// HubScope is where a workspace name goes for a document of the hub, which
-// is in no workspace. It is no valid workspace name. FocusDoc is its one
-// document: what the person works on now, in every workspace.
-const (
-	HubScope = "~"
-	FocusDoc = "focus"
-)
-
-// FocusTemplate is the focus before the person writes one.
-const FocusTemplate = "# Focus\n\n## Now\n\n## Keep moving\n\n## Leave alone\n"
-
-// Suggestion is an edit of the focus the attention agent suggests: the
-// whole text as it would have it, on version Base, and why in one line.
-type Suggestion struct {
-	Text string    `json:"text"`
-	Why  string    `json:"why"`
-	Base int       `json:"base"`
-	At   time.Time `json:"at"`
-}
 
 // Artifact is a markdown document an agent wrote for the person to read. Its
 // text is stored apart from this summary.
@@ -340,14 +243,9 @@ type Artifact struct {
 	Thread  string `json:"thread"`
 	Version int    `json:"version"`
 	// UserEdit says the newest version is the person's edit.
-	UserEdit bool `json:"userEdit,omitempty"`
-	// Off says the person set the focus aside with :focus off, and
-	// Suggestion is the attention agent's edit of it that waits for them.
-	// Only the focus has them.
-	Off        bool        `json:"off,omitempty"`
-	Suggestion *Suggestion `json:"suggestion,omitempty"`
-	CreatedAt  time.Time   `json:"createdAt"`
-	UpdatedAt  time.Time   `json:"updatedAt"`
+	UserEdit  bool      `json:"userEdit,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // Merge is what an edit of an artifact becomes when it is merged into the
@@ -416,13 +314,6 @@ type ThreadView struct {
 	// Todos is the todo list the session keeps while it works, in the
 	// order it made the items.
 	Todos []Todo `json:"todos,omitempty"`
-	// Level is the highest attention level still open on the thread:
-	// what waits on the person, or what came since SeenAt.
-	Level  Level     `json:"level,omitempty"`
-	SeenAt time.Time `json:"seenAt,omitzero"`
-	// Quiet says the coordinator decides what of this thread reaches the
-	// person: only its questions and permission requests notify them.
-	Quiet bool `json:"quiet,omitempty"`
 	// Model, Context and ContextWindow are as of the last turn. Branch is
 	// the git branch of the thread's folder, empty outside a repository.
 	Model         string    `json:"model,omitempty"`
@@ -524,8 +415,6 @@ type WorkspaceView struct {
 	Counts    map[State]int `json:"counts"`
 	// Coordinator is the coordinator's state; Counts are the threads'.
 	Coordinator State `json:"coordinator,omitempty"`
-	// Notices counts the coordinator's notices that wait for the person.
-	Notices int `json:"notices,omitempty"`
 	// LastUsed is when a thread of the workspace last changed.
 	LastUsed time.Time `json:"lastUsed,omitzero"`
 	// Activity is turns per hour over the last 24 hours, oldest first.
@@ -563,8 +452,6 @@ const (
 	UpdateStopped UpdateKind = "stopped"
 	// UpdateWaits is the whole waits list, after it changed.
 	UpdateWaits UpdateKind = "waits"
-	// UpdateStatus is the attention agent's new Status.
-	UpdateStatus UpdateKind = "status"
 	// UpdateDelta is the reply a thread writes now: Text is the text so far.
 	// It is never in the transcript; the text event that follows replaces
 	// it, and an empty Text drops it.
@@ -581,7 +468,6 @@ type Update struct {
 	Summary   *WorkspaceView `json:"summary,omitempty"`
 	Artifact  *Artifact      `json:"artifact,omitempty"`
 	Waits     []Wait         `json:"waits,omitempty"`
-	Status    *Status        `json:"status,omitempty"`
 	Text      string         `json:"text,omitempty"`
 }
 

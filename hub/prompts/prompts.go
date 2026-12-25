@@ -21,60 +21,32 @@ var todosMD string
 //go:embed compact.md
 var compactMD string
 
-//go:embed reports.md
-var reportsMD string
-
-//go:embed reports_notify.md
-var reportsNotifyMD string
-
-//go:embed attention.md
-var attentionMD string
-
-//go:embed attention_edit.md
-var attentionEditMD string
-
 // SessionInput is what a hub session's system prompt depends on.
 type SessionInput struct {
 	Workspace string
 	Name      string
 	Location  string
-	// Notify says the coordinator is the one that notifies the person.
-	Notify bool
+	// Coordinator says the project has one, for a thread's prompt.
+	Coordinator bool
 	// Todos asks a thread to keep a task list the person can follow.
 	Todos bool
 }
 
-// Coordinator is the system prompt for a workspace's coordinator.
-func Coordinator(in SessionInput) string {
-	acts := "Act only when the person writes to you."
-	threads := "Threads report directly to the person. Correct problems at their source rather than repeating reports."
-	reports := reportsMD
-	if in.Notify {
-		acts = "Act when the person writes to you, and when threads end a turn."
-		threads = "Threads do not notify the person; you decide what reaches them. Correct problems at their source rather than repeating reports."
-		reports = reportsNotifyMD
-	}
-	s := strings.NewReplacer("{{acts}}", acts, "{{threads}}", threads, "{{reports}}", strings.TrimSpace(reports)).Replace(coordinatorMD)
-	return fill(s, in)
-}
-
-// Reports wakes the coordinator about the threads with news. The board,
-// as in every coordinator turn, says what it is.
-func Reports(names []string) string {
-	verb := " has"
-	if len(names) > 1 {
-		verb = " have"
-	}
-	return strings.Join(names, ", ") + verb + " news. Decide whether the person needs to hear of it now."
-}
+// Coordinator is the system prompt for a project's coordinator.
+func Coordinator(in SessionInput) string { return fill(coordinatorMD, in) }
 
 // Thread is the system prompt for a thread.
 func Thread(in SessionInput) string {
-	todos := ""
+	todos, from, task, board := "", "the person or from other threads", "", "`workspace_status()`\n  shows your state."
 	if in.Todos {
 		todos = "\n\n" + strings.TrimSpace(todosMD)
 	}
-	return fill(strings.Replace(threadMD, "{{todos}}", todos, 1), in)
+	if in.Coordinator {
+		from = "the person, from the coordinator, or from other\nthreads"
+		task = " The coordinator splits the work\ninto threads and keeps its overall status."
+		board = "the board\n  shows your state and your recap. You cannot message the coordinator."
+	}
+	return fill(strings.NewReplacer("{{todos}}", todos, "{{from}}", from, "{{task}}", task, "{{board}}", board).Replace(threadMD), in)
 }
 
 // Wake is the message a thread gets when the wake-up it asked for comes.
@@ -131,8 +103,8 @@ func ArtifactEdited(name string, from, to int, diff string, sections []string, a
 	return head + " The change, as a unified diff:\n\n```diff\n" + diff + "\n```\n\nKeep their changes when you write it again."
 }
 
-// ArtifactStarted tells the coordinator the person started a document: the
-// plan they write for the workspace. text is empty when it is too long to
+// ArtifactStarted tells a session the person started a document for the
+// project. text is empty when it is too long to
 // send.
 func ArtifactStarted(name, text string) string {
 	head := fmt.Sprintf("The person started the artifact %s. It is their document for this workspace: work from it, and keep it true as the work moves, what is done, what is in progress, what is next. Keep their words when you write it again.", name)
@@ -172,9 +144,6 @@ type BoardThread struct {
 	Now         string
 	Failed      string
 	News        News
-	// Reply is the thread's last reply, for the attention agent to name the
-	// next step from; the coordinator reads the news instead.
-	Reply string
 }
 
 // boardDone is how many done items the board names; it counts the rest.
@@ -201,7 +170,6 @@ func BoardLine(t BoardThread) string {
 	}
 	part("Last turn failed", t.Failed)
 	part("Recap", t.Recap)
-	part("Last reply", t.Reply)
 	if t.Total > 0 {
 		tasks := fmt.Sprintf("%d/%d done", t.Done, t.Total)
 		if t.Now != "" {
@@ -261,59 +229,4 @@ func fill(tmpl string, in SessionInput) string {
 		"{{name}}", in.Name,
 		"{{location}}", in.Location,
 	).Replace(tmpl)
-}
-
-// AttentionSystem is the system prompt of the attention agent, which orders
-// what waits on the person. edits lets it suggest edits of the focus.
-func AttentionSystem(edits bool) string {
-	if edits {
-		return attentionMD + attentionEditMD
-	}
-	return attentionMD
-}
-
-// AttentionWait is one wait as the attention agent reads it.
-type AttentionWait struct {
-	Workspace, Thread, Kind, Text, Age string
-	// State, Recap and Reply are what the wait's thread does.
-	State, Recap, Reply string
-	// New says the wait has no brief yet.
-	New bool
-}
-
-// Attention is one turn of the attention agent: the focus, empty for none,
-// why of the edit of it that waits for the person, empty for none, the
-// waits, numbered from 1, and every open thread as the coordinator's board
-// shows it, each named with its workspace.
-func Attention(focus, suggested string, waits []AttentionWait, threads []BoardThread) string {
-	var b strings.Builder
-	if strings.TrimSpace(focus) == "" {
-		b.WriteString("No focus.\n")
-	} else {
-		b.WriteString("Focus:\n\n" + strings.TrimSpace(focus) + "\n")
-	}
-	if suggested != "" {
-		b.WriteString("\nYour edit of the focus waits for the person: " + sentence(clip(suggested, replyLimit)) + "\n")
-	}
-	b.WriteString("\nWaits:\n")
-	for i, w := range waits {
-		line := fmt.Sprintf("[%d] %s · %s · %s · %s · %s", i+1, w.Workspace, w.Thread, w.Kind, clip(w.Text, replyLimit), w.Age)
-		if w.New {
-			line += " · new"
-		}
-		b.WriteString(line + "\n")
-		about := "  Thread: " + w.State + "."
-		if r := clip(w.Recap, replyLimit); r != "" {
-			about += " Recap: " + sentence(r)
-		}
-		if r := clip(w.Reply, replyLimit); r != "" {
-			about += " Last reply: " + sentence(r)
-		}
-		b.WriteString(about + "\n")
-	}
-	b.WriteString("\nThreads:\n")
-	for _, t := range threads {
-		b.WriteString(BoardLine(t) + "\n")
-	}
-	return b.String()
 }

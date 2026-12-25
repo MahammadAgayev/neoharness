@@ -92,9 +92,6 @@ type Config struct {
 	Branch BranchReader
 	// Shell runs `!` commands. Nil refuses them.
 	Shell ShellRunner
-	// Notify makes the coordinator the one that notifies the person: thread
-	// turns wake it, and it decides with notify what reaches them.
-	Notify bool
 	// ReopenCompact is what happens when the coordinator writes to a resolved
 	// thread whose context is past CompactWarn percent: one of the Reopen
 	// constants; empty is ReopenAsk. A workspace can choose another with
@@ -109,25 +106,7 @@ type Config struct {
 	// TextWidth is the widest column of reading text in the clients; 0 is
 	// the full width. A workspace can choose another with SetLocal.
 	TextWidth int
-	// Attention names the agent that orders the waits list and briefs its
-	// stops (next.go); empty is none. AttentionDelay is how long it waits
-	// after a change, so a burst of them is one turn; 0 is
-	// DefaultAttentionDelay.
-	Attention      string
-	AttentionDelay time.Duration
-	// FocusEdit is what becomes of an edit of the focus the attention agent
-	// suggests: one of the FocusEdit constants; empty is FocusEditAsk.
-	FocusEdit string
 }
-
-// What an edit of the focus the attention agent suggests does: wait for the
-// person, save at once as the agent's version, or nothing, as it is never
-// asked for.
-const (
-	FocusEditAsk   = "ask"
-	FocusEditAllow = "allow"
-	FocusEditOff   = "off"
-)
 
 // What a reopened thread with a full context does before the coordinator's
 // message: compact first, ask the person, or nothing.
@@ -140,10 +119,6 @@ const (
 // Hub is the running state of every workspace.
 type Hub struct {
 	cfg Config
-	// focus is the state of the person's focus doc (focus.go).
-	focus workspace.Focus
-	// attn is the attention agent's state (next.go).
-	attn attention
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -173,9 +148,6 @@ type fileList struct {
 type space struct {
 	p       workspace.Workspace
 	threads map[string]*thread
-	// reports wakes the coordinator about the threads' news, when
-	// Config.Notify is on.
-	reports *time.Timer
 	// journal is the workspace's journal, oldest first.
 	journal []model.JournalEntry
 }
@@ -203,9 +175,6 @@ type thread struct {
 	// autoTried stops a summary that fails from being asked for again
 	// before every turn of the same session.
 	autoTried bool
-	// quiet marks a coordinator turn that only the hub's report started: it
-	// manages and says nothing in the person's chat.
-	quiet bool
 	// recapped says the current turn wrote a recap.
 	recapped bool
 	// todoTurn says the current turn changed the todo list.
@@ -261,7 +230,6 @@ func New(cfg Config) (*Hub, error) {
 		tokens:     map[string]ident{},
 		subs:       map[int]chan model.Update{},
 		files:      map[model.Location]fileList{},
-		focus:      workspace.LoadFocus(),
 	}
 	ps, err := workspace.List()
 	if err != nil {
@@ -279,13 +247,7 @@ func New(cfg Config) (*Hub, error) {
 	}
 	for _, ws := range h.workspaces {
 		h.start(ws)
-		// News from before a restart still reaches the coordinator.
-		if len(withNews(ws)) > 0 {
-			h.report(ws)
-		}
 	}
-	// The status of all the work is ready when the person comes back.
-	h.attentionSees()
 	return h, nil
 }
 
@@ -975,8 +937,7 @@ func (h *Hub) clear(ws *space, th *thread) error {
 
 func (h *Hub) enqueue(ws *space, th *thread, from, text string, images ...string) {
 	t := th.t
-	// A report is the hub's own, so it never shows in the chat.
-	m := workspace.Message{From: from, Text: text, At: time.Now().UTC(), Images: images, Shown: from == reportFrom}
+	m := workspace.Message{From: from, Text: text, At: time.Now().UTC(), Images: images}
 	// The message goes into the transcript when its turn starts (kick), so
 	// the transcript shows what the agent read in the order it read it. An
 	// answer goes before the messages its question held.
@@ -1208,21 +1169,12 @@ func (h *Hub) WriteArtifact(workspaceName, by, name, text string) (model.Artifac
 func (h *Hub) EditArtifact(workspaceName, name, text, baseText string, base int, force bool) (model.Artifact, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var ws *space
-	var err error
-	if workspaceName == model.HubScope {
-		err = hubDoc(name)
-	} else {
-		ws, err = h.workspace(workspaceName)
-	}
+	ws, err := h.workspace(workspaceName)
 	if err != nil {
 		return model.Artifact{}, "", err
 	}
 	a, old, err := workspace.Artifact(workspaceName, name)
-	if errors.Is(err, os.ErrNotExist) && ws == nil {
-		// The person starts the focus; no session holds it.
-		a, err = model.Artifact{Name: name, CreatedAt: time.Now().UTC()}, nil
-	} else if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		if base != 0 {
 			return a, "", fmt.Errorf("no artifact %q in %s", name, workspaceName)
 		}
@@ -1251,11 +1203,7 @@ func (h *Hub) EditArtifact(workspaceName, name, text, baseText string, base int,
 	if text == old {
 		return a, text, nil
 	}
-	var th *thread
-	ok := false
-	if ws != nil {
-		th, ok = ws.threads[a.Thread]
-	}
+	th, ok := ws.threads[a.Thread]
 	if ok {
 		if _, unseen := th.t.Edits[name]; !unseen {
 			if th.t.Edits == nil {
@@ -1273,17 +1221,6 @@ func (h *Hub) EditArtifact(workspaceName, name, text, baseText string, base int,
 		h.event(ws, th, model.Event{Kind: model.EventArtifact, From: model.User, Detail: name, Text: a.Title, Version: a.Version})
 		h.changed(ws, th)
 	}
-	if ws == nil {
-		// The person's save answers a suggestion: they took of it what
-		// they wanted.
-		if h.focus.Suggestion != nil {
-			h.focus.Suggestion = nil
-			_ = workspace.SaveFocus(h.focus)
-			h.publishWaits()
-		}
-		a.Off = h.focus.Off
-		h.attentionSees()
-	}
 	h.publish(model.Update{Kind: model.UpdateArtifact, Workspace: workspaceName, Thread: a.Thread, Artifact: &a})
 	return a, text, nil
 }
@@ -1293,13 +1230,10 @@ func (h *Hub) EditArtifact(workspaceName, name, text, baseText string, base int,
 func (h *Hub) MergeArtifact(workspaceName, name, text, baseText string, base int) (model.Merge, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if err := h.docScope(workspaceName, name); err != nil {
+	if _, err := h.workspace(workspaceName); err != nil {
 		return model.Merge{}, err
 	}
 	a, old, err := workspace.Artifact(workspaceName, name)
-	if workspaceName == model.HubScope {
-		a, old, err = h.readFocus()
-	}
 	if errors.Is(err, os.ErrNotExist) {
 		return model.Merge{}, fmt.Errorf("no artifact %q in %s", name, workspaceName)
 	} else if err != nil {
@@ -1347,11 +1281,8 @@ func editNote(name string, seen workspace.Edit, now string, version int) string 
 func (h *Hub) ReadArtifact(workspaceName, name string) (model.Artifact, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if err := h.docScope(workspaceName, name); err != nil {
+	if _, err := h.workspace(workspaceName); err != nil {
 		return model.Artifact{}, "", err
-	}
-	if workspaceName == model.HubScope {
-		return h.readFocus()
 	}
 	a, text, err := workspace.Artifact(workspaceName, name)
 	if errors.Is(err, os.ErrNotExist) {
@@ -1534,76 +1465,6 @@ func (h *Hub) Recap(workspaceName, name, text string) error {
 	return nil
 }
 
-// reportDelay is how long the coordinator waits after a thread's turn ends
-// before it hears of it, so the threads that end close together make one
-// coordinator turn.
-var reportDelay = 15 * time.Second
-
-// reportFrom is the sender of the message that wakes the coordinator about
-// the threads that ended a turn.
-const reportFrom = "threads"
-
-// report wakes the coordinator about the threads that ended a turn, after
-// reportDelay, when Config.Notify is on. A busy coordinator hears of them in
-// its next turn; when that turn ends, report runs again. Callers hold h.mu.
-func (h *Hub) report(ws *space) {
-	if !h.cfg.Notify || ws.reports != nil {
-		return
-	}
-	ws.reports = time.AfterFunc(reportDelay, func() {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		ws.reports = nil
-		co, ok := ws.threads[model.Coordinator]
-		names := withNews(ws)
-		if h.ctx.Err() != nil || !ok || co.deleted || co.busy || len(names) == 0 {
-			return
-		}
-		if slices.ContainsFunc(co.t.Queue, func(m workspace.Message) bool { return m.From == reportFrom }) {
-			return
-		}
-		h.enqueue(ws, co, reportFrom, prompts.Reports(names))
-	})
-}
-
-// withNews are the open threads with news for the coordinator, by name.
-func withNews(ws *space) []string {
-	var out []string
-	for _, n := range slices.Sorted(maps.Keys(ws.threads)) {
-		th := ws.threads[n]
-		if n == model.Coordinator || th.deleted || th.t.Resolved {
-			continue
-		}
-		if _, any := newsOf(ws, n, ws.forBoard); any {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-// Notify shows the person a notice from the coordinator. needsYou keeps it
-// on screen until they look.
-func (h *Hub) Notify(workspaceName, name, text string, needsYou bool) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ws, th, err := h.lookup(workspaceName, name)
-	if err != nil {
-		return err
-	}
-	if th.t.Role != model.RoleCoordinator {
-		return errors.New("only the coordinator notifies the person")
-	}
-	if text = strings.TrimSpace(text); text == "" {
-		return errors.New("empty notice")
-	}
-	at := time.Now().UTC()
-	h.event(ws, th, model.Event{At: at, Kind: model.EventNotice, Text: text, NeedsYou: needsYou})
-	id := fmt.Sprintf("n%d", at.UnixNano())
-	h.note(ws, th, model.JournalEntry{At: at, Kind: model.JournalNotice, ID: id, Text: text, NeedsYou: needsYou})
-	h.changed(ws, th)
-	return nil
-}
-
 // Identify maps an MCP token to the thread it belongs to.
 func (h *Hub) Identify(token string) (Identity, bool) {
 	h.mu.Lock()
@@ -1753,10 +1614,7 @@ func (h *Hub) kick(ws *space, th *thread) {
 		return
 	}
 	fromUser := slices.ContainsFunc(t.Queue, func(m workspace.Message) bool { return m.From == model.User })
-	// Reports to the coordinator do not count: threads can loop only by
-	// messages, and those count on both sides.
-	counts := slices.ContainsFunc(t.Queue, func(m workspace.Message) bool { return m.From != reportFrom })
-	if !fromUser && counts && t.AgentTurns >= h.cfg.MaxAgentTurns {
+	if !fromUser && t.AgentTurns >= h.cfg.MaxAgentTurns {
 		why := fmt.Sprintf("Paused after %d turns without your input. Write to continue.", t.AgentTurns)
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: why})
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalPaused, Text: why})
@@ -1767,7 +1625,7 @@ func (h *Hub) kick(ws *space, th *thread) {
 		th.autoTried = true
 		t.Queue = append([]workspace.Message{{From: model.User, At: time.Now().UTC(), Compact: true, Shown: true}}, t.Queue...)
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: fmt.Sprintf("Context %d%% full: compacting first.", pct)})
-	} else if !fromUser && counts {
+	} else if !fromUser {
 		t.AgentTurns++
 	}
 	// A /compact request is a turn of its own.
@@ -1786,7 +1644,6 @@ func (h *Hub) kick(ws *space, th *thread) {
 		}
 	}
 	t.InFlight = batch
-	th.quiet = !slices.ContainsFunc(batch, func(m workspace.Message) bool { return m.From != reportFrom })
 	th.recapped, th.todoTurn = false, false
 	now := time.Now().UTC()
 	t.Turns = append(slices.DeleteFunc(t.Turns, func(at time.Time) bool { return now.Sub(at) > 24*time.Hour }), now)
@@ -1947,14 +1804,8 @@ func (h *Hub) endTurn(ws *space, th *thread, ctx context.Context, res agent.Resu
 	case failure != "":
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalFailed, Text: failure})
 	case ended && !compact:
-		// A quiet turn stays out of the chat, and so out of what is new.
-		lvl := model.LevelQuiet
-		if !th.quiet {
-			lvl = level(model.Event{Kind: model.EventTurnEnd, Background: res.Background}, t.Role, h.cfg.Notify)
-		}
-		h.note(ws, th, model.JournalEntry{Kind: model.JournalTurn, Text: oneLine(res.Text, replyLimit), Tools: res.Tools, Level: lvl})
+		h.note(ws, th, model.JournalEntry{Kind: model.JournalTurn, Text: oneLine(res.Text, replyLimit), Tools: res.Tools})
 	}
-	th.quiet = false
 	if th.asked != nil {
 		h.event(ws, th, *th.asked)
 		th.asked = nil
@@ -1969,16 +1820,13 @@ func (h *Hub) endTurn(ws *space, th *thread, ctx context.Context, res agent.Resu
 	h.changed(ws, th)
 	if h.ctx.Err() == nil {
 		h.kick(ws, th)
-		if t.Role == model.RoleCoordinator && len(withNews(ws)) > 0 {
-			h.report(ws)
-		}
 	}
 }
 
 // follow waits on the background work a turn left. When the work ends, the
 // agent starts a turn by itself, and that is a turn of the thread as one the
-// hub starts: it shows, ends and notifies the same way. A queued message
-// stops the wait in kick. Callers hold h.mu and send the change.
+// hub starts: it shows and ends the same way. A queued message stops
+// the wait in kick. Callers hold h.mu and send the change.
 func (h *Hub) follow(ws *space, th *thread) {
 	t := th.t
 	ctx, cancelCause := context.WithCancelCause(h.ctx)
@@ -2209,7 +2057,8 @@ func (h *Hub) defaults(ws *space, t *workspace.Thread) Defaults {
 }
 
 func (h *Hub) systemPrompt(ws *space, th *thread) string {
-	in := prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String(), Notify: h.cfg.Notify, Todos: !h.cfg.NoTodos}
+	in := prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String(), Todos: !h.cfg.NoTodos}
+	_, in.Coordinator = ws.threads[model.Coordinator]
 	if th.t.Role == model.RoleCoordinator {
 		return prompts.Coordinator(in)
 	}
@@ -2293,7 +2142,7 @@ func (h *Hub) board(ws *space) string {
 			continue
 		}
 		b := boardThread(th)
-		b.News, _ = newsOf(ws, n, ws.forBoard)
+		b.News = newsOf(ws, n)
 		lines = append(lines, prompts.BoardLine(b))
 	}
 	h.boardRead(ws)
@@ -2387,25 +2236,14 @@ func (h *Hub) publishWorkspace(ws *space) {
 
 // event appends to a transcript and tells subscribers. Callers hold h.mu.
 func (h *Hub) event(ws *space, th *thread, e model.Event) {
-	if th.deleted || th.quiet && quietKind(e.Kind) {
+	if th.deleted {
 		return
 	}
 	if e.At.IsZero() {
 		e.At = time.Now().UTC()
 	}
-	e.Level = level(e, th.t.Role, h.cfg.Notify)
 	_ = workspace.AppendEvent(ws.p.Name, th.t.Name, e)
 	h.publish(model.Update{Kind: model.UpdateEvent, Workspace: ws.p.Name, Thread: th.t.Name, Event: &e})
-}
-
-// quietKind says an event is the turn's talk, which a quiet turn keeps out of
-// the chat. Errors, notices and questions still show.
-func quietKind(k model.EventKind) bool {
-	switch k {
-	case model.EventText, model.EventTool, model.EventProgress, model.EventTurnEnd:
-		return true
-	}
-	return false
 }
 
 // Subscribe returns a channel of every update from now on. A subscriber that
@@ -2465,14 +2303,11 @@ func (h *Hub) view(ws *space, th *thread) model.ThreadView {
 		Recap:         t.Recap,
 		RecapAt:       t.RecapAt,
 		Todos:         t.Todos,
-		Level:         threadLevel(ws, th),
-		SeenAt:        th.f.seen.At,
 		WakeAt:        t.WakeAt,
 		Model:         t.Model,
 		Context:       t.Context,
 		ContextWindow: t.ContextWindow,
 		Branch:        th.branch,
-		Quiet:         h.cfg.Notify,
 		Since:         t.Since,
 		UpdatedAt:     t.UpdatedAt,
 		CreatedAt:     t.CreatedAt,
@@ -2529,7 +2364,6 @@ func (h *Hub) summary(ws *space) model.WorkspaceView {
 			v.Counts[th.state]++
 		} else {
 			v.Coordinator = th.state
-			v.Notices = len(th.f.notices)
 		}
 		if th.t.UpdatedAt.After(v.LastUsed) {
 			v.LastUsed = th.t.UpdatedAt

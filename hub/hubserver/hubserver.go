@@ -145,32 +145,8 @@ func Handler(h *hub.Hub, info hubapi.Info, stop func()) http.Handler {
 		}
 		reply(w, nil, h.Answer(r.PathValue("p"), r.PathValue("t"), in.ID, in.Decision, in.Message))
 	})
-	mux.HandleFunc("POST /focus", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.FocusOff
-		if !decode(w, r, &in) {
-			return
-		}
-		reply(w, nil, h.SetFocusOff(in.Off))
-	})
 	mux.HandleFunc("GET /waits", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, h.Waits(), nil)
-	})
-	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, h.Status(), nil)
-	})
-	mux.HandleFunc("GET /journal", func(w http.ResponseWriter, r *http.Request) {
-		limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
-		if err != nil || limit <= 0 {
-			limit = 200
-		}
-		reply(w, h.Journal(limit), nil)
-	})
-	mux.HandleFunc("POST /workspaces/{p}/threads/{t}/seen", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.Seen
-		if !decode(w, r, &in) {
-			return
-		}
-		reply(w, nil, h.Seen(r.PathValue("p"), r.PathValue("t"), in.At))
 	})
 	mux.HandleFunc("DELETE /workspaces/{p}/threads/{t}/waits/{id}", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, h.Dismiss(r.PathValue("p"), r.PathValue("t"), r.PathValue("id")))
