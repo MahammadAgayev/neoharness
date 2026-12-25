@@ -44,6 +44,20 @@ func TestATurnWithNoChangeShowsNoCount(t *testing.T) {
 		model.Event{Kind: model.EventTurnEnd},
 	)
 	h.see("▸ 1 tool call")
+	h.press("<Esc>", "/1 tool call", "<CR>", "za")
+	h.a.draw()
+	h.see("Read  a.go  3 rows")
+	applyAll(h,
+		model.Event{Kind: model.EventTool, Tool: "Bash", Detail: "true", ID: "tu2"},
+		model.Event{Kind: model.EventToolDone, ID: "tu2", Rows: 1},
+		model.Event{Kind: model.EventTurnEnd},
+	)
+	h.press("<Esc>", "G", "?▸ 1 tool call", "<CR>", "za")
+	h.a.draw()
+	h.see("Bash  true  1 row")
+	if strings.Contains(h.screen(), "1 rows") {
+		t.Fatal("one row is called 1 rows")
+	}
 	if strings.Contains(h.screen(), "+0") {
 		t.Fatalf("a turn with no change shows a count:\n%s", h.screen())
 	}

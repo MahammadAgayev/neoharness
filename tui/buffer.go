@@ -835,7 +835,11 @@ func (bl *block) renderTools(w int, th *Theme, spin int) []Line {
 				detail = detail.Underline(tcell.UnderlineStyleCurly, fgOf(th.Alert))
 			}
 			tail := changed(t.added, t.removed)
-			if tail == "" && t.rows > 0 {
+			switch {
+			case tail != "":
+			case t.rows == 1:
+				tail = "1 row"
+			case t.rows > 1:
 				tail = strconv.Itoa(t.rows) + " rows"
 			}
 			if tail != "" {
