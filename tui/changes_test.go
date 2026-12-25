@@ -107,7 +107,7 @@ func TestDiffShowsTheTurnByFile(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	aTurn(h)
-	h.press("<Esc>", "/fix the waits", "<CR>", ":diff", "<CR>")
+	h.press("<Esc>", "/fix the waits", "<CR>", ":diff turn", "<CR>")
 	h.a.draw()
 	if h.a.cur.Buf.Kind != KindTool {
 		t.Fatalf(":diff shows %v: %q", h.a.cur.Buf.Kind, h.a.notice)
@@ -149,7 +149,7 @@ func TestDiffOnATurnThatChangedNothingSaysSo(t *testing.T) {
 		model.Event{Kind: model.EventToolDone, ID: "tu1", Rows: 3},
 		model.Event{Kind: model.EventTurnEnd},
 	)
-	h.press("<Esc>", "/read it", "<CR>", ":diff", "<CR>")
+	h.press("<Esc>", "/read it", "<CR>", ":diff turn", "<CR>")
 	if h.a.cur.Buf.Kind != KindChat || !strings.Contains(h.a.notice, "changed no file") {
 		t.Fatalf("buffer %v, notice %q", h.a.cur.Buf.Kind, h.a.notice)
 	}
@@ -174,12 +174,12 @@ func TestDiffTakesTheTurnUnderTheCursor(t *testing.T) {
 		model.Event{Kind: model.EventToolDone, ID: "tu2", Added: 1},
 		model.Event{Kind: model.EventTurnEnd},
 	)
-	h.press("i", "<Esc>", ":diff", "<CR>")
+	h.press("i", "<Esc>", ":diff turn", "<CR>")
 	h.a.draw()
 	if scr := h.screen(); !strings.Contains(scr, "+second turn") || strings.Contains(scr, "+first turn") {
 		t.Fatalf(":diff from the prompt shows the wrong turn:\n%s", scr)
 	}
-	h.press("<C-o>", "<Esc>", "/write a", "<CR>", ":diff", "<CR>")
+	h.press("<C-o>", "<Esc>", "/write a", "<CR>", ":diff turn", "<CR>")
 	h.a.draw()
 	if scr := h.screen(); !strings.Contains(scr, "+first turn") || strings.Contains(scr, "+second turn") {
 		t.Fatalf(":diff on the first turn shows:\n%s", scr)

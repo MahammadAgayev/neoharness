@@ -39,7 +39,7 @@ func (a *App) openTool(id string) {
 func (a *App) showTurnDiff() {
 	chat := a.cur.Buf
 	if chat.Kind != KindChat || len(chat.blocks) == 0 {
-		a.notify(":diff works in a chat, on a turn", a.th.Fg3)
+		a.notify(":diff turn works in a chat, on a turn", a.th.Fg3)
 		return
 	}
 	at := min(a.line(a.cur).Block, len(chat.blocks)-1)

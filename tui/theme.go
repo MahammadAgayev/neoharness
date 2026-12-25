@@ -62,7 +62,10 @@ type Theme struct {
 	Search, CurSearch        tcell.Style
 	Separator                tcell.Style
 	Bold, Italic, Code       tcell.Style
-	NoColor                  bool
+	// DiffAdd and DiffDelete are added and removed lines, DiffText the
+	// words that changed in an added line, as in Vim.
+	DiffAdd, DiffDelete, DiffText tcell.Style
+	NoColor                       bool
 	// TrueColor is false on a 256-color terminal; colors then come from the
 	// cterm values.
 	TrueColor bool
@@ -81,6 +84,7 @@ func newTheme(colors int) *Theme {
 			Search: base.Reverse(true), CurSearch: base.Reverse(true),
 			Separator: base.Dim(true),
 			Bold:      base.Bold(true), Italic: base.Italic(true), Code: base,
+			DiffAdd: base, DiffDelete: base.Dim(true), DiffText: base.Underline(true),
 			NoColor: true,
 		}
 	}
@@ -107,6 +111,9 @@ func newTheme(colors int) *Theme {
 		Bold:         fg(rpText).Bold(true),
 		Italic:       fg(rpText).Italic(true),
 		Code:         fg(rpRose),
+		DiffAdd:      fg(rpFoam),
+		DiffDelete:   fg(rpMuted),
+		DiffText:     fg(rpFoam).Underline(true),
 		TrueColor:    tc,
 	}
 }

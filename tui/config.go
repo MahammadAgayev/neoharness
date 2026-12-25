@@ -29,9 +29,9 @@ type mapOp struct {
 	// ft limits the map to buffers of one filetype (bufFT), as a
 	// buffer-local map from a FileType autocmd does in Neovim.
 	lhs, rhs, leader, ft string
-	fn               func(int)
-	remap, del       bool
-	insert           bool
+	fn                   func(int)
+	remap, del           bool
+	insert               bool
 }
 
 // loadConfig runs the user's init.lua, if there is one, after defaults.lua.
@@ -323,6 +323,8 @@ func (a *App) luaAPI() {
 // bufFT is a buffer's filetype, for bind's ft.
 func bufFT(b *Buffer) string {
 	switch b.Kind {
+	case KindGit:
+		return "diff"
 	case KindChat:
 		return "chat"
 	case KindArtifact:
@@ -529,6 +531,7 @@ func (a *App) setHighlight(group string, opts *lua.LTable) error {
 		"StatusLine": &th.StatusLine, "StatusLineNC": &th.StatusLineNC,
 		"Search": &th.Search, "CurSearch": &th.CurSearch,
 		"Separator": &th.Separator, "Code": &th.Code,
+		"DiffAdd": &th.DiffAdd, "DiffDelete": &th.DiffDelete, "DiffText": &th.DiffText,
 		// The Rose Pine names from before the roles, so an older init.lua loads.
 		"Text": &th.Fg, "Subtle": &th.Fg2, "Muted": &th.Fg3, "Iris": &th.Accent,
 		"Gold": &th.Wait, "Love": &th.Alert, "Foam": &th.Run, "Pine": &th.Done, "Rose": &th.Peer,

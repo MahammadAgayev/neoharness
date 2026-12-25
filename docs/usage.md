@@ -226,8 +226,9 @@ reports. They belong to the project, and every session can read them.
 | `gO` | outline: messages, or headings in an artifact |
 | `za` `<leader>e` | open or close a turn's tool calls, or a brief from the coordinator |
 | `<CR>` on a tool call | its diff, or what it printed, read-only; `<C-o>` goes back. The fold counts the lines a turn changed, `+12 −3` |
-| `:diff` | what the turn under the cursor changed, by file. A `sed -i` or other command that edits a file does not show here |
+| `:diff turn` | what the turn under the cursor changed, by file. A `sed -i` or other command that edits a file does not show here |
 | `]c` `[c` `gf` | in a diff: next/previous change; the file in `$VISUAL` or `$EDITOR` at that line |
+| `:diff` `<leader>g` | the project's work tree as git sees it: unstaged, staged and new files, each with its diff inline. |
 | `:Git` `:G` `:Git blame <file>` | [fugitive](https://github.com/tpope/vim-fugitive) in your Neovim, on the project, with the TUI put away; `:q` comes back. It sees what commands changed too. The sessions run on meanwhile |
 | `v V y yy` `<leader>y` | select and yank; every yank also goes to the system clipboard |
 | `<C-v>` | select a block of columns; `c` types the same text on each line. In the sessions list it opens a split |

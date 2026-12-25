@@ -180,7 +180,7 @@ func diffOf(w *Window) *Editor {
 func (a *App) diffJump(d int) {
 	w := a.cur
 	e := diffOf(w)
-	if e == nil && w.Buf.Kind != KindTool {
+	if e == nil && w.Buf.Kind != KindTool && w.Buf.Kind != KindGit {
 		a.notify("not in a diff", a.th.Fg3)
 		return
 	}

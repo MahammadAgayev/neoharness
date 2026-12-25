@@ -148,10 +148,10 @@ type App struct {
 	userMaps    []mapOp
 	// ftBinds and ftBase are binds and baseBinds with each filetype's maps.
 	ftBinds, ftBase map[string]map[string]func(int)
-	cfgName     string
-	cfgDefaults bool
-	cfgLoading  bool
-	cfgCmds     []string
+	cfgName         string
+	cfgDefaults     bool
+	cfgLoading      bool
+	cfgCmds         []string
 	// cfgGone are the settings it sets that no longer exist.
 	cfgGone []string
 	// cfgKeymap says it used neoharness.keymap, the old name of bind.

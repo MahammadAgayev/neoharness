@@ -631,6 +631,8 @@ func bufTitle(b *Buffer) string {
 		return b.Thread + " todo"
 	case KindTool:
 		return b.Title
+	case KindGit:
+		return "diff"
 	}
 	return b.Name
 }

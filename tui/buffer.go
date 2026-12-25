@@ -36,6 +36,8 @@ const (
 	KindTool
 	// KindAllSessions is every project and its sessions, read-only.
 	KindAllSessions
+	// KindGit is :diff, the project's work tree with its diffs inline.
+	KindGit
 )
 
 type blockKind int
@@ -127,6 +129,8 @@ type Buffer struct {
 	Edit *Editor
 	// diffOf is the source a KindDiff buffer is beside.
 	diffOf *Editor
+	// git is what a KindGit buffer shows.
+	git *gitView
 	// marks are m's places, a line and a column; ' is the place before the
 	// last jump.
 	marks map[rune][2]int

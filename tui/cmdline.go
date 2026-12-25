@@ -319,7 +319,13 @@ func (a *App) exec(line string) {
 			a.dropEdit()
 		}
 	case "diff":
-		a.showTurnDiff()
+		switch {
+		case arg(0) == "turn":
+			a.showTurnDiff()
+		case needWorkspace():
+			a.openGitDiff()
+		}
+
 	case "Git", "G":
 		a.git(strings.Join(args, " "))
 	case "diffoff", "diffo":
@@ -654,8 +660,10 @@ func (a *App) helpBuf() *Buffer {
 		row("/ ? n N", "search down, up, again, back; matches light up as you type, <Esc> goes back"),
 		row("za  <leader>e", "open or close a turn's tool calls, a brief from the coordinator, or the todo list above the prompt"),
 		row("<CR>", "on a tool call: its diff, or what it printed; <C-o> goes back"),
-		row(":diff", "what the turn under the cursor changed, by file"),
+		row(":diff turn", "what the turn under the cursor changed, by file"),
 		row(":Git  :G  :Git blame <file>", "fugitive in your Neovim, on the project; :q comes back"),
+		row(":diff  <leader>g", "the project's work tree, each file's diff inline"),
+		row("<CR>", "in :diff: the file in $VISUAL or $EDITOR at that line"),
 		row("]c [c  gf", "in a diff: next / previous change; the file in $VISUAL or $EDITOR at that line"),
 		row("<leader>T", "open or close the todo list above the prompt: what is done, what is in hand, what is next"),
 		row("v V  y  yy  <leader>y", "select and yank to the clipboard"),
