@@ -34,6 +34,8 @@ const (
 	KindTodo
 	// KindTool is what tool calls did, read-only: a diff or an output.
 	KindTool
+	// KindAllSessions is every project and its sessions, read-only.
+	KindAllSessions
 )
 
 type blockKind int

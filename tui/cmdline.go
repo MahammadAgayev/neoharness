@@ -348,6 +348,10 @@ func (a *App) exec(line string) {
 	case "only", "on":
 		a.only()
 	case "sessions":
+		if arg(0) == "all" {
+			a.showAllSessions()
+			return
+		}
 		if !needWorkspace() {
 			return
 		}
@@ -694,6 +698,7 @@ func (a *App) helpBuf() *Buffer {
 		row(":b <name>  :ls", "switch buffer"),
 		row(":vsplit :split [name]", "split with a buffer"),
 		row(":sessions", "sessions pane, as <leader>s"),
+		row(":sessions all", "every project and its sessions, read-only, as neoharness ls"),
 		row(":artifacts", "pick an artifact; <CR> on ◇ in a chat opens it too"),
 		row(":messages  <leader>nh", "what the command line said, and what waited for you"),
 		row(":hub restart", "restart the hub on this neoharness; after an update it does so on its own once no turn runs"),

@@ -22,6 +22,8 @@ the sessions list beside it, and `:open <name>` another session in its place.
   list's place, so it shares the screen half and half. `<C-o>` there brings
   the list back. `<leader>s` goes to the list, or brings it back in a column
   of its own.
+- `:sessions all` lists every project and its sessions, as `neoharness ls`
+  does. It is read-only and does not update; run it again to refresh.
 - Each pane has a status line at its foot, a bar as in Vim: its name and
   state on the left; for a chat, its queue, branch, model and context on the
   right. The pane with focus has a brighter bar (`StatusLine`), its name in

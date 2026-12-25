@@ -614,6 +614,8 @@ func bufTitle(b *Buffer) string {
 		return b.Thread
 	case KindThreads:
 		return "sessions"
+	case KindAllSessions:
+		return "every session"
 	case KindMessages:
 		return "messages"
 	case KindHelp:
