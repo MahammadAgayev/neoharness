@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
-	agentclaude "github.com/MahammadAgayev/neoharness/hub/agent/claude"
 	"github.com/MahammadAgayev/neoharness/hub/procgroup"
 )
 
@@ -25,8 +24,7 @@ const searchLimit = 2000
 // listScript prints a folder's files relative to it, at most $1: what git
 // tracks and does not ignore, or else a walk with a depth limit. A repository
 // that tracks $1 or more prints only ":many", as listing its untracked files
-// walks the whole tree and takes minutes there. The same script runs locally
-// and over ssh, so `@` completes the files Claude sees where it runs.
+// walks the whole tree and takes minutes there.
 const listScript = `if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   if [ "$(git ls-files | head -n "$1" | wc -l)" -ge "$1" ]; then echo :many; exit; fi
   git ls-files --cached --others --exclude-standard
@@ -72,23 +70,17 @@ func gitBranch(ctx context.Context, l model.Location) (string, error) {
 }
 
 // runShell runs a `!` command in a location's folder, in the user's shell
-// there ($SHELL, so zsh globs and the like work), over ssh for a remote one.
+// there ($SHELL, so zsh globs and the like work).
 func runShell(ctx context.Context, l model.Location, command string) (string, int, error) {
 	args := []string{"sh", "-c", `exec "${SHELL:-sh}" -c "$0"`, command}
-	var cmd *exec.Cmd
-	if l.Remote() {
-		ssh := agentclaude.SSHCommand(l.Host, l.Dir, args)
-		cmd = exec.CommandContext(ctx, ssh[0], ssh[1:]...)
+	if sh := localShell(); sh != "" {
+		args[0] = sh
 	} else {
-		if sh := localShell(); sh != "" {
-			args[0] = sh
-		} else {
-			// Windows without Git's sh: the command still runs, in cmd.
-			args = []string{"cmd", "/C", command}
-		}
-		cmd = exec.CommandContext(ctx, args[0], args[1:]...)
-		cmd.Dir = l.Dir
+		// Windows without Git's sh: the command still runs, in cmd.
+		args = []string{"cmd", "/C", command}
 	}
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = l.Dir
 	procgroup.Isolate(cmd)
 	cmd.Cancel = func() error { return procgroup.Kill(cmd) }
 	cmd.WaitDelay = time.Second
@@ -100,22 +92,14 @@ func runShell(ctx context.Context, l model.Location, command string) (string, in
 	return string(out), 0, err
 }
 
-// runIn runs a shell script in a location's folder, over ssh for a remote one.
-// The script sees args as $1, $2 and on.
+// runIn runs a shell script in a location's folder. The script sees args as $1, $2 and on.
 func runIn(ctx context.Context, l model.Location, script string, args ...string) (string, error) {
-	args = append([]string{"sh", "-c", script, "sh"}, args...)
-	var cmd *exec.Cmd
-	if l.Remote() {
-		ssh := agentclaude.SSHCommand(l.Host, l.Dir, args)
-		cmd = exec.CommandContext(ctx, ssh[0], ssh[1:]...)
-	} else {
-		sh := localShell()
-		if sh == "" {
-			return "", errors.New("no sh found: install Git for Windows")
-		}
-		cmd = exec.CommandContext(ctx, sh, args[1:]...)
-		cmd.Dir = l.Dir
+	sh := localShell()
+	if sh == "" {
+		return "", errors.New("no sh found: install Git for Windows")
 	}
+	cmd := exec.CommandContext(ctx, sh, append([]string{"-c", script, "sh"}, args...)...)
+	cmd.Dir = l.Dir
 	// A wrapper's child can outlive the kill and hold the pipe open; do not
 	// wait for it, or the hub cannot stop.
 	cmd.WaitDelay = time.Second

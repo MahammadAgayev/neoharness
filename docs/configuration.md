@@ -62,7 +62,6 @@ the hub starts: run `neoharness hub restart` after a change.
 
 ```lua
 require("neoharness").setup({
-  mcp_port = 47821,                     -- remote hosts reach the hub through a tunnel on it
   reopen_compact = "ask",               -- the coordinator reopens a thread past compactwarn: "compact", "ask" or "off"
   auto_compact = 90,                    -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                        -- the widest column of chats and artifacts; 0: the full width
@@ -73,8 +72,7 @@ require("neoharness").setup({
 
 require("neoharness.agents").setup({
   claude = {
-    command = "claude",                 -- here; a wrapper that adds credentials works too
-    remote_command = "claude",          -- on ssh hosts
+    command = "claude",                 -- a wrapper that adds credentials works too
     model = "claude-opus-5-5[1m]",      -- for threads with no /model of their own
     effort = "high",                    -- low, medium, high, xhigh, max; leave out for claude's own
     context_window = 400000,            -- ctx % counts up to this; claude itself can go further
@@ -148,13 +146,3 @@ of `~/.neoharness`.
 The hub gets the environment of the shell that started it (PATH,
 `SSH_AUTH_SOCK`, credentials). After you change them, run
 `neoharness hub restart` from a shell that has the new ones.
-
-## Remote threads
-
-A thread can run on another machine: `:open <name> host:dir`. You need:
-
-- an ssh host alias with key authentication;
-- `claude` installed and logged in on that host.
-
-The hub opens one ssh reverse tunnel per host, so the remote session reaches
-the same MCP server.

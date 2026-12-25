@@ -240,9 +240,8 @@ type Agent interface {
 
 // Settings are what one agent of the config runs.
 type Settings struct {
-	// Command runs the agent on this machine, RemoteCommand on ssh hosts.
-	// The local one may be a wrapper that exists only here.
-	Command, RemoteCommand []string
+	// Command runs the agent; it may be a wrapper.
+	Command []string
 }
 
 // Provider makes the agents of one kind, such as claude. It lives as long as
@@ -250,9 +249,8 @@ type Settings struct {
 // each turn, cannot: a running process, for example. All agents of the kind
 // share it, so a session that changes agent finds what the old one kept.
 type Provider interface {
-	// Agent returns the agent with settings s for a session on this machine
-	// when host is empty, or on the ssh host in dir.
-	Agent(s Settings, host, dir string) Agent
+	// Agent returns the agent with settings s.
+	Agent(s Settings) Agent
 	// Close ends what the provider keeps. The hub calls it after its turns
 	// ended.
 	Close()

@@ -2,8 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -191,8 +189,7 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 }
 
 // complete cycles through candidates for the word before the cursor: a
-// command name for the first word, a folder for the folder of :open, else a
-// thread name.
+// command name for the first word, else a thread name.
 func (a *App) complete(forward bool) {
 	c := a.cmd
 	if c.comp == nil {
@@ -210,8 +207,6 @@ func (a *App) complete(forward bool) {
 		var pool []string
 		if argIdx == 0 {
 			pool = commands
-		} else if argIdx == 2 && fields[0] == "open" && !remoteWord(word) {
-			pool = folderCompletions(word)
 		} else {
 			switch fields[0] {
 			case "setlocal":
@@ -268,33 +263,6 @@ func (a *App) complete(forward bool) {
 	if len(c.comp) == 1 {
 		c.comp = nil
 	}
-}
-
-// folderCompletions lists the folders that complete word, in the form it was
-// typed: "~/Doc" gives "~/Documents/".
-func folderCompletions(word string) []string {
-	if word == "~" {
-		return []string{"~/"}
-	}
-	dir, base := filepath.Split(word)
-	read := dir
-	if read == "" {
-		read = "."
-	}
-	if strings.HasPrefix(read, "~/") || strings.HasPrefix(read, `~\`) {
-		home, _ := os.UserHomeDir()
-		read = filepath.Join(home, read[2:])
-	}
-	entries, _ := os.ReadDir(read)
-	var out []string
-	for _, e := range entries {
-		n := e.Name()
-		if !e.IsDir() || !strings.HasPrefix(n, base) || strings.HasPrefix(n, ".") && !strings.HasPrefix(base, ".") {
-			continue
-		}
-		out = append(out, dir+n+"/")
-	}
-	return out
 }
 
 // exec runs a `:` command.
@@ -389,11 +357,11 @@ func (a *App) exec(line string) {
 			return
 		}
 		if arg(0) == "" {
-			a.notify("usage: :open <name> [folder|host:dir]", a.th.Fg3)
+			a.notify("usage: :open <name> [message]", a.th.Fg3)
 			return
 		}
-		where, brief := openArgs(args[1:])
-		if err := a.c.OpenThread(a.workspace, arg(0), brief, where); err != nil {
+		brief := strings.Join(args[1:], " ")
+		if err := a.c.OpenThread(a.workspace, arg(0), brief); err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}
@@ -490,19 +458,6 @@ func (a *App) exec(line string) {
 	default:
 		a.notify("not a command: "+cmd, a.th.Alert)
 	}
-}
-
-// openArgs splits what follows the name of :open into the place and the
-// brief. One word is the place; with more, the first is the place only when
-// it looks like a path, so "~/src fix it" and "fix it" both read right.
-func openArgs(words []string) (where, brief string) {
-	if len(words) == 1 {
-		return words[0], ""
-	}
-	if len(words) > 1 && (strings.ContainsAny(words[0], `/\`) || strings.HasPrefix(words[0], "~") || strings.HasPrefix(words[0], ".")) {
-		where, words = words[0], words[1:]
-	}
-	return where, strings.Join(words, " ")
 }
 
 // findBuffer resolves a name typed after :b — a thread name, a full buffer
@@ -723,8 +678,8 @@ func (a *App) helpBuf() *Buffer {
 		row(":setlocal auto_compact=90", "past this context %, a session compacts before its next turn; 0 never"),
 		row(":setlocal textwidth=90", "the widest column of chats and artifacts, in characters; 0 the full width"),
 		row(":setlocal threads& / threads?", "back to the config / show; no argument shows all"),
-		row(":open <name> [where]", "open a thread in a folder or host:dir, and write its brief in its prompt"),
-		row(":open <name> [where] <brief>", "open a thread that starts on the brief at once; where is a path with / or ~"),
+		row(":open <name>", "open a thread in the project folder, and write its brief in its prompt"),
+		row(":open <name> <brief>", "open a thread that starts on the brief at once"),
 		row(":resolve  :reopen [name]", "close or bring back this thread, the row's, or the one named; your message or the coordinator's brings it back too"),
 		row(":stop [name]", "stop the running turn of this thread, the row's, or the one named; it keeps its work, and the queue waits for you"),
 		row(":allow :always :deny", "answer a permission (:deny <reason>)"),
@@ -783,11 +738,4 @@ func (a *App) helpBuf() *Buffer {
 	}
 	a.bufs[b.Name] = b
 	return b
-}
-
-// remoteWord reports a word that names a folder on an ssh host, which cannot
-// be completed from here. C:\src on Windows is not one.
-func remoteWord(word string) bool {
-	l, err := model.ParseLocation(word)
-	return err == nil && l.Remote()
 }

@@ -99,7 +99,7 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api", "run tests", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "api", "run tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateWaiting)
@@ -240,7 +240,7 @@ func TestThreadStateComesBackFromTheJournalAlone(t *testing.T) {
 	h.cfg.MaxAgentTurns = 1
 	pinned(t, h, "demo")
 	for _, n := range []string{"asks", "loop", "fails"} {
-		_ = h.OpenThread("demo", model.User, n, "", "")
+		_ = h.OpenThread("demo", model.User, n, "")
 	}
 	if err := h.Ask("demo", "asks", "which branch?", nil); err != nil {
 		t.Fatal(err)
@@ -289,7 +289,7 @@ func TestAReopenedThreadDoesNotShowItsOldFailure(t *testing.T) {
 	f := &fake{script: func(context.Context, agent.Request) agent.Result { return agent.Result{ExitCode: 1} }}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	_ = h.OpenThread("demo", model.User, "api", "go", "")
+	_ = h.OpenThread("demo", model.User, "api", "go")
 	stateIs(t, h, "demo", "api", model.StateFailed)
 	_ = h.Resolve("demo", model.User, "api")
 	_ = h.Reopen("demo", "api")
@@ -303,7 +303,7 @@ func TestAReopenedThreadDoesNotShowItsOldFailure(t *testing.T) {
 func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
-	_ = h.OpenThread("demo", model.User, "asks", "", "")
+	_ = h.OpenThread("demo", model.User, "asks", "")
 	old := time.Now().Add(-journalKeep - time.Hour).UTC()
 	h.mu.Lock()
 	ws := h.workspaces["demo"]

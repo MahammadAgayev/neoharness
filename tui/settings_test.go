@@ -17,8 +17,8 @@ func TestHubSettingsDefaultToOpus(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := s.Agents[s.Coordinator]
-	if s.MCPPort != 47821 || s.ReopenCompact != "ask" || s.CompactWarn != 80 || s.AutoCompact != 90 || s.Coordinator != "claude" || s.Threads != "" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.NoTodos || s.TextWidth != 0 ||
-		!slices.Equal(a.Command, []string{"claude"}) || !slices.Equal(a.RemoteCommand, []string{"claude"}) {
+	if s.ReopenCompact != "ask" || s.CompactWarn != 80 || s.AutoCompact != 90 || s.Coordinator != "claude" || s.Threads != "" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.NoTodos || s.TextWidth != 0 ||
+		!slices.Equal(a.Command, []string{"claude"}) {
 		t.Fatalf("settings = %+v", s)
 	}
 }
@@ -29,7 +29,7 @@ func TestInitLuaSetupChangesOnlyItsKeys(t *testing.T) {
 neoharness.o.leader = ","
 neoharness.keymap.set("n", "Q", ":help<CR>")
 neoharness.cmd("workspace demo")
-require("neoharness").setup({ mcp_port = 47999 })
+require("neoharness").setup({ textwidth = 90 })
 require("neoharness.claude").setup({ command = "authwrap agent run claude", model = "sonnet", effort = "high" })
 `
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
@@ -40,9 +40,8 @@ require("neoharness.claude").setup({ command = "authwrap agent run claude", mode
 		t.Fatal(err)
 	}
 	a := s.Agents["claude"]
-	if s.MCPPort != 47999 || a.Model != "sonnet" || a.Effort != "high" ||
-		!slices.Equal(a.Command, []string{"authwrap", "agent", "run", "claude"}) ||
-		!slices.Equal(a.RemoteCommand, []string{"claude"}) {
+	if s.TextWidth != 90 || a.Model != "sonnet" || a.Effort != "high" ||
+		!slices.Equal(a.Command, []string{"authwrap", "agent", "run", "claude"}) {
 		t.Fatalf("settings = %+v", s)
 	}
 }
@@ -135,7 +134,7 @@ require("neoharness.agents").setup({ claude = { model = "sonnet" } })`, "init.lu
 func TestAnOldInitLuaLoadsWithOneMessage(t *testing.T) {
 	src := `
 require("neoharness").setup({ attention = "attention", focus_edit = "ask", todos = false })
-require("neoharness.agents").setup({ attention = { kind = "claude", model = "haiku" } })
+require("neoharness.agents").setup({ claude = { remote_command = "claude" }, attention = { kind = "claude" } })
 `
 	path := filepath.Join(t.TempDir(), "init.lua")
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
@@ -147,7 +146,7 @@ require("neoharness.agents").setup({ attention = { kind = "claude", model = "hai
 	h := start(t)
 	n := len(h.a.messages)
 	h.a.loadConfig(path)
-	if len(h.a.messages) != n+1 || !strings.Contains(h.a.notice, "no longer has attention, focus_edit") {
+	if len(h.a.messages) != n+1 || !strings.Contains(h.a.notice, "no longer has attention, focus_edit, remote_command") {
 		t.Fatalf("%d messages, the last %q", len(h.a.messages)-n, h.a.notice)
 	}
 }

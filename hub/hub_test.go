@@ -205,7 +205,7 @@ func TestMessagesQueueWhileBusyAndBatch(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api-tests", "write tests", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "api-tests", "write tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api-tests", model.StateRunning)
@@ -280,7 +280,7 @@ func TestCoordinatorTurnsStartWithTheBoard(t *testing.T) {
 	h := newHub(t, f)
 	pinned(t, h, "demo")
 	for _, n := range []string{"lint", "docs"} {
-		if err := h.OpenThread("demo", model.Coordinator, n, "work", ""); err != nil {
+		if err := h.OpenThread("demo", model.Coordinator, n, "work"); err != nil {
 			t.Fatal(err)
 		}
 		stateIs(t, h, "demo", n, model.StateIdle)
@@ -313,7 +313,7 @@ func TestOnlyTheCoordinatorIsHarnessOnly(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "lint", "work", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "lint", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "lint", model.StateIdle)
@@ -338,11 +338,11 @@ func TestOnlyTheCoordinatorIsHarnessOnly(t *testing.T) {
 func TestNamesAreChecked(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api-tests", "", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"api-tests", "coordinator", "Bad Name", "user"} {
-		if err := h.OpenThread("demo", model.Coordinator, name, "", ""); err == nil {
+		if err := h.OpenThread("demo", model.Coordinator, name, ""); err == nil {
 			t.Errorf("OpenThread(%q) should fail", name)
 		}
 	}
@@ -537,7 +537,7 @@ func TestResolveRefusesMessagesAndReopenKeepsSession(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	_ = h.OpenThread("demo", model.Coordinator, "docs", "write docs", "")
+	_ = h.OpenThread("demo", model.Coordinator, "docs", "write docs")
 	stateIs(t, h, "demo", "docs", model.StateRunning)
 
 	// Resolving a running thread cancels its turn.
@@ -574,7 +574,7 @@ func TestLoopGuardPausesAgentPingPong(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	pinned(t, h, "demo")
-	_ = h.OpenThread("demo", model.User, "a", "", "")
+	_ = h.OpenThread("demo", model.User, "a", "")
 	for i := range 4 {
 		_ = h.Send("demo", "coordinator", "a", "ping")
 		if i < 3 {
@@ -705,7 +705,7 @@ func TestCompletionsCommandsFilesAndThreads(t *testing.T) {
 	}
 	t.Cleanup(h.Close)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.User, "api", "", ""); err != nil {
+	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -785,7 +785,7 @@ func TestDeleteStopsTheTurnAndRemovesTheThread(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.User, "api", "go", ""); err != nil {
+	if err := h.OpenThread("demo", model.User, "api", "go"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateRunning)
@@ -1431,7 +1431,7 @@ func TestConfigModelUnlessTheThreadChoseOne(t *testing.T) {
 	if !slices.Equal(got, []string{"opus", "sonnet", "opus"}) {
 		t.Fatalf("models = %q", got)
 	}
-	if err := h.OpenThread("demo", model.Coordinator, "lint", "work", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "lint", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "lint", model.StateIdle)
@@ -1465,7 +1465,7 @@ func TestThreadsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
 		defer mu.Unlock()
 		return names[len(names)-1]
 	}
-	if err := h.OpenThread("demo", model.Coordinator, "lint", "work", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "lint", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "lint", model.StateIdle)
@@ -1885,7 +1885,7 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	pinned(t, h, "demo")
-	_ = h.OpenThread("demo", model.User, "api", "hello", "")
+	_ = h.OpenThread("demo", model.User, "api", "hello")
 	eventually(t, "the first turn", func() bool { return len(f.requests()) == 1 })
 	stateIs(t, h, "demo", "api", model.StateIdle)
 	h.Close()
@@ -1914,7 +1914,7 @@ func TestYourMessageReopensAResolvedThread(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "docs", "work", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "docs", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "docs", model.StateIdle)
@@ -1958,7 +1958,7 @@ func fullThread(t *testing.T, mode string) (*Hub, *fake) {
 	h := newHub(t, f)
 	h.cfg.CompactWarn, h.cfg.ReopenCompact = 80, mode
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "docs", "work", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "docs", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "docs", model.StateIdle)
@@ -2156,7 +2156,7 @@ func TestAFailedTurnShowsOnTheBoardUntilTheThreadRunsAgain(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "flaky", "try", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "flaky", "try"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "flaky", model.StateFailed)
@@ -2188,7 +2188,7 @@ func TestTheThreadsPaneShowsTheStartOfTheLastReply(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "cache", "add a cache", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "cache", "add a cache"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "cache", model.StateIdle)
@@ -2223,7 +2223,7 @@ func TestThreadsDoNotMessageTheCoordinator(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	for _, n := range []string{"api", "docs"} {
-		if err := h.OpenThread("demo", model.Coordinator, n, "work", ""); err != nil {
+		if err := h.OpenThread("demo", model.Coordinator, n, "work"); err != nil {
 			t.Fatal(err)
 		}
 		stateIs(t, h, "demo", n, model.StateIdle)
@@ -2309,7 +2309,7 @@ func TestAutoCompactBeforeTheNextTurn(t *testing.T) {
 	h := newHub(t, f)
 	h.cfg.AutoCompact = 90
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "docs", "work", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "docs", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "docs", model.StateIdle)
@@ -2546,7 +2546,7 @@ func TestNewsShowsOnceAndARunWithoutARecapShowsItsReply(t *testing.T) {
 	h = newHub(t, f)
 	pinned(t, h, "demo")
 	for _, c := range [][2]string{{"run", "please run as run"}, {"rec", "please recap as rec"}, {"todo", "please finish as todo"}, {"art", "please write as art"}} {
-		if err := h.OpenThread("demo", model.Coordinator, c[0], c[1], ""); err != nil {
+		if err := h.OpenThread("demo", model.Coordinator, c[0], c[1]); err != nil {
 			t.Fatal(err)
 		}
 		stateIs(t, h, "demo", c[0], model.StateIdle)
@@ -2581,7 +2581,7 @@ func TestNewsOutlivesARestart(t *testing.T) {
 	f.script = newsScript(&h)
 	h = newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "rec", "please recap as rec", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "rec", "please recap as rec"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "rec", model.StateIdle)
@@ -2629,7 +2629,7 @@ func TestBackgroundWorkOutlivesTheTurn(t *testing.T) {
 	f := bgFake(done)
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api", "run the tests", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "api", "run the tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateBackground)
@@ -2667,7 +2667,7 @@ func TestAMessageDuringBackgroundWorkRunsAtOnce(t *testing.T) {
 	f := bgFake(make(chan struct{}))
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api", "run the tests", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "api", "run the tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateBackground)
@@ -2702,7 +2702,7 @@ func TestTheEndOfBackgroundWorkIsNotIdle(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api", "run the tests", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "api", "run the tests"); err != nil {
 		t.Fatal(err)
 	}
 	<-ended

@@ -88,8 +88,8 @@ func (f *fakeClient) EditArtifact(p, name, text, baseText string, base int, forc
 	}
 	return f.arts[i], text, nil
 }
-func (f *fakeClient) OpenThread(p, name, brief, loc string) error {
-	f.opened = append(f.opened, name+"@"+loc)
+func (f *fakeClient) OpenThread(p, name, brief string) error {
+	f.opened = append(f.opened, name)
 	f.briefs = append(f.briefs, brief)
 	return nil
 }
@@ -535,8 +535,8 @@ func TestCommandsAndCompletion(t *testing.T) {
 	if len(h.hub.resolved) != 1 || h.hub.resolved[0] != "api-tests" {
 		t.Fatalf("resolved = %q", h.hub.resolved)
 	}
-	h.press(":open docs gpu1:~/proj", "<CR>")
-	if len(h.hub.opened) != 1 || h.hub.opened[0] != "docs@gpu1:~/proj" {
+	h.press(":open docs", "<CR>")
+	if len(h.hub.opened) != 1 || h.hub.opened[0] != "docs" {
 		t.Fatalf("opened = %q", h.hub.opened)
 	}
 	if h.a.cur.Buf.Thread != "docs" || h.a.mode != modeInsert {
@@ -546,14 +546,13 @@ func TestCommandsAndCompletion(t *testing.T) {
 	h.see("not a command: nonsense")
 }
 
-func TestOpenTakesABriefAfterTheFolder(t *testing.T) {
+func TestOpenTakesABrief(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.press(":open web ~/src/web fix the login bug", "<CR>", "<Esc>")
+	h.press(":open web fix the login bug", "<CR>", "<Esc>")
 	h.press(":open docs write the guide", "<CR>", "<Esc>")
-	h.press(":open old proj", "<CR>", "<Esc>")
-	want := []string{"web@~/src/web", "docs@", "old@proj"}
-	briefs := []string{"fix the login bug", "write the guide", ""}
+	want := []string{"web", "docs"}
+	briefs := []string{"fix the login bug", "write the guide"}
 	if !slices.Equal(h.hub.opened, want) || !slices.Equal(h.hub.briefs, briefs) {
 		t.Fatalf("opened %q with %q; want %q with %q", h.hub.opened, h.hub.briefs, want, briefs)
 	}
@@ -1732,10 +1731,24 @@ func TestTheCursorLineShowsRaw(t *testing.T) {
 	}
 }
 
+// In a Rex tab the person may sit at another computer: Rex opens the link there.
+func TestGxInRexOpensTheLinkWhereYouSit(t *testing.T) {
+	h := editDemo(t, "# D\n\nhttps://example.com\n")
+	var got string
+	h.a.openURL = func(c ...string) error { got = strings.Join(c, " "); return nil }
+	h.press("gg", "j", "j")
+	h.a.draw()
+	t.Setenv("TERM_PROGRAM", "rex")
+	h.press("gx")
+	if got != "rex open https://example.com" {
+		t.Fatalf("ran %q", got)
+	}
+}
+
 func TestReferenceLinksRenderAndOpen(t *testing.T) {
 	h := editDemo(t, "# D\n\nRead [the docs][1] and [Spec][].\n\n[1]: https://docs.example.com\n[spec]: https://spec.example.com\n")
 	var opened string
-	h.a.openURL = func(_, url string) error { opened = url; return nil }
+	h.a.openURL = func(c ...string) error { opened = c[len(c)-1]; return nil }
 	h.press("G")
 	h.a.draw()
 	h.see("Read the docs and Spec.")
@@ -2185,7 +2198,7 @@ func TestSearchFindsTextAcrossAWrap(t *testing.T) {
 func TestGxOpensTheLinkUnderTheCursor(t *testing.T) {
 	h := editDemo(t, "# D\n\n| a | b |\n|---|---|\n| [one](https://one.dev) | [two](https://two.dev) |\n")
 	var opened []string
-	h.a.openURL = func(_, url string) error { opened = append(opened, url); return nil }
+	h.a.openURL = func(c ...string) error { opened = append(opened, c[len(c)-1]); return nil }
 	h.press("/two", "<CR>", "gx", "/one", "<CR>", "gx", "gg", "gx")
 	if strings.Join(opened, " ") != "https://two.dev https://one.dev" {
 		t.Fatalf("gx opened %q", opened)
@@ -2229,7 +2242,7 @@ func TestGxInAChat(t *testing.T) {
 	e := model.Event{Kind: model.EventText, Text: "See [the guide](https://guide.dev) and [other](https://other.dev)."}
 	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
 	var opened string
-	h.a.openURL = func(_, url string) error { opened = url; return nil }
+	h.a.openURL = func(c ...string) error { opened = c[len(c)-1]; return nil }
 	h.press("<Esc>", "/other", "<CR>", "gx")
 	if opened != "https://other.dev" {
 		t.Fatalf("gx in a chat opened %q", opened)

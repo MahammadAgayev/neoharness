@@ -13,8 +13,8 @@ It runs in a project, as Claude Code does: open it in a folder, and it shows the
 - **Project**: a git checkout or a folder. It can have a coordinator: a
   Claude session that splits your request into threads, and sends them
   corrections and your answers.
-- **Thread**: a separate Claude session that does one task, in a local
-  folder or on another machine over ssh. The threads pane shows each thread
+- **Thread**: a separate Claude session that does one task in the
+  project's folder. The threads pane shows each thread
   and its state (running, waiting on you, idle). You can open any thread and
   write to it directly. Threads report progress, message each other and read
   each other's transcripts.
@@ -66,8 +66,7 @@ cd neoharness
 
 On Windows, run `.\install.ps1` in PowerShell instead. You also need
 [Git for Windows](https://git-scm.com/download/win): its `sh` lists the files
-for `@` and runs `!` commands. Remote threads use the `ssh` that ships with
-Windows.
+for `@` and runs `!` commands.
 
 ## Start
 
@@ -109,7 +108,7 @@ require("neoharness.agents").setup({ claude = { model = "sonnet" } })
 - [Usage](docs/usage.md): projects, threads, artifacts, keys, commands
 - [Configuration](docs/configuration.md): `init.lua`, environment variables
 - [Architecture](docs/architecture.md): the hub, turns, MCP tools,
-  permissions, remote threads, data on disk
+  permissions, data on disk
 - [Development](docs/development.md): code map, tests, a scratch hub for
   end-to-end runs
 

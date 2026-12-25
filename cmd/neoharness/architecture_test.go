@@ -87,14 +87,12 @@ func TestPromptsDependsOnlyOnItself(t *testing.T) {
 }
 
 // TestHubKnowsNoTransport keeps the hub testable with a fake agent: it must
-// not know which CLI runs a turn, how MCP or the local API are served, or how
-// remote hosts are reached.
+// not know which CLI runs a turn, how MCP or the local API are served.
 func TestHubKnowsNoTransport(t *testing.T) {
 	forbidden := []string{
 		repo + "/hub/agent/claude",
 		repo + "/hub/mcpserver",
 		repo + "/hub/hubserver",
-		repo + "/hub/tunnel",
 		"github.com/modelcontextprotocol/go-sdk",
 	}
 	for _, imp := range imports(t, "hub") {

@@ -82,7 +82,7 @@ func Handler(h *hub.Hub, info hubapi.Info, stop func()) http.Handler {
 		if !decode(w, r, &in) {
 			return
 		}
-		reply(w, nil, h.OpenThread(r.PathValue("p"), model.User, in.Name, in.Brief, in.Location))
+		reply(w, nil, h.OpenThread(r.PathValue("p"), model.User, in.Name, in.Brief))
 	})
 	mux.HandleFunc("GET /workspaces/{p}/threads/{t}/events", func(w http.ResponseWriter, r *http.Request) {
 		n, _ := strconv.Atoi(r.URL.Query().Get("tail"))

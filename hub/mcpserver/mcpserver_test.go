@@ -225,7 +225,7 @@ func TestOnlyThreadsReadThreads(t *testing.T) {
 	if slices.Contains(toolNames(t, connect(t, srv, token(t, model.Coordinator))), "read_thread") {
 		t.Fatal("the coordinator has read_thread")
 	}
-	if err := h.OpenThread("demo", model.User, "api", "", ""); err != nil {
+	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(toolNames(t, connect(t, srv, token(t, "api"))), "read_thread") {
@@ -237,7 +237,7 @@ func TestOnlyThreadsReadThreads(t *testing.T) {
 // writes progress lines.
 func TestNoSessionReportsProgress(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenThread("demo", model.User, "api", "", ""); err != nil {
+	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []string{model.Coordinator, "api"} {
@@ -249,7 +249,7 @@ func TestNoSessionReportsProgress(t *testing.T) {
 
 func TestReadThreadNeedsATail(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenThread("demo", model.User, "api", "", ""); err != nil {
+	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.Send("demo", model.User, model.Coordinator, "plan the token fix"); err != nil {
@@ -350,7 +350,7 @@ func TestTheCoordinatorPromptNamesItsTools(t *testing.T) {
 // the person reads above their prompt.
 func TestEverySessionRecaps(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenThread("demo", model.User, "api", "", ""); err != nil {
+	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []string{model.Coordinator, "api"} {

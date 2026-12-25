@@ -40,22 +40,19 @@ the threads list beside it, and `:open <name>` another session in its place.
 
 The coordinator usually opens threads. It has no tools to read files, run
 commands or change code: it manages, and threads do the work. Threads cannot
-message it, so its chat holds only your talk with it; the turns in which the
-hub wakes it about threads stay out of the chat. You can open and close
+message it, so its chat holds only your talk with it. You can open and close
 threads yourself, as the coordinator does; its board and the journal show
 the same events:
 
 ```
-:open <name> [where]              open a thread, locally or on an ssh host; write its brief in its prompt
-:open <name> [where] <brief>      open a thread that starts on the brief at once
+:open <name>                      open a thread, and write its brief in its prompt
+:open <name> <brief>              open a thread that starts on the brief at once
 :resolve [name]                   close a thread
 :reopen [name]                    bring it back with its session
 :stop [name]                      stop the running turn of a thread
 ```
 
-`where` is a folder or `host:dir`; with no `where`, the thread runs in the
-project folder. When a brief follows, `where` must look like a path: it
-has a `/` or starts with `~` or `.`. A long brief is easier to write in the
+A thread runs in the project folder. A long brief is easier to write in the
 prompt, where `<C-j>` starts a new line. To send a thread a message, write
 in its chat. With no name, a command acts on the thread in the window or on
 the threads list's row. `<Tab>` completes the names: `:reopen` offers the
@@ -212,7 +209,8 @@ reports. They belong to the project, and every session can read them.
   different lines of one block. Changes to the same lines are refused:
   `:w!` saves over them, `:e!` takes the agent's version.
 - The agent sees your edit as a diff in its next turn.
-- `gx` opens the link under the cursor.
+- `gx` opens the link under the cursor. In a Rex tab it
+  opens on the computer you sit at, also when neoharness runs on a remote host.
 - `:page <name>` makes a page, unless it is there already, and links it at
   the cursor as the agents write a link: `` `name` ``.
 

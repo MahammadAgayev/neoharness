@@ -55,6 +55,7 @@ func (a *App) runConfig(src, name string, defaults bool) {
 	}
 	a.cfgLoading = false
 	if len(a.cfgGone) > 0 {
+		slices.Sort(a.cfgGone)
 		a.notify(fmt.Sprintf("%s: neoharness no longer has %s; delete it there", name, strings.Join(a.cfgGone, ", ")), a.th.Wait)
 		a.cfgGone = nil
 	}
@@ -68,7 +69,7 @@ func (a *App) runConfig(src, name string, defaults bool) {
 
 // goneSettings are the hub settings of older versions, which an init.lua may
 // still set.
-var goneSettings = []string{"attention", "focus_edit", "notify"}
+var goneSettings = []string{"attention", "focus_edit", "mcp_port", "notify", "remote_command"}
 
 // luaAPI makes the neoharness table that configs see.
 func (a *App) luaAPI() {
@@ -79,9 +80,17 @@ func (a *App) luaAPI() {
 	L.SetField(nh, "keymap", keymap)
 	L.SetGlobal("neoharness", nh)
 	// The hub read the setup calls before the TUI started.
-	setupModules(L, nh, func(module, key string, _ lua.LValue) {
-		if module == "neoharness" && slices.Contains(goneSettings, key) {
+	gone := func(key string) {
+		if slices.Contains(goneSettings, key) && !slices.Contains(a.cfgGone, key) {
 			a.cfgGone = append(a.cfgGone, key)
+		}
+	}
+	setupModules(L, nh, func(module, key string, v lua.LValue) {
+		// The keys of agents are names the person chose.
+		if module != "neoharness.agents" {
+			gone(key)
+		} else if t, ok := v.(*lua.LTable); ok {
+			t.ForEach(func(k, _ lua.LValue) { gone(k.String()) })
 		}
 	})
 	// modes says which of Normal (with Visual) and Insert a map is for.

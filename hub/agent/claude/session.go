@@ -55,8 +55,7 @@ func start(cmd *exec.Cmd, key string) (*session, error) {
 		return nil, err
 	}
 	cmd.Stderr = &s.stderr
-	// An ssh ControlMaster holds the client's stderr until the remote command
-	// ends, even after the client is gone.
+	// A child that outlives a wrapper can hold its stderr open.
 	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -105,8 +104,8 @@ func (s *session) interrupt() error {
 	return s.send(map[string]any{"type": "control_request", "request_id": "stop", "request": map[string]any{"subtype": "interrupt"}})
 }
 
-// kill ends the process now. Closing our ends of the pipes also ends a
-// remote one whose ssh client a ControlMaster outlives.
+// kill ends the process now. Closing our ends of the pipes also ends
+// a child the kill did not reach.
 func (s *session) kill() {
 	_ = procgroup.Kill(s.cmd)
 	_ = s.stdin.Close()

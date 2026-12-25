@@ -40,9 +40,8 @@ func SocketPath() string {
 // Request bodies, shared with the server.
 type (
 	NewThread struct {
-		Name     string `json:"name"`
-		Brief    string `json:"brief,omitempty"`
-		Location string `json:"location,omitempty"`
+		Name  string `json:"name"`
+		Brief string `json:"brief,omitempty"`
 	}
 	Message struct {
 		Text string `json:"text"`
@@ -180,8 +179,8 @@ func (c *Client) Threads(workspace string) ([]model.ThreadView, error) {
 	return out, c.do("GET", "/workspaces/"+esc(workspace)+"/threads", nil, &out)
 }
 
-func (c *Client) OpenThread(workspace, name, brief, location string) error {
-	return c.do("POST", "/workspaces/"+esc(workspace)+"/threads", NewThread{Name: name, Brief: brief, Location: location}, nil)
+func (c *Client) OpenThread(workspace, name, brief string) error {
+	return c.do("POST", "/workspaces/"+esc(workspace)+"/threads", NewThread{Name: name, Brief: brief}, nil)
 }
 
 func (c *Client) Events(workspace, thread string, tail int) ([]model.Event, error) {

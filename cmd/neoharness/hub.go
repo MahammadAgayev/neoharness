@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -20,21 +19,15 @@ import (
 	agentclaude "github.com/MahammadAgayev/neoharness/hub/agent/claude"
 	"github.com/MahammadAgayev/neoharness/hub/hubserver"
 	"github.com/MahammadAgayev/neoharness/hub/mcpserver"
-	"github.com/MahammadAgayev/neoharness/hub/tunnel"
 	"github.com/MahammadAgayev/neoharness/hub/workspace"
 	"github.com/MahammadAgayev/neoharness/tui"
 )
-
-// defaultMCPPort is fixed rather than random because remote hosts reach it
-// through a tunnel bound to the same number, and a session resumed after a
-// hub restart still has the old URL in its MCP config.
-const defaultMCPPort = 47821
 
 // logOut is where the hub logs. Never the terminal: the TUI owns it.
 var logOut io.Writer = io.Discard
 
 // startHub runs the hub in this process: the local API on the socket, which
-// every neoharness shares, and MCP on the fixed port. asked is called when a
+// every neoharness shares, and MCP on a free port. asked is called when a
 // client asks the hub to stop. stop cancels the running turns and waits for
 // them to end.
 func startHub(asked func()) (stop func(), err error) {
@@ -47,6 +40,17 @@ func startHub(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 	logOut = logFile
+	// Two hubs on one home would write over each other's sessions.
+	lock, err := lockHome(filepath.Join(filepath.Dir(sock), "hub.lock"))
+	if err != nil {
+		logFile.Close()
+		return nil, fmt.Errorf("another hub runs on %s: %w", filepath.Dir(sock), err)
+	}
+	defer func() {
+		if err != nil {
+			lock.Close()
+		}
+	}()
 
 	// Read when the hub starts, so a hub taken over from another neoharness
 	// gets this machine's init.lua as it is now.
@@ -74,15 +78,15 @@ func startHub(asked func()) (stop func(), err error) {
 		if providers[kind] == nil {
 			providers[kind] = newProvider()
 		}
-		agents[name] = configured{provider: providers[kind], settings: agent.Settings{Command: a.Command, RemoteCommand: a.RemoteCommand}}
+		agents[name] = configured{provider: providers[kind], settings: agent.Settings{Command: a.Command}}
 		defaults[name] = hub.Defaults{Model: a.Model, Effort: a.Effort, ContextWindow: a.ContextWindow}
 	}
-	port := cmp.Or(cfg.MCPPort, defaultMCPPort)
-	mcpLn, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	mcpLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		logFile.Close()
-		return nil, fmt.Errorf("MCP port %d is taken (set mcp_port in require(\"neoharness\").setup to use another): %w", port, err)
+		return nil, err
 	}
+	port := mcpLn.Addr().(*net.TCPAddr).Port
 	// The caller found no hub answering, so a socket file left here belongs to
 	// a hub that died without cleaning up.
 	_ = os.Remove(sock)
@@ -103,10 +107,8 @@ func startHub(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 
-	tunnels := tunnel.New(port)
-	tunnels.Logf = logf
 	h, err := hub.New(hub.Config{MCPPort: port, Agents: defaults, Coordinator: cfg.Coordinator, Threads: cfg.Threads,
-		Factory: agentFactory(tunnels, agents), Files: listFiles, Branch: gitBranch, Shell: runShell,
+		Factory: agentFactory(agents), Files: listFiles, Branch: gitBranch, Shell: runShell,
 		ReopenCompact: cfg.ReopenCompact, CompactWarn: cfg.CompactWarn,
 		AutoCompact: cfg.AutoCompact, NoTodos: cfg.NoTodos, TextWidth: cfg.TextWidth})
 	if err != nil {
@@ -139,8 +141,8 @@ func startHub(asked func()) (stop func(), err error) {
 		defer cancel()
 		_ = apiSrv.Shutdown(ctx)
 		_ = mcpSrv.Shutdown(ctx)
-		tunnels.Close()
 		_ = os.Remove(sock)
+		lock.Close()
 		logFile.Close()
 	}, nil
 }
@@ -156,38 +158,12 @@ type configured struct {
 	settings agent.Settings
 }
 
-// agentFactory builds a thread's agent, opening the ssh tunnel first for a
-// remote one.
-func agentFactory(tunnels *tunnel.Manager, agents map[string]configured) hub.AgentFactory {
-	return func(name string, p workspace.Workspace, t workspace.Thread) agent.Agent {
+// agentFactory builds a thread's agent.
+func agentFactory(agents map[string]configured) hub.AgentFactory {
+	return func(name string, _ workspace.Workspace, _ workspace.Thread) agent.Agent {
 		c := agents[name]
-		if !t.Location.Remote() {
-			return c.provider.Agent(c.settings, "", "")
-		}
-		return tunneled{Agent: c.provider.Agent(c.settings, t.Location.Host, t.Location.Dir), tunnels: tunnels, host: t.Location.Host}
+		return c.provider.Agent(c.settings)
 	}
-}
-
-type tunneled struct {
-	agent.Agent
-	tunnels *tunnel.Manager
-	host    string
-}
-
-func (t tunneled) Run(ctx context.Context, req agent.Request) (agent.Result, error) {
-	if err := t.tunnels.Ensure(t.host); err != nil {
-		return agent.Result{}, err
-	}
-	return t.Agent.Run(ctx, req)
-}
-
-// Efforts passes the agent's levels on, so /effort checks them on remote
-// threads too.
-func (t tunneled) Efforts() []string {
-	if e, ok := t.Agent.(agent.Efforter); ok {
-		return e.Efforts()
-	}
-	return nil
 }
 
 // logUpdates writes a line per thread state change, so hub.log is a readable

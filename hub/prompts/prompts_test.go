@@ -7,12 +7,12 @@ import (
 )
 
 func TestSessionPromptsFillEveryPlaceholder(t *testing.T) {
-	in := SessionInput{Workspace: "demo", Name: "api-tests", Location: "gpu1:~/proj"}
+	in := SessionInput{Workspace: "demo", Name: "api-tests", Location: "/src/proj"}
 	for name, got := range map[string]string{"coordinator": Coordinator(in), "thread": Thread(in)} {
 		if strings.Contains(got, "{{") {
 			t.Errorf("%s prompt has an unfilled placeholder", name)
 		}
-		if !strings.Contains(got, "demo") || !strings.Contains(got, "gpu1:~/proj") {
+		if !strings.Contains(got, "demo") || !strings.Contains(got, "/src/proj") {
 			t.Errorf("%s prompt is missing the workspace or location", name)
 		}
 	}

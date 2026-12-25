@@ -3,9 +3,8 @@
 ```
  neoharness (TUI) ──unix socket, HTTP + SSE──▶ hub (background process)
                                                ├─ state of all workspaces and threads (only writer)
-                                               ├─ one turn at a time per thread → a kept claude -p process (local or ssh)
-                                               ├─ MCP server http://127.0.0.1:47821/mcp (token = which thread)
-                                               └─ one ssh reverse tunnel per remote host
+                                               ├─ one turn at a time per thread → a kept claude -p process
+                                               └─ MCP server http://127.0.0.1:<free port>/mcp (token = which thread)
 ```
 
 ## The hub
@@ -82,8 +81,7 @@ UUID.
   the bytes and keeps each image in the thread's `images/` folder. The text
   names them `[image 1]`, `[image 2]`; when one turn reads several messages,
   the hub numbers them again for the whole turn. The Claude adapter sends
-  them as image content blocks before the text, on the session's stdin, so
-  a remote thread gets them through ssh.
+  them as image content blocks before the text, on the session's stdin.
 - Every coordinator turn starts with the board: each open thread, its state,
   the question or permission it waits for, the error of a failed last turn,
   its recap, and its tasks (`3/5 done, now: …`). A turn end is not progress
@@ -102,8 +100,7 @@ UUID.
   waits for the person.
 - To an agent, a stop cancels the turn's context: the agent asks its CLI
   to interrupt the turn, keeps the conversation, and returns once the turn
-  stopped. Claude gets an `interrupt` control request on its stdin, so a
-  remote turn stops through ssh too.
+  stopped. Claude gets an `interrupt` control request on its stdin.
 - A turn can leave work running in the background: Claude's background
   shells and subagents. The adapter counts it from claude's
   `background_tasks_changed` records and gives the count with the turn's
@@ -218,20 +215,12 @@ turn's 4-hour limit stops while a permission waits.
   `python`, `rm` or `curl`; a file edit outside the thread's folder.
 - A pending request is denied when its turn ends.
 
-## Remote threads
-
-Per host, the hub keeps `ssh -N -R 47821:127.0.0.1:47821 <host>` open and
-opens it again when it drops, for as long as the hub runs: first after 5 s,
-then up to once a minute. `hub.log` says when a tunnel drops and when it is
-open again. A turn runs `claude` over ssh in the thread's
-folder. File lists, the git branch and `!` commands use the same ssh
-command.
-
 ## Data on disk
 
 ```
 ~/.neoharness/hub.sock                                             local API socket (0600)
 ~/.neoharness/hub.log                                              hub log
+~/.neoharness/hub.lock                                             held while a hub runs, so a home has one hub
 ~/.neoharness/workspaces/<workspace>/workspace.json                name, folder, deleted, the board's place in the journal
 ~/.neoharness/workspaces/<workspace>/threads/<name>/thread.json    state, queue, session (0600: it holds the MCP token)
 ~/.neoharness/workspaces/<workspace>/threads/<name>/events.jsonl   transcript, append-only

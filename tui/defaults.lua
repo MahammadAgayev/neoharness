@@ -15,7 +15,6 @@ neoharness.o.compactwarn = 80   -- past this context %, the status line says /co
 
 -- The hub. Its settings take effect when it starts.
 require("neoharness").setup({
-  mcp_port = 47821,              -- remote hosts reach the hub through a tunnel on it
   reopen_compact = "ask",        -- the coordinator reopens a thread past compactwarn: "compact" first, "ask" you, or "off"
   auto_compact = 90,             -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                 -- the widest column of chats and artifacts; 0: the full width. :setlocal textwidth=<n> in a workspace
@@ -30,8 +29,7 @@ require("neoharness").setup({
 -- and threads=<name> choose others; /model and /effort change one session.
 require("neoharness.agents").setup({
   claude = {
-    command = "claude",          -- here; a wrapper works too
-    remote_command = "claude",   -- on ssh hosts
+    command = "claude",          -- a wrapper works too
     model = "claude-opus-5-5[1m]",
     context_window = 400000,     -- ctx % counts up to this, though the model takes more
   },

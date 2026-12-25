@@ -2,10 +2,9 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/api/hubapi"
@@ -51,17 +50,6 @@ func TestHubRunsApartFromItsClients(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("NEOHARNESS_HOME", home)
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
-	lua := fmt.Sprintf("require(\"neoharness\").setup({ mcp_port = %d })\n", port)
-	if err := os.WriteFile(filepath.Join(home, "init.lua"), []byte(lua), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	c, err := ensureHub()
 	if err != nil {
 		t.Fatal(err)
@@ -92,12 +80,6 @@ func TestHubRunsApartFromItsClients(t *testing.T) {
 	if c.Ping() == nil {
 		t.Fatal("the hub still answers after stop")
 	}
-	// A restart binds the port as soon as stop returns.
-	ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err != nil {
-		t.Fatalf("the MCP port is still taken after stop: %v", err)
-	}
-	ln.Close()
 	if _, err := os.Stat(hubapi.SocketPath()); !os.IsNotExist(err) {
 		t.Fatalf("the socket is still there: %v", err)
 	}
@@ -110,5 +92,30 @@ func TestHubRunsApartFromItsClients(t *testing.T) {
 	}
 	if err := stopHub(c); err == nil || err.Error() != "no hub is running" {
 		t.Fatalf("stop with no hub = %v", err)
+	}
+}
+
+// Two hubs with homes of their own run side by side, and a second one on the
+// same home is refused: both would write the same sessions.
+func TestOneHubPerHome(t *testing.T) {
+	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
+	first, second := t.TempDir(), t.TempDir()
+	var clients []*hubapi.Client
+	for _, home := range []string{first, second} {
+		t.Setenv("NEOHARNESS_HOME", home)
+		c, err := ensureHub()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = stopHub(c) })
+		clients = append(clients, c)
+	}
+	if _, err := startHub(func() {}); err == nil || !strings.Contains(err.Error(), "another hub") {
+		t.Fatalf("a second hub on the same home: err = %v", err)
+	}
+	for _, c := range clients {
+		if err := c.Ping(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

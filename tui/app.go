@@ -11,6 +11,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -37,7 +38,7 @@ type Client interface {
 	Artifacts(workspace string) ([]model.Artifact, error)
 	Artifact(workspace, name string) (model.Artifact, string, error)
 	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
-	OpenThread(workspace, name, brief, location string) error
+	OpenThread(workspace, name, brief string) error
 	Events(workspace, thread string, tail int) ([]model.Event, error)
 	Completions(workspace, thread, query string) (model.Completions, error)
 	Info() (hubapi.Info, error)
@@ -101,7 +102,7 @@ type App struct {
 	c  Client
 	th *Theme
 	// openURL runs the system opener on a URL; tests replace it.
-	openURL func(open, url string) error
+	openURL func(command ...string) error
 
 	root *node
 	cur  *Window
@@ -305,7 +306,7 @@ func newApp(s tcell.Screen, c Client) *App {
 		s:           newCanvas(s),
 		c:           c,
 		th:          newTheme(s.Colors()),
-		openURL:     func(open, url string) error { return exec.Command(open, url).Start() },
+		openURL:     func(command ...string) error { return exec.Command(command[0], command[1:]...).Start() },
 		bufs:        map[string]*Buffer{},
 		threads:     map[string]model.ThreadView{},
 		comps:       map[string]model.Completions{},
@@ -1055,14 +1056,18 @@ func (a *App) openLink() {
 		a.notify("no link under the cursor", a.th.Fg3)
 		return
 	}
-	open := "xdg-open"
-	switch runtime.GOOS {
-	case "darwin":
-		open = "open"
-	case "windows":
-		open = "explorer"
+	open := []string{"xdg-open"}
+	switch {
+	case os.Getenv("TERM_PROGRAM") == "rex":
+		// Rex opens it on the computer the person sits at, which may not be
+		// this one.
+		open = []string{"rex", "open"}
+	case runtime.GOOS == "darwin":
+		open = []string{"open"}
+	case runtime.GOOS == "windows":
+		open = []string{"explorer"}
 	}
-	if err := a.openURL(open, url); err != nil {
+	if err := a.openURL(append(open, url)...); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}

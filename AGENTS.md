@@ -1,8 +1,8 @@
 # AGENTS.md
 
 neoharness is a Go TUI and a background hub, as tmux has a server, that runs
-many Claude Code sessions: a project per folder, its threads and, if wanted, a coordinator, local or
-over ssh.
+many Claude Code sessions: a project per folder, its threads and, if wanted,
+a coordinator.
 
 Read first:
 
@@ -34,8 +34,8 @@ tcell simulation screen. A bug fix starts with a test that fails without it.
 - The import rules in `docs/development.md` are enforced by the
   modules and `cmd/neoharness/architecture_test.go`. Do not work around them.
 - Never test on the person's data in `~/.neoharness`. Use a scratch hub with
-  its own `NEOHARNESS_HOME` and `mcp_port`, and check its socket exists before
-  you type into it. Stop only processes you started.
+  its own `NEOHARNESS_HOME`, and check its socket exists before you type into
+  it. Stop only processes you started.
 - The repository is public. Keep employer names, hosts, internal tools and
   screen captures out of code, docs, tests and commits.
 - Commit messages start with `neoharness: ` and say what changed for the

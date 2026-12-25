@@ -38,7 +38,7 @@ an import through, so `check.sh` also builds each module without it.
 
 | Package | What it does |
 |---|---|
-| `cmd/neoharness` | CLI: the `hub` commands, starts the hub in the background, opens the TUI, file lists and `!` commands, locally or over ssh; `architecture_test.go` enforces the import rules |
+| `cmd/neoharness` | CLI: the `hub` commands, starts the hub in the background, opens the TUI, file lists and `!` commands; `architecture_test.go` enforces the import rules |
 | `api/model` | shared types; a leaf package |
 | `api/hubapi` | the local API client (unix socket, SSE) |
 | `api/linediff` | line diff for the artifact merge and diff mode |
@@ -46,7 +46,6 @@ an import through, so `check.sh` also builds each module without it.
 | `hub/workspace` | disk storage of workspaces, threads, transcripts, artifacts |
 | `hub/hubserver` | the local API server |
 | `hub/mcpserver` | MCP tools to hub methods |
-| `hub/tunnel` | ssh reverse tunnel per remote host |
 | `hub/agent` | the agent interface: one `Run` per turn, and a `Provider` per kind that lives as long as the hub |
 | `hub/agent/claude` | the Claude Code adapter |
 | `hub/prompts` | system prompts and notes for agents |
@@ -56,7 +55,7 @@ an import through, so `check.sh` also builds each module without it.
 Import rules, enforced by the modules and by tests:
 
 - `tui` requires only `api`; `hub` requires no `tui`; `api` requires neither.
-- The `hub` package imports no adapter, MCP, API server or tunnel.
+- The `hub` package imports no adapter, MCP or API server.
 - `model` and `linediff` are leaves. `workspace` and `hubapi` import only
   `model`.
 
@@ -69,13 +68,11 @@ as an agent's `kind`.
 
 ## End-to-end runs on a scratch hub
 
-Do not test on your real data. Run a scratch hub with its own home and port
-in a throwaway tmux session, and drive it with `tmux send-keys`:
+Do not test on your real data. Run a scratch hub with its own home in a throwaway tmux session, and drive it with `tmux send-keys`:
 
 ```sh
 T=$(mktemp -d); mkdir -p $T/home $T/dir
 cat > $T/home/init.lua <<'EOF'
-require("neoharness").setup({ mcp_port = 47999 })
 require("neoharness.agents").setup({ claude = { model = "haiku" } })
 EOF
 tmux new-session -d -s nhe2e -x 160 -y 45

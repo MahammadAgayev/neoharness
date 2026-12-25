@@ -8,11 +8,8 @@
 package model
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
-	"runtime"
-	"strings"
 	"time"
 )
 
@@ -58,55 +55,13 @@ func ValidName(name string) error {
 	return nil
 }
 
-// Location is where a thread runs: a local directory, or a directory on an
-// ssh host.
+// Location is where a thread runs.
 type Location struct {
-	Host string `json:"host,omitempty"`
-	Dir  string `json:"dir"`
+	Dir string `json:"dir"`
 }
-
-// Remote reports whether the location is on another machine.
-func (l Location) Remote() bool { return l.Host != "" }
 
 func (l Location) String() string {
-	if l.Remote() {
-		return l.Host + ":" + l.Dir
-	}
 	return l.Dir
-}
-
-// ParseLocation reads "host:dir" or a local path.
-//
-// A local path never contains a colon before its first slash, so "host:dir"
-// is unambiguous for anything a user would type.
-func ParseLocation(s string) (Location, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return Location{}, errors.New("empty location")
-	}
-	if i := strings.Index(s, ":"); i > 0 && !strings.Contains(s[:i], "/") && !drivePath(s) {
-		host, dir := s[:i], s[i+1:]
-		// ssh reads a host that starts with a dash as an option, such as
-		// -oProxyCommand, which runs a command here.
-		if strings.HasPrefix(host, "-") {
-			return Location{}, fmt.Errorf("host %q starts with a dash", host)
-		}
-		if dir == "" {
-			dir = "~"
-		}
-		return Location{Host: host, Dir: dir}, nil
-	}
-	return Location{Dir: s}, nil
-}
-
-// drivePath reports a Windows path with a drive letter, such as C:\src or
-// C:/src. Only on Windows: elsewhere "c:/src" is the folder /src on host c.
-func drivePath(s string) bool {
-	if runtime.GOOS != "windows" || len(s) < 2 || s[1] != ':' {
-		return false
-	}
-	c := s[0] | 0x20
-	return c >= 'a' && c <= 'z' && (len(s) == 2 || s[2] == '\\' || s[2] == '/')
 }
 
 // EventKind classifies a transcript entry.

@@ -15,8 +15,8 @@ type menu struct {
 	sel   int
 }
 
-// fetchCompletions asks the hub in the background: for a remote thread the
-// file list costs an ssh round trip, and the prompt must not wait on it.
+// fetchCompletions asks the hub in the background: a file list can take
+// seconds in a large folder, and the prompt must not wait on it.
 // query is the `@` word, for a folder with too many files to send.
 func (a *App) fetchCompletions(b *Buffer, query string) {
 	a.compBusy[b.Name] = true

@@ -23,7 +23,7 @@ var aliases = []agent.Model{{Name: "opus"}, {Name: "sonnet"}, {Name: "haiku"}}
 // Models asks claude for its /model choices, as its own picker shows them:
 // the initialize request of the stream-json protocol answers with them.
 func (a *Agent) Models(ctx context.Context) []agent.Model {
-	key := strings.Join(append(append([]string{}, a.Command...), a.Host), "\x00")
+	key := strings.Join(a.Command, "\x00")
 	models.Lock()
 	got, ok := models.got[key]
 	models.Unlock()

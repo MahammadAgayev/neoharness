@@ -76,9 +76,8 @@ type wakeIn struct {
 }
 
 type openIn struct {
-	Name     string `json:"name" jsonschema:"short kebab-case name, unique in the workspace"`
-	Brief    string `json:"brief" jsonschema:"the task: goal, area, what done means, who to agree with"`
-	Location string `json:"location,omitempty" jsonschema:"a local folder or host:dir; empty for the workspace folder"`
+	Name  string `json:"name" jsonschema:"short kebab-case name, unique in the workspace"`
+	Brief string `json:"brief" jsonschema:"the task: goal, area, what done means, who to agree with"`
 }
 
 type readIn struct {
@@ -217,7 +216,7 @@ func newServer(h *hub.Hub, id hub.Identity) *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{Name: "open_thread", Description: "Open a new thread: a separate agent session that starts on the brief at once."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in openIn) (*mcp.CallToolResult, any, error) {
-			if err := h.OpenThread(p, me, in.Name, in.Brief, in.Location); err != nil {
+			if err := h.OpenThread(p, me, in.Name, in.Brief); err != nil {
 				return nil, nil, err
 			}
 			return text("Opened " + in.Name + "."), nil, nil

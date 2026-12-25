@@ -99,7 +99,7 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "flaky", "crash", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "flaky", "crash"); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the failure to wait", func() bool { return len(h.Waits()) == 1 })
@@ -143,7 +143,7 @@ func TestAFailedTurnLeavesTheThreadFailed(t *testing.T) {
 	}}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "flaky", "crash", ""); err != nil {
+	if err := h.OpenThread("demo", model.Coordinator, "flaky", "crash"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "flaky", model.StateFailed)

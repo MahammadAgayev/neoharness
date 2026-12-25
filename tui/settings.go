@@ -13,7 +13,6 @@ import (
 // the TUI starts: require("neoharness").setup and
 // require("neoharness.agents").setup.
 type HubSettings struct {
-	MCPPort int
 	// Coordinator names the entry of Agents that coordinators run, and
 	// Threads the one threads run; empty runs the coordinator's.
 	Coordinator, Threads string
@@ -37,9 +36,8 @@ type AgentSettings struct {
 	// Kind is the adapter that runs it, such as "claude". Empty means the
 	// agent's name.
 	Kind string
-	// Command is the command words here, RemoteCommand on ssh hosts. The
-	// local one may be a wrapper that exists only on this machine.
-	Command, RemoteCommand []string
+	// Command is the command words; it may be a wrapper.
+	Command []string
 	// Model and Effort are used when a thread has no /model or /effort of its
 	// own. Empty leaves the agent's default.
 	Model, Effort string
@@ -101,8 +99,6 @@ func ReadHubSettings(path string) (HubSettings, error) {
 			a.Kind = text(v)
 		case "command":
 			a.Command = words(v)
-		case "remote_command":
-			a.RemoteCommand = words(v)
 		case "model":
 			a.Model = text(v)
 		case "effort":
@@ -125,10 +121,6 @@ func ReadHubSettings(path string) (HubSettings, error) {
 			}
 		}
 		switch module + "." + key {
-		case "neoharness.mcp_port":
-			if n, ok := v.(lua.LNumber); ok {
-				s.MCPPort = int(n)
-			}
 		case "neoharness.coordinator":
 			s.Coordinator = text(v)
 		case "neoharness.threads":

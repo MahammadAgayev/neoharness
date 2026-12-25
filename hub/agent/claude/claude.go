@@ -25,10 +25,6 @@ type Agent struct {
 	// reached through a wrapper that injects credentials — `authwrap agent run
 	// claude` — so this cannot be a constant.
 	Command []string
-	// Host runs the CLI on another machine over ssh, in Dir. Empty runs it
-	// locally in the request's Cwd.
-	Host string
-	Dir  string
 
 	pool *pool
 	// oldCLI is a claude from before --system-prompt-snapshot or
@@ -52,14 +48,9 @@ type Provider struct {
 
 func NewProvider() *Provider { return &Provider{pool: newPool()} }
 
-// Agent runs s.Command here, or s.RemoteCommand on host; empty means
-// `claude`.
-func (p *Provider) Agent(s agent.Settings, host, dir string) agent.Agent {
+// Agent runs s.Command; empty means `claude`.
+func (p *Provider) Agent(s agent.Settings) agent.Agent {
 	a := New(s.Command...)
-	if host != "" {
-		a = New(s.RemoteCommand...)
-		a.Host, a.Dir = host, dir
-	}
 	a.pool = p.pool
 	return a
 }
@@ -116,7 +107,7 @@ func (a *Agent) run(ctx context.Context, req agent.Request) (agent.Result, error
 		return a.follow(ctx, req), nil
 	}
 	args := a.args(req)
-	key := strings.Join(append(sessionArgs(args), a.Host, a.Dir, req.Cwd), "\x00")
+	key := strings.Join(append(sessionArgs(args), req.Cwd), "\x00")
 	if s := a.pool.take(req.Conversation, key); s != nil {
 		// A session can die while it waits; then a new one takes the turn.
 		if res, ok := a.turn(ctx, s, req, true); ok {
@@ -259,12 +250,8 @@ func (a *Agent) follow(ctx context.Context, req agent.Request) agent.Result {
 	return a.finish(s, req, acc, exited)
 }
 
-// command runs claude with args here in cwd, or on the ssh host.
+// command runs claude with args in cwd.
 func (a *Agent) command(args []string, cwd string) *exec.Cmd {
-	if a.Host != "" {
-		ssh := sshCommand(a.Host, a.Dir, env, args)
-		return exec.Command(ssh[0], ssh[1:]...)
-	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = cwd
 	cmd.Env = append(os.Environ(), env...)

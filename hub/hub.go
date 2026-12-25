@@ -4,7 +4,7 @@
 // change to subscribers.
 //
 // The hub is the only writer of workspace state. It knows agents only through
-// agent.Agent and a factory, and knows nothing of MCP, HTTP, ssh, or the TUI;
+// agent.Agent and a factory, and knows nothing of MCP, HTTP, or the TUI;
 // those are thin adapters around the methods here. That is what lets its tests
 // drive it with a scripted fake in milliseconds.
 package hub
@@ -37,8 +37,8 @@ const (
 	MaxAgentTurns = 20
 	// TurnTimeout catches a wedged turn, not a slow one.
 	TurnTimeout = 4 * time.Hour
-	// filesTTL is how long a folder's file list is reused. Listing a remote
-	// folder costs an ssh round trip, and the prompt asks on every Insert.
+	// filesTTL is how long a folder's file list is reused: the prompt asks on
+	// every Insert.
 	filesTTL = 30 * time.Second
 	// MaxReadTail is the most events read_thread returns at once.
 	MaxReadTail = 200
@@ -75,8 +75,7 @@ type Defaults struct {
 // Config is how the hub is wired.
 type Config struct {
 	Factory AgentFactory
-	// MCPPort is where the MCP server listens, on 127.0.0.1 here and, through
-	// the ssh tunnel, on every remote host.
+	// MCPPort is where the MCP server listens, on 127.0.0.1.
 	MCPPort int
 	// Agents are the agents of the config, by name. Coordinator names the
 	// coordinator's agent, and Threads the threads'; empty is the
@@ -472,25 +471,25 @@ func (h *Hub) Completions(workspaceName, threadName, query string) (model.Comple
 }
 
 func (h *Hub) commandsNear(loc model.Location) []string {
-	var sameHost []string
+	var other []string
 	for _, ws := range h.workspaces {
 		for _, th := range ws.threads {
 			t := th.t
 			switch {
-			case len(t.Commands) == 0 || t.Location.Host != loc.Host:
+			case len(t.Commands) == 0:
 			case t.Location == loc:
 				return t.Commands
-			case sameHost == nil:
-				sameHost = t.Commands
+			case other == nil:
+				other = t.Commands
 			}
 		}
 	}
-	return sameHost
+	return other
 }
 
 // listFiles returns a location's files, cached for filesTTL. A failure is
-// cached too and shows as no files: one unreachable host must not cost an ssh
-// timeout on every Insert.
+// cached too and shows as no files: a folder that is slow to list must not
+// cost its timeout on every Insert.
 func (h *Hub) listFiles(loc model.Location) ([]string, bool) {
 	if h.cfg.Files == nil {
 		return []string{}, false
@@ -547,10 +546,9 @@ func (h *Hub) ReadThread(workspaceName, name string, tail int, query string) ([]
 
 // --- threads ---
 
-// OpenThread creates a thread and, if brief is not empty, sends it as the
-// first message. by is the user or the coordinator. loc is "host:dir", a
-// local folder, or empty for the workspace folder.
-func (h *Hub) OpenThread(workspaceName, by, name, brief, loc string) error {
+// OpenThread creates a thread in the project's folder and, if brief is not
+// empty, sends it as the first message. by is the user or the coordinator.
+func (h *Hub) OpenThread(workspaceName, by, name, brief string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, err := h.workspace(workspaceName)
@@ -566,25 +564,10 @@ func (h *Hub) OpenThread(workspaceName, by, name, brief, loc string) error {
 	if _, ok := ws.threads[name]; ok {
 		return fmt.Errorf("thread %q already exists in %s; choose another name", name, workspaceName)
 	}
-	var l model.Location
-	if strings.TrimSpace(loc) == "" {
-		if ws.p.Pin == "" {
-			return fmt.Errorf("workspace %s is not pinned to a folder; give a location (a folder or host:dir)", workspaceName)
-		}
-		l = model.Location{Dir: ws.p.Pin}
-	} else if l, err = model.ParseLocation(loc); err != nil {
-		return err
+	if fi, err := os.Stat(ws.p.Pin); err != nil || !fi.IsDir() {
+		return fmt.Errorf("the project folder %q is gone", ws.p.Pin)
 	}
-	if !l.Remote() {
-		abs, err := filepath.Abs(expandHome(l.Dir))
-		if err != nil {
-			return err
-		}
-		if fi, err := os.Stat(abs); err != nil || !fi.IsDir() {
-			return fmt.Errorf("%s is not a folder", abs)
-		}
-		l.Dir = abs
-	}
+	l := model.Location{Dir: ws.p.Pin}
 	th, err := h.addThread(ws, name, model.RoleThread, l)
 	if err != nil {
 		return err
@@ -1111,8 +1094,7 @@ func (h *Hub) compactReopened(ws *space, th *thread) {
 	}
 }
 
-// artifactLimit is the largest artifact, in bytes. It travels in one MCP call,
-// over the ssh tunnel for a remote thread.
+// artifactLimit is the largest artifact, in bytes. It travels in one MCP call.
 const artifactLimit = 1 << 20
 
 // WriteArtifact creates or replaces a workspace's artifact. Its title is the
@@ -1689,9 +1671,7 @@ func (h *Hub) kick(ws *space, th *thread) {
 		Resume:       t.Started,
 		Harness:      agent.Harness{URL: fmt.Sprintf("http://127.0.0.1:%d/mcp", h.cfg.MCPPort), Token: t.Token},
 		HarnessOnly:  t.Role == model.RoleCoordinator,
-	}
-	if !t.Location.Remote() {
-		req.Cwd = t.Location.Dir
+		Cwd:          t.Location.Dir,
 	}
 	req.OnEvent = func(e agent.Event) { h.onAgentEvent(ws, th, e) }
 	ag := h.cfg.Factory(h.agentOf(ws, t), ws.p, *t)
@@ -1842,9 +1822,7 @@ func (h *Hub) follow(ws *space, th *thread) {
 		Resume:       t.Started,
 		Harness:      agent.Harness{URL: fmt.Sprintf("http://127.0.0.1:%d/mcp", h.cfg.MCPPort), Token: t.Token},
 		HarnessOnly:  t.Role == model.RoleCoordinator,
-	}
-	if !t.Location.Remote() {
-		req.Cwd = t.Location.Dir
+		Cwd:          t.Location.Dir,
 	}
 	req.OnEvent = func(e agent.Event) {
 		h.mu.Lock()
@@ -1955,8 +1933,8 @@ func changeTodo(todos []model.Todo, e agent.Event, newTurn bool) []model.Todo {
 	return todos
 }
 
-// readBranch reads a thread's git branch in the background: over ssh it is a
-// round trip, and callers hold h.mu.
+// readBranch reads a thread's git branch in the background, as callers hold
+// h.mu.
 func (h *Hub) readBranch(ws *space, th *thread) {
 	if h.cfg.Branch == nil {
 		return

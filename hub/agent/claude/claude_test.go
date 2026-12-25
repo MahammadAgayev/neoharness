@@ -339,9 +339,8 @@ esac
 	}
 }
 
-// TestStopEndsTheTurnWhileOthersHoldTheOutput: an ssh ControlMaster gets the
-// client's stdout and stderr and keeps them open after the client is killed,
-// until the remote turn ends. A stopped turn must end at once all the same.
+// TestStopEndsTheTurnWhileOthersHoldTheOutput: a child in its own process
+// group keeps the output open after claude is killed. A stopped turn must end at once all the same.
 func TestStopEndsTheTurnWhileOthersHoldTheOutput(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake claude is a shell script")
@@ -417,36 +416,6 @@ esac
 	}
 	if res.ExitCode != 0 || res.Text != "ok" {
 		t.Fatalf("result = %+v, want the turn run without the flag", res)
-	}
-}
-
-// --- remote ---
-
-func TestSSHCommandQuotesEverything(t *testing.T) {
-	got := sshCommand("gpu1", "~/my proj", []string{"MCP_TOOL_TIMEOUT=1"}, []string{"claude", "-p", "it's -x"})
-	if strings.Join(got[:5], " ") != "ssh -o BatchMode=yes gpu1 --" {
-		t.Fatalf("prefix = %q", got[:5])
-	}
-	want := `exec "$SHELL" -lc 'export PATH="$HOME/.local/bin:$PATH"; cd ~/'\''my proj'\'' && exec env MCP_TOOL_TIMEOUT=1 claude -p '\''it'\''\'\'''\''s -x'\'''`
-	if got[5] != want {
-		t.Errorf("remote =\n %s\nwant\n %s", got[5], want)
-	}
-}
-
-func TestShellQuote(t *testing.T) {
-	cases := map[string]string{
-		"plain":   "plain",
-		"":        "''",
-		"a b":     "'a b'",
-		"it's":    `'it'\''s'`,
-		"--x=1,2": "--x=1,2",
-		`{"a":1}`: `'{"a":1}'`,
-		"$HOME":   "'$HOME'",
-	}
-	for in, want := range cases {
-		if got := shellQuote(in); got != want {
-			t.Errorf("shellQuote(%q) = %q, want %q", in, got, want)
-		}
 	}
 }
 
@@ -613,7 +582,7 @@ done
 
 func turn(t *testing.T, p *fakeProvider, ctx context.Context, req agent.Request) agent.Result {
 	t.Helper()
-	res, err := p.Agent(agent.Settings{Command: []string{p.script}}, "", "").Run(ctx, req)
+	res, err := p.Agent(agent.Settings{Command: []string{p.script}}).Run(ctx, req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -732,7 +701,7 @@ func TestAnotherAgentOfTheKindTakesOverTheSession(t *testing.T) {
 	turn(t, p, context.Background(), agent.Request{Prompt: "hi", Conversation: "c1"})
 	old := p.pool.sessions["c1"]
 	other := agent.Settings{Command: []string{p.script, "--other"}}
-	if _, err := p.Agent(other, "", "").Run(context.Background(), agent.Request{Prompt: "hi", Conversation: "c1", Resume: true}); err != nil {
+	if _, err := p.Agent(other).Run(context.Background(), agent.Request{Prompt: "hi", Conversation: "c1", Resume: true}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -789,8 +758,7 @@ func TestModelsFallBackToTheAliasesWhenClaudeFails(t *testing.T) {
 	}
 }
 
-// TestImagesGoAsContentBlocks: images go in-band on stdin, so a remote
-// session gets them through ssh with nothing copied to its host.
+// TestImagesGoAsContentBlocks: images go in-band on stdin.
 func TestImagesGoAsContentBlocks(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake claude is a shell script")

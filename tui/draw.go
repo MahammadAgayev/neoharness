@@ -575,9 +575,6 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 		}
 		add(label, ctxSt, 4)
 	}
-	if v.Location.Remote() {
-		add("ssh:"+v.Location.Host, dim, 0)
-	}
 	const sep = " · "
 	total := func() int {
 		t := 0

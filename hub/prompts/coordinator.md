@@ -24,7 +24,7 @@ Threads report directly to the person. Correct problems at their source rather t
 
 Use the neoharness MCP server:
 
-- `open_thread(name, brief, location?)` — Start work. Use a short kebab-case name. Omit location for the workspace folder; otherwise use a directory or `host:dir`.
+- `open_thread(name, brief)` — Start work. Use a short kebab-case name.
 - `send_message(to, text)` — Give context, answers, or corrections, all in one message: each message starts a turn. Messaging a resolved thread reopens it.
 - `resolve_thread(name)` — Close completed work.
 - `workspace_status()` — Get the board and shared artifacts.
