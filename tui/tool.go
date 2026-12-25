@@ -33,8 +33,9 @@ func (a *App) openTool(id string) {
 }
 
 // showTurnDiff is :diff: what the turn under the cursor changed, by file,
-// each file's changes in the order they were made. A turn runs from your
-// message to the next one.
+// each file's changes in the order they were made. A turn runs from a
+// message, yours or another session's, to the next one; in the prompt, it
+// is the last turn.
 func (a *App) showTurnDiff() {
 	chat := a.cur.Buf
 	if chat.Kind != KindChat || len(chat.blocks) == 0 {
@@ -42,11 +43,14 @@ func (a *App) showTurnDiff() {
 		return
 	}
 	at := min(a.line(a.cur).Block, len(chat.blocks)-1)
+	if a.cur.inPrompt {
+		at = len(chat.blocks) - 1
+	}
 	from, to := at, at+1
-	for from > 0 && !isYours(chat.blocks[from]) {
+	for from > 0 && chat.blocks[from].kind != bMessage {
 		from--
 	}
-	for to < len(chat.blocks) && !isYours(chat.blocks[to]) {
+	for to < len(chat.blocks) && chat.blocks[to].kind != bMessage {
 		to++
 	}
 	var results []model.ToolResult
@@ -83,8 +87,6 @@ func (a *App) showTurnDiff() {
 	}
 	a.showBuf(a.cur, b)
 }
-
-func isYours(bl *block) bool { return bl.kind == bMessage && bl.from == model.User }
 
 func (a *App) toolBuf(name string, chat *Buffer, title string) *Buffer {
 	b, ok := a.bufs[name]

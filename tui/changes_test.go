@@ -154,3 +154,34 @@ func TestDiffOnATurnThatChangedNothingSaysSo(t *testing.T) {
 		t.Fatalf("buffer %v, notice %q", h.a.cur.Buf.Kind, h.a.notice)
 	}
 }
+
+// A turn starts at any message, yours or another session's; in the prompt,
+// :diff is about the last turn.
+func TestDiffTakesTheTurnUnderTheCursor(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.hub.tools = map[string]model.ToolResult{
+		"tu1": {ID: "tu1", File: "/p/a.md", Hunks: []model.Hunk{{NewStart: 1, NewLines: 1, Lines: []string{"+first turn"}}}},
+		"tu2": {ID: "tu2", File: "/p/b.md", Hunks: []model.Hunk{{NewStart: 1, NewLines: 1, Lines: []string{"+second turn"}}}},
+	}
+	applyAll(h,
+		model.Event{Kind: model.EventMessage, From: model.User, Text: "write a"},
+		model.Event{Kind: model.EventTool, Tool: "Write", Detail: "/p/a.md", ID: "tu1"},
+		model.Event{Kind: model.EventToolDone, ID: "tu1", Added: 1},
+		model.Event{Kind: model.EventTurnEnd},
+		model.Event{Kind: model.EventMessage, From: "api", Text: "now write b"},
+		model.Event{Kind: model.EventTool, Tool: "Write", Detail: "/p/b.md", ID: "tu2"},
+		model.Event{Kind: model.EventToolDone, ID: "tu2", Added: 1},
+		model.Event{Kind: model.EventTurnEnd},
+	)
+	h.press("i", "<Esc>", ":diff", "<CR>")
+	h.a.draw()
+	if scr := h.screen(); !strings.Contains(scr, "+second turn") || strings.Contains(scr, "+first turn") {
+		t.Fatalf(":diff from the prompt shows the wrong turn:\n%s", scr)
+	}
+	h.press("<C-o>", "<Esc>", "/write a", "<CR>", ":diff", "<CR>")
+	h.a.draw()
+	if scr := h.screen(); !strings.Contains(scr, "+first turn") || strings.Contains(scr, "+second turn") {
+		t.Fatalf(":diff on the first turn shows:\n%s", scr)
+	}
+}
