@@ -280,6 +280,7 @@ The hub runs the sessions in a background process, as the tmux server does.
 The first `neoharness` starts it, and every other one shares it.
 
 ```
+neoharness ls            every project and its sessions, with their states; starts no hub
 neoharness hub start     start the hub in the background
 neoharness hub stop      stop the running turns and the hub
 neoharness hub restart   stop it and start a new one, e.g. after an upgrade or an init.lua change
@@ -298,3 +299,6 @@ neoharness version       the commit this neoharness was built from
   `hub status` also says when the hub is from another build.
 - Each session keeps its Claude session, so a new hub continues every
   conversation.
+- The sessions run on when the TUI closes. `neoharness ls` shows them all,
+  as `tmux ls` does: each project, the last used first, then each session
+  with its state, how long ago it changed and what it waits for.

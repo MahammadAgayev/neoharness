@@ -17,6 +17,7 @@ import (
 const usage = `neoharness — many Claude Code sessions, in the terminal
 
   neoharness               open this folder's project; starts the hub if it is not running
+  neoharness ls            every project and its sessions, with their states; starts no hub
   neoharness hub start     start the hub in the background
   neoharness hub stop      stop the running turns and the hub
   neoharness hub restart   stop the hub and start a new one, e.g. after an upgrade
@@ -36,6 +37,12 @@ func main() {
 			return
 		case "version":
 			fmt.Println(cmp.Or(version(), "unknown"))
+			return
+		case "ls":
+			if err := cmdLs(); err != nil {
+				fmt.Fprintln(os.Stderr, "neoharness: "+err.Error())
+				os.Exit(1)
+			}
 			return
 		case "hub":
 			if err := cmdHub(os.Args[2:]); err != nil {
