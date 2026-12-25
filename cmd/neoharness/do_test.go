@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,11 +17,25 @@ func TestActionsAndSignalsPrintOneLineEach(t *testing.T) {
 	}
 	b.Reset()
 	printSignal(&b, model.Signal{Name: model.SignalState, Project: "demo", Session: "api", Old: model.StateRunning, New: model.StateIdle}, false)
+	printSignal(&b, model.Signal{Name: model.SignalState, Project: "demo", Session: "new", New: model.StateIdle}, false)
 	printSignal(&b, model.Signal{Name: model.SignalWaiting, Project: "demo", Session: "api", Why: "a review"}, false)
 	printSignal(&b, model.Signal{Name: model.SignalArtifact, Project: "demo", Artifact: "plan"}, true)
-	want := "session.state  demo/api  running → idle\nsession.waiting  demo/api  a review\n" +
+	want := "session.state  demo/api  running → idle\nsession.state  demo/new  new → idle\nsession.waiting  demo/api  a review\n" +
 		`{"name":"artifact.written","project":"demo","artifact":"plan"}` + "\n"
 	if b.String() != want {
 		t.Fatalf("signals:\n%s\nwant\n%s", b.String(), want)
+	}
+}
+
+func TestDoFindsTheProjectThroughASymlink(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	pin, _ := filepath.EvalSymlinks(real)
+	ws := []model.WorkspaceView{{Name: "other", Pin: "/elsewhere"}, {Name: "demo", Pin: pin}}
+	if got := projectOf(ws, link); got != "demo" {
+		t.Fatalf("projectOf(%s) = %q, want demo", link, got)
 	}
 }

@@ -85,7 +85,8 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 		}
 		L := a.lua
 		if err := L.CallByParam(lua.P{Fn: t.fn, NRet: 1, Protect: true}, luaValue(L, a.here()), luaValue(L, args)); err != nil {
-			return nil, err
+			first, _, _ := strings.Cut(err.Error(), "\n")
+			return nil, errors.New(first)
 		}
 		ret := L.Get(-1)
 		L.Pop(1)

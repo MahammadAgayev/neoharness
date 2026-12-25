@@ -116,6 +116,11 @@ func (e *Engine) run(fn func() error) error {
 	e.L.SetContext(ctx)
 	defer e.L.RemoveContext()
 	err := fn()
+	// Lua's traceback names only its own frames; the first line is the error.
+	if err != nil {
+		first, _, _ := strings.Cut(err.Error(), "\n")
+		err = errors.New(first)
+	}
 	if ctx.Err() != nil {
 		return fmt.Errorf("stopped after %s; wait with neoharness.system or neoharness.defer", e.limit)
 	}

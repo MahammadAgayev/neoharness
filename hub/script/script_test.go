@@ -141,3 +141,11 @@ func TestALoopStopsAtTheLimit(t *testing.T) {
 		t.Fatalf("the engine should still run: %v", err)
 	}
 }
+
+func TestALuaErrorIsOneLine(t *testing.T) {
+	e := engine(t, newFake(), `require("neoharness").action{ name = "bad", run = function() error("broke") end }`)
+	_, err := e.Call(Ctx{}, "bad", nil)
+	if err == nil || strings.Contains(err.Error(), "\n") || !strings.Contains(err.Error(), "broke") {
+		t.Fatalf("error %q", err)
+	}
+}

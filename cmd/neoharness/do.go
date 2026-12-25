@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -50,9 +51,7 @@ func cmdDo(args []string) error {
 	call := hubapi.Call{Name: args[0], Args: in}
 	if dir, err := projectDir(); err == nil {
 		ws, _ := c.Workspaces()
-		if i := slices.IndexFunc(ws, func(w model.WorkspaceView) bool { return w.Pin == dir }); i >= 0 {
-			call.Project = ws[i].Name
-		}
+		call.Project = projectOf(ws, dir)
 	}
 	out, err := c.Do(call)
 	if err != nil {
@@ -62,6 +61,18 @@ func cmdDo(args []string) error {
 		fmt.Println(s)
 	}
 	return nil
+}
+
+// projectOf is the project pinned to dir, or "". The hub pins the path
+// with its links followed, as /var is /private/var on macOS.
+func projectOf(ws []model.WorkspaceView, dir string) string {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	if i := slices.IndexFunc(ws, func(w model.WorkspaceView) bool { return w.Pin == dir }); i >= 0 {
+		return ws[i].Name
+	}
+	return ""
 }
 
 // cmdActions is `neoharness actions`: what do can run.
@@ -135,7 +146,11 @@ func printSignal(out io.Writer, s model.Signal, asJSON bool) {
 	case s.Artifact != "":
 		line += "  " + s.Artifact
 	case s.Name == model.SignalState:
-		line += "  " + string(s.Old) + " → " + string(s.New)
+		old := string(s.Old)
+		if old == "" {
+			old = "new"
+		}
+		line += "  " + old + " → " + string(s.New)
 	case s.Why != "":
 		line += "  " + s.Why
 	}
