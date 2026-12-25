@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -54,12 +55,8 @@ func startHub(asked func()) (stop func(), err error) {
 
 	// Read when the hub starts, so a hub taken over from another neoharness
 	// gets this machine's init.lua as it is now.
-	cfg, err := tui.ReadHubSettings(filepath.Join(filepath.Dir(sock), "init.lua"))
+	cfg, err := hubSettings()
 	if err != nil {
-		logFile.Close()
-		return nil, err
-	}
-	if err := cfg.Check(); err != nil {
 		logFile.Close()
 		return nil, err
 	}
@@ -87,8 +84,13 @@ func startHub(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 	port := mcpLn.Addr().(*net.TCPAddr).Port
-	// The caller found no hub answering, so a socket file left here belongs to
-	// a hub that died without cleaning up.
+	// An older hub holds no lock, but it answers.
+	if hubapi.New(sock).Ping() == nil {
+		mcpLn.Close()
+		logFile.Close()
+		return nil, fmt.Errorf("another hub runs on %s", filepath.Dir(sock))
+	}
+	// A socket file left here belongs to a hub that died without cleaning up.
 	_ = os.Remove(sock)
 	apiLn, err := net.Listen("unix", sock)
 	if err != nil {
@@ -145,6 +147,19 @@ func startHub(asked func()) (stop func(), err error) {
 		lock.Close()
 		logFile.Close()
 	}, nil
+}
+
+// hubSettings reads init.lua. The error is one line, without Lua's traceback.
+func hubSettings() (tui.HubSettings, error) {
+	cfg, err := tui.ReadHubSettings(filepath.Join(filepath.Dir(hubapi.SocketPath()), "init.lua"))
+	if err == nil {
+		err = cfg.Check()
+	}
+	if err != nil {
+		first, _, _ := strings.Cut(err.Error(), "\n")
+		return cfg, errors.New(first)
+	}
+	return cfg, nil
 }
 
 // kinds are the agent adapters init.lua can name as an agent's kind.

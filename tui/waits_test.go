@@ -69,6 +69,11 @@ func TestBracketQWalksTheWaitsListOldestFirst(t *testing.T) {
 		t.Fatal(":cp is [q")
 	}
 	h.setWaits()
+	h.a.cur.Follow = true
+	h.press(":waits", "<CR>")
+	if !h.a.cur.Follow {
+		t.Fatal(":waits stops the chat from following")
+	}
 	h.press("]q")
 	if !strings.Contains(h.a.notice, "nothing waits") {
 		t.Fatalf("an empty list says so: %q", h.a.notice)

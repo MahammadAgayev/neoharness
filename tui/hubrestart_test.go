@@ -94,3 +94,17 @@ func TestBackgroundWorkHoldsTheRestart(t *testing.T) {
 		t.Fatal("the hub restarted while background work ran")
 	}
 }
+
+// A turn that waits for a permission is not "running", but a restart cuts it.
+func TestATurnThatWaitsForAPermissionHoldsTheRestart(t *testing.T) {
+	h := start(t)
+	var restarts atomic.Int32
+	h.a.hub = Hub{Restart: func() error { restarts.Add(1); return nil }, Version: func() string { return "new1111" }}
+	h.hub.version = "old0000"
+	h.a.workspaces = []model.WorkspaceView{{Name: "demo", Counts: map[model.State]int{model.StateWaiting: 1}, Live: 1}}
+	h.a.checkVersion()
+	time.Sleep(50 * time.Millisecond)
+	if restarts.Load() != 0 {
+		t.Fatal("the hub restarted under a permission card")
+	}
+}

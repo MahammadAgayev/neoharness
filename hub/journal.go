@@ -70,7 +70,8 @@ type facts struct {
 
 // apply is how an entry opens and closes what waits. A permission closes
 // by its decision; a question by a message of the person or a skip; a
-// failure by the next turn, a message or a dismiss; a hold by a message or resumed; all of it by resolved.
+// failure by the next turn, a message or a dismiss; a hold by a
+// message or resumed; all of it by resolved.
 func (f *facts) apply(e model.JournalEntry) {
 	drop := func(es []model.JournalEntry, id string) []model.JournalEntry {
 		return slices.DeleteFunc(es, func(e model.JournalEntry) bool { return e.ID == id })
@@ -239,7 +240,8 @@ func (h *Hub) boardRead(ws *space) {
 	h.rotateJournal(ws)
 }
 
-// rotateJournal drops the entries that are old and read, and writes the journal when it changed. Callers hold h.mu.
+// rotateJournal drops the entries that are old and read, and writes the
+// journal when it changed. Callers hold h.mu.
 func (h *Hub) rotateJournal(ws *space) {
 	live := map[int64]bool{}
 	for _, th := range ws.threads {

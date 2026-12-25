@@ -23,14 +23,7 @@ func cmdTUI() error {
 			_, err := ensureHub()
 			return err
 		},
-		Restart: func() error {
-			if c.Ping() == nil {
-				if err := stopHub(c); err != nil {
-					return err
-				}
-			}
-			return spawnHub(c)
-		},
+		Restart: func() error { return restartHub(c) },
 		Version: func() string {
 			exe, err := os.Executable()
 			if err != nil {

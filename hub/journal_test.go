@@ -103,6 +103,9 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateWaiting)
+	if live := workspaceView(t, h, "demo").Live; live != 1 {
+		t.Fatalf("live = %d; the turn that waits for a permission runs", live)
+	}
 	v := view(t, h, "demo", "api")
 	if err := h.Answer("demo", "api", v.Permission.ID, model.Allow, ""); err != nil {
 		t.Fatal(err)

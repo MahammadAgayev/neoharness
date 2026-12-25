@@ -10,6 +10,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -461,6 +462,10 @@ func (a *App) loadWorkspaces() {
 // know the call: the project opens when the hub has restarted.
 func (a *App) openProject() {
 	v, err := a.c.OpenFolder(a.dir)
+	if errors.Is(err, hubapi.ErrOldHub) {
+		a.notify("the hub is older than this neoharness; it restarts when its turns end, or now with :hub restart", a.th.Wait)
+		return
+	}
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return

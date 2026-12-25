@@ -25,7 +25,7 @@ const usage = `neoharness — many Claude Code sessions, in the terminal
   neoharness version       the commit this neoharness was built from
   neoharness help          this text
 
-Workspaces and threads live in ~/.neoharness/. The hub log is ~/.neoharness/hub.log.
+Projects and their sessions live in ~/.neoharness/. The hub log is ~/.neoharness/hub.log.
 `
 
 func main() {

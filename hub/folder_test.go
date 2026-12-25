@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/hub/agent"
 	"github.com/MahammadAgayev/neoharness/hub/workspace"
 )
 
@@ -152,5 +153,66 @@ func TestTheCoordinatorComesAndGoes(t *testing.T) {
 	}
 	if err := h.OpenCoordinator(name); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A session an older neoharness ran over ssh keeps its place and runs no
+// more: its folder is not one of this machine.
+func TestAnOldSSHSessionDoesNotRunHere(t *testing.T) {
+	h0 := newHub(t, &fake{})
+	pinned(t, h0, "demo")
+	h0.Close()
+	old := &workspace.Thread{Name: "far", Role: model.RoleThread, Location: model.Location{Host: "gpu1", Dir: t.TempDir()},
+		Queue: []workspace.Message{{From: model.User, Text: "go"}}}
+	if err := workspace.SaveThread("demo", old); err != nil {
+		t.Fatal(err)
+	}
+	f := &fake{}
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	if err := h.Send("demo", model.User, "far", "again"); err == nil || !strings.Contains(err.Error(), "gpu1") {
+		t.Fatalf("err = %v, want one that names the host", err)
+	}
+	if n := len(f.requests()); n != 0 {
+		t.Fatalf("%d turns ran here", n)
+	}
+	ts, _ := workspace.Threads("demo")
+	for _, th := range ts {
+		if th.Name == "far" && th.Location.Host != "gpu1" {
+			t.Fatal("the host is lost from disk")
+		}
+	}
+}
+
+// What a deleted session waited for does not come back on a new one that
+// takes its name; and a long entry does not hide the ones after it.
+func TestADeletedSessionsQuestionStaysGone(t *testing.T) {
+	h0 := newHub(t, &fake{})
+	pinned(t, h0, "demo")
+	_ = h0.OpenThread("demo", model.User, "main", "")
+	_ = h0.OpenThread("demo", model.User, "other", "")
+	_ = h0.Ask("demo", "main", "Old question?", nil)
+	if err := h0.Delete("demo", "main"); err != nil {
+		t.Fatal(err)
+	}
+	_ = h0.OpenThread("demo", model.User, "main", "")
+	_ = h0.OpenThread("demo", model.User, "long", "")
+	_ = h0.Ask("demo", "long", strings.Repeat("x", 70_000), nil)
+	_ = h0.Ask("demo", "other", "Which one?", nil)
+	h0.Close()
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return &fake{} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	var got []string
+	for _, w := range h.Waits() {
+		got = append(got, w.Thread)
+	}
+	if strings.Join(got, " ") != "long other" {
+		t.Fatalf("waits on %q, want long and other", got)
 	}
 }

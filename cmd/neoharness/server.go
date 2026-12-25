@@ -43,12 +43,7 @@ func cmdHub(args []string) error {
 		return nil
 	case "restart":
 		c := hubapi.New(hubapi.SocketPath())
-		if c.Ping() == nil {
-			if err := stopHub(c); err != nil {
-				return err
-			}
-		}
-		if err := spawnHub(c); err != nil {
+		if err := restartHub(c); err != nil {
 			return err
 		}
 		return printStatus(c)
@@ -129,6 +124,13 @@ func spawnHub(c *hubapi.Client) error {
 			if c.Ping() == nil {
 				return nil
 			}
+			// That one holds the lock before it answers: wait for it.
+			if lock, err := lockHome(filepath.Join(dir, "hub.lock")); err != nil {
+				exited = nil
+				continue
+			} else {
+				lock.Close()
+			}
 			return fmt.Errorf("the hub did not start: %s", lastLine(logPath))
 		case <-deadline:
 			return fmt.Errorf("the hub did not answer in 10 seconds; see %s", logPath)
@@ -138,6 +140,20 @@ func spawnHub(c *hubapi.Client) error {
 			}
 		}
 	}
+}
+
+// restartHub stops the hub, if one runs, and starts a new one. It reads the
+// settings first: a hub that works is better than one that cannot start.
+func restartHub(c *hubapi.Client) error {
+	if _, err := hubSettings(); err != nil {
+		return err
+	}
+	if c.Ping() == nil {
+		if err := stopHub(c); err != nil {
+			return err
+		}
+	}
+	return spawnHub(c)
 }
 
 func stopHub(c *hubapi.Client) error {

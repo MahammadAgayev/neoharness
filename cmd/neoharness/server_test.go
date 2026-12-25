@@ -119,3 +119,40 @@ func TestOneHubPerHome(t *testing.T) {
 		}
 	}
 }
+
+// Many neoharness started at once share one hub, and a broken init.lua says
+// why in one line and leaves the running hub alone.
+func TestHubStart(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
+	t.Setenv("NEOHARNESS_HOME", home)
+	lua := filepath.Join(home, "init.lua")
+	slow := "local t = os.clock() while os.clock() - t < 0.2 do end"
+	if err := os.WriteFile(lua, []byte(slow), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	errs := make(chan error)
+	for range 5 {
+		go func() { _, err := ensureHub(); errs <- err }()
+	}
+	for range 5 {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	c := hubapi.New(hubapi.SocketPath())
+	t.Cleanup(func() { _ = stopHub(c) })
+	before, err := c.Info()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lua, []byte("local x = nil; x.y = 1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := restartHub(c); err == nil || strings.Contains(err.Error(), "\n") || !strings.Contains(err.Error(), "init.lua") {
+		t.Fatalf("err = %v, want one line that names init.lua", err)
+	}
+	if after, err := c.Info(); err != nil || after.PID != before.PID {
+		t.Fatalf("the running hub went: %+v, %v", after, err)
+	}
+}

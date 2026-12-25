@@ -429,6 +429,7 @@ func readEntries(path string) ([]model.JournalEntry, error) {
 	defer f.Close()
 	var out []model.JournalEntry
 	sc := bufio.NewScanner(f)
+	sc.Buffer(nil, 16<<20)
 	for sc.Scan() {
 		var e model.JournalEntry
 		if json.Unmarshal(sc.Bytes(), &e) == nil {

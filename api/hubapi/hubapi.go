@@ -310,6 +310,9 @@ func (c *Client) do(method, path string, body, out any) error {
 		if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Error != "" {
 			return errors.New(e.Error)
 		}
+		if resp.StatusCode == http.StatusNotFound {
+			return fmt.Errorf("%s %s: %w", method, path, ErrOldHub)
+		}
 		return fmt.Errorf("%s %s: %s", method, path, resp.Status)
 	}
 	if out == nil {
@@ -317,6 +320,9 @@ func (c *Client) do(method, path string, body, out any) error {
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
+
+// ErrOldHub is a call the hub does not know, as one of an older build.
+var ErrOldHub = errors.New("the hub is older and does not know this")
 
 func threadPath(workspace, thread string) string {
 	return "/workspaces/" + esc(workspace) + "/threads/" + esc(thread)

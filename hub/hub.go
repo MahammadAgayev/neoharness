@@ -439,9 +439,7 @@ func (h *Hub) Events(workspaceName, threadName string, n int) ([]model.Event, er
 
 // Completions lists what the prompt of a thread can complete. The commands
 // are the ones the thread's last turn reported; before its first turn, those
-// of another thread in the same folder, else on the same host, because a
-// different machine has different plugins and skills.
-// Completions is what a thread's prompt completes. In a folder with too many
+// of another thread. In a folder with too many
 // files to send, Files are only those whose path holds query.
 func (h *Hub) Completions(workspaceName, threadName, query string) (model.Completions, error) {
 	h.mu.Lock()
@@ -741,6 +739,9 @@ func (h *Hub) send(workspaceName, from, to, text string, images [][]byte) (*thre
 	if from == to {
 		return nil, errors.New("a session cannot message itself")
 	}
+	if host := th.t.Location.Host; host != "" {
+		return nil, fmt.Errorf("%s ran on %s over ssh; neoharness runs sessions on this machine only, so open a new one", to, host)
+	}
 	if to == model.Coordinator && from != model.User {
 		return nil, errors.New("sessions do not message the coordinator: its board shows your state and your recap; ask the person with ask")
 	}
@@ -987,6 +988,9 @@ func (h *Hub) Delete(workspaceName, name string) error {
 	h.denyAll(ws, th, "the session was deleted")
 	delete(ws.threads, name)
 	delete(h.tokens, th.t.Token)
+	// A new thread may take the name; it must not take what waited.
+	ws.journal = slices.DeleteFunc(ws.journal, func(e model.JournalEntry) bool { return e.Thread == name })
+	_ = workspace.SaveJournal(workspaceName, ws.journal)
 	if err := workspace.DeleteThread(workspaceName, name); err != nil {
 		return err
 	}
@@ -1581,6 +1585,9 @@ func (h *Hub) denyAll(ws *space, th *thread, why string) {
 // kick starts a turn if the thread has work and nothing stops it.
 func (h *Hub) kick(ws *space, th *thread) {
 	t := th.t
+	if t.Location.Host != "" {
+		return
+	}
 	// An open question holds the others' messages: the person sees them
 	// beside it and answers first. The person's own message clears it.
 	if th.busy || t.Resolved || th.f.hold != nil || th.f.ask != nil || len(t.Queue) == 0 {
@@ -2339,6 +2346,9 @@ func (h *Hub) summary(ws *space) model.WorkspaceView {
 			v.Counts[th.state]++
 		} else {
 			v.Coordinator = th.state
+		}
+		if th.busy || th.state == model.StateBackground {
+			v.Live++
 		}
 		if th.t.UpdatedAt.After(v.LastUsed) {
 			v.LastUsed = th.t.UpdatedAt

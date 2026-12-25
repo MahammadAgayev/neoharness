@@ -57,10 +57,16 @@ func ValidName(name string) error {
 
 // Location is where a thread runs.
 type Location struct {
-	Dir string `json:"dir"`
+	// Host is the ssh host an older neoharness ran the thread on. Such a
+	// thread keeps its transcript and runs no more.
+	Host string `json:"host,omitempty"`
+	Dir  string `json:"dir"`
 }
 
 func (l Location) String() string {
+	if l.Host != "" {
+		return l.Host + ":" + l.Dir
+	}
 	return l.Dir
 }
 
@@ -370,6 +376,9 @@ type WorkspaceView struct {
 	Counts    map[State]int `json:"counts"`
 	// Coordinator is the coordinator's state; Counts are the threads'.
 	Coordinator State `json:"coordinator,omitempty"`
+	// Live counts the turns a hub restart would cut, also one that waits
+	// for a permission.
+	Live int `json:"live,omitempty"`
 	// LastUsed is when a thread of the workspace last changed.
 	LastUsed time.Time `json:"lastUsed,omitzero"`
 	// Activity is turns per hour over the last 24 hours, oldest first.

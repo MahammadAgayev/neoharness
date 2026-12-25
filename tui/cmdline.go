@@ -29,7 +29,7 @@ type cmdline struct {
 
 var commands = []string{
 	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diffoff", "edit", "help", "hub", "image", "ls", "messages",
-	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "setlocal", "split", "stop",
+	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "setlocal", "split", "stop", "todo",
 	"vsplit", "waits", "wq",
 }
 
@@ -418,7 +418,6 @@ func (a *App) exec(line string) {
 		a.nextWait(-1)
 	case "waits", "copen", "cope", "cw", "cwindow":
 		a.openWaits()
-		a.cur.Follow = false
 	case "messages", "mes":
 		a.cur.show(a.messagesBuf)
 		a.cur.Follow = true
