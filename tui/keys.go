@@ -893,6 +893,10 @@ func (a *App) outline() {
 
 // openArtifactAt is gf: it opens the artifact named under the cursor.
 func (a *App) openArtifactAt() {
+	if l := a.line(a.cur); a.cur.Buf.Kind == KindGit && l.Item != "" {
+		a.openInDiff(l)
+		return
+	}
 	if l := a.line(a.cur); a.cur.Buf.Kind == KindTool || a.cur.Buf.Kind == KindGit {
 		if l.Item == "" {
 			a.notify("no file on this line", a.th.Fg3)
@@ -1108,10 +1112,7 @@ func (a *App) enter() {
 			a.openCostRow(l.Item)
 		}
 	case KindGit:
-		if l.Item != "" {
-			a.editAt(l.Item, max(l.Src, 1))
-			a.refreshGit(true)
-		}
+		a.openInDiff(l)
 	case KindThreads:
 		switch l.Item {
 		case "":

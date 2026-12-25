@@ -231,6 +231,10 @@ reports. They belong to the project, and every session can read them.
 | `:diff` `<leader>g` | the project's work tree as git sees it: unstaged, staged and new files, each with its diff inline. Changed words in a changed line are marked. It reads git again after each tool call of a session, and your cursor stays on its line |
 | `s` `u` `-` `X` | in `:diff`: stage, unstage, toggle or discard the file, hunk or Visual lines under the cursor, as in fugitive. `X` keeps a copy in the repository's `.git/neoharness/` and says the `git apply` that brings it back; it does not delete new files |
 | `=` `cc` `ca` | in `:diff`: show or hide a file's diff; `git commit`, `git commit --amend` with your editor |
+| `:diff <rev>` `:diff a..b` `:diff a...b` | one commit, or a range; `...` from the merge base. Read-only: `s u - X cc` say so |
+| `:diff @` `:diff <branch>` | a branch against its parent in the stack, from the merge base, as its pull request shows it. The parent is `git config branch.<name>.neoharness-base` when set, else the branch's upstream when it is local; else the header says `base guessed`: the nearest local branch it contains, then `main` or `master` |
+| `:diff #123` | pull request 123, with `gh`: its title, base and head, checks and review. It fetches the commits this clone does not have, into `FETCH_HEAD` only. |
+| `<CR>` `gf` | in `:diff`: the file at the line, in your editor; in a range whose head is not checked out, read-only at the head |
 | `ga` | in `:diff`: the hunk or Visual lines, with file and line, into the prompt of the session you opened `:diff` from (else the coordinator), in Insert |
 | `:Git` `:G` `:Git blame <file>` | [fugitive](https://github.com/tpope/vim-fugitive) in your Neovim, on the project, with the TUI put away; `:q` comes back. It sees what commands changed too. The sessions run on meanwhile |
 | `v V y yy` `<leader>y` | select and yank; every yank also goes to the system clipboard |

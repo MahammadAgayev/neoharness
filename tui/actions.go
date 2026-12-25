@@ -53,7 +53,7 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 	case "ui.yank":
 		return a.yank, true
 	case "ui.diff":
-		return need(a.openGitDiff), true
+		return need(func() { a.openGitDiff("") }), true
 	case "ui.stage":
 		return func() { a.gitStage(opStage) }, true
 	case "ui.unstage":

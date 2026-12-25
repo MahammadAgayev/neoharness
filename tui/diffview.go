@@ -15,9 +15,11 @@ const (
 	secUnstaged = iota
 	secStaged
 	secUntracked
+	// secRange is the files of a commit, a range or a pull request.
+	secRange
 )
 
-var secNames = [...]string{"Unstaged", "Staged", "Untracked"}
+var secNames = [...]string{"Unstaged", "Staged", "Untracked", "Files"}
 
 // gitView is the diff buffer: the project's work tree as git sees it,
 // every file's diff inline under its name, as fugitive's status with = open
@@ -30,6 +32,10 @@ type gitView struct {
 	rows []gitRow
 	// folded are the files whose diff = closed, by section and path.
 	folded map[string]bool
+	// spec is the :diff argument it shows; empty for the work tree.
+	spec string
+	// loading says a source is read in the background, as gh is slow.
+	loading bool
 	// thread is the session ga writes to: the one whose chat :diff was
 	// opened from.
 	thread string
@@ -55,22 +61,40 @@ type evGitStatus struct {
 
 func (evGitStatus) When() time.Time { return time.Now() }
 
-// openGitDiff is :diff: the work tree of the project, in the window.
-func (a *App) openGitDiff() {
+// openGitDiff is :diff [spec]: the work tree of the project, or what spec
+// names, in the window.
+func (a *App) openGitDiff(spec string) {
 	b, ok := a.bufs[gitDiffName]
 	if !ok {
 		b = newBuffer(gitDiffName, KindGit)
 		b.git = &gitView{folded: map[string]bool{}}
 		a.bufs[gitDiffName] = b
 	}
+	g := b.git
 	if a.cur.Buf.Kind == KindChat {
-		b.git.thread = a.cur.Buf.Thread
+		g.thread = a.cur.Buf.Thread
 	}
 	if a.cur.Buf != b {
 		a.showBuf(a.cur, b)
 		a.cur.Follow = false
 	}
-	a.refreshGit(false)
+	if spec != g.spec {
+		g.spec, g.folded = spec, map[string]bool{}
+		a.cur.Cur, a.cur.Top = 0, 0
+	}
+	if !strings.HasPrefix(spec, "#") {
+		a.refreshGit(false)
+		return
+	}
+	// gh takes a second or more: the buffer says so, and fills in after.
+	g.gen++
+	g.loading = true
+	a.renderGit(b)
+	gen, dir, gh := g.gen, a.dir, a.gh
+	go func() {
+		st, err := readSource(dir, spec, gh)
+		_ = a.s.PostEvent(evGitStatus{gen: gen, st: st, err: err})
+	}()
 }
 
 // gitBuf is the diff buffer if a window shows it.
@@ -95,7 +119,7 @@ func (a *App) refreshGit(anchor bool) {
 	if b == nil {
 		return
 	}
-	st, err := readStatus(a.dir)
+	st, err := readSource(a.dir, b.git.spec, a.gh)
 	b.git.gen++
 	a.setGitStatus(b, st, err, anchor)
 }
@@ -104,14 +128,16 @@ func (a *App) refreshGit(anchor bool) {
 // call ends, so a burst of edits costs one read.
 func (a *App) liveRefresh() {
 	b := a.gitBuf()
-	if b == nil {
+	// Commits do not change as the sessions edit files: :diff! reads them
+	// again.
+	if b == nil || b.git.spec != "" {
 		return
 	}
 	b.git.gen++
-	gen, dir := b.git.gen, a.dir
+	gen, dir, spec, gh := b.git.gen, a.dir, b.git.spec, a.gh
 	// The event loop drops the result if a newer refresh was asked for.
 	time.AfterFunc(150*time.Millisecond, func() {
-		st, err := readStatus(dir)
+		st, err := readSource(dir, spec, gh)
 		_ = a.s.PostEvent(evGitStatus{gen: gen, st: st, err: err})
 	})
 }
@@ -136,7 +162,7 @@ func (a *App) setGitStatus(b *Buffer, st gitStatus, err error, anchor bool) {
 		}
 		places = append(places, p)
 	}
-	g.st, g.err = st, ""
+	g.st, g.err, g.loading = st, "", false
 	if err != nil {
 		g.st, g.err = gitStatus{}, err.Error()
 	}
@@ -168,6 +194,8 @@ func (g *gitView) section(sec int) []gitFile {
 		return g.st.Staged
 	case secUntracked:
 		return g.st.Untracked
+	case secRange:
+		return g.st.Range
 	}
 	return nil
 }
@@ -225,17 +253,29 @@ func (a *App) renderGit(b *Buffer) {
 		l.Prefix = append(append([]Span{}, in...), l.Prefix...)
 		lines, rows = append(lines, l), append(rows, r)
 	}
-	if g.err != "" {
+	switch {
+	case g.loading:
+		add(Line{Spans: []Span{{"reading " + g.spec + "…", th.Fg3}}}, none)
+	case g.err != "":
 		add(Line{Spans: []Span{{g.err, th.Alert}}}, none)
+	}
+	if g.loading || g.err != "" {
 		b.SetLines(lines)
 		g.rows = rows
 		return
 	}
-	head := g.st.Head
-	if head == "" || head == "(detached)" {
-		head = "detached"
+	src := g.st.Src
+	if src == nil {
+		head := g.st.Head
+		if head == "" || head == "(detached)" {
+			head = "detached"
+		}
+		add(Line{Spans: []Span{{"head ", th.Fg3}, {head, th.Fg}}}, none)
+	} else {
+		for _, l := range a.srcHeader(src, g.st.Range) {
+			add(l, none)
+		}
 	}
-	add(Line{Spans: []Span{{"head ", th.Fg3}, {head, th.Fg}}}, none)
 	empty := true
 	for sec := range secNames {
 		fs := g.section(sec)
@@ -244,7 +284,9 @@ func (a *App) renderGit(b *Buffer) {
 		}
 		empty = false
 		add(Line{}, none)
-		add(Line{Spans: []Span{{fmt.Sprintf("%s (%d)", secNames[sec], len(fs)), th.Fg2}}}, gitRow{sec: sec, file: -1, hunk: -1, line: -1})
+		if sec != secRange {
+			add(Line{Spans: []Span{{fmt.Sprintf("%s (%d)", secNames[sec], len(fs)), th.Fg2}}}, gitRow{sec: sec, file: -1, hunk: -1, line: -1})
+		}
 		for fi, f := range fs {
 			fr := gitRow{sec: sec, file: fi, hunk: -1, line: -1}
 			b.changes = append(b.changes, len(lines))
@@ -284,6 +326,52 @@ func (a *App) renderGit(b *Buffer) {
 	}
 	b.SetLines(lines)
 	g.rows = rows
+}
+
+// srcHeader is the top of a diff that is not the work tree: what it is,
+// then its base and head, the size, and a pull request's checks and review.
+func (a *App) srcHeader(src *diffSrc, fs []gitFile) []Line {
+	th := a.th
+	added, removed := 0, 0
+	for _, f := range fs {
+		added, removed = added+f.Added, removed+f.Removed
+	}
+	meta := []Span{{src.base + " ← " + src.head, th.Fg3},
+		{fmt.Sprintf("   %d %s", len(fs), plural(len(fs), "file")), th.Fg3},
+		{fmt.Sprintf("  +%d", added), th.DiffAdd}, {fmt.Sprintf("  −%d", removed), th.Fg3}}
+	if src.guessed {
+		meta = append(meta, Span{"   base guessed", th.Fg3})
+	}
+	out := []Line{{Spans: []Span{{src.label, th.Fg}}}, {Spans: meta}}
+	var state []Span
+	if ci, failed := src.pr.ci(); ci != "" {
+		st := th.Fg3
+		if failed {
+			st = th.Alert
+		}
+		state = append(state, Span{ci, st})
+	}
+	if r := src.pr.review(); r != "" {
+		st := th.Fg3
+		if r == "changes requested" {
+			st = th.Wait
+		}
+		if len(state) > 0 {
+			state = append(state, Span{"   ", th.Fg3})
+		}
+		state = append(state, Span{r, st})
+	}
+	if len(state) > 0 {
+		out = append(out, Line{Spans: state})
+	}
+	return out
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return word
+	}
+	return word + "s"
 }
 
 // firstLine is where <CR> on a file's own line opens it: its first change.

@@ -323,7 +323,7 @@ func (a *App) exec(line string) {
 		case arg(0) == "turn":
 			a.showTurnDiff()
 		case needWorkspace():
-			a.openGitDiff()
+			a.openGitDiff(arg(0))
 		}
 
 	case "Git", "G":
@@ -665,7 +665,9 @@ func (a *App) helpBuf() *Buffer {
 		row(":diff  <leader>g", "the project's work tree, each file's diff inline; it follows what the sessions change"),
 		row("s u -  X", "in :diff: stage, unstage, toggle, discard a file, a hunk or the Visual lines"),
 		row("=  cc ca  ga", "in :diff: show or hide a diff; commit, amend; the hunk or lines into the session's prompt"),
-		row("<CR>", "in :diff: the file in $VISUAL or $EDITOR at that line"),
+		row(":diff <rev>  a..b  a...b", "one commit, a range; read-only"),
+		row(":diff @  <branch>  #123", "a branch against its parent in the stack; a pull request, with gh"),
+		row("<CR>  gf", "in :diff: the file at that line in $VISUAL or $EDITOR; read-only at the head of a range not checked out"),
 		row("]c [c  gf", "in a diff: next / previous change; the file in $VISUAL or $EDITOR at that line"),
 		row("<leader>T", "open or close the todo list above the prompt: what is done, what is in hand, what is next"),
 		row("v V  y  yy  <leader>y", "select and yank to the clipboard"),
