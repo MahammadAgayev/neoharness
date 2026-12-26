@@ -21,9 +21,9 @@ func (a *App) showAllSessions() {
 	}
 	ws = slices.Clone(ws)
 	slices.SortStableFunc(ws, func(x, y model.WorkspaceView) int { return y.LastUsed.Compare(x.LastUsed) })
-	threads := map[string][]model.SessionView{}
+	sessions := map[string][]model.SessionView{}
 	for _, w := range ws {
-		if threads[w.Name], err = a.c.Sessions(w.Name); err != nil {
+		if sessions[w.Name], err = a.c.Sessions(w.Name); err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}
@@ -33,12 +33,12 @@ func (a *App) showAllSessions() {
 		b = newBuffer(allSessionsBuf, KindAllSessions)
 		a.bufs[allSessionsBuf] = b
 	}
-	b.SetLines(a.allSessionsLines(ws, threads))
+	b.SetLines(a.allSessionsLines(ws, sessions))
 	a.cur.show(b)
 	a.cur.Follow = false
 }
 
-func (a *App) allSessionsLines(ws []model.WorkspaceView, threads map[string][]model.SessionView) []Line {
+func (a *App) allSessionsLines(ws []model.WorkspaceView, sessions map[string][]model.SessionView) []Line {
 	th := a.th
 	in := []Span{{" ", th.Fg}}
 	if len(ws) == 0 {
@@ -61,10 +61,10 @@ func (a *App) allSessionsLines(ws []model.WorkspaceView, threads map[string][]mo
 		}
 		out = append(out, Line{Prefix: in, Spans: []Span{{w.Name + "  ", nameSt}, {dir, th.Fg3}}})
 		nameW, resolved := 0, 0
-		for _, v := range threads[w.Name] {
+		for _, v := range sessions[w.Name] {
 			nameW = max(nameW, width(v.Name))
 		}
-		for _, v := range threads[w.Name] {
+		for _, v := range sessions[w.Name] {
 			if v.State == model.StateResolved {
 				resolved++
 				continue

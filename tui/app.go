@@ -127,7 +127,7 @@ type App struct {
 	dir        string
 	workspaces []model.WorkspaceView
 	workspace  string
-	threads    map[string]model.SessionView
+	sessions   map[string]model.SessionView
 	order      []string
 	artifacts  []model.Artifact
 	// stopping are the threads the person stopped here, until their turn ends.
@@ -331,7 +331,7 @@ func newApp(s tcell.Screen, c Client) *App {
 		runTTY:      runTTY,
 		gh:          runGh,
 		bufs:        map[string]*Buffer{},
-		threads:     map[string]model.SessionView{},
+		sessions:    map[string]model.SessionView{},
 		comps:       map[string]model.Completions{},
 		compBusy:    map[string]bool{},
 		menuShut:    -1,
@@ -520,10 +520,10 @@ func (a *App) resync() {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	a.threads = map[string]model.SessionView{}
+	a.sessions = map[string]model.SessionView{}
 	a.order = nil
 	for _, v := range vs {
-		a.threads[v.Name] = v
+		a.sessions[v.Name] = v
 		a.order = append(a.order, v.Name)
 		a.loadHistory(v)
 	}
@@ -615,10 +615,10 @@ func (a *App) apply(u model.Update) {
 // dropThread forgets a deleted thread. Windows that showed it show the
 // session that moved last instead.
 func (a *App) dropSession(name string) {
-	if _, ok := a.threads[name]; !ok {
+	if _, ok := a.sessions[name]; !ok {
 		return
 	}
-	delete(a.threads, name)
+	delete(a.sessions, name)
 	a.order = slices.DeleteFunc(a.order, func(n string) bool { return n == name })
 	b := a.chat(name)
 	delete(a.bufs, b.Name)
@@ -694,8 +694,8 @@ func (a *App) askDelete(name string) {
 }
 
 func (a *App) onView(v model.SessionView) {
-	old, had := a.threads[v.Name]
-	a.threads[v.Name] = v
+	old, had := a.sessions[v.Name]
+	a.sessions[v.Name] = v
 	if !had {
 		a.order = append(a.order, v.Name)
 	}
@@ -766,7 +766,7 @@ func (a *App) lastSession() string {
 	}
 	last := ""
 	for _, n := range a.order {
-		if last == "" || better(a.threads[n], a.threads[last]) {
+		if last == "" || better(a.sessions[n], a.sessions[last]) {
 			last = n
 		}
 	}
@@ -799,7 +799,7 @@ func (a *App) knownSession(name string) bool {
 	if a.workspace == "" {
 		return false
 	}
-	if _, ok := a.threads[name]; !ok {
+	if _, ok := a.sessions[name]; !ok {
 		a.notify("no session "+name, a.th.Alert)
 		return false
 	}
@@ -1187,7 +1187,7 @@ func (a *App) renderSessions() {
 		boardW = a.textWidth(w)
 	}
 	rows := func(n string) []Line {
-		v := a.threads[n]
+		v := a.sessions[n]
 		nameSt, info := th.Fg2, ""
 		if shown[n] {
 			nameSt = th.Fg.Bold(true)
@@ -1253,7 +1253,7 @@ func (a *App) renderSessions() {
 	}
 	groups := map[model.State][]string{}
 	for _, n := range names {
-		s := a.threads[n].State
+		s := a.sessions[n].State
 		was, ok := a.boardAt[n]
 		switch {
 		case !ok || group(was) == group(s):
@@ -1322,7 +1322,7 @@ const settle = 1500 * time.Millisecond
 // Vim's K shows what is under the cursor.
 func (a *App) hover() {
 	n := a.line(a.cur).Item
-	v, ok := a.threads[n]
+	v, ok := a.sessions[n]
 	if a.cur.Buf.Kind != KindSessions || !ok {
 		return
 	}
@@ -1341,7 +1341,7 @@ func (a *App) listOrder() []string {
 		if n == model.Coordinator {
 			continue
 		}
-		if a.threads[n].State == model.StateResolved {
+		if a.sessions[n].State == model.StateResolved {
 			done = append(done, n)
 		} else {
 			open = append(open, n)
@@ -1352,7 +1352,7 @@ func (a *App) listOrder() []string {
 
 // allThreads is listOrder with the coordinator first, when there is one.
 func (a *App) allSessions() []string {
-	if _, ok := a.threads[model.Coordinator]; ok {
+	if _, ok := a.sessions[model.Coordinator]; ok {
 		return append([]string{model.Coordinator}, a.listOrder()...)
 	}
 	return a.listOrder()
@@ -1413,7 +1413,7 @@ func (a *App) focus(in bool) {
 // closed, and starts ]q again at the top.
 func (a *App) cameBack() {
 	a.waitAt = ""
-	for n, v := range a.threads {
+	for n, v := range a.sessions {
 		if k := a.recapKey(n); v.Recap != "" && v.RecapAt.After(a.recapSeen[k]) {
 			a.recapOpen[k] = true
 		}
@@ -1425,7 +1425,7 @@ func (a *App) recapKey(thread string) string { return a.workspace + "/" + thread
 // openRecap shows the recap card of the chat in the window, as :recap asks.
 func (a *App) openRecap() {
 	b := a.cur.Buf
-	v, ok := a.threads[b.Thread]
+	v, ok := a.sessions[b.Thread]
 	switch {
 	case b.Kind != KindChat || !ok || v.Recap == "":
 		a.notify("no recap yet", a.th.Fg3)
@@ -1441,5 +1441,5 @@ func (a *App) openRecap() {
 func (a *App) closeRecap(thread string) {
 	k := a.recapKey(thread)
 	delete(a.recapOpen, k)
-	a.recapSeen[k] = a.threads[thread].RecapAt
+	a.recapSeen[k] = a.sessions[thread].RecapAt
 }

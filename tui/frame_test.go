@@ -88,7 +88,7 @@ func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 func TestTheCommandLineIsTheLastRowAndNamesTheWorkspaceOnce(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads[model.Coordinator]
+	v := h.a.sessions[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow = "claude-opus-5", 100, 1000
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
@@ -141,7 +141,7 @@ func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads[model.Coordinator]
+	v := h.a.sessions[model.Coordinator]
 	v.Recap, v.RecapAt = "Cache added; review next.", h.a.now()
 	v.Todos = []model.Todo{{Text: "Write its test", State: model.TodoActive}, {Text: "Ship", State: model.TodoPending}}
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
@@ -193,7 +193,7 @@ func bgOf(st tcell.Style) tcell.Color {
 func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads[model.Coordinator]
+	v := h.a.sessions[model.Coordinator]
 	v.Branch, v.Model, v.Context, v.ContextWindow = "main", "claude-opus-5", 100, 1000
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.press("<Esc>")

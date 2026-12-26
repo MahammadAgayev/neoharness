@@ -165,7 +165,7 @@ func (a *App) closePicker() {
 func (a *App) sessionItems() []pickItem {
 	var items []pickItem
 	for _, n := range a.allSessions() {
-		v, ok := a.threads[n]
+		v, ok := a.sessions[n]
 		// A resolved session only fills the list; :reopen brings it back.
 		if !ok || v.State == model.StateResolved {
 			continue
@@ -310,7 +310,7 @@ func (a *App) pickGrep() {
 					detail = "…" + strings.TrimSpace(text[max(cut, 0):])
 				}
 				name, line := n, i
-				v := a.threads[n]
+				v := a.sessions[n]
 				items = append(items, pickItem{
 					glyph:  Span{stateGlyph(v.State), a.th.state(v.State)},
 					label:  n,

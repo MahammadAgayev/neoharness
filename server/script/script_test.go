@@ -12,10 +12,10 @@ import (
 
 // fakeHub records what the actions asked of it.
 type fakeHub struct {
-	mu      sync.Mutex
-	calls   []string
-	updates chan model.Update
-	threads []model.SessionView
+	mu       sync.Mutex
+	calls    []string
+	updates  chan model.Update
+	sessions []model.SessionView
 }
 
 func newFake() *fakeHub { return &fakeHub{updates: make(chan model.Update, 8)} }
@@ -33,7 +33,7 @@ func (f *fakeHub) saw() string {
 }
 func (f *fakeHub) Workspaces() []model.WorkspaceView { return []model.WorkspaceView{{Name: "demo"}} }
 func (f *fakeHub) Sessions(p string) ([]model.SessionView, error) {
-	return f.threads, nil
+	return f.sessions, nil
 }
 func (f *fakeHub) OpenSession(p, by, name, brief string) error {
 	return f.did(fmt.Sprintf("open %s/%s %q", p, name, brief))
@@ -101,7 +101,7 @@ nh.action{ name = "review", title = "Review a PR", args = { pr = "number" },
 
 func TestBuiltInsTakeTheProjectAndSessionTheyRunFrom(t *testing.T) {
 	f := newFake()
-	f.threads = []model.SessionView{{Name: "api", Permission: &model.Permission{ID: "p1"}}}
+	f.sessions = []model.SessionView{{Name: "api", Permission: &model.Permission{ID: "p1"}}}
 	e := engine(t, f, "")
 	c := Ctx{Project: "demo", Session: "api"}
 	for _, call := range []struct {

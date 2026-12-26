@@ -86,7 +86,7 @@ func (a *App) scheduleNext(now time.Time, live bool) {
 		consider(nextPhase(now, spinEvery))
 	}
 	board := a.boardWin() != nil
-	for _, v := range a.threads {
+	for _, v := range a.sessions {
 		if v.State == model.StateRunning {
 			consider(nextPhase(now, pulseEvery))
 		}

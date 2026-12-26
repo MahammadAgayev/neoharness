@@ -77,7 +77,7 @@ func TestTheJournalIsTrimmedWithNoCoordinator(t *testing.T) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws := h.workspaces[name]
-	h.note(ws, ws.threads[firstSession], model.JournalEntry{At: time.Now().Add(-journalKeep - time.Hour), Kind: model.JournalRecap})
+	h.note(ws, ws.sessions[firstSession], model.JournalEntry{At: time.Now().Add(-journalKeep - time.Hour), Kind: model.JournalRecap})
 	h.rotateJournal(ws)
 	if len(ws.journal) != 0 {
 		t.Fatalf("journal = %+v", ws.journal)
@@ -184,7 +184,7 @@ func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h0.note(ws, ws.threads["done"], model.JournalEntry{Kind: model.JournalPermission, ID: "p1", Text: "Bash: ls"})
+	h0.note(ws, ws.sessions["done"], model.JournalEntry{Kind: model.JournalPermission, ID: "p1", Text: "Bash: ls"})
 	h0.Close()
 	at := time.Now().Add(-time.Hour).UTC()
 	edit := func(name string, f func(*workspace.Thread)) {
@@ -249,7 +249,7 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	}
 	h.mu.Lock()
 	ws := h.workspaces["demo"]
-	h.note(ws, ws.threads["asks"], model.JournalEntry{Kind: model.JournalAsked, ID: "q1", Text: "which branch?"})
+	h.note(ws, ws.sessions["asks"], model.JournalEntry{Kind: model.JournalAsked, ID: "q1", Text: "which branch?"})
 	h.mu.Unlock()
 	_ = h.Send("demo", model.Coordinator, "loop", "ping")
 	stateIs(t, h, "demo", "loop", model.StateIdle)
@@ -315,7 +315,7 @@ func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	old := time.Now().Add(-journalKeep - time.Hour).UTC()
 	h.mu.Lock()
 	ws := h.workspaces["demo"]
-	h.note(ws, ws.threads["asks"], model.JournalEntry{At: old, Kind: model.JournalPaused, Text: "stopped"})
+	h.note(ws, ws.sessions["asks"], model.JournalEntry{At: old, Kind: model.JournalPaused, Text: "stopped"})
 	h.mu.Unlock()
 	h.mu.Lock()
 	h.boardRead(ws)

@@ -49,8 +49,8 @@ func (h *Server) loadJournal(ws *space) {
 	h.journalSeq = max(h.journalSeq, ws.p.BoardSeq)
 	h.migrate(ws)
 	h.fold(ws)
-	for _, n := range slices.Sorted(maps.Keys(ws.threads)) {
-		h.reconcile(ws, ws.threads[n])
+	for _, n := range slices.Sorted(maps.Keys(ws.sessions)) {
+		h.reconcile(ws, ws.sessions[n])
 	}
 	h.rotateJournal(ws)
 }
@@ -117,11 +117,11 @@ func (f *facts) live() []int64 {
 
 // fold builds every session's facts from the journal. Callers hold h.mu.
 func (h *Server) fold(ws *space) {
-	for _, th := range ws.threads {
+	for _, th := range ws.sessions {
 		th.f = facts{}
 	}
 	for _, e := range ws.journal {
-		if th, ok := ws.threads[e.Thread]; ok {
+		if th, ok := ws.sessions[e.Thread]; ok {
 			th.f.apply(e)
 		}
 	}
@@ -161,8 +161,8 @@ func (h *Server) migrate(ws *space) {
 	if len(ws.journal) > 0 {
 		h.journalSeq = max(h.journalSeq, ws.journal[len(ws.journal)-1].Seq)
 	}
-	for _, n := range slices.Sorted(maps.Keys(ws.threads)) {
-		th := ws.threads[n]
+	for _, n := range slices.Sorted(maps.Keys(ws.sessions)) {
+		th := ws.sessions[n]
 		old := th.t.News
 		if old == nil {
 			continue
@@ -236,14 +236,14 @@ func (h *Server) boardRead(ws *space) {
 // journal when it changed. Callers hold h.mu.
 func (h *Server) rotateJournal(ws *space) {
 	live := map[int64]bool{}
-	for _, th := range ws.threads {
+	for _, th := range ws.sessions {
 		for _, seq := range th.f.live() {
 			live[seq] = true
 		}
 	}
 	// With no coordinator nobody is left to read them.
 	read := int64(math.MaxInt64)
-	if _, ok := ws.threads[model.Coordinator]; ok {
+	if _, ok := ws.sessions[model.Coordinator]; ok {
 		read = ws.p.BoardSeq
 	}
 	kept := rotateJournal(ws.journal, read, live, time.Now(), journalMax)

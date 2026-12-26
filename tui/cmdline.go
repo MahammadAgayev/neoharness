@@ -233,7 +233,7 @@ func (a *App) complete(forward bool) {
 				pool = a.diffArgsComplete()
 			case "resolve", "reopen":
 				for _, n := range a.listOrder() {
-					if (a.threads[n].State == model.StateResolved) == (fields[0] == "reopen") {
+					if (a.sessions[n].State == model.StateResolved) == (fields[0] == "reopen") {
 						pool = append(pool, n)
 					}
 				}
@@ -398,8 +398,8 @@ func (a *App) exec(line string) {
 		}
 		// The view arrives over the update stream; make the thread known now
 		// so it can be shown at once.
-		if _, ok := a.threads[arg(0)]; !ok {
-			a.threads[arg(0)] = model.SessionView{Name: arg(0), Role: model.RoleSession, State: model.StateIdle}
+		if _, ok := a.sessions[arg(0)]; !ok {
+			a.sessions[arg(0)] = model.SessionView{Name: arg(0), Role: model.RoleSession, State: model.StateIdle}
 			a.order = append(a.order, arg(0))
 			a.renderSessions()
 		}
@@ -498,7 +498,7 @@ func (a *App) exec(line string) {
 // name, or a unique substring of one.
 func (a *App) findBuffer(name string) *Buffer {
 	if a.workspace != "" {
-		if _, ok := a.threads[name]; ok {
+		if _, ok := a.sessions[name]; ok {
 			return a.chat(name)
 		}
 	}

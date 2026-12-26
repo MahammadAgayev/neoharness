@@ -19,7 +19,7 @@ func (a *App) showTodo(thread string) {
 			thread = a.cur.Buf.Thread
 		}
 	}
-	v, ok := a.threads[thread]
+	v, ok := a.sessions[thread]
 	if !ok {
 		a.notify("no session "+thread, a.th.Alert)
 		return

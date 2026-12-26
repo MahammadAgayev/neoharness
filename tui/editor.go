@@ -1156,7 +1156,7 @@ func (a *App) takeBack(w *Window) bool {
 		}
 	}
 	last := b.lastMessage()
-	state := a.threads[b.Thread].State
+	state := a.sessions[b.Thread].State
 	switch {
 	case queued >= 0:
 		e := b.pending[queued]

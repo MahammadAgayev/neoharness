@@ -330,7 +330,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 
 // recapText is the recap a chat's dock shows; "" when it does not show.
 func (a *App) recapText(w *Window) string {
-	v, ok := a.threads[w.Buf.Thread]
+	v, ok := a.sessions[w.Buf.Thread]
 	if w.Buf.Kind != KindChat || !ok || !a.recapOpen[a.recapKey(v.Name)] || v.State == model.StateRunning {
 		return ""
 	}
@@ -583,7 +583,7 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	if b.Kind != KindChat {
 		return
 	}
-	v := a.threads[b.Thread]
+	v := a.sessions[b.Thread]
 	glyphSt := th.state(v.State)
 	// What needs the person keeps its color in every pane.
 	if !focused && v.State != model.StateWaiting && v.State != model.StateFailed {
@@ -690,7 +690,7 @@ func bufTitle(b *Buffer) string {
 // card is the box a waiting chat shows above its prompt: its title and
 // rows, and its width. No title, no card.
 func (a *App) card(w *Window) (title string, body [][]Span, bw int) {
-	v, ok := a.threads[w.Buf.Thread]
+	v, ok := a.sessions[w.Buf.Thread]
 	if w.Buf.Kind != KindChat || !ok {
 		return
 	}
@@ -873,7 +873,7 @@ func (a *App) drawGlobal(W, H int) {
 		right = append(right, Span{a.workspace, th.Fg2})
 	}
 	running := 0
-	for _, v := range a.threads {
+	for _, v := range a.sessions {
 		if v.State == model.StateRunning {
 			running++
 		}

@@ -26,20 +26,20 @@ func cmdLs() error {
 	if err != nil {
 		return err
 	}
-	threads := map[string][]model.SessionView{}
+	sessions := map[string][]model.SessionView{}
 	for _, w := range ws {
-		if threads[w.Name], err = c.Sessions(w.Name); err != nil {
+		if sessions[w.Name], err = c.Sessions(w.Name); err != nil {
 			return err
 		}
 	}
 	home, _ := os.UserHomeDir()
-	listSessions(os.Stdout, ws, threads, home, time.Now())
+	listSessions(os.Stdout, ws, sessions, home, time.Now())
 	return nil
 }
 
 // listSessions writes the projects, the last used first, each with its
 // sessions and their state. Resolved sessions are only counted.
-func listSessions(out io.Writer, ws []model.WorkspaceView, threads map[string][]model.SessionView, home string, now time.Time) {
+func listSessions(out io.Writer, ws []model.WorkspaceView, sessions map[string][]model.SessionView, home string, now time.Time) {
 	if len(ws) == 0 {
 		fmt.Fprintln(out, "no projects yet")
 		return
@@ -57,7 +57,7 @@ func listSessions(out io.Writer, ws []model.WorkspaceView, threads map[string][]
 		fmt.Fprintf(out, "%s  %s\n", w.Name, dir)
 		tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 		resolved := 0
-		for _, v := range threads[w.Name] {
+		for _, v := range sessions[w.Name] {
 			if v.State == model.StateResolved {
 				resolved++
 				continue

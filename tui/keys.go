@@ -821,14 +821,14 @@ func (a *App) goCoordinator() {
 		a.notify(noProject, a.th.Fg3)
 		return
 	}
-	_, had := a.threads[model.Coordinator]
+	_, had := a.sessions[model.Coordinator]
 	if !had {
 		if err := a.c.OpenCoordinator(a.workspace); err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}
 		// The view arrives over the update stream, as for :open.
-		a.threads[model.Coordinator] = model.SessionView{Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}
+		a.sessions[model.Coordinator] = model.SessionView{Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}
 		a.order = append(a.order, model.Coordinator)
 		a.renderSessions()
 	}
@@ -1001,7 +1001,7 @@ func (a *App) stopTurn(name string) {
 	if a.workspace == "" || name == "" {
 		return
 	}
-	if s := a.threads[name].State; s != model.StateRunning && s != model.StateWaiting {
+	if s := a.sessions[name].State; s != model.StateRunning && s != model.StateWaiting {
 		a.notify(name+" has no turn running", a.th.Fg3)
 		return
 	}
@@ -1195,7 +1195,7 @@ func (a *App) insert(k rune) {
 		a.notify("this buffer is read-only; i writes in a session or the coordinator", a.th.Fg3)
 		return
 	}
-	if v := a.threads[a.cur.Buf.Thread]; v.State == model.StateResolved {
+	if v := a.sessions[a.cur.Buf.Thread]; v.State == model.StateResolved {
 		a.notify(v.Name+" is resolved · :reopen to write to it", a.th.Fg3)
 		return
 	}
@@ -1341,7 +1341,7 @@ func (a *App) send() {
 func (a *App) answer(d model.Decision, msg string) {
 	name := ""
 	for _, w := range append([]*Window{a.cur}, a.root.windows()...) {
-		if v := a.threads[w.Buf.Thread]; w.Buf.Kind == KindChat && v.Permission != nil {
+		if v := a.sessions[w.Buf.Thread]; w.Buf.Kind == KindChat && v.Permission != nil {
 			name = w.Buf.Thread
 			break
 		}
@@ -1350,7 +1350,7 @@ func (a *App) answer(d model.Decision, msg string) {
 		a.notify("no permission request in this window", a.th.Fg3)
 		return
 	}
-	v := a.threads[name]
+	v := a.sessions[name]
 	if err := a.c.Answer(a.workspace, name, v.Permission.ID, d, msg); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return

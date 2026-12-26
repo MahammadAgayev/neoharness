@@ -688,8 +688,8 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 }
 
 func TestComposeNotesSessionMentions(t *testing.T) {
-	threads := map[string]*thread{"api": {}, model.Coordinator: {}}
-	got := compose([]workspace.Message{{From: model.User, Text: "compare @api and @coordinator, not @api.go, @nope or a@api"}}, threads, false)
+	sessions := map[string]*thread{"api": {}, model.Coordinator: {}}
+	got := compose([]workspace.Message{{From: model.User, Text: "compare @api and @coordinator, not @api.go, @nope or a@api"}}, sessions, false)
 	if strings.Count(got, "read_session") != 2 || !strings.Contains(got, "@api is the session api") || !strings.Contains(got, "@coordinator is the session") {
 		t.Fatalf("prompt = %q", got)
 	}
@@ -697,7 +697,7 @@ func TestComposeNotesSessionMentions(t *testing.T) {
 		t.Fatal("an unknown name got a note")
 	}
 	// The coordinator has no read_session: it asks the thread.
-	if got := compose([]workspace.Message{{From: model.User, Text: "what did @api find?"}}, threads, true); strings.Contains(got, "read_session") || !strings.Contains(got, "send_message") {
+	if got := compose([]workspace.Message{{From: model.User, Text: "what did @api find?"}}, sessions, true); strings.Contains(got, "read_session") || !strings.Contains(got, "send_message") {
 		t.Fatalf("coordinator prompt = %q", got)
 	}
 }
@@ -2210,7 +2210,7 @@ func hubMessage(h *Server, from, text string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws := h.workspaces["demo"]
-	h.enqueue(ws, ws.threads[model.Coordinator], from, text)
+	h.enqueue(ws, ws.sessions[model.Coordinator], from, text)
 }
 
 // TestThreadsDoNotMessageTheCoordinator: the coordinator's chat is the

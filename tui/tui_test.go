@@ -19,7 +19,7 @@ type fakeClient struct {
 	// version is the commit the server says it runs.
 	version    string
 	workspaces []model.WorkspaceView
-	threads    map[string][]model.SessionView
+	sessions   map[string][]model.SessionView
 	events     map[string][]model.Event
 	sent       []string
 	answers    []string
@@ -64,7 +64,7 @@ func (f *fakeClient) SetLocal(name, option, agent string) error {
 	f.locals = append(f.locals, name+":"+option+"="+agent)
 	return nil
 }
-func (f *fakeClient) Sessions(p string) ([]model.SessionView, error) { return f.threads[p], nil }
+func (f *fakeClient) Sessions(p string) ([]model.SessionView, error) { return f.sessions[p], nil }
 func (f *fakeClient) Artifacts(p string) ([]model.Artifact, error)   { return slices.Clone(f.arts), nil }
 func (f *fakeClient) Artifact(p, name string) (model.Artifact, string, error) {
 	for _, a := range f.arts {
@@ -171,7 +171,7 @@ func newFake() *fakeClient {
 	now := time.Now()
 	return &fakeClient{
 		workspaces: []model.WorkspaceView{{Name: "demo", Pin: "/src/demo", Counts: map[model.State]int{model.StateRunning: 1}, Activity: []int{0, 1, 3}}},
-		threads: map[string][]model.SessionView{"demo": {
+		sessions: map[string][]model.SessionView{"demo": {
 			{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle, CreatedAt: now},
 			{Workspace: "demo", Name: "auth-refactor", Role: model.RoleSession, State: model.StateRunning, CreatedAt: now, Since: now},
 			{Workspace: "demo", Name: "api-tests", Role: model.RoleSession, State: model.StateIdle, CreatedAt: now},
@@ -486,7 +486,7 @@ func TestEventsAppendLiveAndFold(t *testing.T) {
 func TestPermissionCardAndAnswer(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads["auth-refactor"]
+	v := h.a.sessions["auth-refactor"]
 	v.State = model.StateWaiting
 	v.Waiting = "permission"
 	v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "rm -rf ./tmp/cache"}
@@ -520,7 +520,7 @@ func TestPermissionCardAndAnswer(t *testing.T) {
 func TestPermissionCardShowsTheScopeOfAlways(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads["auth-refactor"]
+	v := h.a.sessions["auth-refactor"]
 	v.State = model.StateWaiting
 	v.Waiting = "permission"
 	v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "git push origin main", Scope: "git push"}
@@ -578,7 +578,7 @@ func TestOpenTakesABrief(t *testing.T) {
 func TestSessionCommandsCompleteTheSessionsTheyFit(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads["api-tests"]
+	v := h.a.sessions["api-tests"]
 	v.State = model.StateResolved
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: "api-tests", View: &v})
 	h.press(":reopen ", "<Tab>")
@@ -926,7 +926,7 @@ func TestDeleteSessionFromThePicker(t *testing.T) {
 	if h.a.cur.Buf.Thread != model.Coordinator {
 		t.Fatalf("the window still shows %q", h.a.cur.Buf.Thread)
 	}
-	if _, ok := h.a.threads["auth-refactor"]; ok || slices.Contains(h.a.order, "auth-refactor") {
+	if _, ok := h.a.sessions["auth-refactor"]; ok || slices.Contains(h.a.order, "auth-refactor") {
 		t.Fatal("the session is still listed")
 	}
 	h.see("auth-refactor deleted")
@@ -978,7 +978,7 @@ func TestCompletionsReloadWhenTheTurnEnds(t *testing.T) {
 	h.press(":b auth-refactor", "<CR>", "i")
 	h.settle()
 	delete(h.a.comps, h.a.cur.Buf.Name)
-	v := h.a.threads["auth-refactor"]
+	v := h.a.sessions["auth-refactor"]
 	v.State = model.StateIdle
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.settle()
@@ -990,7 +990,7 @@ func TestStatusLineShowsUsage(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>", "o")
-	v := h.a.threads[model.Coordinator]
+	v := h.a.sessions[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 81000, 1000000, "neoharness-hub-tui"
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
@@ -1035,7 +1035,7 @@ func (h *neoharness) fgAt(want string) tcell.Color {
 func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads[model.Coordinator]
+	v := h.a.sessions[model.Coordinator]
 	v.State = model.StateRunning
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
@@ -1057,7 +1057,7 @@ func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 func TestStatusColorsAndPromptHeight(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads[model.Coordinator]
+	v := h.a.sessions[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 100, 1000, "trunk"
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.s.SetSize(160, 36)
@@ -1120,7 +1120,7 @@ func TestSessionsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 	h.openDemo()
 	states := map[string]model.State{"api-tests": model.StateResolved, "auth-refactor": model.StateWaiting, model.Coordinator: model.StateWaiting}
 	for name, st := range states {
-		v := h.a.threads[name]
+		v := h.a.sessions[name]
 		v.State = st
 		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: name, View: &v})
 	}
@@ -1184,7 +1184,7 @@ func TestSessionsPicker(t *testing.T) {
 	}
 
 	// A resolved session is not in the pickers; :reopen <Tab> offers it.
-	v := h.a.threads["api-tests"]
+	v := h.a.sessions["api-tests"]
 	v.State = model.StateResolved
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	for _, keys := range []string{"<Space>ps", "<Space><Space>"} {
@@ -1201,7 +1201,7 @@ func TestSessionsPicker(t *testing.T) {
 func TestStoppedTurnStopsSpinning(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads[model.Coordinator]
+	v := h.a.sessions[model.Coordinator]
 	v.State = model.StateWaiting
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	for _, e := range []model.Event{
@@ -2237,7 +2237,7 @@ func TestGxOpensTheLinkUnderTheCursor(t *testing.T) {
 func TestACutRowEndsWithAnEllipsis(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads["auth-refactor"]
+	v := h.a.sessions["auth-refactor"]
 	v.State, v.Permission = model.StateWaiting, &model.Permission{Tool: strings.Repeat("longtool ", 20) + "END"}
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
@@ -3031,7 +3031,7 @@ func TestLineBreaksAndImages(t *testing.T) {
 func TestSessionsListShowsHowLongASessionRuns(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads["auth-refactor"]
+	v := h.a.sessions["auth-refactor"]
 	v.State, v.Since = model.StateRunning, time.Now().Add(-95*time.Second)
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
@@ -3364,7 +3364,7 @@ func TestPageMakesAPageAndLinksItAtTheCursor(t *testing.T) {
 func TestSessionPickerShowsState(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads["api-tests"]
+	v := h.a.sessions["api-tests"]
 	v.State, v.Waiting = model.StateWaiting, "Which branch?"
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	details := map[string]string{}
@@ -3385,7 +3385,7 @@ func TestSessionPickerShowsState(t *testing.T) {
 func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads["api-tests"]
+	v := h.a.sessions["api-tests"]
 	v.WakeAt = time.Now().Add(time.Hour)
 	at := v.WakeAt.Format("15:04")
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
@@ -3426,7 +3426,7 @@ func TestCompactWarning(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	set := func(ctx int) {
-		v := h.a.threads[model.Coordinator]
+		v := h.a.sessions[model.Coordinator]
 		v.Context, v.ContextWindow = ctx, 1000
 		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 		h.a.draw()
@@ -3460,7 +3460,7 @@ func TestTheRecapCardShowsAboveThePromptAfterAway(t *testing.T) {
 	h.press("<Esc>")
 	clock := time.Now()
 	h.a.now = func() time.Time { return clock }
-	v := h.a.threads[model.Coordinator]
+	v := h.a.sessions[model.Coordinator]
 	recap := func(text string) {
 		clock = clock.Add(time.Second)
 		v.Recap, v.RecapAt = text, clock
@@ -3542,7 +3542,7 @@ func TestRecapCommandOpensTheCard(t *testing.T) {
 	h.openDemo()
 	h.press("<Esc>", ":recap", "<CR>")
 	h.see("no recap yet")
-	v := h.a.threads[model.Coordinator]
+	v := h.a.sessions[model.Coordinator]
 	v.Recap, v.RecapAt = "Cache added; review next.", time.Now()
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	for range 2 {

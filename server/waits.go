@@ -53,7 +53,7 @@ func (h *Server) Waits() []model.Wait {
 func (h *Server) waits() []model.Wait {
 	out := []model.Wait{}
 	for _, ws := range h.workspaces {
-		for _, th := range ws.threads {
+		for _, th := range ws.sessions {
 			if !th.deleted {
 				out = append(out, waitsOf(ws, th)...)
 			}

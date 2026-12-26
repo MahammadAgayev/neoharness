@@ -19,7 +19,7 @@ func TestTodoShowsTheSessionsTodoListAndFollowsIt(t *testing.T) {
 	}
 	h.see("no todo list yet")
 
-	v := h.a.threads["auth-refactor"]
+	v := h.a.sessions["auth-refactor"]
 	v.Todos = []model.Todo{
 		{ID: "1", Text: "Split the session store", State: model.TodoDone},
 		{ID: "2", Text: "Move the tests", State: model.TodoActive},
@@ -64,7 +64,7 @@ func TestTodoLineShowsAboveThePromptAndUnfolds(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>")
-	v := h.a.threads["auth-refactor"]
+	v := h.a.sessions["auth-refactor"]
 	v.Todos = []model.Todo{
 		{ID: "1", Text: "Split the session store", State: model.TodoDone},
 		{ID: "2", Text: "Move the tests", State: model.TodoActive},
@@ -116,7 +116,7 @@ func TestTodoLineShowsAboveThePromptAndUnfolds(t *testing.T) {
 func TestSessionsListShowsEachSessionsTodoProgress(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.threads["auth-refactor"]
+	v := h.a.sessions["auth-refactor"]
 	v.Todos = []model.Todo{
 		{ID: "1", Text: "Split the session store", State: model.TodoDone},
 		{ID: "2", Text: "Move the tests", State: model.TodoActive},

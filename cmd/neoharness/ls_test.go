@@ -15,7 +15,7 @@ func TestLsShowsEveryProjectAndItsSessions(t *testing.T) {
 		{Name: "ops", Pin: "/srv/ops", LastUsed: now.Add(-3 * 24 * time.Hour)},
 		{Name: "neoharness", Pin: "/Users/me/src/neoharness", LastUsed: now},
 	}
-	threads := map[string][]model.SessionView{
+	sessions := map[string][]model.SessionView{
 		"neoharness": {
 			{Name: "coordinator", Role: model.RoleCoordinator, State: model.StateIdle, UpdatedAt: now.Add(-2 * time.Hour)},
 			{Name: "todov2", State: model.StateRunning, UpdatedAt: now.Add(-20 * time.Second)},
@@ -26,7 +26,7 @@ func TestLsShowsEveryProjectAndItsSessions(t *testing.T) {
 		"ops": {{Name: "main", State: model.StateIdle, UpdatedAt: now.Add(-3 * 24 * time.Hour)}},
 	}
 	var b strings.Builder
-	listSessions(&b, ws, threads, home, now)
+	listSessions(&b, ws, sessions, home, now)
 	want := `neoharness  ~/src/neoharness
   coordinator  idle     2h
   todov2       running  now

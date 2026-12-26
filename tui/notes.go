@@ -104,7 +104,7 @@ func (a *App) sendTo(g *gitView, name string) string {
 	case name != "":
 		return name
 	case g.thread != "":
-		if _, ok := a.threads[g.thread]; ok {
+		if _, ok := a.sessions[g.thread]; ok {
 			return g.thread
 		}
 	}

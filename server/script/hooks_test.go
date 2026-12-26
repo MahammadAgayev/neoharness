@@ -9,7 +9,7 @@ import (
 
 func TestASignalRunsItsHandler(t *testing.T) {
 	f := newFake()
-	f.threads = []model.SessionView{{Name: "api", State: model.StateRunning}}
+	f.sessions = []model.SessionView{{Name: "api", State: model.StateRunning}}
 	engine(t, f, `
 local nh = require("neoharness")
 nh.on("turn.done", function(ev)
@@ -51,7 +51,7 @@ func waitFor(t *testing.T, f *fakeHub, want string) {
 
 func TestSignalsReachHandlersInOrder(t *testing.T) {
 	f := newFake()
-	f.threads = []model.SessionView{{Name: "api", State: model.StateIdle}}
+	f.sessions = []model.SessionView{{Name: "api", State: model.StateIdle}}
 	f.updates = make(chan model.Update, 64)
 	engine(t, f, `
 local nh = require("neoharness")

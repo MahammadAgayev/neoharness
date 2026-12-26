@@ -27,7 +27,7 @@ func startProject(t *testing.T, f *fakeClient, dir string) *neoharness {
 
 func projectFake(now time.Time) *fakeClient {
 	f := newFake()
-	f.threads["demo"] = []model.SessionView{
+	f.sessions["demo"] = []model.SessionView{
 		{Workspace: "demo", Name: "main", Role: model.RoleSession, State: model.StateIdle, Since: now.Add(-time.Hour)},
 		{Workspace: "demo", Name: "fix", Role: model.RoleSession, State: model.StateIdle, Since: now},
 		{Workspace: "demo", Name: "done", Role: model.RoleSession, State: model.StateResolved, Since: now.Add(time.Hour)},
@@ -49,7 +49,7 @@ func TestStartsInTheSessionThatMovedLast(t *testing.T) {
 func TestStartSkipsACoordinatorNobodyWroteTo(t *testing.T) {
 	f := projectFake(time.Now())
 	f.events = nil
-	f.threads["demo"] = append(f.threads["demo"], model.SessionView{Workspace: "demo", Name: model.Coordinator,
+	f.sessions["demo"] = append(f.sessions["demo"], model.SessionView{Workspace: "demo", Name: model.Coordinator,
 		Role: model.RoleCoordinator, State: model.StateIdle, Since: time.Now().Add(time.Minute)})
 	if h := startProject(t, f, "/src/demo"); !h.a.focusedOn("fix") {
 		t.Errorf("started on %s, want fix", h.a.cur.Buf.Name)

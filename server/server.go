@@ -145,8 +145,8 @@ type fileList struct {
 }
 
 type space struct {
-	p       workspace.Workspace
-	threads map[string]*thread
+	p        workspace.Workspace
+	sessions map[string]*thread
 	// journal is the workspace's journal, oldest first.
 	journal []model.JournalEntry
 }
@@ -260,11 +260,11 @@ func (h *Server) load(p workspace.Workspace) (*space, error) {
 	if err != nil {
 		return nil, err
 	}
-	ws := &space{p: p, threads: map[string]*thread{}}
+	ws := &space{p: p, sessions: map[string]*thread{}}
 	h.workspaces[p.Name] = ws
 	for _, t := range ts {
 		th := &thread{t: t}
-		ws.threads[t.Name] = th
+		ws.sessions[t.Name] = th
 		h.tokens[t.Token] = ident{p.Name, t.Name}
 		if len(t.InFlight) > 0 {
 			// The server died with this turn running, and its claude process
@@ -276,7 +276,7 @@ func (h *Server) load(p workspace.Workspace) (*space, error) {
 		_ = workspace.SaveSession(p.Name, t)
 	}
 	h.loadJournal(ws)
-	for _, th := range ws.threads {
+	for _, th := range ws.sessions {
 		th.state = th.derive()
 	}
 	return ws, nil
@@ -285,7 +285,7 @@ func (h *Server) load(p workspace.Workspace) (*space, error) {
 // start runs a loaded workspace's queued messages and reads its branches.
 // Callers hold h.mu.
 func (h *Server) start(ws *space) {
-	for _, th := range ws.threads {
+	for _, th := range ws.sessions {
 		h.armWake(ws, th)
 		h.kick(ws, th)
 		h.readBranch(ws, th)
@@ -325,7 +325,7 @@ func (h *Server) create(name, pin string) (*space, error) {
 	if err := workspace.Create(p); err != nil {
 		return nil, err
 	}
-	ws := &space{p: p, threads: map[string]*thread{}}
+	ws := &space{p: p, sessions: map[string]*thread{}}
 	h.workspaces[name] = ws
 	return ws, nil
 }
@@ -393,12 +393,12 @@ func (h *Server) SetLocal(name, option, value string) error {
 		return err
 	}
 	ws.p = p
-	if th, ok := ws.threads[model.Coordinator]; ok {
+	if th, ok := ws.sessions[model.Coordinator]; ok {
 		co := h.agentOf(ws, th.t)
-		threads := h.agentOf(ws, &workspace.Thread{Role: model.RoleSession})
+		sessions := h.agentOf(ws, &workspace.Thread{Role: model.RoleSession})
 		text := fmt.Sprintf("%s %s from the next turn.", who, co)
 		if option == "sessions" {
-			text = fmt.Sprintf("%s %s from their next turn.", who, threads)
+			text = fmt.Sprintf("%s %s from their next turn.", who, sessions)
 		}
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: text})
 		h.changed(ws, th)
@@ -490,7 +490,7 @@ func (h *Server) Completions(workspaceName, sessionName, query string) (model.Co
 func (h *Server) commandsNear(loc model.Location) []string {
 	var other []string
 	for _, ws := range h.workspaces {
-		for _, th := range ws.threads {
+		for _, th := range ws.sessions {
 			t := th.t
 			switch {
 			case len(t.Commands) == 0:
@@ -576,7 +576,7 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 	if name == model.Coordinator || name == model.User {
 		return fmt.Errorf("%q is reserved", name)
 	}
-	if _, ok := ws.threads[name]; ok {
+	if _, ok := ws.sessions[name]; ok {
 		return fmt.Errorf("session %q already exists in %s; choose another name", name, workspaceName)
 	}
 	if fi, err := os.Stat(ws.p.Pin); err != nil || !fi.IsDir() {
@@ -611,7 +611,7 @@ func (h *Server) addSession(ws *space, name string, role model.Role, l model.Loc
 		return nil, err
 	}
 	th := &thread{t: t, state: model.StateIdle}
-	ws.threads[name] = th
+	ws.sessions[name] = th
 	h.tokens[t.Token] = ident{ws.p.Name, name}
 	h.changed(ws, th)
 	h.readBranch(ws, th)
@@ -972,7 +972,7 @@ func (h *Server) Delete(workspaceName, name string) error {
 		th.cancel()
 	}
 	h.denyAll(ws, th, "the session was deleted")
-	delete(ws.threads, name)
+	delete(ws.sessions, name)
 	delete(h.tokens, th.t.Token)
 	// A new thread may take the name; it must not take what waited.
 	ws.journal = slices.DeleteFunc(ws.journal, func(e model.JournalEntry) bool { return e.Thread == name })
@@ -1111,7 +1111,7 @@ func (h *Server) WriteArtifact(workspaceName, by, name, text string) (model.Arti
 	}
 	// Writing over an edit the writer has not seen would drop it without
 	// anyone knowing. The refusal carries the edit instead.
-	if wt, ok := ws.threads[a.Thread]; ok {
+	if wt, ok := ws.sessions[a.Thread]; ok {
 		if e, unseen := wt.t.Edits[name]; unseen {
 			delete(wt.t.Edits, name)
 			h.changed(ws, wt)
@@ -1172,7 +1172,7 @@ func (h *Server) EditArtifact(workspaceName, name, text, baseText string, base i
 	if text == old {
 		return a, text, nil
 	}
-	th, ok := ws.threads[a.Thread]
+	th, ok := ws.sessions[a.Thread]
 	if ok {
 		if _, unseen := th.t.Edits[name]; !unseen {
 			if th.t.Edits == nil {
@@ -1276,7 +1276,7 @@ func (h *Server) ReadArtifactAs(workspaceName, by, name string) (string, error) 
 	} else if err != nil {
 		return "", err
 	}
-	if th, ok := ws.threads[by]; ok && a.Thread == by {
+	if th, ok := ws.sessions[by]; ok && a.Thread == by {
 		if e, unseen := th.t.Edits[name]; unseen {
 			delete(th.t.Edits, name)
 			h.changed(ws, th)
@@ -1397,7 +1397,7 @@ func (h *Server) Identify(token string) (Identity, bool) {
 		return Identity{}, false
 	}
 	ws := h.workspaces[id.workspace]
-	th := ws.threads[id.thread]
+	th := ws.sessions[id.thread]
 	return Identity{Workspace: id.workspace, Thread: id.thread, Role: th.t.Role}, true
 }
 
@@ -1575,7 +1575,7 @@ func (h *Server) kick(ws *space, th *thread) {
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalStarted})
 	h.changed(ws, th)
 
-	prompt := compose(batch, ws.threads, t.Role == model.RoleCoordinator)
+	prompt := compose(batch, ws.sessions, t.Role == model.RoleCoordinator)
 	switch {
 	case batch[0].Compact:
 		prompt = prompts.Compact(batch[0].Text)
@@ -2037,7 +2037,7 @@ func (h *Server) defaults(ws *space, t *workspace.Thread) Defaults {
 
 func (h *Server) systemPrompt(ws *space, th *thread) string {
 	in := prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String(), Todos: !h.cfg.NoTodos}
-	_, in.Coordinator = ws.threads[model.Coordinator]
+	_, in.Coordinator = ws.sessions[model.Coordinator]
 	if th.t.Role == model.RoleCoordinator {
 		return prompts.Coordinator(in)
 	}
@@ -2048,7 +2048,7 @@ func (h *Server) systemPrompt(ws *space, th *thread) string {
 // anyone but the user are labelled, so the agent knows who to answer. An
 // `@name` of a thread gets a note that says how to read it, not the thread's
 // history: the agent decides how much of it it needs.
-func compose(batch []workspace.Message, threads map[string]*thread, coordinator bool) string {
+func compose(batch []workspace.Message, sessions map[string]*thread, coordinator bool) string {
 	parts := make([]string, 0, len(batch))
 	var named []string
 	images := 0
@@ -2063,7 +2063,7 @@ func compose(batch []workspace.Message, threads map[string]*thread, coordinator 
 			// `@api,` at the end of a clause still names api; `@api.go` is a
 			// file, because the whole word must be a thread name.
 			n, ok := strings.CutPrefix(strings.TrimRight(w, ".,;:!?)"), "@")
-			if _, thread := threads[n]; ok && thread && !slices.Contains(named, n) {
+			if _, thread := sessions[n]; ok && thread && !slices.Contains(named, n) {
 				named = append(named, n)
 			}
 		}
@@ -2115,8 +2115,8 @@ func (h *Server) images(ws *space, th *thread, batch []workspace.Message) []agen
 // log past it. Callers hold h.mu.
 func (h *Server) board(ws *space) string {
 	var lines []string
-	for _, n := range slices.Sorted(maps.Keys(ws.threads)) {
-		th := ws.threads[n]
+	for _, n := range slices.Sorted(maps.Keys(ws.sessions)) {
+		th := ws.sessions[n]
 		if n == model.Coordinator || th.deleted || th.t.Resolved {
 			continue
 		}
@@ -2297,8 +2297,8 @@ func (h *Server) view(ws *space, th *thread) model.SessionView {
 }
 
 func (h *Server) views(ws *space) []model.SessionView {
-	out := make([]model.SessionView, 0, len(ws.threads))
-	for _, th := range ws.threads {
+	out := make([]model.SessionView, 0, len(ws.sessions))
+	for _, th := range ws.sessions {
 		out = append(out, h.view(ws, th))
 	}
 	slices.SortFunc(out, func(a, b model.SessionView) int {
@@ -2328,7 +2328,7 @@ func (h *Server) summary(ws *space) model.WorkspaceView {
 		TextWidth:        h.textWidth(ws),
 	}
 	now := time.Now()
-	for _, th := range ws.threads {
+	for _, th := range ws.sessions {
 		if th.t.Role == model.RoleSession {
 			v.Counts[th.state]++
 		} else {
@@ -2362,7 +2362,7 @@ func (h *Server) lookup(workspaceName, name string) (*space, *thread, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	th, ok := ws.threads[name]
+	th, ok := ws.sessions[name]
 	if !ok {
 		return nil, nil, fmt.Errorf("no session %q in %s", name, workspaceName)
 	}

@@ -43,7 +43,7 @@ func (h *Server) OpenFolder(dir string) (model.WorkspaceView, error) {
 			return model.WorkspaceView{}, err
 		}
 	}
-	if len(ws.threads) == 0 {
+	if len(ws.sessions) == 0 {
 		if _, err := h.addSession(ws, firstSession, model.RoleSession, model.Location{Dir: dir}); err != nil {
 			return model.WorkspaceView{}, err
 		}
@@ -91,7 +91,7 @@ func (h *Server) freeName(base string) string {
 // UpdatedAt does not say it: a server start saves every thread.
 func lastMoved(ws *space) time.Time {
 	var at time.Time
-	for _, th := range ws.threads {
+	for _, th := range ws.sessions {
 		if th.t.Since.After(at) {
 			at = th.t.Since
 		}
@@ -103,11 +103,11 @@ func lastMoved(ws *space) time.Time {
 // coordinator, or without one the open session that moved last. Empty when
 // there is none. Callers hold h.mu.
 func holder(ws *space) string {
-	if _, ok := ws.threads[model.Coordinator]; ok {
+	if _, ok := ws.sessions[model.Coordinator]; ok {
 		return model.Coordinator
 	}
 	var last *thread
-	for _, th := range ws.threads {
+	for _, th := range ws.sessions {
 		if !th.t.Resolved && (last == nil || th.t.Since.After(last.t.Since)) {
 			last = th
 		}
@@ -127,7 +127,7 @@ func (h *Server) OpenCoordinator(workspaceName string) error {
 	if err != nil {
 		return err
 	}
-	if _, ok := ws.threads[model.Coordinator]; ok {
+	if _, ok := ws.sessions[model.Coordinator]; ok {
 		return nil
 	}
 	dir := ws.p.Pin

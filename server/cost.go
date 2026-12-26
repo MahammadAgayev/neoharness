@@ -36,7 +36,7 @@ func (h *Server) Cost(workspaceName string) (model.CostReport, error) {
 	for _, ws := range spaces {
 		names = append(names, ws.p.Name)
 		total := 0.0
-		for _, th := range ws.threads {
+		for _, th := range ws.sessions {
 			if th.t.Cost == 0 {
 				continue
 			}
