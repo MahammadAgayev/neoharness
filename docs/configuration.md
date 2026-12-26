@@ -193,8 +193,8 @@ the request and the lists, so neither shows. The OpenCode progress estimate is
 separate. With `progress = "turn"`, OpenCode asks for an estimate after 30
 seconds of work, and every 30 seconds while the turn is still running. It
 skips a check if the session is waiting for you or an estimate is still
-running. Each estimate is a separate model call. Nothing runs automatically
-after the turn ends. Set `progress = "off"` to ask only with `:progress`.
+running. Each estimate is a separate model call. The estimate goes away
+when the turn ends. Set `progress = "off"` to ask only with `:progress`.
 
 Claude Code's own auto-compact stays as it is. It starts only near the
 model's whole window, far past `context_window`, so the server compacts first.

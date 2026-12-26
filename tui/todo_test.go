@@ -9,6 +9,39 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+type testTaskSummary string
+
+func (s testTaskSummary) spans(_ int, _, _ string, th *Theme) []Span {
+	return []Span{{string(s), th.Fg}}
+}
+
+func TestRegisteredTaskSummaryRendersInTheDockAndSessionList(t *testing.T) {
+	h := start(t)
+	defer h.s.Fini()
+	const label = "registered status"
+	h.a.taskSummary = func(v model.SessionView) taskSummary {
+		if v.Name == "api-tests" {
+			return testTaskSummary(label)
+		}
+		return nil
+	}
+	h.openDemo()
+	h.press(":b api-tests", "<CR>")
+	found := false
+	for _, row := range h.a.cur.Buf.Lines(80, h.a.th, 0) {
+		found = found || row.Dock && strings.Contains(row.Text(), label)
+	}
+	if !found {
+		t.Fatal("registered status did not reach the prompt dock")
+	}
+	for _, row := range h.a.sessionsBuf.Lines(80, h.a.th, 0) {
+		if strings.Contains(row.Text(), label) {
+			return
+		}
+	}
+	t.Fatal("registered status did not reach the sessions list")
+}
+
 func TestProgressWorksWithOrWithoutTodosAndHoldsStillWhileTyping(t *testing.T) {
 	h := start(t)
 	defer h.s.Fini()
@@ -43,6 +76,18 @@ func TestProgressWorksWithOrWithoutTodosAndHoldsStillWhileTyping(t *testing.T) {
 	b := h.a.cur.Buf
 	if lines := b.dock.todoLines(16, h.a.th); len(lines) != 1 || width(lines[0].Text()) > 14 {
 		t.Fatalf("progress wraps or overflows a narrow pane: %v", lines)
+	}
+
+	v.State, v.Progress = model.StateIdle, nil
+	update()
+	h.see("1 of 2 · test")
+	if strings.Contains(h.screen(), "~70%") {
+		t.Fatal("progress stayed on screen after the turn ended")
+	}
+	for _, row := range h.a.sessionsBuf.Lines(80, h.a.th, 0) {
+		if strings.Contains(row.Text(), "~70%") {
+			t.Fatal("progress stayed in the sessions list after the turn ended")
+		}
 	}
 }
 

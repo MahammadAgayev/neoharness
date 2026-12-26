@@ -12,6 +12,11 @@ an agent resumes is its `Conversation`. Data an older neoharness wrote with
 `thread` names is moved to `session` names when the server starts
 (`server/workspace/migrate.go`).
 
+The TUI's prompt dock (`tui/dock.go`) composes the recap and task rows. The
+dock and the sessions list use the same registered task summary. The host
+sets the width and holds the summary still while typing; progress supplies
+the text and bar.
+
 ## The server
 
 - The server is the only part that runs Claude and writes state. The TUI keeps
@@ -39,6 +44,12 @@ an agent resumes is its `Conversation`. Data an older neoharness wrote with
   showing an entry twice.
 
 ## Turns
+
+The engine starts and ends prompted turns and agent-started follow-up turns
+through the same lifecycle (`server/turn_lifecycle.go`). Waiting on background
+work does not start the turn clock. Adapters can report when a prompt starts
+with its real conversation ID. Progress registers a listener and uses the
+prompt's context, which the adapter cancels when the prompt ends.
 
 A conversation runs in one `claude -p` process with `--input-format
 stream-json`, `--output-format stream-json`, `--include-partial-messages`,
@@ -151,7 +162,7 @@ Client Protocol, JSON-RPC over stdio (`server/agent/opencode`).
 - While a work turn runs, the server can ask OpenCode's `session.generate`
   endpoint for a progress estimate every 30 seconds. Estimates use the
   existing conversation and stay out of the transcript. When the turn ends,
-  it cancels the pending estimate. New work marks the last estimate stale.
+  the server cancels any pending estimate and drops the displayed estimate.
   Estimates that return a charge count apart from normal turns.
 
 ## MCP tools

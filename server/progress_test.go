@@ -134,6 +134,93 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 	})
 }
 
+func TestBackgroundWaitDoesNotStartTheTurnClockOrProgress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ready := make(chan struct{})
+		ended := make(chan error, 1)
+		f := progressAgent{
+			fake: &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
+				if !req.Follow {
+					return agent.Result{Conversation: "ses_first", Background: 1}
+				}
+				select {
+				case <-ctx.Done():
+					ended <- context.Cause(ctx)
+					return agent.Result{}
+				case <-ready:
+				}
+				req.OnEvent(agent.Event{Kind: agent.KindPromptStarted, Prompt: &agent.Prompt{
+					Context: ctx, Conversation: req.Conversation, Model: "model-a",
+				}})
+				<-ctx.Done()
+				ended <- context.Cause(ctx)
+				return agent.Result{}
+			}},
+			estimate: func(context.Context) (agent.ProgressEstimate, error) {
+				return agent.ProgressEstimate{Percent: new(45), Left: "read the results"}, nil
+			},
+		}
+		h := progressHub(t, f, Config{TurnTimeout: 40 * time.Second})
+		if err := h.OpenSession("demo", model.User, "main", "start background work"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		v := view(t, h, "demo", "main")
+		if v.State != model.StateBackground || v.Progress != nil || len(ended) != 0 {
+			t.Fatalf("background wait started the turn: state %s, progress %+v", v.State, v.Progress)
+		}
+		close(ready)
+		synctest.Wait()
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		v = view(t, h, "demo", "main")
+		if v.State != model.StateRunning || v.Progress == nil || v.Progress.Percent != 45 {
+			t.Fatalf("active follow-up: state %s, progress %+v", v.State, v.Progress)
+		}
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		select {
+		case why := <-ended:
+			if why != errTurnTimeout {
+				t.Fatalf("follow-up ended with %v, want turn timeout", why)
+			}
+		default:
+			t.Fatal("the follow-up turn clock did not expire")
+		}
+	})
+}
+
+func TestPromptNotificationDoesNotWaitForTheServerLock(t *testing.T) {
+	input := make(chan agent.Request, 1)
+	f := progressAgent{fake: &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
+		input <- req
+		<-ctx.Done()
+		return agent.Result{}
+	}}}
+	h := progressHub(t, f, Config{})
+	if err := h.OpenSession("demo", model.User, "main", "do the work"); err != nil {
+		t.Fatal(err)
+	}
+	req := <-input
+	ctx, cancel := context.WithCancel(h.ctx)
+	defer cancel()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	sent := make(chan struct{})
+	go func() {
+		req.OnEvent(agent.Event{Kind: agent.KindPromptStarted, Prompt: &agent.Prompt{
+			Context: ctx, Conversation: "ses_first",
+		}})
+		close(sent)
+	}()
+	select {
+	case <-sent:
+	case <-time.After(time.Second):
+		t.Fatal("prompt notification waited for the server lock")
+	}
+}
+
 func TestProgressOffOnlyAsksOnDemandAndDiscardsLateAnswers(t *testing.T) {
 	p := 39
 	start, canceled := make(chan struct{}, 1), make(chan struct{}, 1)

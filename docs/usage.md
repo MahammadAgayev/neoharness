@@ -316,8 +316,9 @@ off (see [configuration](configuration.md)).
 An OpenCode session can show an estimated percent and what remains above the
 prompt and on its row in the sessions list. `~40%` is the model's estimate;
 `3 of 7` counts the todo items. Automatic estimates start 30 seconds into a
-turn and repeat every 30 seconds until it ends. They work with todos off.
-`:progress` asks the current idle session, and `:progress <name>` asks another.
+turn and repeat every 30 seconds. The estimate goes away when the turn ends.
+It works with todos off. `:progress` asks the current idle session, and
+`:progress <name>` asks another. The result appears in the notice line.
 Each estimate is a separate model call that stays out of the chat. `:cost`
 shows its cost, and `progress = "off"` turns off automatic estimates.
 
