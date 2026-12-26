@@ -528,3 +528,22 @@ func TestPermissionScopes(t *testing.T) {
 		}
 	}
 }
+
+// An agent set to allow runs shell commands and edits without asking.
+func TestConfigAllow(t *testing.T) {
+	p := NewProvider()
+	t.Cleanup(p.Close)
+	cfg, err := p.Agent(agent.Settings{Permissions: "allow"}).(*Agent).config(agent.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Agent map[string]struct{ Permission map[string]string } `json:"agent"`
+	}
+	if err := json.Unmarshal([]byte(cfg), &c); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"*": "allow"}; !reflect.DeepEqual(c.Agent["neoharness"].Permission, want) {
+		t.Errorf("permission = %v, want %v", c.Agent["neoharness"].Permission, want)
+	}
+}

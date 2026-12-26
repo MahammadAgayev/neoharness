@@ -55,7 +55,7 @@ func (p *Provider) Agent(s agent.Settings) agent.Agent {
 	if len(cmd) == 0 {
 		cmd = []string{"opencode"}
 	}
-	return &Agent{Command: cmd, p: p}
+	return &Agent{Command: cmd, Allow: s.Permissions == "allow", p: p}
 }
 
 // Close ends the processes and removes the prompt files.
@@ -72,7 +72,9 @@ func (p *Provider) Close() {
 type Agent struct {
 	// Command is the binary and any leading arguments, such as a wrapper.
 	Command []string
-	p       *Provider
+	// Allow runs without asking about shell commands and edits.
+	Allow bool
+	p     *Provider
 }
 
 // Run executes one turn.
@@ -446,12 +448,16 @@ func ask(name, kind string, input json.RawMessage, where []string, dir string) (
 
 // config is the inline opencode config of a session: the neoharness agent,
 // its permissions, and the system prompt as instructions, which opencode
-// adds to its own prompt. Shell commands and edits ask; the rest goes ahead.
+// adds to its own prompt. Shell commands and edits ask, unless the agent is set to allow; the rest goes ahead.
 func (a *Agent) config(req agent.Request) (string, error) {
+	rules := map[string]string{"*": "allow", "bash": "ask", "edit": "ask"}
+	if a.Allow {
+		rules = map[string]string{"*": "allow"}
+	}
 	cfg := map[string]any{"agent": map[string]any{mode: map[string]any{
 		"description": "a neoharness session",
 		"mode":        "primary",
-		"permission":  map[string]string{"*": "allow", "bash": "ask", "edit": "ask"},
+		"permission":  rules,
 	}}}
 	if req.SystemPrompt != "" {
 		path, err := a.p.prompt(req.SystemPrompt)

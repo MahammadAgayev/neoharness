@@ -86,7 +86,7 @@ func startServer(asked func()) (stop func(), err error) {
 		if providers[kind] == nil {
 			providers[kind] = newProvider()
 		}
-		agents[name] = configured{provider: providers[kind], settings: agent.Settings{Command: a.Command}}
+		agents[name] = configured{provider: providers[kind], settings: agent.Settings{Command: a.Command, Permissions: a.Permissions}}
 		defaults[name] = server.Defaults{Model: a.Model, Effort: a.Effort, ContextWindow: a.ContextWindow}
 	}
 	mcpLn, err := net.Listen("tcp", "127.0.0.1:0")

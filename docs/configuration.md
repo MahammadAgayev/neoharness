@@ -101,6 +101,7 @@ require("neoharness.agents").setup({
     context_window = 400000,            -- ctx % counts up to this; claude itself can go further
   },
   quick = { kind = "claude", model = "sonnet" },
+  oc = { kind = "opencode", permissions = "allow" },  -- opencode runs shell commands and edits without asking
 })
 ```
 

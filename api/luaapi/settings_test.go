@@ -109,3 +109,17 @@ func TestUnknownAgentIsAnError(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentPermissionsSetting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "init.lua")
+	if err := os.WriteFile(path, []byte(`require("neoharness.agents").setup({ oc = { kind = "opencode", permissions = "allow" } })`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := ReadServerSettings(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Agents["oc"].Permissions; got != "allow" {
+		t.Fatalf("permissions = %q", got)
+	}
+}

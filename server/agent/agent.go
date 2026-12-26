@@ -325,6 +325,9 @@ type Agent interface {
 type Settings struct {
 	// Command runs the agent; it may be a wrapper.
 	Command []string
+	// Permissions is "allow" to run without asking. Empty asks, as the kind
+	// decides.
+	Permissions string
 }
 
 // Provider makes the agents of one kind, such as claude. It lives as long as

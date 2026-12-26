@@ -46,6 +46,9 @@ type AgentSettings struct {
 	// ContextWindow, when not 0, is the most of the model's window the
 	// context percentage counts.
 	ContextWindow int
+	// Permissions is "allow" to run without asking; empty or "ask" asks, as
+	// the agent's kind decides. Only opencode reads it.
+	Permissions string
 }
 
 // ReadServerSettings runs defaults.lua, then the init.lua at path if there is
@@ -78,6 +81,8 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 			a.Model = text(v)
 		case "effort":
 			a.Effort = text(v)
+		case "permissions":
+			a.Permissions = text(v)
 		case "context_window":
 			if n, ok := v.(lua.LNumber); ok {
 				a.ContextWindow = int(n)
