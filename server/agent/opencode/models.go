@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/server/agent"
+	"github.com/MahammadAgayev/neoharness/server/agentproc"
 )
 
 // Efforts are the levels opencode named for the model in a turn; none
@@ -30,7 +31,7 @@ func (a *Agent) Models(ctx context.Context) []agent.Model {
 	ctx, cancel := context.WithTimeout(ctx, startWait)
 	defer cancel()
 	args := append(append([]string{}, a.Command...), "models")
-	out, err := exec.CommandContext(ctx, args[0], args[1:]...).Output()
+	out, err := agentproc.Output(ctx, exec.Command(args[0], args[1:]...))
 	if err != nil {
 		return nil
 	}

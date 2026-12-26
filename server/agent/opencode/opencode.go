@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/server/agent"
+	"github.com/MahammadAgayev/neoharness/server/agentproc"
 )
 
 // mode is the inline agent each session runs as.
@@ -31,7 +32,7 @@ const mode = "neoharness"
 // Provider makes opencode agents. Its agents share the processes it keeps
 // between turns.
 type Provider struct {
-	pool *pool
+	pool *agentproc.Pool[*conn]
 
 	mu sync.Mutex
 	// dir holds the system prompts, which opencode reads from files.
@@ -45,7 +46,7 @@ type Provider struct {
 }
 
 func NewProvider() *Provider {
-	return &Provider{pool: newPool(), models: map[string][]agent.Model{}, efforts: map[string][]string{}, costs: map[string]float64{}}
+	return &Provider{pool: agentproc.NewPool[*conn](), models: map[string][]agent.Model{}, efforts: map[string][]string{}, costs: map[string]float64{}}
 }
 
 // Agent runs s.Command, which is `opencode` when empty; the agent adds `acp`.
@@ -59,7 +60,7 @@ func (p *Provider) Agent(s agent.Settings) agent.Agent {
 
 // Close ends the processes and removes the prompt files.
 func (p *Provider) Close() {
-	p.pool.close()
+	p.pool.Close()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.dir != "" {
@@ -96,10 +97,10 @@ func (a *Agent) Run(ctx context.Context, req agent.Request) (agent.Result, error
 	key := strings.Join(append(append([]string{}, a.Command...), req.Cwd, cfg), "\x00")
 	var c *conn
 	if req.Resume {
-		c = a.p.pool.take(req.Conversation, key)
+		c, _ = a.p.pool.Take(req.Conversation, key)
 		// A process that died while it waited gives way to a new one.
-		if c != nil && !c.stale() {
-			c.kill()
+		if c != nil && !c.Drain() {
+			c.Kill()
 			c = nil
 		}
 	}
@@ -113,12 +114,12 @@ func (a *Agent) Run(ctx context.Context, req agent.Request) (agent.Result, error
 			return agent.Result{}, fmt.Errorf("starting %s: %w", args[0], err)
 		}
 		if res, err := a.open(ctx, c, req, acc); err != nil || res.Lost || res.ExitCode != 0 {
-			c.kill()
+			c.Kill()
 			return res, err
 		}
 	}
 	if res, err := a.choose(ctx, c, req); err != nil || res.ExitCode != 0 {
-		c.kill()
+		c.Kill()
 		return res, err
 	}
 	return a.turn(ctx, c, req, acc), nil
@@ -134,7 +135,7 @@ func (a *Agent) open(ctx context.Context, c *conn, req agent.Request, acc *accum
 		if errors.As(err, &rpc) && strings.Contains(rpc.Message, "session not found") {
 			return agent.Result{Lost: true}, nil
 		}
-		return agent.Result{ExitCode: 1, Stderr: trim(err.Error()+"\n"+c.stderr.take(), maxStderr)}, nil
+		return agent.Result{ExitCode: 1, Stderr: agentproc.Trim(err.Error()+"\n"+c.Stderr.Take(), agentproc.MaxStderr)}, nil
 	}
 	if _, err := c.call(ctx, "initialize", map[string]any{"protocolVersion": 1, "clientCapabilities": map[string]any{}}, nil); err != nil {
 		return failed(err)
@@ -244,7 +245,7 @@ func (a *Agent) learn(c *conn, raw json.RawMessage) {
 // answers it.
 func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accumulator) agent.Result {
 	// What the process wrote between turns is not this turn's.
-	c.stderr.take()
+	c.Stderr.Take()
 	var blocks []any
 	// Images first: the model reads a picture better before the words about it.
 	for _, im := range req.Images {
@@ -258,7 +259,7 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 	stopped, kill := ctx.Done(), (<-chan time.Time)(nil)
 	for !answered && !exited {
 		select {
-		case line, open := <-c.lines:
+		case line, open := <-c.Lines():
 			if !open {
 				exited = true
 				break
@@ -284,7 +285,7 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 			kill = time.After(interruptWait)
 		case <-kill:
 			kill = nil
-			c.kill()
+			c.Kill()
 		}
 	}
 	acc.flush()
@@ -295,7 +296,7 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 		Model:         c.model,
 		Context:       acc.context,
 		ContextWindow: acc.window,
-		Stderr:        trim(c.stderr.take(), maxStderr),
+		Stderr:        agentproc.Trim(c.Stderr.Take(), agentproc.MaxStderr),
 	}
 	if !req.Resume {
 		res.Conversation = c.session
@@ -318,21 +319,21 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 	res.Tokens = r.Usage.TotalTokens
 	switch {
 	case exited:
-		res.ExitCode = c.exitCode()
+		res.ExitCode = c.ExitCode()
 		if res.ExitCode == 0 {
 			res.ExitCode = 1
 		}
 	case answer.Error != nil:
 		res.ExitCode = 1
-		res.Stderr = trim(answer.Error.Message+"\n"+res.Stderr, maxStderr)
+		res.Stderr = agentproc.Trim(answer.Error.Message+"\n"+res.Stderr, agentproc.MaxStderr)
 	case r.StopReason == "refusal":
 		res.ExitCode = 1
-		res.Stderr = trim("the model refused\n"+res.Stderr, maxStderr)
+		res.Stderr = agentproc.Trim("the model refused\n"+res.Stderr, agentproc.MaxStderr)
 	}
 	if exited {
-		c.kill()
+		c.Kill()
 	} else {
-		a.p.pool.put(c.session, c)
+		a.p.pool.Put(c.session, c, idleFor)
 	}
 	return res
 }

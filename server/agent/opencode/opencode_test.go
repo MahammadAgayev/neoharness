@@ -356,10 +356,9 @@ func TestDeadProcessIsReplaced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.p.pool.mu.Lock()
-	c := a.p.pool.conns[res.Conversation]
-	a.p.pool.mu.Unlock()
-	_ = c.cmd.Process.Kill()
+	c, _ := a.p.pool.Take(res.Conversation, "")
+	a.p.pool.Put(res.Conversation, c, idleFor)
+	c.Kill()
 	time.Sleep(100 * time.Millisecond)
 	res, err = a.Run(context.Background(), agent.Request{Prompt: "two", Cwd: work(t), Conversation: res.Conversation, Resume: true, Permit: allow})
 	if err != nil || res.ExitCode != 0 {
@@ -431,7 +430,7 @@ func TestStopCancelsTheTurn(t *testing.T) {
 	if n := count(sent(t, log), "session/cancel"); n != 1 {
 		t.Errorf("%d cancels, want 1", n)
 	}
-	if a.p.pool.take("ses_test", a.p.pool.conns["ses_test"].key) == nil {
+	if _, ok := a.p.pool.Take("ses_test", ""); !ok {
 		t.Error("the process was not kept")
 	}
 }
