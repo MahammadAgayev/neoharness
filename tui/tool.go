@@ -53,19 +53,30 @@ func (a *App) showTurnDiff() {
 	for to < len(chat.blocks) && chat.blocks[to].kind != bMessage {
 		to++
 	}
-	var results []model.ToolResult
+	var ids []string
 	for _, bl := range chat.blocks[max(from, 0):to] {
 		for _, t := range bl.tools {
-			if t.added+t.removed == 0 {
-				continue
+			if t.added+t.removed > 0 {
+				ids = append(ids, t.id)
 			}
-			r, err := a.c.Tool(chat.Workspace, chat.Thread, t.id)
-			if err != nil {
-				a.notify(err.Error(), a.th.Alert)
-				return
-			}
-			results = append(results, r)
 		}
+		// The turn's subagents changed files for it too.
+		for _, r := range bl.subs {
+			for _, e := range chat.children[r.id] {
+				if e.Kind == model.EventToolDone && e.Added+e.Removed > 0 {
+					ids = append(ids, e.ID)
+				}
+			}
+		}
+	}
+	var results []model.ToolResult
+	for _, id := range ids {
+		r, err := a.c.Tool(chat.Workspace, chat.Thread, id)
+		if err != nil {
+			a.notify(err.Error(), a.th.Alert)
+			return
+		}
+		results = append(results, r)
 	}
 	if len(results) == 0 {
 		a.notify("this turn changed no file", a.th.Fg3)

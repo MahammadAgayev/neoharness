@@ -677,7 +677,7 @@ func (a *App) helpBuf() *Buffer {
 		row("/ ? n N", "search down, up, again, back; matches light up as you type, <Esc> goes back"),
 		row("za  <leader>e", "open or close a turn's tool calls, its subagents, a brief from the coordinator, or the todo list above the prompt"),
 		row("<CR>", "on a tool call: its diff, or what it printed; on a subagent: its brief, tool calls and text; <C-o> goes back"),
-		row(":diff turn", "what the turn under the cursor changed, by file"),
+		row(":diff turn", "what the turn under the cursor and its subagents changed, by file"),
 		row(":Git  :G  :Git blame <file>", "fugitive in your Neovim, on the project; :q comes back"),
 		row(":diff  <leader>g", "the project's work tree, a line per file; it follows what the sessions change"),
 		row("s u -  X", "in :diff: stage, unstage, toggle, discard a file, a hunk or the Visual lines"),

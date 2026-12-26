@@ -237,7 +237,7 @@ reports. They belong to the project, and every session can read them.
 | `za` `<leader>e` | open or close a turn's tool calls, its subagents, or a brief from the coordinator |
 | `<CR>` on a tool call | its diff, or what it printed, read-only; `<C-o>` goes back. The fold counts the lines a turn changed, `+12 −3` |
 | `<CR>` on a subagent | its own work, read-only: its brief, folded, its tool calls and its text, and its report; it follows the work while open, and its status line says its state; `<C-o>` goes back |
-| `:diff turn` | what the turn under the cursor changed, by file. A `sed -i` or other command that edits a file does not show here |
+| `:diff turn` | what the turn under the cursor and its subagents changed, by file. A `sed -i` or other command that edits a file does not show here |
 | `]c` `[c` `gf` | in a diff: next/previous change; the file in `$VISUAL` or `$EDITOR` at that line |
 | `:diff` `<leader>g` | the project's work tree as git sees it: unstaged, staged and new files, a line each, as in fugitive. `=` shows a file's diff inline. Changed words in a changed line are marked. It reads git again after each tool call of a session, and your cursor stays on its line |
 | `s` `u` `-` `X` | in `:diff`: stage, unstage, toggle or discard the file, hunk or Visual lines under the cursor, as in fugitive. `X` keeps a copy in the repository's `.git/neoharness/` and says the `git apply` that brings it back; it does not delete new files |
