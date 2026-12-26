@@ -216,7 +216,7 @@ const (
 // any workspace. ID names it to Answer or Dismiss. The list is oldest first.
 type Wait struct {
 	Workspace string    `json:"workspace"`
-	Session   string    `json:"thread"`
+	Session   string    `json:"session"`
 	Kind      WaitKind  `json:"kind"`
 	ID        string    `json:"id"`
 	Text      string    `json:"text"`
@@ -373,7 +373,7 @@ const (
 type Completions struct {
 	Commands []string `json:"commands"`
 	Files    []string `json:"files"`
-	Sessions []string `json:"threads"`
+	Sessions []string `json:"sessions"`
 	// Many says the folder has too many files to send: Files are only those
 	// whose path holds Query, and the prompt asks again as its word changes.
 	Many  bool   `json:"many,omitempty"`
@@ -398,7 +398,7 @@ type CostReport struct {
 	Total    float64    `json:"total"`
 	Today    float64    `json:"today"`
 	Since    time.Time  `json:"since"`
-	Sessions []CostPart `json:"threads"`
+	Sessions []CostPart `json:"sessions"`
 	// Workspaces is filled only for every workspace.
 	Workspaces []CostPart `json:"workspaces"`
 	Models     []CostPart `json:"models"`
@@ -452,7 +452,7 @@ type WorkspaceView struct {
 	// CoordinatorAgent and SessionsAgent are the agents the roles run here,
 	// and AgentNames every agent of the config, for :setlocal.
 	CoordinatorAgent string   `json:"coordinatorAgent,omitempty"`
-	SessionsAgent    string   `json:"threadsAgent,omitempty"`
+	SessionsAgent    string   `json:"sessionsAgent,omitempty"`
 	AgentNames       []string `json:"agentNames,omitempty"`
 	// ReopenCompact is what a resolved session with a full context does when
 	// the coordinator reopens it: compact, ask or off.
@@ -470,7 +470,7 @@ type UpdateKind string
 
 const (
 	UpdateEvent     UpdateKind = "event"
-	UpdateSession   UpdateKind = "thread"
+	UpdateSession   UpdateKind = "session"
 	UpdateWorkspace UpdateKind = "workspace"
 	// UpdateDeleted says Session no longer exists, or with no Session, that
 	// the whole workspace is gone.
@@ -492,7 +492,7 @@ const (
 type Update struct {
 	Kind      UpdateKind     `json:"kind"`
 	Workspace string         `json:"workspace"`
-	Session   string         `json:"thread,omitempty"`
+	Session   string         `json:"session,omitempty"`
 	Event     *Event         `json:"event,omitempty"`
 	View      *SessionView   `json:"view,omitempty"`
 	Summary   *WorkspaceView `json:"summary,omitempty"`

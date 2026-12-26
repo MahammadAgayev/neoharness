@@ -8,9 +8,9 @@
 ```
 
 In the code, a project is a `workspace` and a session is a `session`; the id
-an agent resumes is its `Conversation`. The HTTP routes and the JSON keys still
-say `thread`. Data an older neoharness wrote with `thread` names is moved to
-`session` names when the server starts (`server/workspace/migrate.go`).
+an agent resumes is its `Conversation`. Data an older neoharness wrote with
+`thread` names is moved to `session` names when the server starts
+(`server/workspace/migrate.go`).
 
 ## The server
 
@@ -211,7 +211,7 @@ journal: an entry opens a wait, and a later one closes it.
 
 - A permission closes when it is `decided`, answered or not.
 - A failure closes when a turn starts, or when the person dismisses it:
-  `DELETE /workspaces/{w}/threads/{t}/waits/{id}`. A permission is answered
+  `DELETE /workspaces/{w}/sessions/{s}/waits/{id}`. A permission is answered
   instead.
 - `resolved` closes everything.
 

@@ -113,18 +113,18 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 	})
 	handle(serverapi.RouteEvents, func(w http.ResponseWriter, r *http.Request) {
 		n, _ := strconv.Atoi(r.URL.Query().Get("tail"))
-		evs, err := h.Events(r.PathValue("p"), r.PathValue("t"), n)
+		evs, err := h.Events(r.PathValue("p"), r.PathValue("s"), n)
 		if evs == nil {
 			evs = []model.Event{}
 		}
 		reply(w, evs, err)
 	})
 	handle(serverapi.RouteTool, func(w http.ResponseWriter, r *http.Request) {
-		res, err := h.Tool(r.PathValue("p"), r.PathValue("t"), r.PathValue("id"))
+		res, err := h.Tool(r.PathValue("p"), r.PathValue("s"), r.PathValue("id"))
 		reply(w, res, err)
 	})
 	handle(serverapi.RouteCompletions, func(w http.ResponseWriter, r *http.Request) {
-		c, err := h.Completions(r.PathValue("p"), r.PathValue("t"), r.URL.Query().Get("q"))
+		c, err := h.Completions(r.PathValue("p"), r.PathValue("s"), r.URL.Query().Get("q"))
 		reply(w, c, err)
 	})
 	handle(serverapi.RouteCost, func(w http.ResponseWriter, r *http.Request) {
@@ -132,7 +132,7 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 		reply(w, sp, err)
 	})
 	handle(serverapi.RouteChoices, func(w http.ResponseWriter, r *http.Request) {
-		c, err := h.Choices(r.PathValue("p"), r.PathValue("t"))
+		c, err := h.Choices(r.PathValue("p"), r.PathValue("s"))
 		reply(w, c, err)
 	})
 	handle(serverapi.RouteSend, func(w http.ResponseWriter, r *http.Request) {
@@ -141,16 +141,16 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 			return
 		}
 		if in.Now {
-			reply(w, nil, h.SendNow(r.PathValue("p"), r.PathValue("t"), in.Text, in.Images...))
+			reply(w, nil, h.SendNow(r.PathValue("p"), r.PathValue("s"), in.Text, in.Images...))
 			return
 		}
-		reply(w, nil, h.Send(r.PathValue("p"), model.User, r.PathValue("t"), in.Text, in.Images...))
+		reply(w, nil, h.Send(r.PathValue("p"), model.User, r.PathValue("s"), in.Text, in.Images...))
 	})
 	handle(serverapi.RouteStop, func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, h.Stop(r.PathValue("p"), r.PathValue("t")))
+		reply(w, nil, h.Stop(r.PathValue("p"), r.PathValue("s")))
 	})
 	handle(serverapi.RouteTakeBack, func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, h.TakeBack(r.PathValue("p"), r.PathValue("t")))
+		reply(w, nil, h.TakeBack(r.PathValue("p"), r.PathValue("s")))
 	})
 	handle(serverapi.RouteUnqueue, func(w http.ResponseWriter, r *http.Request) {
 		at, err := time.Parse(time.RFC3339Nano, r.URL.Query().Get("at"))
@@ -158,29 +158,29 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 			reply(w, nil, fmt.Errorf("at: %w", err))
 			return
 		}
-		reply(w, nil, h.Unqueue(r.PathValue("p"), r.PathValue("t"), at))
+		reply(w, nil, h.Unqueue(r.PathValue("p"), r.PathValue("s"), at))
 	})
 	handle(serverapi.RouteResolve, func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, h.Resolve(r.PathValue("p"), model.User, r.PathValue("t")))
+		reply(w, nil, h.Resolve(r.PathValue("p"), model.User, r.PathValue("s")))
 	})
 	handle(serverapi.RouteDelete, func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, h.Delete(r.PathValue("p"), r.PathValue("t")))
+		reply(w, nil, h.Delete(r.PathValue("p"), r.PathValue("s")))
 	})
 	handle(serverapi.RouteReopen, func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, h.Reopen(r.PathValue("p"), r.PathValue("t")))
+		reply(w, nil, h.Reopen(r.PathValue("p"), r.PathValue("s")))
 	})
 	handle(serverapi.RouteAnswer, func(w http.ResponseWriter, r *http.Request) {
 		var in serverapi.Answer
 		if !decode(w, r, &in) {
 			return
 		}
-		reply(w, nil, h.Answer(r.PathValue("p"), r.PathValue("t"), in.ID, in.Decision, in.Message))
+		reply(w, nil, h.Answer(r.PathValue("p"), r.PathValue("s"), in.ID, in.Decision, in.Message))
 	})
 	handle(serverapi.RouteWaits, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, h.Waits(), nil)
 	})
 	handle(serverapi.RouteDismiss, func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, h.Dismiss(r.PathValue("p"), r.PathValue("t"), r.PathValue("id")))
+		reply(w, nil, h.Dismiss(r.PathValue("p"), r.PathValue("s"), r.PathValue("id")))
 	})
 	handle(serverapi.RouteUpdates, func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)

@@ -6,7 +6,7 @@ import (
 )
 
 // Route is one call of the local API: its method and its path pattern, in
-// the server mux's form, {p} a project and {t} a session. The server serves
+// the server mux's form, {p} a project and {s} a session. The server serves
 // exactly Routes and the client calls them, so a path is written once.
 type Route struct {
 	Method, Pattern string
@@ -33,8 +33,8 @@ func (r Route) Path(vals ...string) string {
 	return b.String()
 }
 
-// The routes. The wire still says hub for the server and threads for
-// sessions, so old clients and servers keep working.
+// The routes. The wire still says hub for the server, so an older client
+// still finds the server's version and can restart it.
 var (
 	RouteActions       = Route{"GET", "/actions"}
 	RouteDo            = Route{"POST", "/actions/do"}
@@ -48,23 +48,23 @@ var (
 	RouteArtifact      = Route{"GET", "/workspaces/{p}/artifacts/{a}"}
 	RouteEditArtifact  = Route{"PUT", "/workspaces/{p}/artifacts/{a}"}
 	RouteMergeArtifact = Route{"POST", "/workspaces/{p}/artifacts/{a}/merge"}
-	RouteSessions      = Route{"GET", "/workspaces/{p}/threads"}
-	RouteOpenSession   = Route{"POST", "/workspaces/{p}/threads"}
-	RouteEvents        = Route{"GET", "/workspaces/{p}/threads/{t}/events"}
-	RouteTool          = Route{"GET", "/workspaces/{p}/threads/{t}/tools/{id}"}
-	RouteCompletions   = Route{"GET", "/workspaces/{p}/threads/{t}/completions"}
+	RouteSessions      = Route{"GET", "/workspaces/{p}/sessions"}
+	RouteOpenSession   = Route{"POST", "/workspaces/{p}/sessions"}
+	RouteEvents        = Route{"GET", "/workspaces/{p}/sessions/{s}/events"}
+	RouteTool          = Route{"GET", "/workspaces/{p}/sessions/{s}/tools/{id}"}
+	RouteCompletions   = Route{"GET", "/workspaces/{p}/sessions/{s}/completions"}
 	RouteCost          = Route{"GET", "/cost"}
-	RouteChoices       = Route{"GET", "/workspaces/{p}/threads/{t}/choices"}
-	RouteSend          = Route{"POST", "/workspaces/{p}/threads/{t}/messages"}
-	RouteStop          = Route{"POST", "/workspaces/{p}/threads/{t}/stop"}
-	RouteTakeBack      = Route{"POST", "/workspaces/{p}/threads/{t}/takeback"}
-	RouteUnqueue       = Route{"DELETE", "/workspaces/{p}/threads/{t}/queue"}
-	RouteResolve       = Route{"POST", "/workspaces/{p}/threads/{t}/resolve"}
-	RouteDelete        = Route{"DELETE", "/workspaces/{p}/threads/{t}"}
-	RouteReopen        = Route{"POST", "/workspaces/{p}/threads/{t}/reopen"}
-	RouteAnswer        = Route{"POST", "/workspaces/{p}/threads/{t}/answer"}
+	RouteChoices       = Route{"GET", "/workspaces/{p}/sessions/{s}/choices"}
+	RouteSend          = Route{"POST", "/workspaces/{p}/sessions/{s}/messages"}
+	RouteStop          = Route{"POST", "/workspaces/{p}/sessions/{s}/stop"}
+	RouteTakeBack      = Route{"POST", "/workspaces/{p}/sessions/{s}/takeback"}
+	RouteUnqueue       = Route{"DELETE", "/workspaces/{p}/sessions/{s}/queue"}
+	RouteResolve       = Route{"POST", "/workspaces/{p}/sessions/{s}/resolve"}
+	RouteDelete        = Route{"DELETE", "/workspaces/{p}/sessions/{s}"}
+	RouteReopen        = Route{"POST", "/workspaces/{p}/sessions/{s}/reopen"}
+	RouteAnswer        = Route{"POST", "/workspaces/{p}/sessions/{s}/answer"}
 	RouteWaits         = Route{"GET", "/waits"}
-	RouteDismiss       = Route{"DELETE", "/workspaces/{p}/threads/{t}/waits/{id}"}
+	RouteDismiss       = Route{"DELETE", "/workspaces/{p}/sessions/{s}/waits/{id}"}
 	RouteUpdates       = Route{"GET", "/updates"}
 )
 
