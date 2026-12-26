@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,6 +15,29 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
+
+func TestEventsTailAcrossChunks(t *testing.T) {
+	t.Setenv("NEOHARNESS_HOME", t.TempDir())
+	dir := SessionDir("demo", "main")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("a", 150*1024)
+	data := []byte("{\"kind\":\"text\",\"text\":\"older\"}\n")
+	data = append(data, []byte("{\"kind\":\"text\",\"text\":\""+long+"\"}\n")...)
+	data = append(data, []byte("invalid\n{\"kind\":\"text\",\"text\":\"newest\"}\n{\"kind\":")...)
+	if err := os.WriteFile(eventsFile("demo", "main"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	events, err := Events("demo", "main", 2)
+	if err != nil || len(events) != 2 || events[0].Text != long || events[1].Text != "newest" {
+		t.Fatalf("bad transcript tail: %d events, %v", len(events), err)
+	}
+	want := int64(bytes.LastIndexByte(data, '\n') + 1)
+	if events[1].Offset != want {
+		t.Fatalf("last event offset = %d, want %d", events[1].Offset, want)
+	}
+}
 
 func TestCreateListSessionsEvents(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
@@ -45,8 +69,10 @@ func TestCreateListSessionsEvents(t *testing.T) {
 		t.Fatalf("Sessions = %+v, %v", ths, err)
 	}
 
+	var offset int64
 	for i := range 5 {
-		if err := AppendEvent("demo", "api-tests", model.Event{Kind: model.EventText, Text: string(rune('a' + i))}); err != nil {
+		offset, err = AppendEvent("demo", "api-tests", model.Event{Kind: model.EventText, Text: string(rune('a' + i))})
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -56,7 +82,7 @@ func TestCreateListSessionsEvents(t *testing.T) {
 	f.Close()
 
 	evs, err := Events("demo", "api-tests", 2)
-	if err != nil || len(evs) != 2 || evs[0].Text != "d" || evs[1].Text != "e" {
+	if err != nil || len(evs) != 2 || evs[0].Text != "d" || evs[1].Text != "e" || evs[1].Offset != offset {
 		t.Fatalf("Events tail = %+v, %v", evs, err)
 	}
 }

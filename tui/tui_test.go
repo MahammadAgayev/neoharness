@@ -216,6 +216,7 @@ func start(t *testing.T) *neoharness {
 	s.SetSize(120, 36)
 	f := newFake()
 	h := &neoharness{t: t, a: newApp(s, f), s: s, srv: f}
+	h.a.readHistory = func(read func() evHistory) { h.a.setHistory(read()) }
 	h.a.dir = "/src/demo"
 	h.a.openProject()
 	h.a.draw()

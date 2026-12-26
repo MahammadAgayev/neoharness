@@ -828,7 +828,7 @@ func (a *App) goCoordinator() {
 			return
 		}
 		// The view arrives over the update stream, as for :open.
-		a.sessions[model.Coordinator] = model.SessionView{Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}
+		a.sessions[model.Coordinator] = model.SessionView{Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle, Empty: true}
 		a.order = append(a.order, model.Coordinator)
 		a.renderSessions()
 	}

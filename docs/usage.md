@@ -9,6 +9,7 @@ time, neoharness makes it, named after the folder, with one session, `main`.
 
 It starts with one window, on the session that moved last. `<leader>s` opens
 the sessions list beside it, and `:open <name>` another session in its place.
+Each chat loads its recent history when you open it. You can type while it loads.
 
 ```
 :setlocal coordinator=<agent>   this project's coordinator runs that agent; sessions=<agent> for its sessions

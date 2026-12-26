@@ -63,9 +63,6 @@ type Client interface {
 
 var _ Client = (*serverapi.Client)(nil)
 
-// historyTail is how much of each transcript is loaded on open.
-const historyTail = 2000
-
 type mode int
 
 const (
@@ -121,9 +118,10 @@ type App struct {
 	stackRead bool
 	stackGen  int
 
-	root *node
-	cur  *Window
-	bufs map[string]*Buffer
+	root        *node
+	cur         *Window
+	bufs        map[string]*Buffer
+	readHistory func(func() evHistory)
 
 	// dir is the project's folder, which Run opens.
 	dir        string
@@ -358,6 +356,9 @@ func newApp(s tcell.Screen, c Client) *App {
 	a.after = func(d time.Duration, ev tcell.Event) {
 		time.AfterFunc(d, func() { _ = a.s.PostEvent(ev) })
 	}
+	a.readHistory = func(read func() evHistory) {
+		go func() { a.s.PostEventWait(read()) }()
+	}
 	a.messagesBuf = newBuffer("neoharness://messages", KindMessages)
 	a.messagesBuf.SetLines([]Line{{Prefix: []Span{{" ", a.th.Fg}}, Spans: []Span{{"no messages yet", a.th.Fg3}}}})
 	a.bufs[a.messagesBuf.Name] = a.messagesBuf
@@ -439,6 +440,10 @@ func (a *App) handle(ev tcell.Event) {
 		if b := a.bufs[gitDiffName]; b != nil && ev.gen == b.git.gen {
 			a.setGitStatus(b, ev.st, ev.err, true)
 			a.dirty = true
+		}
+	case evHistory:
+		if a.setHistory(ev) && a.picker != nil && a.picker.grep {
+			a.picker.refreshGrep()
 		}
 	case evTick:
 		if ev.at.Equal(a.wakeAt) {
@@ -538,10 +543,16 @@ func (a *App) resync() {
 	}
 	a.sessions = map[string]model.SessionView{}
 	a.order = nil
+	for _, b := range a.bufs {
+		if b.Kind == KindChat {
+			b.history = chatHistory{}
+			b.SetStream("")
+		}
+	}
 	for _, v := range vs {
 		a.sessions[v.Name] = v
 		a.order = append(a.order, v.Name)
-		a.loadHistory(v)
+		a.setChatView(a.chat(v.Name), v)
 	}
 	a.renderSessions()
 	if a.artifacts, err = a.c.Artifacts(a.workspace); err != nil {
@@ -552,22 +563,6 @@ func (a *App) resync() {
 			a.loadArtifact(b)
 		}
 	}
-}
-
-func (a *App) loadHistory(v model.SessionView) {
-	b := a.chat(v.Name)
-	evs, err := a.c.Events(a.workspace, v.Name, historyTail)
-	if err != nil {
-		a.notify(err.Error(), a.th.Alert)
-		return
-	}
-	b.blocks, b.children = nil, nil
-	for _, e := range evs {
-		b.AddEvent(e)
-	}
-	b.settle(v.State == model.StateRunning)
-	b.SetWorking(v.State == model.StateRunning)
-	b.SetSubagents(v.Subagents)
 }
 
 func (a *App) apply(u model.Update) {
@@ -599,7 +594,7 @@ func (a *App) apply(u model.Update) {
 		if u.Event == nil || u.Workspace != a.workspace {
 			return
 		}
-		a.chat(u.Session).AddEvent(*u.Event)
+		a.chat(u.Session).addLiveEvent(*u.Event)
 		if a.rexOut != nil && !a.blurAt.IsZero() && u.Event.Kind == model.EventTurnEnd && u.Event.Parent == "" {
 			a.rexDone++
 			a.rexDoneSession = u.Session
@@ -711,10 +706,7 @@ func (a *App) onView(v model.SessionView) {
 	if !had {
 		a.order = append(a.order, v.Name)
 	}
-	a.chat(v.Name).SetPending(v.Pending)
-	a.chat(v.Name).SetTodos(v.Todos)
-	a.chat(v.Name).SetWorking(v.State == model.StateRunning)
-	a.chat(v.Name).SetSubagents(v.Subagents)
+	a.setChatView(a.chat(v.Name), v)
 	// A turn makes the recap old news; its next one waits for the next return.
 	if v.State == model.StateRunning {
 		delete(a.recapOpen, a.recapKey(v.Name))
@@ -735,6 +727,13 @@ func (a *App) onView(v model.SessionView) {
 
 func (a *App) focusedOn(session string) bool {
 	return a.cur != nil && a.cur.Buf.Kind == KindChat && a.cur.Buf.Session == session
+}
+
+func (a *App) setChatView(b *Buffer, v model.SessionView) {
+	b.SetPending(v.Pending)
+	b.SetTodos(v.Todos)
+	b.SetWorking(v.State == model.StateRunning)
+	b.SetSubagents(v.Subagents)
 }
 
 // chat returns the chat buffer of a session in the open workspace, creating it.
@@ -791,7 +790,7 @@ func (a *App) lastSession() string {
 
 // unused says a session is a coordinator with an empty chat.
 func (a *App) unused(v model.SessionView) bool {
-	return v.Role == model.RoleCoordinator && len(a.chat(v.Name).blocks) == 0
+	return v.Role == model.RoleCoordinator && v.Empty
 }
 
 // lastBuf is the chat of lastSession, or the list when there is no session.

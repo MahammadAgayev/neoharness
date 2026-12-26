@@ -151,7 +151,9 @@ type Subagent struct {
 
 // Event is one transcript entry.
 type Event struct {
-	At     time.Time `json:"at"`
+	At time.Time `json:"at"`
+	// Offset is the position after this entry in the transcript log.
+	Offset int64     `json:"offset,omitempty"`
 	Kind   EventKind `json:"kind"`
 	From   string    `json:"from,omitempty"`
 	Text   string    `json:"text,omitempty"`
@@ -318,6 +320,7 @@ type SessionView struct {
 	Location  Location `json:"location"`
 	State     State    `json:"state"`
 	Queued    int      `json:"queued"`
+	Empty     bool     `json:"empty,omitempty"` // the transcript has no entries
 	// Background is how many tasks the agent runs in the background.
 	Background int `json:"background,omitempty"`
 	// Subagents are the subagents that run now, in the background or not, by

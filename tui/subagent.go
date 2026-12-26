@@ -6,7 +6,9 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-func subagentName(session, id string) string { return "neoharness://agent/" + session + "/" + id }
+const subagentPrefix = "neoharness://agent/"
+
+func subagentName(session, id string) string { return subagentPrefix + session + "/" + id }
 
 // subagent is the state of a subagent of the chat, by the tool call that
 // started it.

@@ -120,6 +120,14 @@ func (a *App) drawWindow(w *Window, focused bool) {
 		return
 	}
 	b := w.Buf
+	if b.Kind == KindChat {
+		if w.linesBuf != b {
+			b.history.failed = false
+		}
+		a.fetchHistory(b)
+	} else if b.Kind == KindTool && b.Workspace == a.workspace && strings.HasPrefix(b.Name, subagentPrefix) {
+		a.fetchHistory(a.chat(b.Session))
+	}
 	right := r.X + r.W
 	top := r.Y + chromeRows
 	bottom := r.Y + r.H - 1
@@ -151,6 +159,9 @@ func (a *App) drawWindow(w *Window, focused bool) {
 
 	tw := a.textWidth(w)
 	lines := b.Lines(tw, a.th, a.spin)
+	if len(lines) == 0 && b.history.request != nil {
+		a.put(r.X, top, right, "reading history…", a.th.Fg3)
+	}
 	n := len(lines)
 	w.linesN = n
 	rail := railWidth(w)

@@ -65,7 +65,8 @@ func (h *Server) event(ws *space, th *session, e model.Event) {
 	if e.At.IsZero() {
 		e.At = time.Now().UTC()
 	}
-	_ = workspace.AppendEvent(ws.p.Name, th.t.Name, e)
+	e.Offset, _ = workspace.AppendEvent(ws.p.Name, th.t.Name, e)
+	th.hasEvents = true
 	h.publish(model.Update{Kind: model.UpdateEvent, Workspace: ws.p.Name, Session: th.t.Name, Event: &e})
 }
 
@@ -120,6 +121,7 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 		Location:      t.Location,
 		State:         th.state,
 		Queued:        len(t.Queue),
+		Empty:         !th.hasEvents,
 		Background:    th.background,
 		Subagents:     slices.Sorted(maps.Keys(th.subagents)),
 		Pending:       unshown(t.Queue),

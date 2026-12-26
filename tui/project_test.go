@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,9 +52,101 @@ func TestStartSkipsACoordinatorNobodyWroteTo(t *testing.T) {
 	f := projectFake(time.Now())
 	f.events = nil
 	f.sessions["demo"] = append(f.sessions["demo"], model.SessionView{Workspace: "demo", Name: model.Coordinator,
-		Role: model.RoleCoordinator, State: model.StateIdle, Since: time.Now().Add(time.Minute)})
+		Role: model.RoleCoordinator, State: model.StateIdle, Empty: true, Since: time.Now().Add(time.Minute)})
 	if h := startProject(t, f, "/src/demo"); !h.a.focusedOn("fix") {
 		t.Errorf("started on %s, want fix", h.a.cur.Buf.Name)
+	}
+}
+
+func TestChatHistoryLoadsOnDemandAndMergesLiveEvents(t *testing.T) {
+	h := start(t)
+	defer h.s.Fini()
+	f := projectFake(time.Now())
+	h.a.c, h.srv = f, f
+	var requests []func() evHistory
+	h.a.readHistory = func(read func() evHistory) { requests = append(requests, read) }
+	h.a.openProject()
+	h.a.draw()
+	if len(requests) != 1 || h.a.chat("main").history.request != nil {
+		t.Fatalf("project open started %d history reads, want only fix", len(requests))
+	}
+	first := model.Event{Kind: model.EventText, Offset: 10, Text: "already in history"}
+	second := model.Event{Kind: model.EventText, Offset: 20, Text: "included during read"}
+	third := model.Event{Kind: model.EventText, Offset: 30, Text: "arrived after read"}
+	f.events["fix"] = []model.Event{first, second}
+	snapshot := requests[0]()
+	apply := func(ev model.Event) {
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "fix", Event: &ev})
+	}
+	apply(second)
+	apply(third)
+	h.press("i", "my draft")
+	h.a.handle(snapshot)
+	apply(first)
+	h.a.draw()
+	b := h.a.chat("fix")
+	if len(b.blocks) != 3 || b.blocks[0].text != first.Text ||
+		b.blocks[1].text != second.Text || b.blocks[2].text != third.Text {
+		t.Fatalf("history and stream did not merge in order: %d blocks", len(b.blocks))
+	}
+	h.see("my draft")
+	h.press("<Esc>", ":b main", "<CR>")
+	if len(requests) != 2 || h.a.chat("main").history.request == nil {
+		t.Fatalf("opening main did not start its own history read: %d requests", len(requests))
+	}
+}
+
+func TestChatHistoryRetriesAfterReopeningAndDropsAnOldPreview(t *testing.T) {
+	h := start(t)
+	defer h.s.Fini()
+	h.a.c = projectFake(time.Now())
+	var requests []func() evHistory
+	h.a.readHistory = func(read func() evHistory) { requests = append(requests, read) }
+	h.a.openProject()
+	h.a.draw()
+	failed := requests[0]()
+	failed.err = errors.New("history read failed")
+	h.a.handle(failed)
+	h.a.draw()
+	if len(requests) != 1 {
+		t.Fatal("retrying on each frame would flood the server")
+	}
+	h.press(":b main", "<CR>", ":b fix", "<CR>")
+	if len(requests) != 3 {
+		t.Fatalf("got %d reads, want a new read after reopening fix", len(requests))
+	}
+	h.a.handle(requests[2]())
+	h.a.apply(model.Update{Kind: model.UpdateDelta, Workspace: "demo", Session: "fix", Text: "old preview"})
+	h.a.draw()
+	h.see("old preview")
+	h.a.resync()
+	h.a.draw()
+	if strings.Contains(h.screen(), "old preview") {
+		t.Fatal("a reconnect kept a preview from the old stream")
+	}
+}
+
+func TestTranscriptSearchShowsAnUnopenedChatWhenItsHistoryArrives(t *testing.T) {
+	h := start(t)
+	defer h.s.Fini()
+	f := projectFake(time.Now())
+	f.events["main"] = []model.Event{{Kind: model.EventText, Text: "a unique transcript result"}}
+	h.a.c = f
+	var requests []func() evHistory
+	h.a.readHistory = func(read func() evHistory) { requests = append(requests, read) }
+	h.a.openProject()
+	h.a.draw()
+	h.a.handle(requests[0]())
+	h.press("<Space>pg", "unique")
+	if len(requests) != 2 || len(h.a.picker.items) != 0 {
+		t.Fatal("search should wait for the unopened chat in the background")
+	}
+	h.a.handle(requests[1]())
+	h.a.draw()
+	h.see("a unique transcript result")
+	h.press("<CR>")
+	if !h.a.focusedOn("main") {
+		t.Fatal("the search result did not open its chat")
 	}
 }
 

@@ -29,6 +29,7 @@ type pickItem struct {
 	// done on one that left the list while the picker is open.
 	wait string
 	done bool
+	row  int // the transcript row of a search result
 }
 
 // picker is a floating fuzzy finder.
@@ -42,6 +43,7 @@ type picker struct {
 	all int
 	// waits says the picker is the waits list, which follows the server.
 	waits bool
+	grep  bool
 }
 
 func (a *App) openPicker(title string, source func(q string) []pickItem) {
@@ -148,6 +150,20 @@ func (a *App) pickerKey(k string, ev *tcell.EventKey) {
 func (p *picker) refresh() {
 	p.items = p.source(string(p.text))
 	p.sel = 0
+}
+
+func (p *picker) refreshGrep() {
+	var selected pickItem
+	if p.sel < len(p.items) {
+		selected = p.items[p.sel]
+	}
+	p.refresh()
+	for i, item := range p.items {
+		if item.label == selected.label && item.row == selected.row {
+			p.sel = i
+			break
+		}
+	}
 }
 
 func (a *App) closePicker() {
@@ -279,8 +295,16 @@ func (a *App) pickGrep() {
 		}
 		fold := strings.ToLower(q) == q
 		var items []pickItem
+		reading := false
 		for _, n := range a.allSessions() {
 			b := a.chat(n)
+			if !reading {
+				a.fetchHistory(b)
+				reading = b.history.request != nil
+			}
+			if !b.history.loaded {
+				continue
+			}
 			w := 80
 			if b.linesW > 0 {
 				w = b.linesW
@@ -308,6 +332,7 @@ func (a *App) pickGrep() {
 					glyph:  Span{stateGlyph(v.State), a.th.state(v.State)},
 					label:  n,
 					detail: detail,
+					row:    line,
 					run: func() {
 						a.showSession(name)
 						a.moveTo(a.cur, line)
@@ -326,4 +351,5 @@ func (a *App) pickGrep() {
 		}
 		return items
 	})
+	a.picker.grep = true
 }

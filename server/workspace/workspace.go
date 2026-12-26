@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -408,19 +409,28 @@ func DeleteSession(workspace, session string) error {
 	return os.RemoveAll(SessionDir(workspace, session))
 }
 
-// AppendEvent adds one event to a session's transcript.
-func AppendEvent(workspace, session string, e model.Event) error {
+// AppendEvent adds an event and returns its position after the newline.
+// The server serializes writes to a transcript.
+func AppendEvent(workspace, session string, e model.Event) (int64, error) {
+	e.Offset = 0
 	data, err := json.Marshal(e)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	f, err := os.OpenFile(eventsFile(workspace, session), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer f.Close()
-	_, err = f.Write(append(data, '\n'))
-	return err
+	if _, err := f.Write(append(data, '\n')); err != nil {
+		return 0, err
+	}
+	return f.Seek(0, io.SeekEnd)
+}
+
+func HasEvents(workspace, session string) bool {
+	fi, err := os.Stat(eventsFile(workspace, session))
+	return err == nil && fi.Size() > 0
 }
 
 func journalFile(workspace string) string { return filepath.Join(Dir(workspace), "journal.jsonl") }
@@ -534,6 +544,8 @@ func Costs(workspace string) ([]model.TurnCost, error) {
 	return out, sc.Err()
 }
 
+const maxEventLine = 16 * 1024 * 1024
+
 // Events reads the last n events of a transcript; n <= 0 reads all. A
 // truncated last line, left by a crash mid-write, is skipped.
 func Events(workspace, session string, n int) ([]model.Event, error) {
@@ -545,18 +557,18 @@ func Events(workspace, session string, n int) ([]model.Event, error) {
 		return nil, err
 	}
 	defer f.Close()
+	if n > 0 {
+		return eventTail(f, n)
+	}
 	var out []model.Event
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	sc.Buffer(make([]byte, 0, 64*1024), maxEventLine)
 	for sc.Scan() {
 		var e model.Event
 		if json.Unmarshal(sc.Bytes(), &e) != nil {
 			continue
 		}
 		out = append(out, e)
-	}
-	if n > 0 && len(out) > n {
-		out = out[len(out)-n:]
 	}
 	return out, sc.Err()
 }

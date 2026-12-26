@@ -153,7 +153,8 @@ type Buffer struct {
 	// last jump.
 	marks map[rune][2]int
 
-	blocks []*block
+	blocks  []*block
+	history chatHistory
 	// pending are a chat's queued messages, shown after the transcript
 	// until the turn that reads them starts.
 	pending []model.Event

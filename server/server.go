@@ -172,8 +172,9 @@ type session struct {
 	state model.State
 	// deleted stops a turn that is still unwinding from writing the session
 	// back to disk.
-	deleted bool
-	branch  string
+	deleted   bool
+	branch    string
+	hasEvents bool
 	// autoTried stops a summary that fails from being asked for again
 	// before every turn of the same session.
 	autoTried bool
@@ -259,7 +260,7 @@ func (h *Server) load(p workspace.Workspace) (*space, error) {
 	ws := &space{p: p, sessions: map[string]*session{}}
 	h.workspaces[p.Name] = ws
 	for _, t := range ts {
-		th := &session{t: t}
+		th := &session{t: t, hasEvents: workspace.HasEvents(ws.p.Name, t.Name)}
 		ws.sessions[t.Name] = th
 		h.tokens[t.Token] = ident{p.Name, t.Name}
 		if len(t.InFlight) > 0 {

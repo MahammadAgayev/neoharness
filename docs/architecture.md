@@ -33,6 +33,10 @@ an agent resumes is its `Conversation`. Data an older neoharness wrote with
   writes (a note in the chat says why), or does nothing. Past `auto_compact`, the next turn of any session is a
   `/compact` first; the server decides it in `kick`, so it runs only between
   turns.
+- A chat reads its recent transcript in the background when it opens.
+  The server reads from the end of the log. It gives each entry a file
+  position, so the client can join that history with live updates without
+  showing an entry twice.
 
 ## Turns
 
