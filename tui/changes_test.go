@@ -18,9 +18,9 @@ func TestTheFoldCountsWhatTheTurnChanged(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	applyAll(h,
-		model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "hub/waits.go", ID: "tu1"},
+		model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "server/waits.go", ID: "tu1"},
 		model.Event{Kind: model.EventToolDone, ID: "tu1", Added: 10, Removed: 3},
-		model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "hub/waits.go", ID: "tu2"},
+		model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "server/waits.go", ID: "tu2"},
 		model.Event{Kind: model.EventToolDone, ID: "tu2", Added: 2},
 		model.Event{Kind: model.EventTool, Tool: "Bash", Detail: "go test ./hub", ID: "tu3"},
 		model.Event{Kind: model.EventToolDone, ID: "tu3", Rows: 41},
@@ -30,8 +30,8 @@ func TestTheFoldCountsWhatTheTurnChanged(t *testing.T) {
 	h.press("<Esc>", "/3 tool calls", "<CR>", "za")
 	h.a.draw()
 	// Two edits of one file show each, in order.
-	h.see("Edit  hub/waits.go  +10 −3")
-	h.see("Edit  hub/waits.go  +2")
+	h.see("Edit  server/waits.go  +10 −3")
+	h.see("Edit  server/waits.go  +2")
 	h.see("Bash  go test ./hub  41 rows")
 }
 
@@ -67,16 +67,16 @@ func TestATurnWithNoChangeShowsNoCount(t *testing.T) {
 // edit of another file.
 func aTurn(h *neoharness) {
 	h.srv.tools = map[string]model.ToolResult{
-		"tu1": {ID: "tu1", File: "/p/hub/waits.go", Hunks: []model.Hunk{{OldStart: 4, OldLines: 2, NewStart: 4, NewLines: 2, Lines: []string{" keep", "-old one", "+new one"}}}},
-		"tu2": {ID: "tu2", File: "/p/hub/waits.go", Hunks: []model.Hunk{{OldStart: 20, OldLines: 1, NewStart: 20, NewLines: 2, Lines: []string{" ctx", "+added line"}}}},
+		"tu1": {ID: "tu1", File: "/p/server/waits.go", Hunks: []model.Hunk{{OldStart: 4, OldLines: 2, NewStart: 4, NewLines: 2, Lines: []string{" keep", "-old one", "+new one"}}}},
+		"tu2": {ID: "tu2", File: "/p/server/waits.go", Hunks: []model.Hunk{{OldStart: 20, OldLines: 1, NewStart: 20, NewLines: 2, Lines: []string{" ctx", "+added line"}}}},
 		"tu3": {ID: "tu3", Output: "ok  hub\nPASS\n"},
 		"tu4": {ID: "tu4", File: "/p/docs/usage.md", Hunks: []model.Hunk{{NewStart: 1, NewLines: 1, Lines: []string{"+# Usage"}}}},
 	}
 	applyAll(h,
 		model.Event{Kind: model.EventMessage, From: model.User, Text: "fix the waits"},
-		model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "/p/hub/waits.go", ID: "tu1"},
+		model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "/p/server/waits.go", ID: "tu1"},
 		model.Event{Kind: model.EventToolDone, ID: "tu1", Added: 1, Removed: 1},
-		model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "/p/hub/waits.go", ID: "tu2"},
+		model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "/p/server/waits.go", ID: "tu2"},
 		model.Event{Kind: model.EventToolDone, ID: "tu2", Added: 1},
 		model.Event{Kind: model.EventTool, Tool: "Bash", Detail: "go test ./hub", ID: "tu3"},
 		model.Event{Kind: model.EventToolDone, ID: "tu3", Rows: 2},
@@ -113,7 +113,7 @@ func TestDiffShowsTheTurnByFile(t *testing.T) {
 		t.Fatalf(":diff shows %v: %q", h.a.cur.Buf.Kind, h.a.notice)
 	}
 	scr := h.screen()
-	w, u := strings.Index(scr, "/p/hub/waits.go"), strings.Index(scr, "/p/docs/usage.md")
+	w, u := strings.Index(scr, "/p/server/waits.go"), strings.Index(scr, "/p/docs/usage.md")
 	first, second := strings.Index(scr, "+new one"), strings.Index(scr, "+added line")
 	if w < 0 || u < w || first < w || second < first || u < second {
 		t.Fatalf("want waits.go's two edits in order, then usage.md:\n%s", scr)
@@ -123,7 +123,7 @@ func TestDiffShowsTheTurnByFile(t *testing.T) {
 	}
 	// ]c goes from change to change; gf opens the file at its line.
 	h.press("gg", "]c")
-	if l := h.a.line(h.a.cur); l.Item != "/p/hub/waits.go" || l.Src != 4 {
+	if l := h.a.line(h.a.cur); l.Item != "/p/server/waits.go" || l.Src != 4 {
 		t.Fatalf("]c is on %q:%d", l.Item, l.Src)
 	}
 	h.press("]c", "]c")
@@ -135,7 +135,7 @@ func TestDiffShowsTheTurnByFile(t *testing.T) {
 	h.a.runTTY = func(dir string, command ...string) error { ran = strings.Join(command, " "); return nil }
 	t.Setenv("VISUAL", "sh")
 	h.press("gf")
-	if ran != "sh +20 /p/hub/waits.go" {
+	if ran != "sh +20 /p/server/waits.go" {
 		t.Fatalf("gf ran %q", ran)
 	}
 }

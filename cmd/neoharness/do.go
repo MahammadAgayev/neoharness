@@ -17,8 +17,8 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
-// hubClient is the running server's client; these commands start no server.
-func hubClient() (*serverapi.Client, error) {
+// serverClient is the running server's client; these commands start no server.
+func serverClient() (*serverapi.Client, error) {
 	c := serverapi.Find()
 	if c.Ping() != nil {
 		return nil, errors.New("no server is running")
@@ -32,7 +32,7 @@ func cmdDo(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: neoharness do <action> [KEY=VALUE...]; neoharness actions lists them")
 	}
-	c, err := hubClient()
+	c, err := serverClient()
 	if err != nil {
 		return err
 	}
@@ -77,7 +77,7 @@ func projectOf(ws []model.WorkspaceView, dir string) string {
 
 // cmdActions is `neoharness actions`: what do can run.
 func cmdActions() error {
-	c, err := hubClient()
+	c, err := serverClient()
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func listActions(out io.Writer, acts []model.Action) {
 // one line each, until the server stops.
 func cmdEvents(args []string) error {
 	asJSON := slices.Contains(args, "--json")
-	c, err := hubClient()
+	c, err := serverClient()
 	if err != nil {
 		return err
 	}

@@ -82,8 +82,8 @@ func TestGitRunsFugitiveInNeovim(t *testing.T) {
 	if ran != "nvim|-c|Git|-c|only" {
 		t.Fatalf(":Git ran %q", ran)
 	}
-	h.press(":Git blame hub/hub.go", "<CR>")
-	if ran != "nvim|-c|Git blame hub/hub.go|-c|only" {
+	h.press(":Git blame server/server.go", "<CR>")
+	if ran != "nvim|-c|Git blame server/server.go|-c|only" {
 		t.Fatalf(":Git blame ran %q", ran)
 	}
 	hasFugitive = func() bool { return false }

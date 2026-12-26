@@ -29,7 +29,7 @@ So a turn's diff from tools misses what commands change. For that, step 1 opens
 fugitive, which shows everything git sees.
 
 Today the adapter drops all of this except the first line of an error
-(`hub/agent/claude/claude.go`, `case "user"`).
+(`server/agent/claude/claude.go`, `case "user"`).
 
 ---
 
@@ -37,8 +37,8 @@ Today the adapter drops all of this except the first line of an error
 
 ```
   ▸ 4 tool calls · +12 −3          za unfolds
-      Edit  hub/waits.go  +12 −3   <CR> opens the diff at this change
-      Bash  go test ./hub  41 rows <CR> opens the output
+      Edit  server/waits.go  +12 −3   <CR> opens the diff at this change
+      Bash  go test ./server  41 rows <CR> opens the output
 ```
 
 | Command | Shows |
@@ -50,7 +50,7 @@ Today the adapter drops all of this except the first line of an error
 real Vim and cannot load into neoharness. But neoharness can step aside, as git
 does for a commit message: `:Git` suspends the TUI and runs
 `nvim -c 'Git' -c 'only'` in the project folder, and `:q` brings you back.
-`:Git blame hub/hub.go` and other arguments go along. So staging, commits,
+`:Git blame server/server.go` and other arguments go along. So staging, commits,
 blame and side-by-side diffs come for free. The turns run on meanwhile.
 
 `:diff` stays, but small: git does not know what one turn or one session
@@ -61,11 +61,11 @@ file in `$EDITOR` at that line.
 
 **Build**
 
-- `hub/agent/agent.go`: a new event `KindToolDone` with `ID`, `Output`, `File`
+- `server/agent/agent.go`: a new event `KindToolDone` with `ID`, `Output`, `File`
   and `Hunks`. These fields are neutral; only the adapter reads Claude's names.
-- `hub/agent/claude/claude.go`: fill it from `tool_use_result`. A new file is
+- `server/agent/claude/claude.go`: fill it from `tool_use_result`. A new file is
   one hunk of added lines.
-- `hub/workspace`: save each result in `threads/<name>/tools/<id>.json`. Keep
+- `server/workspace`: save each result in `threads/<name>/tools/<id>.json`. Keep
   at most 256 KB of output, its start and its end. It goes with the session.
 - `api/model`: the tool event gets only `Added`, `Removed` and `Rows`, so a
   long transcript loads as fast as now.
@@ -111,10 +111,10 @@ file on the first `:w`.
 **Build**
 
 - `tui`: loading and saving go behind a small interface with two versions:
-  the hub's artifact, or a file. Today three places call the hub directly
+  the server's artifact, or a file. Today three places call the server directly
   (`tui/app.go`, `tui/diff.go`, `tui/editor.go`).
-- Move the merge code (`hub/blockmerge.go`, `hub/diff.go`) to a package in
-  `api`, as the TUI cannot import the hub.
+- Move the merge code (`server/blockmerge.go`, `server/diff.go`) to a package in
+  `api`, as the TUI cannot import the server.
 - The file's version is a hash of its content. When it changed on disk, `:w`
   merges, and shows both sides when the same lines changed, as for artifacts.
 - Look at open files again when the terminal gets focus, when a tool call
@@ -144,7 +144,7 @@ Select lines and press `gc`, or type `:comment`. The lines go into the prompt
 of the right session as a quote with their place, and you write under it:
 
 ```
-> hub/waits.go:41-43
+> server/waits.go:41-43
 > +	if len(ws) == 0 {
 > +		return nil
 > +	}
@@ -225,7 +225,7 @@ end)
   calls back.
 - A callback that runs over 1 second is stopped, with a message.
 - An error in a callback shows once and does not stop the others.
-- The hub reads `init.lua` only for `setup()`. A test checks that every other
+- The server reads `init.lua` only for `setup()`. A test checks that every other
   call does nothing there and gives no error.
 - Lua cannot answer a permission. A script that says yes for you is a decision
   of its own.
@@ -255,6 +255,6 @@ My suggestion: keep both now. Decide after you used step 2 for a while.
 ## Checks for every step
 
 - Tests first. `./check.sh` passes.
-- One run on a scratch hub, as in `docs/development.md`.
+- One run on a scratch server, as in `docs/development.md`.
 - `:help`, `docs/` and `README.md` change in the same commit.
 - Commits stay under 500 lines.

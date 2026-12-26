@@ -40,7 +40,7 @@ an import through, so `check.sh` also builds each module without it.
 |---|---|
 | `cmd/neoharness` | CLI: the `server` commands, starts the server in the background, opens the TUI, file lists and `!` commands; `architecture_test.go` enforces the import rules |
 | `api/model` | shared types; a leaf package |
-| `api/hubapi` | the local API client (unix socket, SSE) |
+| `api/serverapi` | the local API client (unix socket, SSE) |
 | `api/linediff` | line diff for the artifact merge and diff mode |
 | `server` | the core: queues, turns, state, routing, permissions, slash commands, artifacts |
 | `server/workspace` | disk storage of workspaces, sessions, transcripts, artifacts |
@@ -56,14 +56,14 @@ Import rules, enforced by the modules and by tests:
 
 - `tui` requires only `api`; `server` requires no `tui`; `api` requires neither.
 - The `server` package imports no adapter, MCP or API server.
-- `model` and `linediff` are leaves. `workspace` and `hubapi` import only
+- `model` and `linediff` are leaves. `workspace` and `serverapi` import only
   `model`.
 
 Keep Claude-specific code in `server/agent/claude`. The server and the TUI see
 only neutral fields.
 
 To add an agent kind, write an `agent.Provider` in `server/agent/<kind>`
-and add it to `kinds` in `cmd/neoharness/hub.go`. `init.lua` then names it
+and add it to `kinds` in `cmd/neoharness/serve.go`. `init.lua` then names it
 as an agent's `kind`.
 
 ## End-to-end runs on a scratch server
