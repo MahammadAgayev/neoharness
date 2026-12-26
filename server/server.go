@@ -343,7 +343,7 @@ func (h *Server) SetLocal(name, option, value string) error {
 		return err
 	}
 	if _, ok := h.cfg.Agents[value]; o.Agent && value != "" && !ok {
-		return fmt.Errorf("no agent %q; the agents are %s", value, strings.Join(slices.Sorted(maps.Keys(h.cfg.Agents)), ", "))
+		return fmt.Errorf("no agent %q; the agents are %s, and init.lua adds more", value, strings.Join(slices.Sorted(maps.Keys(h.cfg.Agents)), ", "))
 	}
 	p := ws.p
 	switch option {

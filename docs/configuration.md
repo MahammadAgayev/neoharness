@@ -107,7 +107,8 @@ require("neoharness.agents").setup({
 An agent has a name you choose. `kind` is the adapter that runs it; leave it
 out when the name is the kind. The kinds are `claude` and `opencode`. By default
 the coordinator runs `claude` with opus, and sessions run the coordinator's
-agent.
+agent. An agent named `opencode` is there too, on opencode's own default model,
+so `:setlocal sessions=opencode` works without an init.lua.
 
 In a project, `:setlocal coordinator=<agent>` and `sessions=<agent>` choose
 other agents for it, from each session's next turn. `:setlocal sessions&`

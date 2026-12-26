@@ -20,6 +20,9 @@ func TestHubSettingsDefaultToOpus(t *testing.T) {
 		!slices.Equal(a.Command, []string{"claude"}) {
 		t.Fatalf("settings = %+v", s)
 	}
+	if oc, ok := s.Agents["opencode"]; !ok || s.Kind("opencode") != "opencode" || oc.Model != "" {
+		t.Fatalf("opencode = %+v, %v", oc, ok)
+	}
 }
 
 func TestInitLuaSetupChangesOnlyItsKeys(t *testing.T) {
