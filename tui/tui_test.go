@@ -1182,6 +1182,20 @@ func TestThreadsPicker(t *testing.T) {
 	if h.a.cur.Buf.Thread != "auth-refactor" {
 		t.Fatalf("<CR> in the sessions picker showed %q", h.a.cur.Buf.Thread)
 	}
+
+	// A resolved session is not in the pickers; :reopen <Tab> offers it.
+	v := h.a.threads["api-tests"]
+	v.State = model.StateResolved
+	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	for _, keys := range []string{"<Space>ps", "<Space><Space>"} {
+		h.press(keys)
+		for _, it := range h.a.picker.source("") {
+			if it.label == "api-tests" {
+				t.Fatalf("%s lists the resolved session", keys)
+			}
+		}
+		h.press("<Esc>")
+	}
 }
 
 func TestStoppedTurnStopsSpinning(t *testing.T) {

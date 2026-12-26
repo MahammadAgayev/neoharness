@@ -42,7 +42,7 @@ local hl = neoharness.hl
 -- Pickers.
 bind("<leader><leader>", ":ls<CR>")                -- buffers
 bind("<leader>pb", ":ls<CR>")
-bind("<leader>ps", "ui.pick_session")      -- resolved ones too
+bind("<leader>ps", "ui.pick_session")
 bind("<leader>pa", ":artifacts<CR>")
 bind("<leader>pq", "ui.waits")      -- what waits for you
 bind("<leader>pg", "ui.grep")      -- search every transcript

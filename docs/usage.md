@@ -215,7 +215,7 @@ reports. They belong to the project, and every session can read them.
 | Keys | What |
 |---|---|
 | `<leader><leader>` `<leader>pb` | pick a buffer (sessions and artifacts included) |
-| `<leader>ps` | pick a session, resolved ones too |
+| `<leader>ps` | pick a session; `:reopen <Tab>` offers the resolved ones |
 | `<leader>pa` | pick an artifact |
 | `<leader>pg` | search every transcript |
 | `<leader>pq` | what waits for you |

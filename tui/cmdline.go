@@ -712,7 +712,7 @@ func (a *App) helpBuf() *Buffer {
 		{},
 		sec("leader  <Space>"),
 		row("<leader><leader>  <leader>pb", "pick a buffer"),
-		row("<leader>ps", "pick a session, resolved ones too"),
+		row("<leader>ps", "pick a session; :reopen <Tab> offers the resolved ones"),
 		row("<leader>pa", "pick an artifact; <CR> on a name in a chat opens it too"),
 		row("<leader>pg", "search every transcript"),
 		row("<leader>s", "sessions list: goes to it, or opens it in a new column on the right; <CR> opens a session in its place, and <C-o> brings the list back"),

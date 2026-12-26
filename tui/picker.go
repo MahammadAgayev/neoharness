@@ -166,7 +166,8 @@ func (a *App) threadItems() []pickItem {
 	var items []pickItem
 	for _, n := range a.allThreads() {
 		v, ok := a.threads[n]
-		if !ok {
+		// A resolved session only fills the list; :reopen brings it back.
+		if !ok || v.State == model.StateResolved {
 			continue
 		}
 		it := a.threadItem(v)
@@ -244,7 +245,7 @@ func (a *App) pickArtifacts() {
 	a.openPicker("artifacts", func(q string) []pickItem { return fuzzy(items, q) })
 }
 
-// pickThreads picks a thread of the project, resolved ones too.
+// pickThreads picks an open thread of the project.
 func (a *App) pickThreads() {
 	if a.workspace == "" {
 		a.notify(noProject, a.th.Fg3)
