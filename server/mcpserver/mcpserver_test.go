@@ -378,3 +378,25 @@ func TestEverySessionRecaps(t *testing.T) {
 		}
 	}
 }
+
+// TestTranscriptKeepsASubagentsWorkApart: a subagent's text is not the
+// session's reply; its start and its end are told once each.
+func TestTranscriptKeepsASubagentsWorkApart(t *testing.T) {
+	sub := func(state, summary string) model.Event {
+		return model.Event{Kind: model.EventSubagent, ID: "a1", Subagent: &model.Subagent{Name: "read the queue", State: state, Summary: summary}}
+	}
+	got := Transcript([]model.Event{
+		sub(model.SubagentRunning, ""),
+		{Kind: model.EventText, Parent: "a1", Text: "the queue is a slice"},
+		{Kind: model.EventTool, Parent: "a1", Tool: "Read", Detail: "queue.go"},
+		sub(model.SubagentRunning, ""),
+		sub(model.SubagentDone, "It drops one on a stop.\nMore."),
+	})
+	if strings.Contains(got, "the queue is a slice") || strings.Contains(got, "queue.go") {
+		t.Fatalf("a subagent's work reads as the session's:\n%s", got)
+	}
+	if strings.Count(got, "subagent") != 2 || !strings.Contains(got, "subagent read the queue started") ||
+		!strings.Contains(got, "subagent read the queue done: It drops one on a stop.") {
+		t.Fatalf("transcript:\n%s", got)
+	}
+}

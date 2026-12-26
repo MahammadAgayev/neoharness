@@ -290,7 +290,25 @@ func Transcript(evs []model.Event) string {
 	}
 	var b strings.Builder
 	tools := map[string]string{}
+	started := map[string]bool{}
 	for _, e := range evs {
+		// A subagent's own work is not the session's; its start and end are.
+		if e.Parent != "" {
+			continue
+		}
+		if s := e.Subagent; e.Kind == model.EventSubagent {
+			if s == nil || s.State == model.SubagentRunning && started[e.ID] {
+				continue
+			}
+			started[e.ID] = true
+			fmt.Fprintf(&b, "%s subagent %s ", e.At.Format("15:04"), s.Name)
+			if s.State == model.SubagentRunning {
+				b.WriteString("started\n")
+			} else {
+				fmt.Fprintf(&b, "%s: %s\n", s.State, firstLine(s.Summary))
+			}
+			continue
+		}
 		fmt.Fprintf(&b, "%s ", e.At.Format("15:04"))
 		switch e.Kind {
 		case model.EventMessage:
@@ -340,4 +358,12 @@ func Transcript(evs []model.Event) string {
 
 func text(s string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}}
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	return s
 }

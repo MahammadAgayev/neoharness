@@ -1795,7 +1795,11 @@ func (h *Server) follow(ws *space, th *thread) {
 		}
 		defer h.mu.Unlock()
 		th.following, th.cancel, th.background = false, nil, 0
-		th.subagents, th.subNames, th.subCalls = nil, nil, nil
+		// The person's message takes the session; its subagents run on
+		// unless the work ended.
+		if err != nil || res.Background == 0 {
+			th.subagents, th.subNames, th.subCalls = nil, nil, nil
+		}
 		h.changed(ws, th)
 		if h.ctx.Err() == nil {
 			h.kick(ws, th)

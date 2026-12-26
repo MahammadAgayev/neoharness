@@ -2804,3 +2804,30 @@ func TestAPermissionSaysWhichSubagentAsks(t *testing.T) {
 	}
 	_ = h.Answer("demo", model.Coordinator, "", model.Allow, "")
 }
+
+// TestWritingDuringASubagentKeepsItCounted: the person's message takes the
+// session from the follow, but its subagents run on.
+func TestWritingDuringASubagentKeepsItCounted(t *testing.T) {
+	f := &fake{}
+	f.script = func(ctx context.Context, req agent.Request) agent.Result {
+		switch {
+		case req.Follow:
+			<-ctx.Done()
+			return agent.Result{Background: 1}
+		case strings.Contains(req.Prompt, "start"):
+			req.OnEvent(agent.Event{Kind: agent.KindSubagent, ID: "a1", Subagent: &agent.Subagent{Name: "read", State: agent.SubagentRunning}})
+			req.OnEvent(agent.Event{Kind: agent.KindBackground, Background: 1})
+		}
+		return agent.Result{Text: "ok", Background: 1}
+	}
+	h := newHub(t, f)
+	pinned(t, h, "demo")
+	_ = h.Send("demo", model.User, model.Coordinator, "start")
+	stateIs(t, h, "demo", model.Coordinator, model.StateBackground)
+	_ = h.Send("demo", model.User, model.Coordinator, "how is it going?")
+	eventually(t, "the message to run", func() bool { return len(f.requests()) >= 3 })
+	stateIs(t, h, "demo", model.Coordinator, model.StateBackground)
+	if v := view(t, h, "demo", model.Coordinator); v.Subagents != 1 {
+		t.Fatalf("view counts %d subagents after the message, want 1", v.Subagents)
+	}
+}

@@ -1208,3 +1208,14 @@ func TestASubagentsHandbackIsItsReport(t *testing.T) {
 		t.Fatalf("end = %+v, want done with the report", last)
 	}
 }
+
+// TestASubagentsRecordIsNotATurn: while the server follows background work,
+// a subagent's message is not the agent starting a turn.
+func TestASubagentsRecordIsNotATurn(t *testing.T) {
+	acc, _ := feed(t, []string{
+		`{"type":"assistant","parent_tool_use_id":"a1","message":{"content":[{"type":"text","text":"reading"}]}}`,
+	})
+	if acc.turned {
+		t.Fatal("a subagent's record counts as the agent's turn")
+	}
+}

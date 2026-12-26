@@ -459,7 +459,8 @@ func (a *accumulator) consume(line []byte) {
 		return
 	}
 
-	if e.Type != "system" || e.Subtype == "init" {
+	// A subagent's record is its work, not the agent starting a turn.
+	if (e.Type != "system" || e.Subtype == "init") && e.Parent == nil {
 		a.turned = true
 	}
 	switch e.Type {
