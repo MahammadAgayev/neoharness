@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/api/linediff"
+	"github.com/MahammadAgayev/neoharness/api/oneline"
 	"github.com/MahammadAgayev/neoharness/server/agent"
 )
 
@@ -149,7 +150,7 @@ func (a *accumulator) tool(u update) {
 		e.File, e.Hunks = change(u)
 		a.emit(e)
 	case "failed":
-		a.emit(agent.Event{Kind: agent.KindToolFailed, ID: u.ToolCallID, Text: firstLine(contentText(u.Content))})
+		a.emit(agent.Event{Kind: agent.KindToolFailed, ID: u.ToolCallID, Text: oneline.First(contentText(u.Content))})
 	}
 }
 
@@ -324,12 +325,4 @@ func splitLines(s string) []string {
 		return nil
 	}
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
-}
-
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	return s
 }

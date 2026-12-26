@@ -14,6 +14,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/oneline"
 )
 
 // BufKind is what a buffer shows. Every view in the TUI is a buffer; the
@@ -98,8 +99,8 @@ type block struct {
 	art     model.Artifact
 	tools   []toolCall
 	subs    []subRow
-	live  bool
-	open  bool
+	live    bool
+	open    bool
 	// brief is a coordinator's message long enough to fold, as of the last
 	// render.
 	brief bool
@@ -975,10 +976,10 @@ func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
 		case s.State == model.SubagentRunning:
 			mid = "ended with its session"
 		case s.State == model.SubagentDone:
-			glyph, mid = "✓", firstOf(s.Summary)
+			glyph, mid = "✓", oneline.First(s.Summary)
 		case s.State == model.SubagentFailed:
 			glyph, gst, mid, mst = "✗", th.Alert, "failed", th.Alert
-			if l := firstOf(s.Summary); l != "" {
+			if l := oneline.First(s.Summary); l != "" {
 				mid += " · " + l
 			}
 		default:
@@ -1003,15 +1004,6 @@ func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
 		}, Item: agentRow + r.id})
 	}
 	return lines
-}
-
-// firstOf is the first line of a text.
-func firstOf(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	return s
 }
 
 func (bl *block) renderTools(w int, th *Theme, spin int) []Line {

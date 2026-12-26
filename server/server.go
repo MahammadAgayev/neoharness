@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/oneline"
 	"github.com/MahammadAgayev/neoharness/server/agent"
 	"github.com/MahammadAgayev/neoharness/server/prompts"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
@@ -1349,7 +1350,7 @@ func (h *Server) Recap(workspaceName, name, text string) error {
 	if err != nil {
 		return err
 	}
-	th.t.Recap, th.t.RecapAt = oneLine(text, replyLimit), time.Now().UTC()
+	th.t.Recap, th.t.RecapAt = oneline.Cut(text, replyLimit), time.Now().UTC()
 	th.recapped = true
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalRecap, Text: th.t.Recap})
 	h.changed(ws, th)
@@ -1684,14 +1685,14 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 	if t.Role == model.RoleSession && !compact {
 		t.Reply = ""
 		if ended {
-			t.Reply = oneLine(res.Text, replyLimit)
+			t.Reply = oneline.Cut(res.Text, replyLimit)
 		}
 	}
 	switch {
 	case failure != "":
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalFailed, Text: failure})
 	case ended && !compact:
-		h.note(ws, th, model.JournalEntry{Kind: model.JournalTurn, Text: oneLine(res.Text, replyLimit), Tools: res.Tools})
+		h.note(ws, th, model.JournalEntry{Kind: model.JournalTurn, Text: oneline.Cut(res.Text, replyLimit), Tools: res.Tools})
 	}
 	th.background = 0
 	if err == nil {
@@ -2390,15 +2391,6 @@ func lastLine(texts ...string) string {
 // replyLimit is how much of a reply the server keeps for the board and the
 // sessions pane: its start says what the turn came to.
 const replyLimit = 300
-
-// oneLine puts s on one line and cuts it to n runes.
-func oneLine(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > n {
-		s = string(r[:n]) + "…"
-	}
-	return s
-}
 
 func expandHome(p string) string {
 	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {

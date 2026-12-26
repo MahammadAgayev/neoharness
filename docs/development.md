@@ -42,6 +42,7 @@ an import through, so `check.sh` also builds each module without it.
 | `api/model` | shared types; a leaf package |
 | `api/serverapi` | the local API client (unix socket, SSE) |
 | `api/linediff` | line diff for the artifact merge and diff mode |
+| `api/oneline` | one line of a text: its first line, or all of it cut to a length |
 | `server` | the core: queues, turns, state, routing, permissions, slash commands, artifacts |
 | `server/workspace` | disk storage of workspaces, sessions, transcripts, artifacts |
 | `server/apiserver` | the local API server |
@@ -58,8 +59,8 @@ Import rules, enforced by the modules and by tests:
 - `tui` requires only `api`; `server` requires no `tui`; `api` requires neither.
 - The `server` package imports no adapter, MCP or API server.
 - Only `cmd/neoharness` imports an adapter (`server/agent/<kind>`). An adapter
-  imports only `server/agent`, `server/agentproc`, `server/procgroup` and
-  `api/linediff`.
+  imports only `server/agent`, `server/agentproc`, `server/procgroup`,
+  `api/linediff` and `api/oneline`.
 - `model` and `linediff` are leaves. `workspace` and `serverapi` import only
   `model`.
 

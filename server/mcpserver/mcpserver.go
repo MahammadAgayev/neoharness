@@ -20,6 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/oneline"
 	"github.com/MahammadAgayev/neoharness/server"
 	"github.com/MahammadAgayev/neoharness/server/agent"
 )
@@ -283,7 +284,7 @@ func Transcript(evs []model.Event) string {
 			if s.State == model.SubagentRunning {
 				b.WriteString("started\n")
 			} else {
-				fmt.Fprintf(&b, "%s: %s\n", s.State, firstLine(s.Summary))
+				fmt.Fprintf(&b, "%s: %s\n", s.State, oneline.First(s.Summary))
 			}
 			continue
 		}
@@ -336,12 +337,4 @@ func Transcript(evs []model.Event) string {
 
 func text(s string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}}
-}
-
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	return s
 }

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/api/oneline"
 	"github.com/MahammadAgayev/neoharness/server/agent"
 	"github.com/MahammadAgayev/neoharness/server/agentproc"
 )
@@ -59,7 +60,6 @@ func (p *Provider) Agent(s agent.Settings) agent.Agent {
 
 // Close ends the sessions.
 func (p *Provider) Close() { p.pool.Close() }
-
 
 const (
 	// harnessTools is how Claude names the neoharness server's MCP tools.
@@ -558,7 +558,7 @@ func (a *accumulator) consume(line []byte) {
 			}
 			out := resultText(c.Result)
 			if c.IsError {
-				a.emit(agent.Event{Kind: agent.KindToolFailed, ID: c.ToolUseID, Parent: parent, Text: firstLine(out)})
+				a.emit(agent.Event{Kind: agent.KindToolFailed, ID: c.ToolUseID, Parent: parent, Text: oneline.First(out)})
 			}
 			if t := res.Task; parent == "" && a.creates[c.ToolUseID] && t != nil {
 				delete(a.creates, c.ToolUseID)
@@ -855,14 +855,6 @@ func resultText(raw json.RawMessage) string {
 		parts = append(parts, b.Text)
 	}
 	return strings.Join(parts, "\n")
-}
-
-func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	return s
 }
 
 func (a *accumulator) emit(e agent.Event) {
