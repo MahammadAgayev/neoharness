@@ -2775,3 +2775,32 @@ func TestASubagentsWorkIsItsOwn(t *testing.T) {
 		t.Errorf("events\n%v\nwant\n%v", got, want)
 	}
 }
+
+// TestAPermissionSaysWhichSubagentAsks: a subagent's tool call asks on its
+// session's card, which names the subagent.
+func TestAPermissionSaysWhichSubagentAsks(t *testing.T) {
+	f := &fake{}
+	h := newHub(t, f)
+	f.script = func(ctx context.Context, req agent.Request) agent.Result {
+		req.OnEvent(agent.Event{Kind: agent.KindSubagent, ID: "a1", Subagent: &agent.Subagent{Name: "run the tests", State: agent.SubagentRunning}})
+		req.OnEvent(agent.Event{Kind: agent.KindToolStart, Tool: "Bash", ID: "c1", Parent: "a1", Detail: "go test ./..."})
+		h.Permission(ctx, "demo", model.Coordinator, agent.Permission{Tool: "Bash", Detail: "go test ./...", Call: "c1"})
+		h.Permission(ctx, "demo", model.Coordinator, agent.Permission{Tool: "Bash", Detail: "go vet ./...", Call: "own"})
+		return agent.Result{Text: "ok"}
+	}
+	pinned(t, h, "demo")
+	_ = h.Send("demo", model.User, model.Coordinator, "test it")
+	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
+	if v := view(t, h, "demo", model.Coordinator); v.Permission == nil || v.Permission.From != "run the tests" {
+		t.Fatalf("permission = %+v, want it from the subagent", v.Permission)
+	}
+	_ = h.Answer("demo", model.Coordinator, "", model.Allow, "")
+	eventually(t, "the session's own ask", func() bool {
+		v := view(t, h, "demo", model.Coordinator)
+		return v.Permission != nil && v.Permission.Detail == "go vet ./..."
+	})
+	if v := view(t, h, "demo", model.Coordinator); v.Permission.From != "" {
+		t.Fatalf("the session's own ask names %q", v.Permission.From)
+	}
+	_ = h.Answer("demo", model.Coordinator, "", model.Allow, "")
+}

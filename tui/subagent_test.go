@@ -143,3 +143,15 @@ func TestEnterOnASubagentOpensItsWork(t *testing.T) {
 		t.Fatalf("<C-o> went to %v", h.a.cur.Buf.Kind)
 	}
 }
+
+func TestThePermissionCardNamesTheSubagent(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("<C-w>o")
+	v := h.a.threads[model.Coordinator]
+	v.State = model.StateWaiting
+	v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "go test ./...", From: "run the tests"}
+	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.draw()
+	h.see("Bash · from run the tests")
+}

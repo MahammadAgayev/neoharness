@@ -301,6 +301,8 @@ type Permission struct {
 	Detail string `json:"detail"`
 	// Scope is what "allow always" covers; empty when it is not offered.
 	Scope string `json:"scope,omitempty"`
+	// From is the subagent that asks; empty when the thread itself does.
+	From string `json:"from,omitempty"`
 }
 
 // RecapAway is how long the person must be away before the recap shows

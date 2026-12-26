@@ -163,6 +163,10 @@ type thread struct {
 	// subagents are the subagents that run now, by the tool call that
 	// started them.
 	subagents map[string]bool
+	// subNames are the subagents' names, and subCalls the subagent of each
+	// of their tool calls, so a permission names who asks.
+	subNames map[string]string
+	subCalls map[string]string
 	// interrupted marks a turn that SendNow or Stop stopped; dropped says
 	// Stop did, so the messages of the turn do not go again.
 	interrupted, dropped bool
@@ -1428,9 +1432,10 @@ func (h *Server) Permission(ctx context.Context, workspaceName, name string, q a
 	}
 	h.nextPerm++
 	p := &pending{
-		Permission: model.Permission{ID: fmt.Sprintf("p%d", h.nextPerm), Tool: q.Tool, Detail: q.Detail, Scope: q.Scope},
-		done:       make(chan model.Decision, 1),
-		at:         time.Now().UTC(),
+		Permission: model.Permission{ID: fmt.Sprintf("p%d", h.nextPerm), Tool: q.Tool, Detail: q.Detail, Scope: q.Scope,
+			From: th.subNames[th.subCalls[q.Call]]},
+		done: make(chan model.Decision, 1),
+		at:   time.Now().UTC(),
 	}
 	th.perms = append(th.perms, p)
 	h.event(ws, th, model.Event{Kind: model.EventPermission, ID: p.ID, Tool: q.Tool, Detail: q.Detail})
@@ -1726,7 +1731,7 @@ func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.R
 	}
 	if th.background == 0 {
 		// The process ends, and with it any subagent that did not say so.
-		th.subagents = nil
+		th.subagents, th.subNames, th.subCalls = nil, nil, nil
 	}
 	if h.ctx.Err() == nil && th.background > 0 && !t.Resolved {
 		h.follow(ws, th)
@@ -1789,7 +1794,8 @@ func (h *Server) follow(ws *space, th *thread) {
 			return
 		}
 		defer h.mu.Unlock()
-		th.following, th.cancel, th.background, th.subagents = false, nil, 0, nil
+		th.following, th.cancel, th.background = false, nil, 0
+		th.subagents, th.subNames, th.subCalls = nil, nil, nil
 		h.changed(ws, th)
 		if h.ctx.Err() == nil {
 			h.kick(ws, th)
@@ -1810,6 +1816,12 @@ func (h *Server) onAgentEvent(ws *space, th *thread, e agent.Event) {
 	}
 	switch e.Kind {
 	case agent.KindToolStart:
+		if e.Parent != "" && e.ID != "" {
+			if th.subCalls == nil {
+				th.subCalls = map[string]string{}
+			}
+			th.subCalls[e.ID] = e.Parent
+		}
 		h.event(ws, th, model.Event{Kind: model.EventTool, Tool: e.Tool, Detail: e.Detail, ID: e.ID, Parent: e.Parent})
 	case agent.KindToolFailed:
 		h.event(ws, th, model.Event{Kind: model.EventTool, ID: e.ID, Parent: e.Parent, Exit: 1, Text: e.Text})
@@ -1865,6 +1877,10 @@ func (h *Server) onAgentEvent(ws *space, th *thread, e agent.Event) {
 			break
 		}
 		sa := e.Subagent
+		if th.subNames == nil {
+			th.subNames = map[string]string{}
+		}
+		th.subNames[e.ID] = sa.Name
 		if sa.State == agent.SubagentRunning {
 			if th.subagents == nil {
 				th.subagents = map[string]bool{}

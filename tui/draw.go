@@ -691,6 +691,9 @@ func (a *App) card(w *Window) (title string, body [][]Span, bw int) {
 	case v.Permission != nil:
 		title = "permission"
 		body = [][]Span{{{v.Permission.Tool, th.Fg2}}}
+		if from := v.Permission.From; from != "" {
+			body[0] = append(body[0], Span{" · from " + truncate(from, bw-width(v.Permission.Tool)-10), th.Fg3})
+		}
 		var rows [][]Span
 		for _, l := range strings.Split(v.Permission.Detail, "\n") {
 			for _, r := range wrap([]Span{{l, th.Fg}}, bw-2, nil, nil) {

@@ -184,7 +184,9 @@ func newServer(h *server.Server, id server.Identity) *mcp.Server {
 				if err != nil {
 					return nil, nil, err
 				}
-				ok, msg = h.Permission(ctx, p, me, claude.Ask(in.ToolName, input, v.Location.Dir))
+				q := claude.Ask(in.ToolName, input, v.Location.Dir)
+				q.Call = in.ToolUseID
+				ok, msg = h.Permission(ctx, p, me, q)
 			}
 			return text(permissionReply(ok, msg, input)), nil, nil
 		})

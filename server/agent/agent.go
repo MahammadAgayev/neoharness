@@ -222,6 +222,9 @@ type Permission struct {
 	// card, such as `git push`. Empty means the call is never covered by a
 	// rule and gets no "always".
 	Scope string
+	// Call is the tool call that asks, when the agent says, so a
+	// subagent's call can be named.
+	Call string
 }
 
 // Efforter is an Agent that names the effort levels it takes. The server checks
