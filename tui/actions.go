@@ -7,15 +7,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 	lua "github.com/yuin/gopher-lua"
 )
 
-// doer is a client that runs the hub's actions; the hub's client does.
+// doer is a client that runs the server's actions; the server's client does.
 type doer interface {
 	Actions() ([]model.Action, error)
-	Do(call hubapi.Call) (json.RawMessage, error)
+	Do(call serverapi.Call) (json.RawMessage, error)
 }
 
 // tuiAction is an action init.lua made with where = "tui".
@@ -93,7 +93,7 @@ func (a *App) here() map[string]any {
 }
 
 // runAction runs an action: a ui one or one of init.lua's here, any other
-// in the hub.
+// in the server.
 func (a *App) runAction(name string, args map[string]any) (any, error) {
 	if args == nil {
 		args = map[string]any{}
@@ -123,7 +123,7 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 		return nil, errors.New("this server runs no actions")
 	}
 	h := a.here()
-	call := hubapi.Call{Name: name, Args: args}
+	call := serverapi.Call{Name: name, Args: args}
 	call.Project, _ = h["project"].(string)
 	call.Session, _ = h["session"].(string)
 	raw, err := d.Do(call)

@@ -5,7 +5,7 @@ import (
 	"syscall"
 )
 
-// lockHome takes the one lock a hub holds on its home while it runs: the
+// lockHome takes the one lock a server holds on its home while it runs: the
 // file open with no sharing. The system closes it when the process ends.
 func lockHome(path string) (*os.File, error) {
 	p, err := syscall.UTF16PtrFromString(path)

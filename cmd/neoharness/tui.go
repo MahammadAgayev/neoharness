@@ -14,16 +14,16 @@ func cmdTUI() error {
 	if err != nil {
 		return err
 	}
-	c, err := ensureHub()
+	c, err := ensureServer()
 	if err != nil {
 		return err
 	}
-	return tui.Run(c, tui.Hub{
+	return tui.Run(c, tui.Server{
 		Start: func() error {
-			_, err := ensureHub()
+			_, err := ensureServer()
 			return err
 		},
-		Restart: func() error { return restartHub(c) },
+		Restart: func() error { return restartServer(c) },
 		Version: func() string {
 			exe, err := os.Executable()
 			if err != nil {

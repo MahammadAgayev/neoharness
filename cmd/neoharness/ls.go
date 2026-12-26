@@ -11,14 +11,14 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
 // cmdLs is `neoharness ls`: every project and its sessions, as `tmux ls`
-// lists the server's sessions. It starts no hub.
+// lists the server's sessions. It starts no server.
 func cmdLs() error {
-	c := hubapi.Find()
+	c := serverapi.Find()
 	if c.Ping() != nil {
 		return errors.New("no server is running")
 	}

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
 // TestMain lets the test binary stand in for neoharness: spawnHub starts
@@ -24,7 +24,7 @@ func TestMain(m *testing.M) {
 }
 
 // TestBinaryVersionAsksTheBinaryOnDisk: a TUI opened before an update must
-// compare the hub with the binary it restarts it on, not with itself.
+// compare the server with the binary it restarts it on, not with itself.
 func TestBinaryVersionAsksTheBinaryOnDisk(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, out string) string {
@@ -45,44 +45,44 @@ func TestBinaryVersionAsksTheBinaryOnDisk(t *testing.T) {
 	}
 }
 
-// TestHubRunsApartFromItsClients starts the hub as the first neoharness does,
+// TestHubRunsApartFromItsClients starts the server as the first neoharness does,
 // checks that it is a process of its own that a second client shares, and
-// stops it as `neoharness hub stop` does.
+// stops it as `neoharness server stop` does.
 func TestHubRunsApartFromItsClients(t *testing.T) {
 	home := shortHome(t)
 	t.Setenv("NEOHARNESS_HOME", home)
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
-	c, err := ensureHub()
+	c, err := ensureServer()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = c.StopHub() })
+	t.Cleanup(func() { _ = c.StopServer() })
 	info, err := c.Info()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if info.PID == os.Getpid() || info.PID == 0 {
-		t.Fatalf("hub pid = %d, want a process of its own", info.PID)
+		t.Fatalf("server pid = %d, want a process of its own", info.PID)
 	}
-	again, err := ensureHub()
+	again, err := ensureServer()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if i, _ := again.Info(); i.PID != info.PID {
-		t.Fatalf("a second client started another hub: pid %d, then %d", info.PID, i.PID)
+		t.Fatalf("a second client started another server: pid %d, then %d", info.PID, i.PID)
 	}
 
 	updates, err := c.Updates(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := stopHub(c); err != nil {
+	if err := stopServer(c); err != nil {
 		t.Fatal(err)
 	}
 	if c.Ping() == nil {
-		t.Fatal("the hub still answers after stop")
+		t.Fatal("the server still answers after stop")
 	}
-	if _, err := os.Stat(hubapi.SocketPath()); !os.IsNotExist(err) {
+	if _, err := os.Stat(serverapi.SocketPath()); !os.IsNotExist(err) {
 		t.Fatalf("the socket is still there: %v", err)
 	}
 	last := model.Update{}
@@ -92,28 +92,28 @@ func TestHubRunsApartFromItsClients(t *testing.T) {
 	if last.Kind != model.UpdateStopped {
 		t.Fatalf("last update = %q, want %q", last.Kind, model.UpdateStopped)
 	}
-	if err := stopHub(c); err == nil || err.Error() != "no server is running" {
-		t.Fatalf("stop with no hub = %v", err)
+	if err := stopServer(c); err == nil || err.Error() != "no server is running" {
+		t.Fatalf("stop with no server = %v", err)
 	}
 }
 
-// Two hubs with homes of their own run side by side, and a second one on the
+// Two servers with homes of their own run side by side, and a second one on the
 // same home is refused: both would write the same sessions.
 func TestOneHubPerHome(t *testing.T) {
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
 	first, second := shortHome(t), shortHome(t)
-	var clients []*hubapi.Client
+	var clients []*serverapi.Client
 	for _, home := range []string{first, second} {
 		t.Setenv("NEOHARNESS_HOME", home)
-		c, err := ensureHub()
+		c, err := ensureServer()
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = stopHub(c) })
+		t.Cleanup(func() { _ = stopServer(c) })
 		clients = append(clients, c)
 	}
-	if _, err := startHub(func() {}); err == nil || !strings.Contains(err.Error(), "another server") {
-		t.Fatalf("a second hub on the same home: err = %v", err)
+	if _, err := startServer(func() {}); err == nil || !strings.Contains(err.Error(), "another server") {
+		t.Fatalf("a second server on the same home: err = %v", err)
 	}
 	for _, c := range clients {
 		if err := c.Ping(); err != nil {
@@ -122,8 +122,8 @@ func TestOneHubPerHome(t *testing.T) {
 	}
 }
 
-// Many neoharness started at once share one hub, and a broken init.lua says
-// why in one line and leaves the running hub alone.
+// Many neoharness started at once share one server, and a broken init.lua says
+// why in one line and leaves the running server alone.
 func TestHubStart(t *testing.T) {
 	home := shortHome(t)
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
@@ -135,15 +135,15 @@ func TestHubStart(t *testing.T) {
 	}
 	errs := make(chan error)
 	for range 5 {
-		go func() { _, err := ensureHub(); errs <- err }()
+		go func() { _, err := ensureServer(); errs <- err }()
 	}
 	for range 5 {
 		if err := <-errs; err != nil {
 			t.Error(err)
 		}
 	}
-	c := hubapi.New(hubapi.SocketPath())
-	t.Cleanup(func() { _ = stopHub(c) })
+	c := serverapi.New(serverapi.SocketPath())
+	t.Cleanup(func() { _ = stopServer(c) })
 	before, err := c.Info()
 	if err != nil {
 		t.Fatal(err)
@@ -151,11 +151,11 @@ func TestHubStart(t *testing.T) {
 	if err := os.WriteFile(lua, []byte("local x = nil; x.y = 1"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := restartHub(c); err == nil || strings.Contains(err.Error(), "\n") || !strings.Contains(err.Error(), "init.lua") {
+	if err := restartServer(c); err == nil || strings.Contains(err.Error(), "\n") || !strings.Contains(err.Error(), "init.lua") {
 		t.Fatalf("err = %v, want one line that names init.lua", err)
 	}
 	if after, err := c.Info(); err != nil || after.PID != before.PID {
-		t.Fatalf("the running hub went: %+v, %v", after, err)
+		t.Fatalf("the running server went: %+v, %v", after, err)
 	}
 }
 
@@ -180,20 +180,20 @@ func TestAnOlderServerIsFoundAndNotDoubled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := startHub(func() {}); err == nil || !strings.Contains(err.Error(), "older neoharness") {
+	if _, err := startServer(func() {}); err == nil || !strings.Contains(err.Error(), "older neoharness") {
 		t.Fatalf("beside an older server: err = %v", err)
 	}
 	lock.Close()
-	ln, err := net.Listen("unix", hubapi.LegacySocketPath())
+	ln, err := net.Listen("unix", serverapi.LegacySocketPath())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer ln.Close()
 	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("[]")) }))
-	if err := hubapi.Find().Ping(); err != nil {
+	if err := serverapi.Find().Ping(); err != nil {
 		t.Fatalf("the older server is not found: %v", err)
 	}
-	if got := hubapi.Find().Socket(); got != hubapi.LegacySocketPath() {
+	if got := serverapi.Find().Socket(); got != serverapi.LegacySocketPath() {
 		t.Fatalf("socket %q", got)
 	}
 }

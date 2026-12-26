@@ -9,10 +9,10 @@ import (
 	lua "github.com/yuin/gopher-lua"
 )
 
-// HubSettings are the settings of the Lua config that the hub needs before
+// ServerSettings are the settings of the Lua config that the server needs before
 // the TUI starts: require("neoharness").setup and
 // require("neoharness.agents").setup.
-type HubSettings struct {
+type ServerSettings struct {
 	// Coordinator names the entry of Agents that coordinators run, and
 	// Threads the one threads run; empty runs the coordinator's.
 	Coordinator, Threads string
@@ -73,11 +73,11 @@ func setupModules(L *lua.LState, nh *lua.LTable, set func(module, key string, v 
 	}
 }
 
-// ReadHubSettings runs defaults.lua, then the init.lua at path if there is
+// ReadServerSettings runs defaults.lua, then the init.lua at path if there is
 // one, for their setup calls. Maps, colors and commands do nothing here; the
 // TUI runs the same files again for those.
-func ReadHubSettings(path string) (HubSettings, error) {
-	s := HubSettings{Agents: map[string]AgentSettings{}}
+func ReadServerSettings(path string) (ServerSettings, error) {
+	s := ServerSettings{Agents: map[string]AgentSettings{}}
 	L := lua.NewState()
 	defer L.Close()
 	words := func(v lua.LValue) []string {
@@ -147,7 +147,7 @@ func ReadHubSettings(path string) (HubSettings, error) {
 	L.SetField(nh, "keymap", keymap)
 	o := L.NewTable()
 	L.SetField(nh, "o", o)
-	// Only the setup calls count here; the hub's scripts and the TUI run
+	// Only the setup calls count here; the server's scripts and the TUI run
 	// the rest.
 	for _, k := range []string{"hl", "cmd", "bind", "unbind", "action", "call", "on", "system", "defer", "notify"} {
 		L.SetField(nh, k, noop)
@@ -163,16 +163,16 @@ func ReadHubSettings(path string) (HubSettings, error) {
 	L.SetGlobal("neoharness", nh)
 
 	if err := L.DoString(defaultsLua); err != nil {
-		return HubSettings{}, fmt.Errorf("defaults.lua: %w", err)
+		return ServerSettings{}, fmt.Errorf("defaults.lua: %w", err)
 	}
 	src, err := os.ReadFile(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 	case err != nil:
-		return HubSettings{}, err
+		return ServerSettings{}, err
 	default:
 		if err := L.DoString(string(src)); err != nil {
-			return HubSettings{}, fmt.Errorf("%s: %w", path, err)
+			return ServerSettings{}, fmt.Errorf("%s: %w", path, err)
 		}
 	}
 	if n, ok := L.GetField(o, "compactwarn").(lua.LNumber); ok {
@@ -182,7 +182,7 @@ func ReadHubSettings(path string) (HubSettings, error) {
 }
 
 // Kind is the adapter of the named agent: its kind, or else its name.
-func (s HubSettings) Kind(name string) string {
+func (s ServerSettings) Kind(name string) string {
 	if k := s.Agents[name].Kind; k != "" {
 		return k
 	}
@@ -190,7 +190,7 @@ func (s HubSettings) Kind(name string) string {
 }
 
 // Check says what is wrong with the agents the roles name.
-func (s HubSettings) Check() error {
+func (s ServerSettings) Check() error {
 	names := []string{s.Coordinator}
 	if s.Threads != "" {
 		names = append(names, s.Threads)

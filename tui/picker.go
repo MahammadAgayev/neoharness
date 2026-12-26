@@ -37,7 +37,7 @@ type picker struct {
 	source func(q string) []pickItem
 	// all is how many rows the picker has before a query; its box fits them.
 	all int
-	// waits says the picker is the waits list, which follows the hub.
+	// waits says the picker is the waits list, which follows the server.
 	waits bool
 }
 

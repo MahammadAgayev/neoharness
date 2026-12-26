@@ -14,7 +14,7 @@ const costRow = "\x00cost\x00"
 
 const costBuf = "neoharness://cost"
 
-// coster is a client that adds up the cost; the hub's client does.
+// coster is a client that adds up the cost; the server's client does.
 type coster interface {
 	Cost(workspace string) (model.CostReport, error)
 }

@@ -4,8 +4,8 @@
 // agent, Command-line for `:` commands, and <Space> as the leader for
 // pickers.
 //
-// The TUI holds no state the hub does not also hold. It talks to the hub
-// only through hubapi, so it can be closed and reopened at any time.
+// The TUI holds no state the server does not also hold. It talks to the server
+// only through serverapi, so it can be closed and reopened at any time.
 package tui
 
 import (
@@ -25,12 +25,12 @@ import (
 	"github.com/gdamore/tcell/v2"
 	lua "github.com/yuin/gopher-lua"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
-// Client is the part of hubapi the TUI uses. An interface so tests can drive
-// the UI without a hub.
+// Client is the part of serverapi the TUI uses. An interface so tests can drive
+// the UI without a server.
 type Client interface {
 	Workspaces() ([]model.WorkspaceView, error)
 	OpenFolder(dir string) (model.WorkspaceView, error)
@@ -44,7 +44,7 @@ type Client interface {
 	Events(workspace, thread string, tail int) ([]model.Event, error)
 	Tool(workspace, thread, id string) (model.ToolResult, error)
 	Completions(workspace, thread, query string) (model.Completions, error)
-	Info() (hubapi.Info, error)
+	Info() (serverapi.Info, error)
 	Send(workspace, thread, text string, images ...[]byte) error
 	SendNow(workspace, thread, text string, images ...[]byte) error
 	Stop(workspace, thread string) error
@@ -59,7 +59,7 @@ type Client interface {
 	Updates(ctx context.Context) (<-chan model.Update, error)
 }
 
-var _ Client = (*hubapi.Client)(nil)
+var _ Client = (*serverapi.Client)(nil)
 
 // historyTail is how much of each transcript is loaded on open.
 const historyTail = 2000
@@ -255,7 +255,7 @@ type App struct {
 	spin    int
 	quit    bool
 	// The frame scheduler (frames.go): after starts a timer that posts an
-	// event; wakeAt is when the next timer is due; dirty says a hub event
+	// event; wakeAt is when the next timer is due; dirty says a server event
 	// changed what shows since the last frame, at lastFrame; frames counts
 	// them.
 	after     func(time.Duration, tcell.Event)
@@ -264,8 +264,8 @@ type App struct {
 	lastFrame time.Time
 	frames    int
 	pasting   bool
-	hub       Hub
-	// newer is this binary's version while the hub runs another: the hub
+	server    Server
+	// newer is this binary's version while the server runs another: the server
 	// restarts on it once no turn runs.
 	newer string
 	// reg is the unnamed register: every yank and delete, in any window.
@@ -274,21 +274,21 @@ type App struct {
 	ctrlR bool
 }
 
-// Hub is what the TUI does to the hub process beyond its API.
-type Hub struct {
-	// Start starts the hub again when it stops answering.
+// Server is what the TUI does to the server process beyond its API.
+type Server struct {
+	// Start starts the server again when it stops answering.
 	Start func() error
-	// Restart stops the hub and starts the one of this binary.
+	// Restart stops the server and starts the one of this binary.
 	Restart func() error
-	// Version is the commit of the binary Restart starts; a hub of another one
+	// Version is the commit of the binary Restart starts; a server of another one
 	// restarts on it. Not this process's own commit: after an update a TUI
-	// still runs the old binary, and would restart the new hub without end.
+	// still runs the old binary, and would restart the new server without end.
 	Version func() string
 }
 
 // Run opens the project of a folder on a terminal and blocks until the user
 // quits.
-func Run(c Client, hub Hub, dir string) error {
+func Run(c Client, srv Server, dir string) error {
 	s, err := newScreen()
 	if err != nil {
 		return err
@@ -311,10 +311,10 @@ func Run(c Client, hub Hub, dir string) error {
 	// Focus tells when the person comes back, for the recap.
 	s.EnableFocus()
 	a := newApp(s, c)
-	a.hub = hub
+	a.server = srv
 	a.dir = dir
 	a.openProject()
-	a.loadConfig(filepath.Join(filepath.Dir(hubapi.SocketPath()), "init.lua"))
+	a.loadConfig(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.listen(ctx)
@@ -363,7 +363,7 @@ func (a *App) loop() {
 	for !a.quit {
 		urgent := a.take(a.s.PollEvent())
 		// Drain whatever else is queued before drawing again, so a burst of
-		// hub events costs one frame, not one each.
+		// server events costs one frame, not one each.
 		for !a.quit && a.s.HasPendingEvent() {
 			urgent = a.take(a.s.PollEvent()) || urgent
 		}
@@ -448,8 +448,8 @@ func (a *App) handle(ev tcell.Event) {
 	}
 }
 
-// listen streams hub updates into the event loop, reconnecting forever. A
-// hub that was stopped on purpose is not started again: `hub stop` would
+// listen streams server updates into the event loop, reconnecting forever. A
+// server that was stopped on purpose is not started again: `server stop` would
 // mean nothing while a TUI is open.
 func (a *App) listen(ctx context.Context) {
 	stopped := false
@@ -457,8 +457,8 @@ func (a *App) listen(ctx context.Context) {
 		ch, err := a.c.Updates(ctx)
 		if err != nil {
 			_ = a.s.PostEvent(evDisconnect{stopped})
-			if a.hub.Start != nil && !stopped {
-				_ = a.hub.Start()
+			if a.server.Start != nil && !stopped {
+				_ = a.server.Start()
 			}
 			time.Sleep(time.Second)
 			continue
@@ -480,7 +480,7 @@ func (a *App) listen(ctx context.Context) {
 // noProject says why a command does nothing before the project opened.
 const noProject = "no project is open · :messages says why"
 
-// --- state from the hub ---
+// --- state from the server ---
 
 func (a *App) loadWorkspaces() {
 	ps, err := a.c.Workspaces()
@@ -491,11 +491,11 @@ func (a *App) loadWorkspaces() {
 	a.workspaces = ps
 }
 
-// openProject opens the project of a.dir. A hub of an older build does not
-// know the call: the project opens when the hub has restarted.
+// openProject opens the project of a.dir. A server of an older build does not
+// know the call: the project opens when the server has restarted.
 func (a *App) openProject() {
 	v, err := a.c.OpenFolder(a.dir)
-	if errors.Is(err, hubapi.ErrOldHub) {
+	if errors.Is(err, serverapi.ErrOldServer) {
 		a.notify("the server is older than this neoharness; it restarts when its turns end, or now with :server restart", a.th.Wait)
 		return
 	}
@@ -890,7 +890,7 @@ func (a *App) leaveList() bool {
 // <C-o> goes back.
 func (a *App) openArtifact(name string) { a.openDoc(a.workspace, name) }
 
-// openDoc shows a document of a workspace, or of the hub's scope, in the
+// openDoc shows a document of a workspace, or of the server's scope, in the
 // current window.
 func (a *App) openDoc(scope, name string) {
 	b, ok := a.bufs[artifactName(scope, name)]
@@ -1127,7 +1127,7 @@ func (a *App) loadArtifact(b *Buffer) (model.Artifact, bool) {
 // --- rendering lists ---
 
 // wakeLabel says when an idle thread wakes, if it asked to be woken. A
-// passed time says nothing: the hub clears it when the wake-up comes.
+// passed time says nothing: the server clears it when the wake-up comes.
 func wakeLabel(v model.ThreadView) string {
 	if v.State != model.StateIdle || !v.WakeAt.After(time.Now()) {
 		return ""

@@ -13,42 +13,42 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
 // stopWait is how long `server stop` waits for the server to go. It gives its
 // turns 5 seconds to end, then closes its servers.
 const stopWait = 15 * time.Second
 
-func cmdHub(args []string) error {
+func cmdServer(args []string) error {
 	sub := ""
 	if len(args) > 0 {
 		sub = args[0]
 	}
 	switch sub {
 	case "serve":
-		return serveHub()
+		return serveServer()
 	case "start":
-		c, err := ensureHub()
+		c, err := ensureServer()
 		if err != nil {
 			return err
 		}
 		return printStatus(c)
 	case "stop":
-		if err := stopHub(hubapi.Find()); err != nil {
+		if err := stopServer(serverapi.Find()); err != nil {
 			return err
 		}
 		fmt.Println("server stopped")
 		return nil
 	case "restart":
-		c := hubapi.Find()
-		if err := restartHub(c); err != nil {
+		c := serverapi.Find()
+		if err := restartServer(c); err != nil {
 			return err
 		}
 		return printStatus(c)
 	case "status":
-		c := hubapi.Find()
+		c := serverapi.Find()
 		if c.Ping() != nil {
 			return errors.New("no server is running")
 		}
@@ -57,10 +57,10 @@ func cmdHub(args []string) error {
 	return fmt.Errorf("unknown server command %q; the commands are start, stop, restart, status, serve", sub)
 }
 
-// serveHub runs the hub in this process until a signal or a stop request.
-func serveHub() error {
+// serveServer runs the server in this process until a signal or a stop request.
+func serveServer() error {
 	asked := make(chan struct{}, 1)
-	stop, err := startHub(func() {
+	stop, err := startServer(func() {
 		select {
 		case asked <- struct{}{}:
 		default:
@@ -79,24 +79,24 @@ func serveHub() error {
 	return nil
 }
 
-// ensureHub returns a client for the hub on the socket, starting one in the
+// ensureServer returns a client for the server on the socket, starting one in the
 // background if none answers.
-func ensureHub() (*hubapi.Client, error) {
-	c := hubapi.Find()
+func ensureServer() (*serverapi.Client, error) {
+	c := serverapi.Find()
 	if c.Ping() == nil {
 		return c, nil
 	}
-	return c, spawnHub(c)
+	return c, spawnServer(c)
 }
 
-// spawnHub starts `neoharness server serve` in a session of its own, so closing
+// spawnServer starts `neoharness server serve` in a session of its own, so closing
 // the terminal does not reach it, and waits until it answers.
-func spawnHub(c *hubapi.Client) error {
+func spawnServer(c *serverapi.Client) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(hubapi.SocketPath())
+	dir := filepath.Dir(serverapi.SocketPath())
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -142,30 +142,30 @@ func spawnHub(c *hubapi.Client) error {
 	}
 }
 
-// restartHub stops the server, if one runs, and starts a new one. It reads
+// restartServer stops the server, if one runs, and starts a new one. It reads
 // the settings first: a server that works is better than one that cannot
 // start.
-func restartHub(c *hubapi.Client) error {
-	if _, err := hubSettings(); err != nil {
+func restartServer(c *serverapi.Client) error {
+	if _, err := serverSettings(); err != nil {
 		return err
 	}
 	if c.Ping() == nil {
-		if err := stopHub(c); err != nil {
+		if err := stopServer(c); err != nil {
 			return err
 		}
 	}
-	return spawnHub(c)
+	return spawnServer(c)
 }
 
-func stopHub(c *hubapi.Client) error {
+func stopServer(c *serverapi.Client) error {
 	info, err := c.Info()
 	if err != nil {
 		return errors.New("no server is running")
 	}
-	if err := c.StopHub(); err != nil {
+	if err := c.StopServer(); err != nil {
 		return fmt.Errorf("%w; a server of an older neoharness stops when the neoharness that runs it closes", err)
 	}
-	// The socket goes before the lock is free, so a hub started right away
+	// The socket goes before the lock is free, so a server started right away
 	// would find it taken. Wait for the process to go.
 	for end := time.Now().Add(stopWait); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		if c.Ping() != nil && gone(info.PID) {
@@ -175,7 +175,7 @@ func stopHub(c *hubapi.Client) error {
 	return fmt.Errorf("the server did not stop in %s", stopWait)
 }
 
-func printStatus(c *hubapi.Client) error {
+func printStatus(c *serverapi.Client) error {
 	info, err := c.Info()
 	if err != nil {
 		return err

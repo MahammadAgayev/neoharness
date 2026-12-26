@@ -101,7 +101,7 @@ func runIn(ctx context.Context, l model.Location, script string, args ...string)
 	cmd := exec.CommandContext(ctx, sh, append([]string{"-c", script, "sh"}, args...)...)
 	cmd.Dir = l.Dir
 	// A wrapper's child can outlive the kill and hold the pipe open; do not
-	// wait for it, or the hub cannot stop.
+	// wait for it, or the server cannot stop.
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	return string(out), err

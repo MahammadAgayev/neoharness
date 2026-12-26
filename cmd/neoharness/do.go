@@ -13,13 +13,13 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
-// hubClient is the running hub's client; these commands start no hub.
-func hubClient() (*hubapi.Client, error) {
-	c := hubapi.Find()
+// hubClient is the running server's client; these commands start no server.
+func hubClient() (*serverapi.Client, error) {
+	c := serverapi.Find()
 	if c.Ping() != nil {
 		return nil, errors.New("no server is running")
 	}
@@ -48,7 +48,7 @@ func cmdDo(args []string) error {
 	if err != nil {
 		return err
 	}
-	call := hubapi.Call{Name: args[0], Args: in}
+	call := serverapi.Call{Name: args[0], Args: in}
 	if dir, err := projectDir(); err == nil {
 		ws, _ := c.Workspaces()
 		call.Project = projectOf(ws, dir)
@@ -63,7 +63,7 @@ func cmdDo(args []string) error {
 	return nil
 }
 
-// projectOf is the project pinned to dir, or "". The hub pins the path
+// projectOf is the project pinned to dir, or "". The server pins the path
 // with its links followed, as /var is /private/var on macOS.
 func projectOf(ws []model.WorkspaceView, dir string) string {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
@@ -97,13 +97,18 @@ func listActions(out io.Writer, acts []model.Action) {
 		for _, k := range slices.Sorted(maps.Keys(a.Args)) {
 			args = append(args, k+":"+a.Args[k])
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", a.Name, a.Where, strings.Join(args, " "), a.Title)
+		where := a.Where
+		// "hub" is the server's name on the wire, from before the rename.
+		if where == "hub" {
+			where = "server"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", a.Name, where, strings.Join(args, " "), a.Title)
 	}
 	tw.Flush()
 }
 
 // cmdEvents is `neoharness events [--json]`: the signals as they happen,
-// one line each, until the hub stops.
+// one line each, until the server stops.
 func cmdEvents(args []string) error {
 	asJSON := slices.Contains(args, "--json")
 	c, err := hubClient()

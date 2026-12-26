@@ -12,7 +12,7 @@ import (
 func TestActionsAndSignalsPrintOneLineEach(t *testing.T) {
 	var b strings.Builder
 	listActions(&b, []model.Action{{Name: "review", Where: "hub", Title: "Review a PR", Args: map[string]string{"pr": "number", "note": "string?"}}})
-	if got := b.String(); !strings.Contains(got, "review  hub    note:string? pr:number  Review a PR") {
+	if got := b.String(); !strings.Contains(got, "review  server  note:string? pr:number  Review a PR") {
 		t.Fatalf("actions:\n%s", got)
 	}
 	b.Reset()

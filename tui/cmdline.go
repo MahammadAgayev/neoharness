@@ -469,7 +469,7 @@ func (a *App) exec(line string) {
 			a.notify("the server commands here: :server restart", a.th.Alert)
 			break
 		}
-		a.askRestartHub()
+		a.askRestartServer()
 	case "vsplit", "vs", "split", "sp":
 		var b *Buffer
 		if arg(0) != "" {

@@ -150,7 +150,7 @@ type Buffer struct {
 	todoPast bool
 	// recap is the recap the dock shows above the todo line; "" when closed.
 	recap string
-	// stream is the reply the thread writes now, from the hub's deltas; the
+	// stream is the reply the thread writes now, from the server's deltas; the
 	// finished text event replaces it.
 	stream string
 	lines  []Line
@@ -181,7 +181,7 @@ func artifactName(workspace, name string) string {
 	return "neoharness://" + workspace + "/artifacts/" + name
 }
 
-// SetDoc gives an artifact buffer the hub's newest version. Unsaved changes
+// SetDoc gives an artifact buffer the server's newest version. Unsaved changes
 // stay; :w merges them with it.
 func (b *Buffer) SetDoc(a model.Artifact, text string) {
 	e := b.Edit

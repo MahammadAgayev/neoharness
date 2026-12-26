@@ -28,8 +28,8 @@ func (a *App) aside(command ...string) {
 	// The program may have set its own cursor shape.
 	a.s.styled = false
 	a.s.Sync()
-	// tcell's queue dropped the hub's updates it could not hold meanwhile.
-	// Those it held come first, so the hub's state is not shown twice.
+	// tcell's queue dropped the server's updates it could not hold meanwhile.
+	// Those it held come first, so the server's state is not shown twice.
 	for a.s.HasPendingEvent() {
 		a.take(a.s.PollEvent())
 	}

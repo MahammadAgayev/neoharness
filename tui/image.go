@@ -64,7 +64,7 @@ const longEdge = 1568
 const maxImageFile = 64 << 20
 
 // shrink makes an image too big for the model smaller: as PNG, then as JPEG
-// if that is still too big. Others go as they are; the hub checks them.
+// if that is still too big. Others go as they are; the server checks them.
 func shrink(data []byte) ([]byte, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -137,7 +137,7 @@ func usedImages(text string, images map[int][]byte) []int {
 	return out
 }
 
-// withImages is what goes to the hub: the images whose token is in the text,
+// withImages is what goes to the server: the images whose token is in the text,
 // and the text with their tokens numbered 1, 2, … in the same order.
 func withImages(text string, images map[int][]byte) (string, [][]byte) {
 	keep := usedImages(text, images)

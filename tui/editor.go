@@ -23,7 +23,7 @@ import (
 type Editor struct {
 	Name string
 	Src  [][]rune
-	// art is the newest version the hub has; Base is the version the text
+	// art is the newest version the server has; Base is the version the text
 	// is from, or the last one saved.
 	art       model.Artifact
 	Base      int
@@ -1095,7 +1095,7 @@ func (a *App) newPage(e *Editor, name string) {
 	a.toWindow(a.cur)
 }
 
-// saveEdit sends the source to the hub as the person's new version.
+// saveEdit sends the source to the server as the person's new version.
 func (a *App) saveEdit(force bool) bool {
 	b := a.cur.Buf
 	e := b.Edit

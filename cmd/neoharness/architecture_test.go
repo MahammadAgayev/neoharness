@@ -1,10 +1,10 @@
 package main
 
-// The import rules that keep the hub and TUI tests fast: they run in seconds
+// The import rules that keep the server and TUI tests fast: they run in seconds
 // without a model or a terminal. They are easy to break by accident, one
 // convenient import is all it takes, so they live here as failing tests.
 //
-// The modules carry the large rules: api, hub and tui are Go modules of
+// The modules carry the large rules: api, server and tui are Go modules of
 // their own, and a module builds only against the modules its go.mod
 // requires. The tests below keep those go.mod files honest and check the
 // rules inside a module.
@@ -47,9 +47,9 @@ func imports(t *testing.T, pkg string) []string {
 // does not require, so the go.mod files are what this checks.
 func TestModulesRequireOnlyTheAPI(t *testing.T) {
 	forbidden := map[string][]string{
-		"api": {repo + "/server", repo + "/tui"},
+		"api":    {repo + "/server", repo + "/tui"},
 		"server": {repo + "/tui"},
-		"tui": {repo + "/server"},
+		"tui":    {repo + "/server"},
 	}
 	for mod, bad := range forbidden {
 		b, err := os.ReadFile(filepath.Join(repoRoot(t), mod, "go.mod"))
@@ -90,8 +90,8 @@ func TestPromptsDependsOnlyOnItself(t *testing.T) {
 // not know which CLI runs a turn, how MCP or the local API are served.
 func TestServerKnowsNoTransport(t *testing.T) {
 	forbidden := []string{
-		repo + "/hub/agent/claude",
-		repo + "/hub/mcpserver",
+		repo + "/server/agent/claude",
+		repo + "/server/mcpserver",
 		repo + "/server/apiserver",
 		"github.com/modelcontextprotocol/go-sdk",
 	}
@@ -105,7 +105,7 @@ func TestServerKnowsNoTransport(t *testing.T) {
 }
 
 // TestDataPackagesStayLeaves: model and linediff depend on nothing of ours,
-// and workspace and hubapi only on model.
+// and workspace and serverapi only on model.
 func TestDataPackagesStayLeaves(t *testing.T) {
 	for _, pkg := range []string{"api/model", "api/linediff"} {
 		for _, imp := range imports(t, pkg) {
@@ -114,7 +114,7 @@ func TestDataPackagesStayLeaves(t *testing.T) {
 			}
 		}
 	}
-	for _, pkg := range []string{"server/workspace", "api/hubapi"} {
+	for _, pkg := range []string{"server/workspace", "api/serverapi"} {
 		for _, imp := range imports(t, pkg) {
 			if strings.HasPrefix(imp, repo+"/") && imp != repo+"/api/model" {
 				t.Errorf("%s may import only model, imports %s", pkg, imp)

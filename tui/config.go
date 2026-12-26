@@ -19,7 +19,7 @@ import (
 //go:embed defaults.lua
 var defaultsLua string
 
-// DefaultsLua is defaults.lua, which the hub runs too, before init.lua.
+// DefaultsLua is defaults.lua, which the server runs too, before init.lua.
 func DefaultsLua() string { return defaultsLua }
 
 // mapOp is one neoharness.keymap.set or neoharness.keymap.del. leader is the leader when
@@ -78,7 +78,7 @@ func (a *App) runConfig(src, name string, defaults bool) {
 	}
 }
 
-// goneSettings are the hub settings of older versions, which an init.lua may
+// goneSettings are the server settings of older versions, which an init.lua may
 // still set.
 var goneSettings = []string{"attention", "focus_edit", "mcp_port", "notify", "remote_command"}
 
@@ -90,7 +90,7 @@ func (a *App) luaAPI() {
 	L.SetField(nh, "o", o)
 	L.SetField(nh, "keymap", keymap)
 	L.SetGlobal("neoharness", nh)
-	// The hub read the setup calls before the TUI started.
+	// The server read the setup calls before the TUI started.
 	gone := func(key string) {
 		if slices.Contains(goneSettings, key) && !slices.Contains(a.cfgGone, key) {
 			a.cfgGone = append(a.cfgGone, key)
@@ -226,7 +226,7 @@ func (a *App) luaAPI() {
 	}))
 	L.SetField(nh, "action", L.NewFunction(func(l *lua.LState) int {
 		t := l.CheckTable(1)
-		// The hub runs the others, as it read the same file; the TUI keeps
+		// The server runs the others, as it read the same file; the TUI keeps
 		// their names, so a bind knows them.
 		act := tuiAction{Action: model.Action{Name: lua.LVAsString(t.RawGetString("name")),
 			Title: lua.LVAsString(t.RawGetString("title")), Where: "hub"}}
@@ -272,7 +272,7 @@ func (a *App) luaAPI() {
 	L.SetField(ui, "notify", notify)
 	L.SetField(ui, "select", L.NewFunction(a.luaSelect))
 	L.SetField(nh, "ui", ui)
-	// The hub runs these: while init.lua loads they do nothing here, and a
+	// The server runs these: while init.lua loads they do nothing here, and a
 	// TUI action that calls one fails.
 	for _, k := range []string{"on", "system", "defer"} {
 		L.SetField(nh, k, L.NewFunction(func(l *lua.LState) int {

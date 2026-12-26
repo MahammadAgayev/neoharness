@@ -6,16 +6,16 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-// checkVersion compares the hub with this binary on connect. After an update
-// the hub still runs the old one: it restarts on the new one as soon as no
+// checkVersion compares the server with this binary on connect. After an update
+// the server still runs the old one: it restarts on the new one as soon as no
 // turn runs, so an update cuts no turn.
 func (a *App) checkVersion() {
 	a.newer = ""
-	if a.hub.Version == nil || a.hub.Restart == nil {
+	if a.server.Version == nil || a.server.Restart == nil {
 		return
 	}
 	info, err := a.c.Info()
-	disk := a.hub.Version()
+	disk := a.server.Version()
 	if err != nil || info.Version == "" || disk == "" || info.Version == disk {
 		return
 	}
@@ -33,7 +33,7 @@ func (a *App) running() int {
 		if w.Coordinator == model.StateRunning {
 			live++
 		}
-		// An older hub does not send Live.
+		// An older server does not send Live.
 		n += max(live, w.Live)
 	}
 	return n
@@ -44,29 +44,29 @@ func (a *App) restartWhenIdle() {
 		return
 	}
 	a.newer = ""
-	a.restartHub("the server restarts on this neoharness")
+	a.restartServer("the server restarts on this neoharness")
 }
 
-// restartHub restarts the hub in the background; the update stream comes
-// back by itself once the new hub answers.
-func (a *App) restartHub(why string) {
+// restartServer restarts the server in the background; the update stream comes
+// back by itself once the new server answers.
+func (a *App) restartServer(why string) {
 	a.notify(why, a.th.Fg3)
 	go func() {
-		if err := a.hub.Restart(); err != nil {
+		if err := a.server.Restart(); err != nil {
 			_ = a.s.PostEvent(evError{"the server did not restart: " + err.Error()})
 		}
 	}()
 }
 
-// askRestartHub restarts the hub, after a yes when turns run: they stop.
-func (a *App) askRestartHub() {
-	if a.hub.Restart == nil {
+// askRestartServer restarts the server, after a yes when turns run: they stop.
+func (a *App) askRestartServer() {
+	if a.server.Restart == nil {
 		a.notify("this neoharness cannot restart the server", a.th.Alert)
 		return
 	}
 	n := a.running()
 	if n == 0 {
-		a.restartHub("restarting the server")
+		a.restartServer("restarting the server")
 		return
 	}
 	turns := fmt.Sprintf("%d running turns stop", n)
@@ -74,5 +74,5 @@ func (a *App) askRestartHub() {
 		turns = "the running turn stops"
 	}
 	a.notice, a.noticeSt = turns+" with the server. restart it? y/n", a.th.Wait
-	a.confirm = func() { a.restartHub("restarting the server") }
+	a.confirm = func() { a.restartServer("restarting the server") }
 }

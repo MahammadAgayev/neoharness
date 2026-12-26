@@ -1031,7 +1031,7 @@ func (a *App) closeCur(force bool) {
 }
 
 // quitAll quits, unless an artifact has unsaved changes and force is not set.
-// The hub runs on, so no turn stops.
+// The server runs on, so no turn stops.
 func (a *App) quitAll(force bool) {
 	for _, b := range a.bufs {
 		if e := b.Edit; e != nil && e.Dirty && !force {

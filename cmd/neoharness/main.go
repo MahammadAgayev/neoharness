@@ -64,7 +64,7 @@ func main() {
 			}
 			return
 		case "server", "hub":
-			if err := cmdHub(os.Args[2:]); err != nil {
+			if err := cmdServer(os.Args[2:]); err != nil {
 				fmt.Fprintln(os.Stderr, "neoharness: "+err.Error())
 				os.Exit(1)
 			}

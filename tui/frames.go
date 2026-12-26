@@ -9,7 +9,7 @@ import (
 )
 
 // The frame scheduler spends the person's attention, and the terminal's
-// bytes, on purpose: a key draws at once; hub events draw at most frameEvery; a timer
+// bytes, on purpose: a key draws at once; server events draw at most frameEvery; a timer
 // wakes the loop only when a cell will change: the live tool row's spinner,
 // the running glyph's pulse, or a time that turns a minute, or a board
 // row's time that turns its unit.

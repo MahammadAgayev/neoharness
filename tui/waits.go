@@ -25,7 +25,7 @@ func (a *App) loadWaits() {
 	a.setWaits(ws)
 }
 
-// setWaits takes the hub's list, and keeps each new wait in :messages.
+// setWaits takes the server's list, and keeps each new wait in :messages.
 func (a *App) setWaits(ws []model.Wait) {
 	old := a.waits
 	a.waits = nil
@@ -106,7 +106,7 @@ func waitGlyph(th *Theme, k model.WaitKind) (Span, tcell.Style) {
 	return Span{"◆ ", th.Wait}, th.Wait
 }
 
-// openWaits opens the waits list as a picker. It follows the hub while it
+// openWaits opens the waits list as a picker. It follows the server while it
 // is open: a row that goes stays, muted, until the list closes.
 func (a *App) openWaits() {
 	if len(a.waits) == 0 {
@@ -140,7 +140,7 @@ func (a *App) waitItems() []pickItem {
 	return items
 }
 
-// followWaits brings the open waits list up to the hub's.
+// followWaits brings the open waits list up to the server's.
 // The cursor stays on its row.
 func (a *App) followWaits() {
 	p := a.picker

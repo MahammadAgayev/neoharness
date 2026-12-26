@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 	"github.com/MahammadAgayev/neoharness/server"
 	"github.com/MahammadAgayev/neoharness/server/agent"
 	agentclaude "github.com/MahammadAgayev/neoharness/server/agent/claude"
@@ -28,12 +28,12 @@ import (
 // logOut is where the server logs. Never the terminal: the TUI owns it.
 var logOut io.Writer = io.Discard
 
-// startHub runs the hub in this process: the local API on the socket, which
+// startServer runs the server in this process: the local API on the socket, which
 // every neoharness shares, and MCP on a free port. asked is called when a
-// client asks the hub to stop. stop cancels the running turns and waits for
+// client asks the server to stop. stop cancels the running turns and waits for
 // them to end.
-func startHub(asked func()) (stop func(), err error) {
-	sock := hubapi.SocketPath()
+func startServer(asked func()) (stop func(), err error) {
+	sock := serverapi.SocketPath()
 	if err := os.MkdirAll(filepath.Dir(sock), 0o755); err != nil {
 		return nil, err
 	}
@@ -54,7 +54,7 @@ func startHub(asked func()) (stop func(), err error) {
 	if err != nil {
 		lock.Close()
 		logFile.Close()
-		return nil, fmt.Errorf("the server of an older neoharness runs on %s: neoharness hub stop stops it: %w", filepath.Dir(sock), err)
+		return nil, fmt.Errorf("the server of an older neoharness runs on %s: neoharness server stop stops it: %w", filepath.Dir(sock), err)
 	}
 	defer func() {
 		if err != nil {
@@ -63,9 +63,9 @@ func startHub(asked func()) (stop func(), err error) {
 		}
 	}()
 
-	// Read when the hub starts, so a hub taken over from another neoharness
+	// Read when the server starts, so a server taken over from another neoharness
 	// gets this machine's init.lua as it is now.
-	cfg, err := hubSettings()
+	cfg, err := serverSettings()
 	if err != nil {
 		logFile.Close()
 		return nil, err
@@ -95,8 +95,8 @@ func startHub(asked func()) (stop func(), err error) {
 	}
 	port := mcpLn.Addr().(*net.TCPAddr).Port
 	// An older server holds no lock, but it answers.
-	for _, s := range []string{sock, hubapi.LegacySocketPath()} {
-		if hubapi.New(s).Ping() == nil {
+	for _, s := range []string{sock, serverapi.LegacySocketPath()} {
+		if serverapi.New(s).Ping() == nil {
 			mcpLn.Close()
 			logFile.Close()
 			return nil, fmt.Errorf("another server runs on %s", filepath.Dir(sock))
@@ -105,7 +105,7 @@ func startHub(asked func()) (stop func(), err error) {
 	// A socket file left here belongs to a server that died without
 	// cleaning up.
 	_ = os.Remove(sock)
-	_ = os.Remove(hubapi.LegacySocketPath())
+	_ = os.Remove(serverapi.LegacySocketPath())
 	apiLn, err := net.Listen("unix", sock)
 	if err != nil {
 		mcpLn.Close()
@@ -134,7 +134,7 @@ func startHub(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 
-	// The scripts start after the hub, as their actions call it. An error in
+	// The scripts start after the server, as their actions call it. An error in
 	// init.lua is logged: the settings read above already passed.
 	initPath := filepath.Join(filepath.Dir(sock), "init.lua")
 	initSrc, _ := os.ReadFile(initPath)
@@ -147,7 +147,7 @@ func startHub(asked func()) (stop func(), err error) {
 	mcpMux := http.NewServeMux()
 	mcpMux.Handle("/mcp", mcpserver.Handler(h))
 	mcpSrv := &http.Server{Handler: mcpMux}
-	info := hubapi.Info{Version: version(), PID: os.Getpid(), Started: time.Now()}
+	info := serverapi.Info{Version: version(), PID: os.Getpid(), Started: time.Now()}
 	apiSrv := &http.Server{Handler: apiserver.Handler(h, info, asked, eng)}
 	go mcpSrv.Serve(mcpLn)
 	go apiSrv.Serve(apiLn)
@@ -175,9 +175,9 @@ func startHub(asked func()) (stop func(), err error) {
 	}, nil
 }
 
-// hubSettings reads init.lua. The error is one line, without Lua's traceback.
-func hubSettings() (tui.HubSettings, error) {
-	cfg, err := tui.ReadHubSettings(filepath.Join(filepath.Dir(hubapi.SocketPath()), "init.lua"))
+// serverSettings reads init.lua. The error is one line, without Lua's traceback.
+func serverSettings() (tui.ServerSettings, error) {
+	cfg, err := tui.ReadServerSettings(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
 	if err == nil {
 		err = cfg.Check()
 	}
@@ -209,7 +209,7 @@ func agentFactory(agents map[string]configured) server.AgentFactory {
 
 // logUpdates writes a line per thread state change, so hub.log is a readable
 // record of what happened.
-func logUpdates(h *server.Hub) {
+func logUpdates(h *server.Server) {
 	ch, stop := h.Subscribe()
 	defer stop()
 	last := map[string]string{}
