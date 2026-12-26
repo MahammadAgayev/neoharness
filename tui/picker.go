@@ -30,8 +30,8 @@ type pickItem struct {
 
 // picker is a floating fuzzy finder.
 type picker struct {
+	lineInput
 	title  string
-	query  []rune
 	sel    int
 	items  []pickItem
 	source func(q string) []pickItem
@@ -133,27 +133,17 @@ func (a *App) pickerKey(k string, ev *tcell.EventKey) {
 		if len(p.items) > 0 {
 			p.sel = (p.sel - 1 + len(p.items)) % len(p.items)
 		}
-	case "<BS>":
-		if len(p.query) > 0 {
-			p.query = p.query[:len(p.query)-1]
-			p.refresh()
-		}
-	case "<C-u>":
-		p.query = nil
-		p.refresh()
-	case "<Space>":
-		p.query = append(p.query, ' ')
-		p.refresh()
 	default:
-		if ev.Key() == tcell.KeyRune {
-			p.query = append(p.query, ev.Rune())
+		before := string(p.text)
+		p.key(k, ev.Rune(), ev.Key() == tcell.KeyRune)
+		if string(p.text) != before {
 			p.refresh()
 		}
 	}
 }
 
 func (p *picker) refresh() {
-	p.items = p.source(string(p.query))
+	p.items = p.source(string(p.text))
 	p.sel = 0
 }
 

@@ -640,6 +640,35 @@ func TestPickerFiltersAndOpens(t *testing.T) {
 	}
 }
 
+// TestPickerQueryEditsAtTheCursor: the query edits as the : line does.
+func TestPickerQueryEditsAtTheCursor(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("<Space>", "<Space>", "aits", "<Left>", "<Left>", "<Left>", "p", "<End>", "e")
+	if q := string(h.a.picker.text); q != "apitse" {
+		t.Fatalf("query = %q, want apitse", q)
+	}
+	h.press("<BS>", "<C-b>", "<Del>", "<C-e>", " x", "<C-w>")
+	if q := string(h.a.picker.text); q != "pits " {
+		t.Fatalf("query = %q, want %q", q, "pits ")
+	}
+}
+
+// TestInsertCtrlUStopsAtTheLine: as in Vim, <C-u> deletes to the start of
+// the line, not the lines above.
+func TestInsertCtrlUStopsAtTheLine(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("i", "keep this", "<C-j>", "drop this", "<C-u>", "new")
+	if h.prompt() != "keep this\nnew" {
+		t.Fatalf("prompt = %q", h.prompt())
+	}
+	h.press("<C-u>", "<C-u>")
+	if h.prompt() != "keep this" {
+		t.Fatalf("<C-u> at the start of a line should join it to the line above: %q", h.prompt())
+	}
+}
+
 func TestSearchAndYank(t *testing.T) {
 	h := start(t)
 	h.openDemo()

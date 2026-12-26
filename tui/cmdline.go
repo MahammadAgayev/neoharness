@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -15,9 +14,8 @@ import (
 // cmdline is the bottom line in Command-line mode, for `:` commands and `/`
 // searches.
 type cmdline struct {
+	lineInput
 	prefix  rune
-	text    []rune
-	cur     int
 	history map[rune][]string
 	hidx    int
 	// Tab completion: the candidates for the word being completed, and
@@ -123,37 +121,14 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 		}
 		a.exec(line)
 	case "<BS>":
-		if c.cur == 0 {
-			if len(c.text) == 0 {
-				a.mode = modeNormal
-				if a.inc != nil {
-					a.incRestore()
-				}
+		if len(c.text) == 0 {
+			a.mode = modeNormal
+			if a.inc != nil {
+				a.incRestore()
 			}
 			return
 		}
-		c.text = append(c.text[:c.cur-1], c.text[c.cur:]...)
-		c.cur--
-	case "<Left>":
-		c.cur = max(c.cur-1, 0)
-	case "<Right>":
-		c.cur = min(c.cur+1, len(c.text))
-	case "<Home>", "<C-b>":
-		c.cur = 0
-	case "<End>", "<C-e>":
-		c.cur = len(c.text)
-	case "<C-u>":
-		c.text, c.cur = append([]rune{}, c.text[c.cur:]...), 0
-	case "<C-w>":
-		i := c.cur
-		for i > 0 && unicode.IsSpace(c.text[i-1]) {
-			i--
-		}
-		for i > 0 && !unicode.IsSpace(c.text[i-1]) {
-			i--
-		}
-		c.text = append(c.text[:i], c.text[c.cur:]...)
-		c.cur = i
+		c.key(k, 0, false)
 	case "<Up>", "<Down>":
 		h := c.history[c.prefix]
 		if k == "<Up>" {
@@ -161,24 +136,16 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 		} else {
 			c.hidx = min(c.hidx+1, len(h))
 		}
+		c.set("")
 		if c.hidx < len(h) {
-			c.text = []rune(h[c.hidx])
-		} else {
-			c.text = nil
+			c.set(h[c.hidx])
 		}
-		c.cur = len(c.text)
 	case "<Tab>", "<S-Tab>":
 		if c.prefix == ':' {
 			a.complete(k == "<Tab>")
 		}
 	default:
-		if ev.Key() == tcell.KeyRune {
-			c.text = append(c.text[:c.cur], append([]rune{ev.Rune()}, c.text[c.cur:]...)...)
-			c.cur++
-		} else if k == "<Space>" {
-			c.text = append(c.text[:c.cur], append([]rune{' '}, c.text[c.cur:]...)...)
-			c.cur++
-		}
+		c.key(k, ev.Rune(), ev.Key() == tcell.KeyRune)
 	}
 }
 
@@ -425,6 +392,8 @@ func (a *App) helpBuf() *Buffer {
 		row("<C-c>  x  :stop", "stop the running turn of this chat, or of the session on the list's row; x on the transcript. <C-c> in Insert does nothing"),
 		row("!<command>", "run it in the session's folder; the output goes with your next message"),
 		row("<C-j>  <S-CR>", "new line (in Insert)"),
+		row("<C-u>  <C-w>", "delete to the start of the line, a word back (in Insert, on the : line, in a picker)"),
+		row("<C-b>  <C-e>", "to the start, the end of the : line or a picker's query"),
 		row("p  <C-r>\"", "put the last yank in the prompt; <C-r>\" in Insert"),
 		row("<Esc>  j  G", "the cursor goes into the prompt; x dw cc u . r work on it"),
 		row("<Esc>  q", "close the recap above the prompt; it comes back only with a newer recap"),

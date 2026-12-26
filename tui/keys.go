@@ -1282,16 +1282,10 @@ func (a *App) insertKey(k string, ev *tcell.EventKey) {
 		p.Cur = 0
 	case "<End>", "<C-e>":
 		p.Cur = len(p.Text)
-	case "<C-u>":
-		p.Text = append([]rune{}, p.Text[p.Cur:]...)
-		p.Cur = 0
-	case "<C-w>":
-		i := p.Cur
-		for i > 0 && unicode.IsSpace(p.Text[i-1]) {
-			i--
-		}
-		for i > 0 && !unicode.IsSpace(p.Text[i-1]) {
-			i--
+	case "<C-u>", "<C-w>":
+		i := lineStart(p.Text, p.Cur)
+		if k == "<C-w>" {
+			i = wordStart(p.Text, p.Cur)
 		}
 		p.Text = append(p.Text[:i], p.Text[p.Cur:]...)
 		p.Cur = i

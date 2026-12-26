@@ -1527,15 +1527,7 @@ func (a *App) editInsert(k string, r rune, isRune bool) {
 	case "<C-u>":
 		e.remove(pos{e.Line, 0}, e.cursor())
 	case "<C-w>":
-		l := e.Src[e.Line]
-		i := e.Off
-		for i > 0 && unicode.IsSpace(l[i-1]) {
-			i--
-		}
-		for i > 0 && !unicode.IsSpace(l[i-1]) {
-			i--
-		}
-		e.remove(pos{e.Line, i}, e.cursor())
+		e.remove(pos{e.Line, wordStart(e.Src[e.Line], e.Off)}, e.cursor())
 	case "<Tab>":
 		e.insertText("  ")
 	default:

@@ -152,7 +152,7 @@ func (a *App) followWaits() {
 		at = p.items[p.sel].wait
 	}
 	old := p.items
-	p.items = p.source(string(p.query))
+	p.items = p.source(string(p.text))
 	for i, it := range old {
 		if !slices.ContainsFunc(p.items, func(n pickItem) bool { return n.wait == it.wait }) {
 			it.done = true

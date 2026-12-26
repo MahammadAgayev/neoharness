@@ -804,8 +804,8 @@ func (a *App) drawPicker(W, H int) {
 	a.box(x0, y0, bw, bh, p.title, th.Accent)
 	inner := x0 + bw - 2
 	qx := a.put(x0+2, y0+1, inner, "› ", th.Accent)
-	end := a.put(qx, y0+1, inner, string(p.query), th.Fg)
-	a.cursorX, a.cursorY = end, y0+1
+	a.put(qx, y0+1, inner, string(p.text), th.Fg)
+	a.cursorX, a.cursorY = min(qx+width(string(p.text[:p.cur])), inner), y0+1
 	count := fmt.Sprintf("%d", len(p.items))
 	a.put(inner-width(count), y0+1, inner, count, th.Fg3)
 	for i := x0 + 1; i < x0+bw-1; i++ {

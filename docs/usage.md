@@ -262,6 +262,8 @@ reports. They belong to the project, and every session can read them.
 | `<C-h/j/k/l>` `<Tab>` | move between windows |
 | `<leader>nh` | `:messages` |
 | in pickers: `<CR>` `<C-v>` `<C-x>` `<C-d>` | open, split right, split above, delete (after `y`) |
+| in Insert, on the `:` line, in pickers: `<C-u>` `<C-w>` | delete to the start of the line, a word back |
+| on the `:` line, in pickers: `<C-b>` `<C-e>` `<Left>` `<Right>` | to the start, the end, a character back, forward |
 
 The mouse works too: a click focuses a window and puts the cursor there, a
 double click is `<CR>`, and the wheel moves the window under the pointer.
