@@ -4,6 +4,8 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"strings"
+	"unicode"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
@@ -29,7 +31,7 @@ func (a *App) rexStatus() string {
 			fails++
 		}
 		if first == "" {
-			first = w.Session + ": " + flatten(w.Text)
+			first = w.Session + ": " + flatten(strings.Map(noControl, w.Text))
 		}
 	}
 	running := 0
@@ -71,4 +73,13 @@ func (a *App) sendRexStatus() {
 		a.rexSent = r
 		a.rexOut([]byte(r))
 	}
+}
+
+// noControl turns a control character into a space: Rex drops a whole report
+// whose message holds a newline, and a stray ESC would end the code early.
+func noControl(r rune) rune {
+	if unicode.IsControl(r) {
+		return ' '
+	}
+	return r
 }

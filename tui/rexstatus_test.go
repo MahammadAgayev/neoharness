@@ -44,3 +44,17 @@ func TestNoStatusReportOutsideRex(t *testing.T) {
 		t.Fatal("nothing is written outside a Rex tab")
 	}
 }
+
+// Rex drops a report whose message holds a newline, so no control character
+// reaches it.
+func TestRexStatusMessageHasNoControlCharacters(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.setWaits(model.Wait{Workspace: "demo", Session: "api", Kind: model.WaitPermission, ID: "p", Text: "Bash: a\nb\x1b]0;x\x07c"})
+	r := h.a.rexStatus()
+	i := strings.Index(r, "msg=")
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSuffix(r[i+4:], "\x1b\\"))
+	if err != nil || string(raw) != "api: Bash: a b ]0;x c" {
+		t.Fatalf("msg = %q, %v", raw, err)
+	}
+}
