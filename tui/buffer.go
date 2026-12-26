@@ -757,23 +757,15 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 	switch bl.kind {
 	case bMessage:
 		if bl.from == model.User {
-			// What you typed shows as you typed it: a * is a *. It sits on a
-			// band, so a turn's start is easy to find when you scroll back.
-			mark, pad := []Span{{"› ", th.Fg3}}, []Span{{"  ", th.Fg}}
+			// What you typed shows as you typed it: a * is a *.
+			bar := []Span{{"▎ ", th.Accent}}
 			var lines []Line
-			for i, l := range strings.Split(bl.text, "\n") {
-				first := pad
-				if i == 0 {
-					first = mark
-				}
-				rows := wrap([]Span{{l, th.Fg}}, w, first, pad)
+			for _, l := range strings.Split(bl.text, "\n") {
+				rows := wrap([]Span{{l, th.Fg}}, w, bar, bar)
 				if len(rows) == 0 {
-					rows = []Line{{Prefix: first}}
+					rows = []Line{{Prefix: bar}}
 				}
 				lines = append(lines, rows...)
-			}
-			for i := range lines {
-				lines[i].Tint = true
 			}
 			return lines
 		}

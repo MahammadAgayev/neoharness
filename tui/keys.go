@@ -1330,7 +1330,7 @@ func (a *App) send() {
 	p.Text, p.Cur, p.ed, p.Images = nil, 0, nil, nil
 	a.closeRecap(b.Session)
 	if a.cur.inPrompt {
-		a.cur.Cur, a.cur.Col = 0, width(" › ")
+		a.cur.Cur, a.cur.Col = 0, width(promptMark)
 	}
 	a.cur.Follow = true
 	if len(terminal.Args) > 0 {

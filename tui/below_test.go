@@ -30,8 +30,8 @@ func TestMoreBelowShowsWhenNewWorkCameUnderYou(t *testing.T) {
 	top := h.screen()
 	applyAll(h, model.Event{Kind: model.EventText, Text: "the new reply"})
 	h.see("↓ more below")
-	if row := h.rowOf("↓ more below"); row != h.rowOf("› write to")-1 {
-		t.Errorf("the sign is on row %d, prompt on %d:\n%s", row, h.rowOf("› write to"), h.screen())
+	if row := h.rowOf("↓ more below"); row != h.rowOf("▎ write to")-1 {
+		t.Errorf("the sign is on row %d, prompt on %d:\n%s", row, h.rowOf("▎ write to"), h.screen())
 	}
 	// It moves nothing: the text you read stays where it was.
 	if strings.Split(h.screen(), "\n")[2] != strings.Split(top, "\n")[2] {

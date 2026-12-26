@@ -170,7 +170,7 @@ func TestTheCursorIsABlockInNormalAndALineInInsert(t *testing.T) {
 		t.Fatal("Insert should have a line cursor")
 	}
 	x, y, vis := h.s.GetCursor()
-	if !vis || y != h.rowOf("› write to coordinator") || x != h.a.cursorX {
+	if !vis || y != h.rowOf("▎ write to coordinator") || x != h.a.cursorX {
 		t.Fatalf("in Insert the terminal's cursor, a steady bar, should be at the prompt; at %d,%d visible %v", x, y, vis)
 	}
 	cells, w, _ = h.s.GetContents()

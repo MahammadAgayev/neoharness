@@ -111,8 +111,7 @@ func (a *App) fill(x, y, maxX int, st tcell.Style) {
 	}
 }
 
-// promptGap is the blank row between a chat's prompt and the status line
-// under it, so the line you write is not pressed between two others.
+// promptGap is the padding below a chat's draft, above the status line.
 const promptGap = 1
 
 func (a *App) drawWindow(w *Window, focused bool) {
@@ -300,16 +299,21 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	}
 
 	if b.Prompt != nil {
+		promptBG := a.th.Base
+		if focused && (a.mode == modeInsert || w.inPrompt) && !a.th.NoColor {
+			promptBG = a.th.CursorLine
+		}
 		for i, l := range promptLines {
+			bg := promptBG
 			if i == promptCur {
-				a.fill(r.X, promptTop+i, right, a.th.CursorLine)
-				l.Prefix, l.Spans = clone(l.Prefix), clone(l.Spans)
-				for k := range l.Prefix {
-					l.Prefix[k].Style = overlay(l.Prefix[k].Style, a.th.CursorLine)
-				}
-				for k := range l.Spans {
-					l.Spans[k].Style = overlay(l.Spans[k].Style, a.th.CursorLine)
-				}
+				bg = a.th.StatusLine
+			}
+			a.fill(r.X, promptTop+i, right, bg)
+			for k := range l.Prefix {
+				l.Prefix[k].Style = overlay(l.Prefix[k].Style, bg)
+			}
+			for k := range l.Spans {
+				l.Spans[k].Style = overlay(l.Spans[k].Style, bg)
 			}
 			if w.inPrompt && w.vmode != 0 && focused {
 				row := promptFirst + i
@@ -512,11 +516,17 @@ func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
 	case focused && w.inPrompt && (a.mode == modeNormal || a.mode == modeVisual):
 		row, col = min(w.Cur, len(rows)-1), w.Col
 	}
-	hidden := max(len(rows)-maxPromptLines, 0)
+	limit := min(maxPromptLines, max(w.rect.H-chromeRows-4, 1))
+	hidden := max(len(rows)-limit, 0)
 	if row >= 0 && row < hidden {
 		hidden = row
 	}
-	lines := rows[hidden:min(hidden+maxPromptLines, len(rows))]
+	lines := rows[hidden:min(hidden+limit, len(rows))]
+	mark := a.th.Fg3
+	if writing {
+		mark = a.th.Accent
+	}
+	lines[0].Prefix = []Span{{promptMark, mark}}
 	if row < 0 {
 		return lines, -1, hidden
 	}

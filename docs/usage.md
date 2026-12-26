@@ -99,10 +99,13 @@ resolved sessions, `:resolve` the open ones.
 - `i a o A I` writes in the prompt at the end of a chat. `<CR>` sends,
   `<C-j>` makes a new line, `<Esc>` goes to Normal mode.
 - The prompt is a part of the chat buffer. Vim motions, changes, undo and
-  Visual mode work in it.
-- What you sent sits on a shaded band, `› your text`, so each turn's start
-  is easy to find. A muted line closes each turn: `done 4:33 PM · 1m 45s`,
-  when it ended and how long it ran from the message that started it.
+  Visual mode work in it. The draft is shaded while the cursor is in it,
+  with an unshaded row above and below. Wrapped lines and new lines align
+  under the first line. Only the first visible row has a `▎` marker: muted
+  when idle and Iris while typing.
+- An Iris `▎` marks each row of what you sent, so each turn's start is easy
+  to find. A muted line closes each turn: `done 4:33 PM · 1m 45s`, when it
+  ended and how long it ran from the message that started it.
 - Set `neoharness.o.chat_layout = "turns"` in `init.lua` to show the reply
   before its tools. The tool calls sit in one fold below the reply. The fold
   shows the latest tool while the turn runs, then shows the turn time.

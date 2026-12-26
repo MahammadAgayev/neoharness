@@ -1,5 +1,7 @@
 package tui
 
+const promptMark = " ▎ "
+
 // The prompt is the end of a chat buffer, as in Neovim chat plugins: in
 // Normal mode the cursor goes into it with j or G and out with k or gg, and
 // the motions and changes of an artifact's source work on it. While the
@@ -14,15 +16,8 @@ func (a *App) promptRows(w *Window) []Line { return a.promptRowsAt(w, a.textWidt
 
 func (a *App) promptRowsAt(w *Window, textW int) []Line {
 	p := w.Buf.Prompt
-	caret := a.th.Fg3
-	if w == a.cur && a.mode == modeInsert {
-		caret = a.th.Accent
-	}
-	first := []Span{{" › ", caret}}
-	// The bar of a sent message, so a draft longer than the prompt, its
-	// first row scrolled away, still does not look like the agent's reply.
-	rest := []Span{{" ", a.th.Fg}, {"▎", caret}, {" ", a.th.Fg}}
-	tw := max(textW-width(" › "), 8)
+	const inset = "   "
+	tw := max(textW-width(inset), 8)
 	var rows []Line
 	for li, l := range splitRunes(p.Text) {
 		starts := wrapRunes(l, tw)
@@ -31,11 +26,7 @@ func (a *App) promptRowsAt(w *Window, textW int) []Line {
 			if si+1 < len(starts) {
 				end = starts[si+1]
 			}
-			pre := rest
-			if len(rows) == 0 {
-				pre = first
-			}
-			rows = append(rows, Line{Prefix: pre, Spans: []Span{{string(l[s:end]), a.th.Fg}}, Src: li + 1, Off: s})
+			rows = append(rows, Line{Prefix: []Span{{inset, a.th.Fg}}, Spans: []Span{{string(l[s:end]), a.th.Fg}}, Src: li + 1, Off: s})
 		}
 	}
 	return rows

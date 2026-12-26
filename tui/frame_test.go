@@ -22,9 +22,7 @@ func (h *neoharness) rowOf(want string) int {
 
 func (h *neoharness) line(y int) string { return strings.Split(h.screen(), "\n")[y] }
 
-// TestEachDraftRowHasTheBar: a draft longer than the prompt scrolls its first
-// row away; its other rows must still not look like the agent's reply.
-func TestEachDraftRowHasTheBar(t *testing.T) {
+func TestPromptMarksOnlyTheFirstVisibleDraftRow(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>o", "i")
@@ -32,23 +30,15 @@ func TestEachDraftRowHasTheBar(t *testing.T) {
 		h.press("draft line "+strconv.Itoa(i), "<C-j>")
 	}
 	h.a.draw()
-	for i := 4; i <= maxPromptLines+2; i++ {
-		want := "draft line " + strconv.Itoa(i)
-		found := false
-		for _, l := range strings.Split(h.screen(), "\n") {
-			if strings.HasSuffix(strings.TrimRight(l, " "), want) {
-				found = true
-				if !strings.Contains(l, "▎ "+want) {
-					t.Fatalf("draft row %q has no bar:\n%s", l, h.screen())
-				}
-			}
-		}
-		if !found {
-			t.Fatalf("%q is not on screen:\n%s", want, h.screen())
-		}
+	first := h.rowOf("▎ draft line 4")
+	if first < 0 || h.fgAt("▎ draft line 4") != fgOf(h.a.th.Accent) {
+		t.Fatalf("the first visible row should have the accent marker:\n%s", h.screen())
 	}
-	if got := h.fgAt("▎ draft line 14"); got != fgOf(h.a.th.Accent) {
-		t.Errorf("the bar is %v while you write, want the accent", got)
+	x := h.a.cur.rect.X
+	for i := 5; i <= maxPromptLines+2; i++ {
+		if got := h.line(first + i - 4)[x:]; !strings.HasPrefix(got, "   draft line "+strconv.Itoa(i)) {
+			t.Fatalf("continuation %d is not aligned without a marker: %q", i, got)
+		}
 	}
 }
 
@@ -123,9 +113,21 @@ func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 	h.openDemo()
 	_, H := h.s.Size()
 	w := h.a.cur
-	prompt := h.rowOf("› write to coordinator")
+	prompt := h.rowOf("▎ write to coordinator")
+	if got := h.fgAt("▎ write to coordinator"); got != fgOf(h.a.th.Fg3) {
+		t.Fatalf("idle prompt marker = %v, want muted", got)
+	}
 	if prompt != H-4 || h.inPane(w, H-3) != "" || !strings.HasPrefix(h.inPane(w, H-2), "coordinator") {
 		t.Fatalf("one blank row parts the prompt from the status line; prompt row %d:\n%s", prompt, h.screen())
+	}
+	promptBg := func(y int) tcell.Color {
+		cells, width, _ := h.s.GetContents()
+		_, bg, _ := cells[y*width+w.rect.X].Style.Decompose()
+		return bg
+	}
+	_, base, _ := h.a.th.Base.Decompose()
+	if got := promptBg(prompt); got != base {
+		t.Fatalf("inactive prompt background = %v, want %v", got, base)
 	}
 	h.press("i")
 	for i := 0; i < 40; i++ {
@@ -135,6 +137,15 @@ func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 	h.a.draw()
 	if h.inPane(w, H-5) != "" || h.inPane(w, H-6) == "" {
 		t.Fatalf("one blank row, not two, parts the stream from the prompt:\n%s", h.screen())
+	}
+	_, want, _ := h.a.th.CursorLine.Decompose()
+	if got := promptBg(prompt); got != want {
+		t.Fatalf("active prompt background = %v, want %v", got, want)
+	}
+	for _, y := range []int{prompt - 1, prompt + 1} {
+		if got := promptBg(y); got != base {
+			t.Fatalf("padding row %d has background %v, want %v", y, got, base)
+		}
 	}
 }
 
@@ -146,7 +157,7 @@ func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 	v.Todos = []model.Todo{{Text: "Write its test", State: model.TodoActive}, {Text: "Ship", State: model.TodoPending}}
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.press(":recap", "<CR>")
-	recap, todo, prompt := h.rowOf("※ recap: Cache added"), h.rowOf("0 of 2 · Write its test"), h.rowOf("› write to")
+	recap, todo, prompt := h.rowOf("※ recap: Cache added"), h.rowOf("0 of 2 · Write its test"), h.rowOf("▎ write to")
 	if recap < 0 || todo != recap+1 || prompt != todo+2 {
 		t.Fatalf("the dock should be the recap, the todo line, a blank row, the prompt; rows %d %d %d:\n%s", recap, todo, prompt, h.screen())
 	}

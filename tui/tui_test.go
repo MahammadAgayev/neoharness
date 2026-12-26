@@ -1155,7 +1155,7 @@ func TestStatusColorsAndPromptHeight(t *testing.T) {
 	// cursor on it.
 	h.press("i")
 	_, H := h.s.Size()
-	if row := h.rowOf("› write to coordinator"); row != H-4 || h.a.cursorY != row {
+	if row := h.rowOf("▎ write to coordinator"); row != H-4 || h.a.cursorY != row {
 		t.Fatalf("prompt at %d, cursor at %d:\n%s", row, h.a.cursorY, h.screen())
 	}
 }
@@ -2677,6 +2677,10 @@ func TestPromptMotionsFollowItsWrappedRows(t *testing.T) {
 	if len(rows) < 2 || w.Cur != len(rows)-1 {
 		t.Fatalf("the cursor should be on the last of %d rows, on %d", len(rows), w.Cur)
 	}
+	first, _, _ := h.a.promptLines(w, true)
+	if first[0].Prefix[0].Text != " ▎ " || first[1].Prefix[0].Text != "   " {
+		t.Fatalf("wrapped rows should share the same inset with one marker: %v, %v", first[0].Prefix, first[1].Prefix)
+	}
 	h.press("k", "$")
 	line, off := promptPos(rows, w.Cur, w.Col)
 	if line != 0 || off != rows[len(rows)-1].Off-1 {
@@ -3059,16 +3063,18 @@ func TestYourMessagesShowAsTyped(t *testing.T) {
 	}
 }
 
-// TestYourMessagesStandOnABand: each row of what you sent is tinted, so a
-// turn's start is easy to find when you scroll back; the reply is not.
-func TestYourMessagesStandOnABand(t *testing.T) {
+func TestYourMessagesUseAnIrisBarWithoutATint(t *testing.T) {
 	b := newChat("demo", "api")
 	b.AddEvent(model.Event{Kind: model.EventMessage, From: model.User, Text: "first line\nsecond line"})
 	b.AddEvent(model.Event{Kind: model.EventText, Text: "the reply"})
-	for _, l := range b.Lines(80, newTheme(256), 0) {
+	th := newTheme(256)
+	for _, l := range b.Lines(80, th, 0) {
 		text := strings.Join(texts([]Line{l}), "")
-		if strings.Contains(text, "line") != l.Tint {
-			t.Errorf("row %q: tint %v", text, l.Tint)
+		if l.Tint {
+			t.Errorf("row %q should have no tint", text)
+		}
+		if strings.Contains(text, "line") && (len(l.Prefix) == 0 || l.Prefix[0] != (Span{"▎ ", th.Accent})) {
+			t.Errorf("row %q: prefix %v, want the sent-message bar", text, l.Prefix)
 		}
 	}
 }
@@ -3262,7 +3268,7 @@ func TestMouseClickFocusesAWindow(t *testing.T) {
 	if h.a.cur != chat || h.a.cur.inPrompt || !strings.Contains(h.a.line(h.a.cur).Text(), "Opened auth-refactor") {
 		t.Fatal("a click on the chat should focus it, with the cursor on the clicked line")
 	}
-	h.click(h.at("› write to coordinator"))
+	h.click(h.at("▎ write to coordinator"))
 	if h.a.mode != modeInsert {
 		t.Fatal("a click on the prompt should start Insert")
 	}
