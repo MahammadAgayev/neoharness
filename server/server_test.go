@@ -666,7 +666,8 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Commands) != 0 || strings.Join(c.Sessions, " ") != "api" || len(c.Files) != 2 {
+	// The server's own commands are there before any turn.
+	if strings.Join(c.Commands, " ") != "model effort clear compact" || c.CommandHelp["model"] == "" || strings.Join(c.Sessions, " ") != "api" || len(c.Files) != 2 {
 		t.Fatalf("before any turn: %+v", c)
 	}
 
@@ -675,11 +676,11 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 	}
 	eventually(t, "the turn's commands", func() bool {
 		c, _ := h.Completions("demo", model.Coordinator, "")
-		return strings.Join(c.Commands, " ") == "simplify review"
+		return strings.Join(c.Commands, " ") == "simplify review model effort clear compact"
 	})
 	// api has had no turn, but stands in the same folder.
 	c, _ = h.Completions("demo", "api", "")
-	if strings.Join(c.Commands, " ") != "simplify review" || strings.Join(c.Sessions, " ") != model.Coordinator {
+	if strings.Join(c.Commands, " ") != "simplify review model effort clear compact" || strings.Join(c.Sessions, " ") != model.Coordinator {
 		t.Fatalf("api: %+v", c)
 	}
 	if lists != 1 {

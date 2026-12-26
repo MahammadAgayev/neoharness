@@ -295,6 +295,7 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 		Text:          acc.text,
 		Tools:         acc.count,
 		Commands:      acc.commands,
+		CommandHelp:   acc.commandHelp,
 		Model:         c.model,
 		Context:       acc.context,
 		ContextWindow: acc.window,

@@ -387,8 +387,11 @@ func (a *App) drawMenu(w *Window, top, bottom int) {
 	bw := 0
 	for _, it := range m.items {
 		bw = max(bw, width(it.glyph.Text+it.label))
+		if it.note != "" {
+			bw = max(bw, width(it.glyph.Text+it.label)+2+min(width(it.note), 40))
+		}
 	}
-	bw = min(bw+4, r.W-4, 64)
+	bw = min(bw+4, r.W-4, 72)
 	if bw < 12 {
 		return
 	}
@@ -405,7 +408,14 @@ func (a *App) drawMenu(w *Window, top, bottom int) {
 			glyphSt, st = overlay(glyphSt, th.CursorLine), overlay(th.Fg.Bold(true), th.CursorLine)
 		}
 		x := a.put(x0+2, y, x0+bw-2, it.glyph.Text, glyphSt)
-		a.put(x, y, x0+bw-2, truncate(it.label, x0+bw-2-x), st)
+		x = a.put(x, y, x0+bw-2, truncate(it.label, x0+bw-2-x), st)
+		if it.note != "" && x+3 < x0+bw-2 {
+			note := th.Fg3
+			if start+i == m.sel {
+				note = overlay(note, th.CursorLine)
+			}
+			a.put(x+2, y, x0+bw-2, truncate(it.note, x0+bw-2-x-2), note)
+		}
 	}
 }
 

@@ -16,7 +16,10 @@ type pickItem struct {
 	glyph  Span
 	label  string
 	detail string
-	run    func()
+	// note is a muted line after the label in the completion popup; it is
+	// not matched.
+	note string
+	run  func()
 	// split opens the row in a split, right of the window (vert) or above
 	// it: <C-v> and <C-x>, as in Telescope.
 	split func(vert bool)

@@ -143,7 +143,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 		t.Conversation = res.Conversation
 	}
 	if len(res.Commands) > 0 {
-		t.Commands = res.Commands
+		t.Commands, t.CommandHelp = res.Commands, res.CommandHelp
 	}
 	if res.Model != "" {
 		t.Model = res.Model

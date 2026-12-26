@@ -113,6 +113,8 @@ type Session struct {
 	Turns []time.Time `json:"turns,omitempty"`
 	// Commands is the slash commands its last turn reported.
 	Commands []string `json:"commands,omitempty"`
+	// CommandHelp is a line about some of them, by name.
+	CommandHelp map[string]string `json:"commandHelp,omitempty"`
 	// Model and Context are as of its last turn; Cost adds up every turn.
 	Model         string  `json:"model,omitempty"`
 	Context       int     `json:"context,omitempty"`

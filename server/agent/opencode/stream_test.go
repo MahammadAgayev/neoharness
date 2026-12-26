@@ -29,9 +29,12 @@ func TestMCPCallsThroughExecute(t *testing.T) {
 // A command that opencode runs only in its own screen is not offered.
 func TestCommandsLeaveOutWhatOnlyItsScreenRuns(t *testing.T) {
 	acc := newAccumulator(func(agent.Event) {})
-	acc.consume(json.RawMessage(`{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"init"},{"name":"goal"},{"name":"automation"},{"name":"review"}]}`))
+	acc.consume(json.RawMessage(`{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"init","description":"guided AGENTS.md setup"},{"name":"goal"},{"name":"automation"},{"name":"review"}]}`))
 	if want := []string{"init", "review"}; !reflect.DeepEqual(acc.commands, want) {
 		t.Errorf("commands = %v, want %v", acc.commands, want)
+	}
+	if want := map[string]string{"init": "guided AGENTS.md setup"}; !reflect.DeepEqual(acc.commandHelp, want) {
+		t.Errorf("help = %v, want %v", acc.commandHelp, want)
 	}
 }
 

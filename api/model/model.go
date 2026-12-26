@@ -375,7 +375,9 @@ const (
 // and after `@` the sessions of its workspace and the files in its folder.
 type Completions struct {
 	Commands []string `json:"commands"`
-	Files    []string `json:"files"`
+	// CommandHelp is a line about some of the commands, by name.
+	CommandHelp map[string]string `json:"commandHelp,omitempty"`
+	Files       []string          `json:"files"`
 	Sessions []string `json:"sessions"`
 	// Many says the folder has too many files to send: Files are only those
 	// whose path holds Query, and the prompt asks again as its word changes.

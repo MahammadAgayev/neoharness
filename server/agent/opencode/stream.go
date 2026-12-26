@@ -21,6 +21,7 @@ type accumulator struct {
 	tools         map[string]*tool
 	count         int
 	commands      []string
+	commandHelp   map[string]string
 	todos         []string
 	context       int
 	window        int
@@ -60,7 +61,8 @@ type update struct {
 		Status  string `json:"status"`
 	} `json:"entries"`
 	AvailableCommands []struct {
-		Name string `json:"name"`
+		Name        string `json:"name"`
+		Description string `json:"description"`
 	} `json:"availableCommands"`
 	Used int `json:"used"`
 	Size int `json:"size"`
@@ -107,10 +109,14 @@ func (a *accumulator) consume(raw json.RawMessage) {
 			a.cost, a.costSeen = u.Cost.Amount, true
 		}
 	case "available_commands_update":
-		a.commands = a.commands[:0]
+		a.commands, a.commandHelp = a.commands[:0], map[string]string{}
 		for _, c := range u.AvailableCommands {
-			if !tuiOnly[c.Name] {
-				a.commands = append(a.commands, c.Name)
+			if tuiOnly[c.Name] {
+				continue
+			}
+			a.commands = append(a.commands, c.Name)
+			if d := oneline.First(c.Description); d != "" {
+				a.commandHelp[c.Name] = d
 			}
 		}
 	}

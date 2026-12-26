@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -63,11 +64,12 @@ func (h *Server) Completions(workspaceName, sessionName, query string) (model.Co
 		h.mu.Unlock()
 		return model.Completions{}, err
 	}
-	c := model.Completions{Commands: th.t.Commands, Sessions: []string{}}
+	c := model.Completions{Commands: th.t.Commands, CommandHelp: th.t.CommandHelp, Sessions: []string{}}
 	loc := th.t.Location
 	if len(c.Commands) == 0 {
-		c.Commands = h.commandsNear(loc)
+		c.Commands, c.CommandHelp = h.commandsNear(loc)
 	}
+	c.Commands, c.CommandHelp = withOwnCommands(c.Commands, c.CommandHelp)
 	for _, v := range h.views(ws) {
 		if v.Name != sessionName {
 			c.Sessions = append(c.Sessions, v.Name)
@@ -83,21 +85,52 @@ func (h *Server) Completions(workspaceName, sessionName, query string) (model.Co
 	return c, nil
 }
 
-func (h *Server) commandsNear(loc model.Location) []string {
-	var other []string
+func (h *Server) commandsNear(loc model.Location) ([]string, map[string]string) {
+	var other *workspace.Session
 	for _, ws := range h.workspaces {
 		for _, th := range ws.sessions {
 			t := th.t
 			switch {
 			case len(t.Commands) == 0:
 			case t.Location == loc:
-				return t.Commands
+				return t.Commands, t.CommandHelp
 			case other == nil:
-				other = t.Commands
+				other = t
 			}
 		}
 	}
-	return other
+	if other == nil {
+		return nil, nil
+	}
+	return other.Commands, other.CommandHelp
+}
+
+// ownCommands are the slash commands the server runs itself (commands.go),
+// whatever the agent lists: opencode lists none of them, and Claude not all.
+var ownCommands = map[string]string{
+	"model":   "show or change the model, from the next turn",
+	"effort":  "show or change the effort, from the next turn",
+	"clear":   "start a new conversation",
+	"compact": "summarize the conversation and start from the summary",
+}
+
+// withOwnCommands adds the commands the server runs itself, after the
+// agent's own, with a line about each that has none.
+func withOwnCommands(cmds []string, help map[string]string) ([]string, map[string]string) {
+	out := slices.Clone(cmds)
+	h := maps.Clone(help)
+	if h == nil {
+		h = map[string]string{}
+	}
+	for _, n := range []string{"model", "effort", "clear", "compact"} {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+		if h[n] == "" {
+			h[n] = ownCommands[n]
+		}
+	}
+	return out, h
 }
 
 // listFiles returns a location's files, cached for filesTTL. A failure is

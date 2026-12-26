@@ -53,7 +53,7 @@ func (a *App) updateMenu() {
 	switch sigil := p.Text[i]; {
 	case sigil == '/' && i == 0:
 		for _, s := range c.Commands {
-			items = append(items, pickItem{glyph: Span{"/", a.th.Fg3}, label: s})
+			items = append(items, pickItem{glyph: Span{"/", a.th.Fg3}, label: s, note: flatten(c.CommandHelp[s])})
 		}
 	case sigil == '@':
 		// A folder with too many files is searched as the word changes, one

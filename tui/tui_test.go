@@ -113,9 +113,10 @@ func (f *fakeClient) Completions(p, t, query string) (model.Completions, error) 
 		return model.Completions{Many: true, Query: query, Files: f.many(query)}, nil
 	}
 	return model.Completions{
-		Commands: []string{"simplify", "code-review", "dev:pr-create"},
-		Files:    []string{"main.go", "internal/auth/auth.go", "go.mod"},
-		Sessions: []string{"auth-refactor", "api-tests"},
+		Commands:    []string{"simplify", "code-review", "dev:pr-create"},
+		CommandHelp: map[string]string{"simplify": "tidy the changed code"},
+		Files:       []string{"main.go", "internal/auth/auth.go", "go.mod"},
+		Sessions:    []string{"auth-refactor", "api-tests"},
 	}, nil
 }
 func (f *fakeClient) Send(p, t, text string, images ...[]byte) error {
@@ -557,6 +558,21 @@ func TestCommandsAndCompletion(t *testing.T) {
 	}
 	h.press("<Esc>", ":nonsense", "<CR>")
 	h.see("not a command: nonsense")
+}
+
+// The popup of `/` shows a line about a command that has one, and typing
+// matches the name only.
+func TestCommandPopupShowsWhatACommandDoes(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("i")
+	h.settle()
+	h.press("/")
+	h.see("/simplify  tidy the changed code")
+	h.press("t", "i", "d", "y")
+	if h.a.menu != nil {
+		t.Fatal("typing matches the name, not the line about it")
+	}
 }
 
 func TestOpenTakesABrief(t *testing.T) {

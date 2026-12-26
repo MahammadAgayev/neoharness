@@ -157,7 +157,7 @@ resolved sessions, `:resolve` the open ones.
   1568 pixels on its long side. On macOS the clipboard is read with
   `osascript`, on Linux with `wl-paste` or `xclip`. `u` that takes a message
   back brings its pictures back too.
-- `/` at the start completes slash commands. `@` completes sessions and files.
+- `/` at the start completes slash commands, each with a line about what it does when the agent gives one. `/model`, `/effort`, `/clear` and `/compact` are always there. `@` completes sessions and files.
 - `!<command>` at the start runs a shell command in the session's folder. The
   output goes to Claude with your next message.
 - `/clear`, `/compact`, `/model <name>` and `/effort <level>` work per

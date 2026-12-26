@@ -285,6 +285,8 @@ type Result struct {
 	// Commands is the slash commands the CLI offers in this session, without
 	// the `/`. Empty when the CLI did not say.
 	Commands []string
+	// CommandHelp is a line about each command, by name, where the CLI gave one.
+	CommandHelp map[string]string
 	// Model is the model the session runs, as the CLI names it.
 	Model string
 	// Context is how many tokens the last model call carried, out of
