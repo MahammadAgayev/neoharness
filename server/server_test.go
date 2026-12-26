@@ -84,7 +84,7 @@ func pinned(t *testing.T, h *Server, name string) {
 
 func view(t *testing.T, h *Server, p, name string) model.SessionView {
 	t.Helper()
-	vs, err := h.Threads(p)
+	vs, err := h.Sessions(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,8 +122,8 @@ func TestAProjectGetsOneCoordinatorOnDemand(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	vs, _ := h.Threads(name)
-	if len(vs) != 2 || vs[0].Name != model.Coordinator || vs[0].Role != model.RoleCoordinator || vs[1].Name != firstThread {
+	vs, _ := h.Sessions(name)
+	if len(vs) != 2 || vs[0].Name != model.Coordinator || vs[0].Role != model.RoleCoordinator || vs[1].Name != firstSession {
 		t.Fatalf("sessions = %+v", vs)
 	}
 }
@@ -570,7 +570,7 @@ func TestRestartReportsTheLostTurn(t *testing.T) {
 	eventually(t, "turn to start", func() bool { return len(f.requests()) == 1 })
 
 	// Simulate a crash: the turn is on disk as in flight.
-	ths, _ := workspace.Threads("demo")
+	ths, _ := workspace.Sessions("demo")
 	if len(ths[0].InFlight) != 1 {
 		t.Fatalf("in-flight not persisted: %+v", ths[0])
 	}
@@ -626,13 +626,13 @@ func TestSubscribersSeeUpdates(t *testing.T) {
 	defer stop()
 	pinned(t, h, "demo")
 	_ = h.Send("demo", model.User, model.Coordinator, "hi")
-	var sawEvent, sawThread bool
+	var sawEvent, sawSession bool
 	timeout := time.After(2 * time.Second)
-	for !sawEvent || !sawThread {
+	for !sawEvent || !sawSession {
 		select {
 		case u := <-ch:
 			sawEvent = sawEvent || (u.Kind == model.UpdateEvent && u.Event.Kind == model.EventText)
-			sawThread = sawThread || u.Kind == model.UpdateSession
+			sawSession = sawSession || u.Kind == model.UpdateSession
 		case <-timeout:
 			t.Fatal("no updates")
 		}
@@ -666,7 +666,7 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Commands) != 0 || strings.Join(c.Threads, " ") != "api" || len(c.Files) != 2 {
+	if len(c.Commands) != 0 || strings.Join(c.Sessions, " ") != "api" || len(c.Files) != 2 {
 		t.Fatalf("before any turn: %+v", c)
 	}
 
@@ -679,7 +679,7 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 	})
 	// api has had no turn, but stands in the same folder.
 	c, _ = h.Completions("demo", "api", "")
-	if strings.Join(c.Commands, " ") != "simplify review" || strings.Join(c.Threads, " ") != model.Coordinator {
+	if strings.Join(c.Commands, " ") != "simplify review" || strings.Join(c.Sessions, " ") != model.Coordinator {
 		t.Fatalf("api: %+v", c)
 	}
 	if lists != 1 {
@@ -784,7 +784,7 @@ func TestDeleteStopsTheTurnAndRemovesTheSession(t *testing.T) {
 	if _, err := os.Stat(workspace.SessionDir("demo", "api")); !os.IsNotExist(err) {
 		t.Fatalf("the session folder is still there or came back: %v", err)
 	}
-	if vs, _ := h.Threads("demo"); len(vs) != 1 {
+	if vs, _ := h.Sessions("demo"); len(vs) != 1 {
 		t.Fatalf("sessions = %+v", vs)
 	}
 	deleted := false
@@ -1385,7 +1385,7 @@ func TestContextFollowsTheTurn(t *testing.T) {
 	}
 	<-seen
 	coordinator := func() model.SessionView {
-		vs, _ := h.Threads("demo")
+		vs, _ := h.Sessions("demo")
 		for _, v := range vs {
 			if v.Name == model.Coordinator {
 				return v
@@ -1434,7 +1434,7 @@ func TestConfigModelUnlessTheSessionChoseOne(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
 	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }, MCPPort: 4242,
-		Agents: map[string]Defaults{"big": {Model: "opus"}, "small": {Model: "haiku"}}, Coordinator: "big", Threads: "small"})
+		Agents: map[string]Defaults{"big": {Model: "opus"}, "small": {Model: "haiku"}}, Coordinator: "big", Sessions: "small"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1938,7 +1938,7 @@ func TestYourMessageReopensAResolvedSession(t *testing.T) {
 
 // fullThread opens docs in demo, fills its context to 90% and resolves it.
 // The fake answers a summary request with a summary.
-func fullThread(t *testing.T, mode string) (*Server, *fake) {
+func fullSession(t *testing.T, mode string) (*Server, *fake) {
 	t.Helper()
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
@@ -1961,7 +1961,7 @@ func fullThread(t *testing.T, mode string) (*Server, *fake) {
 }
 
 func TestReopenedFullSessionCompactsFirst(t *testing.T) {
-	h, f := fullThread(t, ReopenCompact)
+	h, f := fullSession(t, ReopenCompact)
 	if err := h.Send("demo", model.Coordinator, "docs", "more work"); err != nil {
 		t.Fatal(err)
 	}
@@ -1976,7 +1976,7 @@ func TestReopenedFullSessionCompactsFirst(t *testing.T) {
 }
 
 func TestReopenedFullSessionAsksFirst(t *testing.T) {
-	h, f := fullThread(t, "")
+	h, f := fullSession(t, "")
 	if err := h.Send("demo", model.Coordinator, "docs", "more work"); err != nil {
 		t.Fatal(err)
 	}
@@ -2002,7 +2002,7 @@ func TestReopenedFullSessionAsksFirst(t *testing.T) {
 	}
 
 	// Or send it as it is, and auto compact does not compact instead.
-	h, f = fullThread(t, "")
+	h, f = fullSession(t, "")
 	h.cfg.AutoCompact = 80
 	_ = h.Send("demo", model.Coordinator, "docs", "more work")
 	if err := h.SendNow("demo", "docs", ""); err != nil {
@@ -2018,7 +2018,7 @@ func TestReopenedFullSessionAsksFirst(t *testing.T) {
 }
 
 func TestReopenCompactOffAndSetlocal(t *testing.T) {
-	h, f := fullThread(t, ReopenCompact)
+	h, f := fullSession(t, ReopenCompact)
 	if err := h.SetLocal("demo", "reopen_compact", "never"); err == nil {
 		t.Fatal("reopen_compact takes compact, ask or off")
 	}
@@ -2068,8 +2068,8 @@ func TestCostAddsUpTurnsBySessionModelDayAndWorkspace(t *testing.T) {
 	if sp.Total != 2.75 || sp.Today != 2.75 || len(sp.Days) != 14 || sp.Days[13].Turns != 3 {
 		t.Fatalf("total %v today %v days %+v", sp.Total, sp.Today, sp.Days)
 	}
-	if len(sp.Threads) != 1 || sp.Threads[0].Name != model.Coordinator || sp.Threads[0].Turns != 3 {
-		t.Fatalf("sessions = %+v", sp.Threads)
+	if len(sp.Sessions) != 1 || sp.Sessions[0].Name != model.Coordinator || sp.Sessions[0].Turns != 3 {
+		t.Fatalf("sessions = %+v", sp.Sessions)
 	}
 	if len(sp.Models) != 2 || sp.Models[0].Name != "model-a" || sp.Models[1].Cost != 0.75 {
 		t.Fatalf("models = %+v", sp.Models)

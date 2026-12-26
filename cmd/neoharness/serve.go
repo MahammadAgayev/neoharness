@@ -124,7 +124,7 @@ func startServer(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 
-	h, err := server.New(server.Config{MCPPort: port, Agents: defaults, Coordinator: cfg.Coordinator, Threads: cfg.Threads,
+	h, err := server.New(server.Config{MCPPort: port, Agents: defaults, Coordinator: cfg.Coordinator, Sessions: cfg.Sessions,
 		Factory: agentFactory(agents), Files: listFiles, Branch: gitBranch, Shell: runShell,
 		ReopenCompact: cfg.ReopenCompact, CompactWarn: cfg.CompactWarn,
 		AutoCompact: cfg.AutoCompact, NoTodos: cfg.NoTodos, TextWidth: cfg.TextWidth})

@@ -40,7 +40,7 @@ func TestCreateListSessionsEvents(t *testing.T) {
 	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("thread.json must be 0600 (holds a token): %v %v", info.Mode(), err)
 	}
-	ths, err := Threads("demo")
+	ths, err := Sessions("demo")
 	if err != nil || len(ths) != 1 || ths[0].Token != "secret" {
 		t.Fatalf("Threads = %+v, %v", ths, err)
 	}
@@ -85,7 +85,7 @@ func TestMigrateFromProjects(t *testing.T) {
 	if err != nil || len(ws) != 1 || ws[0].Pin != "/src/demo" {
 		t.Fatalf("List = %+v, %v", ws, err)
 	}
-	if ths, _ := Threads("demo"); len(ths) != 1 {
+	if ths, _ := Sessions("demo"); len(ths) != 1 {
 		t.Fatalf("threads = %+v", ths)
 	}
 	// The old path still reaches the data, for sessions that ran inside it.

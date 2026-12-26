@@ -238,7 +238,7 @@ func (a *App) complete(forward bool) {
 					}
 				}
 			default:
-				pool = a.allThreads()
+				pool = a.allSessions()
 			}
 		}
 		for _, p := range pool {
@@ -401,12 +401,12 @@ func (a *App) exec(line string) {
 		if _, ok := a.threads[arg(0)]; !ok {
 			a.threads[arg(0)] = model.SessionView{Name: arg(0), Role: model.RoleSession, State: model.StateIdle}
 			a.order = append(a.order, arg(0))
-			a.renderThreads()
+			a.renderSessions()
 		}
 		if a.leaveList() || a.pane == nil {
-			a.showThread(arg(0))
+			a.showSession(arg(0))
 		} else {
-			a.paneThread(arg(0))
+			a.paneSession(arg(0))
 		}
 		if brief == "" {
 			a.insert('i')

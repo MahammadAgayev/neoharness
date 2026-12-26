@@ -117,7 +117,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 	if err != nil || len(ps) != 1 || ps[0].Name != "demo" {
 		t.Fatalf("workspaces = %+v, %v", ps, err)
 	}
-	vs, err := c.Threads("demo")
+	vs, err := c.Sessions("demo")
 	if err != nil || len(vs) != 3 || vs[0].Name != model.Coordinator {
 		t.Fatalf("threads = %+v, %v", vs, err)
 	}

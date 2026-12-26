@@ -19,7 +19,7 @@ func (h *neoharness) board() *Window {
 	return nil
 }
 
-func (h *neoharness) setThread(name string, f func(v *model.SessionView)) {
+func (h *neoharness) setSession(name string, f func(v *model.SessionView)) {
 	v := h.a.threads[name]
 	f(&v)
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
@@ -29,7 +29,7 @@ func (h *neoharness) setThread(name string, f func(v *model.SessionView)) {
 func TestNeedsYouRowsArePinnedOnTopWithWhatTheyNeed(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.setThread("api-tests", func(v *model.SessionView) {
+	h.setSession("api-tests", func(v *model.SessionView) {
 		v.State = model.StateWaiting
 		v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: `psql -c "alter table"`}
 	})
@@ -46,7 +46,7 @@ func TestNeedsYouRowsArePinnedOnTopWithWhatTheyNeed(t *testing.T) {
 func TestAFailedSessionShowsFailedNotIdle(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.setThread("api-tests", func(v *model.SessionView) { v.State = model.StateFailed })
+	h.setSession("api-tests", func(v *model.SessionView) { v.State = model.StateFailed })
 	head, row := h.rowOf("failed · 1"), h.rowOf("✗ api-tests")
 	if head < 0 || row != head+1 || row > h.rowOf("running · 1") {
 		t.Fatalf("a failed session should be on top, in its own group:\n%s", h.screen())
@@ -67,7 +67,7 @@ func TestAFailedSessionShowsFailedNotIdle(t *testing.T) {
 func TestBoardRowsShowNoIdleSnippetAndKShowsIt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.setThread("api-tests", func(v *model.SessionView) { v.Reply = "Moved the store." })
+	h.setSession("api-tests", func(v *model.SessionView) { v.Reply = "Moved the store." })
 	if strings.Contains(h.screen(), "Moved the store.") {
 		t.Fatal("the board scans as names: no idle snippet")
 	}
@@ -101,7 +101,7 @@ func TestABoardRowSettlesWithATintAndWaitsWhileYouAreOnTheBoard(t *testing.T) {
 		t.Fatalf("%q is not on the board", text)
 		return false
 	}
-	h.setThread("api-tests", func(v *model.SessionView) { v.State = model.StateRunning })
+	h.setSession("api-tests", func(v *model.SessionView) { v.State = model.StateRunning })
 	if h.rowOf("api-tests") < h.rowOf("running · 2") || !tinted("api-tests") {
 		t.Fatalf("a row that changes group moves there and settles with a tint:\n%s", h.screen())
 	}
@@ -111,7 +111,7 @@ func TestABoardRowSettlesWithATintAndWaitsWhileYouAreOnTheBoard(t *testing.T) {
 	}
 
 	h.press("<C-w>l")
-	h.setThread("api-tests", func(v *model.SessionView) { v.State = model.StateIdle })
+	h.setSession("api-tests", func(v *model.SessionView) { v.State = model.StateIdle })
 	if h.rowOf("○ api-tests") > h.rowOf("idle · ") && h.rowOf("idle · ") >= 0 {
 		t.Fatalf("rows do not move while the cursor is on the board:\n%s", h.screen())
 	}
@@ -125,8 +125,8 @@ func TestBoardRowsShowTheirTimeOnTheRight(t *testing.T) {
 	c := startClocked(t)
 	h := c.h
 	h.openDemo()
-	h.setThread("api-tests", func(v *model.SessionView) { v.Since = c.now.Add(-6 * 24 * time.Hour) })
-	h.setThread("auth-refactor", func(v *model.SessionView) { v.Since = c.now.Add(-4*time.Minute - 10*time.Second) })
+	h.setSession("api-tests", func(v *model.SessionView) { v.Since = c.now.Add(-6 * 24 * time.Hour) })
+	h.setSession("auth-refactor", func(v *model.SessionView) { v.Since = c.now.Add(-4*time.Minute - 10*time.Second) })
 	b := h.board()
 	for name, want := range map[string]string{"○ api-tests": "6d", "◉ auth-refactor": "4m"} {
 		if !strings.Contains(h.screen(), name) {
@@ -144,8 +144,8 @@ func TestBoardRowsShowTheirTimeOnTheRight(t *testing.T) {
 	// The time of an idle row changes on its own, so the screen wakes for it.
 	c.timers = nil
 	h.a.wakeAt = time.Time{}
-	h.setThread("auth-refactor", func(v *model.SessionView) { v.State = model.StateIdle })
-	h.setThread("api-tests", func(v *model.SessionView) { v.Since = c.now.Add(-59*time.Minute - 30*time.Second) })
+	h.setSession("auth-refactor", func(v *model.SessionView) { v.State = model.StateIdle })
+	h.setSession("api-tests", func(v *model.SessionView) { v.Since = c.now.Add(-59*time.Minute - 30*time.Second) })
 	h.a.step(evUpdate{})
 	c.run(31*time.Second, nil)
 	h.see("1h")
@@ -155,7 +155,7 @@ func TestThePermissionCardIsAWaitBarWithTheFullCommand(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	long := "curl -X POST https://example.com/api/v1/deploy -H 'content-type: application/json' -d '{\"service\":\"api\",\"version\":\"1.2.3\",\"region\":\"eu\"}' --fail-with-body"
-	h.setThread("auth-refactor", func(v *model.SessionView) {
+	h.setSession("auth-refactor", func(v *model.SessionView) {
 		v.State = model.StateWaiting
 		v.Waiting = "permission"
 		v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: long}
@@ -318,7 +318,7 @@ func TestBackgroundWorkShowsAsItsOwnState(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":b api-tests", "<CR>")
-	h.setThread("api-tests", func(v *model.SessionView) {
+	h.setSession("api-tests", func(v *model.SessionView) {
 		v.State = model.StateBackground
 		v.Background = 2
 		v.Since = time.Time{}

@@ -13,7 +13,7 @@ import (
 )
 
 // firstThread is the session a new project starts with.
-const firstThread = "main"
+const firstSession = "main"
 
 // OpenFolder is the project of a folder: the workspace pinned to it, the one
 // used last when there are more, or a new one with one session.
@@ -44,7 +44,7 @@ func (h *Server) OpenFolder(dir string) (model.WorkspaceView, error) {
 		}
 	}
 	if len(ws.threads) == 0 {
-		if _, err := h.addThread(ws, firstThread, model.RoleSession, model.Location{Dir: dir}); err != nil {
+		if _, err := h.addSession(ws, firstSession, model.RoleSession, model.Location{Dir: dir}); err != nil {
 			return model.WorkspaceView{}, err
 		}
 	}
@@ -134,6 +134,6 @@ func (h *Server) OpenCoordinator(workspaceName string) error {
 	if dir == "" {
 		return fmt.Errorf("workspace %s has no folder", workspaceName)
 	}
-	_, err = h.addThread(ws, model.Coordinator, model.RoleCoordinator, model.Location{Dir: dir})
+	_, err = h.addSession(ws, model.Coordinator, model.RoleCoordinator, model.Location{Dir: dir})
 	return err
 }

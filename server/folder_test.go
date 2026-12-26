@@ -50,8 +50,8 @@ func TestOpenFolderIsOneProjectPerFolder(t *testing.T) {
 	if got := openFolder(t, h, other); got != "my-api-2" {
 		t.Errorf("another folder of that name opened %q, want my-api-2", got)
 	}
-	vs, _ := h.Threads(name)
-	if len(vs) != 1 || vs[0].Name != firstThread || vs[0].Role != model.RoleSession {
+	vs, _ := h.Sessions(name)
+	if len(vs) != 1 || vs[0].Name != firstSession || vs[0].Role != model.RoleSession {
 		t.Errorf("a new project has %+v, want one plain session", vs)
 	}
 	if _, err := h.OpenFolder(filepath.Join(root, "gone")); err == nil {
@@ -71,7 +71,7 @@ func TestOpenFolderFindsAnOldWorkspace(t *testing.T) {
 	if got := openFolder(t, h, dir); got != "old" {
 		t.Fatalf("opened %q, want old", got)
 	}
-	if vs, _ := h.Threads("old"); len(vs) != 2 {
+	if vs, _ := h.Sessions("old"); len(vs) != 2 {
 		t.Errorf("sessions = %+v, want the two it had", vs)
 	}
 }
@@ -126,9 +126,9 @@ func TestTheCoordinatorComesAndGoes(t *testing.T) {
 	name := openFolder(t, h, t.TempDir())
 	prompt := func(text string) string {
 		n := len(f.requests())
-		_ = h.Send(name, model.User, firstThread, text)
+		_ = h.Send(name, model.User, firstSession, text)
 		eventually(t, "the turn", func() bool { return len(f.requests()) > n })
-		stateIs(t, h, name, firstThread, model.StateIdle)
+		stateIs(t, h, name, firstSession, model.StateIdle)
 		return f.requests()[n].SystemPrompt
 	}
 	if p := prompt("one"); strings.Contains(p, "coordinator") {
@@ -139,7 +139,7 @@ func TestTheCoordinatorComesAndGoes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if vs, _ := h.Threads(name); len(vs) != 2 {
+	if vs, _ := h.Sessions(name); len(vs) != 2 {
 		t.Fatalf("%d sessions, want the first and one coordinator", len(vs))
 	}
 	if p := prompt("two"); !strings.Contains(p, "coordinator") {
@@ -179,7 +179,7 @@ func TestAnOldSSHSessionDoesNotRunHere(t *testing.T) {
 	if n := len(f.requests()); n != 0 {
 		t.Fatalf("%d turns ran here", n)
 	}
-	ts, _ := workspace.Threads("demo")
+	ts, _ := workspace.Sessions("demo")
 	for _, th := range ts {
 		if th.Name == "far" && th.Location.Host != "gpu1" {
 			t.Fatal("the host is lost from disk")

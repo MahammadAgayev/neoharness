@@ -9,7 +9,7 @@ import (
 // Server is what the built-in actions and signals need of the server.
 type Server interface {
 	Workspaces() []model.WorkspaceView
-	Threads(workspace string) ([]model.SessionView, error)
+	Sessions(workspace string) ([]model.SessionView, error)
 	OpenSession(workspace, by, name, brief string) error
 	Send(workspace, from, to, text string, images ...[]byte) error
 	Stop(workspace, name string) error
@@ -96,7 +96,7 @@ func builtins(h Server) map[string]builtin {
 	}
 	answer := func(d model.Decision) func(Ctx, map[string]any) (any, error) {
 		return session(func(p, s string, args map[string]any) (any, error) {
-			vs, err := h.Threads(p)
+			vs, err := h.Sessions(p)
 			if err != nil {
 				return nil, err
 			}
@@ -117,7 +117,7 @@ func builtins(h Server) map[string]builtin {
 			if err != nil {
 				return nil, err
 			}
-			return h.Threads(p)
+			return h.Sessions(p)
 		}},
 		{model.Action{Name: "session.open", Title: "open a session, on a brief if given", Args: with(in, "name", "string", "brief", "string?")},
 			func(c Ctx, args map[string]any) (any, error) {

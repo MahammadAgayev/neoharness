@@ -35,7 +35,7 @@ type Client interface {
 	Workspaces() ([]model.WorkspaceView, error)
 	OpenFolder(dir string) (model.WorkspaceView, error)
 	SetLocal(name, option, agent string) error
-	Threads(workspace string) ([]model.SessionView, error)
+	Sessions(workspace string) ([]model.SessionView, error)
 	Artifacts(workspace string) ([]model.Artifact, error)
 	Artifact(workspace, name string) (model.Artifact, string, error)
 	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
@@ -133,7 +133,7 @@ type App struct {
 	// stopping are the threads the person stopped here, until their turn ends.
 	stopping map[string]bool
 
-	threadsBuf *Buffer
+	sessionsBuf *Buffer
 	// pane is the window on the right that <leader>s opens. It shows the
 	// threads list, and the threads opened from it.
 	pane         *Window
@@ -515,7 +515,7 @@ func (a *App) resync() {
 	if a.workspace == "" {
 		return
 	}
-	vs, err := a.c.Threads(a.workspace)
+	vs, err := a.c.Sessions(a.workspace)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
@@ -527,7 +527,7 @@ func (a *App) resync() {
 		a.order = append(a.order, v.Name)
 		a.loadHistory(v)
 	}
-	a.renderThreads()
+	a.renderSessions()
 	if a.artifacts, err = a.c.Artifacts(a.workspace); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 	}
@@ -607,14 +607,14 @@ func (a *App) apply(u model.Update) {
 		}
 	case model.UpdateDeleted:
 		if u.Workspace == a.workspace {
-			a.dropThread(u.Thread)
+			a.dropSession(u.Thread)
 		}
 	}
 }
 
 // dropThread forgets a deleted thread. Windows that showed it show the
 // session that moved last instead.
-func (a *App) dropThread(name string) {
+func (a *App) dropSession(name string) {
 	if _, ok := a.threads[name]; !ok {
 		return
 	}
@@ -629,7 +629,7 @@ func (a *App) dropThread(name string) {
 		}
 		w.forget(b)
 	}
-	a.renderThreads()
+	a.renderSessions()
 	a.notify(name+" deleted", a.th.Fg3)
 }
 
@@ -718,7 +718,7 @@ func (a *App) onView(v model.SessionView) {
 		a.chat(v.Name).settle(false)
 	}
 	a.refreshTodo(v)
-	a.renderThreads()
+	a.renderSessions()
 }
 
 func (a *App) focusedOn(thread string) bool {
@@ -741,8 +741,8 @@ func (a *App) chat(thread string) *Buffer {
 // enterWorkspace opens a project: one window, on the session that moved last.
 func (a *App) enterWorkspace(name string) {
 	a.workspace = name
-	a.threadsBuf = newBuffer("neoharness://"+name+"/sessions", KindSessions)
-	a.bufs[a.threadsBuf.Name] = a.threadsBuf
+	a.sessionsBuf = newBuffer("neoharness://"+name+"/sessions", KindSessions)
+	a.bufs[a.sessionsBuf.Name] = a.sessionsBuf
 	a.resync()
 
 	a.pane = nil
@@ -754,7 +754,7 @@ func (a *App) enterWorkspace(name string) {
 // lastThread is the open session that moved last, or else the last resolved
 // one; empty when the project has none. A coordinator nobody wrote to is
 // not what the person worked in.
-func (a *App) lastThread() string {
+func (a *App) lastSession() string {
 	better := func(v, than model.SessionView) bool {
 		if r, s := v.State == model.StateResolved, than.State == model.StateResolved; r != s {
 			return s
@@ -780,10 +780,10 @@ func (a *App) unused(v model.SessionView) bool {
 
 // lastBuf is the chat of lastThread, or the list when there is no session.
 func (a *App) lastBuf() *Buffer {
-	if n := a.lastThread(); n != "" {
+	if n := a.lastSession(); n != "" {
 		return a.chat(n)
 	}
-	return a.threadsBuf
+	return a.sessionsBuf
 }
 
 func (a *App) windowOf(thread string) *Window {
@@ -795,7 +795,7 @@ func (a *App) windowOf(thread string) *Window {
 	return nil
 }
 
-func (a *App) knownThread(name string) bool {
+func (a *App) knownSession(name string) bool {
 	if a.workspace == "" {
 		return false
 	}
@@ -845,39 +845,39 @@ func (a *App) showList() {
 		return
 	}
 	for _, w := range a.root.windows() {
-		if w.Buf == a.threadsBuf {
+		if w.Buf == a.sessionsBuf {
 			a.cur = w
 			return
 		}
 	}
 	// The list gets a column of its own, as a file tree does, so it never
 	// takes the place of a thread you read.
-	if a.pane != nil && a.pane.Buf != a.threadsBuf {
+	if a.pane != nil && a.pane.Buf != a.sessionsBuf {
 		a.pane = nil
 	}
-	a.toPane(a.threadsBuf)
+	a.toPane(a.sessionsBuf)
 	a.cur.Follow = false
 }
 
 // paneThread opens a thread in the pane.
-func (a *App) paneThread(name string) {
-	if a.knownThread(name) {
+func (a *App) paneSession(name string) {
+	if a.knownSession(name) {
 		a.toPane(a.chat(name))
 	}
 }
 
 // splitThread opens a thread in a new split of the current window: right
 // of it (vert) or above it.
-func (a *App) splitThread(name string, vert bool) {
-	if a.knownThread(name) {
+func (a *App) splitSession(name string, vert bool) {
+	if a.knownSession(name) {
 		a.splitCur(vert, a.chat(name))
 	}
 }
 
 // showThread focuses the window that shows a thread, or shows the thread in
 // the current window, as :b does.
-func (a *App) showThread(name string) {
-	if !a.knownThread(name) {
+func (a *App) showSession(name string) {
+	if !a.knownSession(name) {
 		return
 	}
 	if w := a.windowOf(name); w != nil {
@@ -1161,8 +1161,8 @@ const toolRow = "\x00tool"
 // recapRow is the Item of the recap's rows in the prompt dock.
 const recapRow = "\x00recap"
 
-func (a *App) renderThreads() {
-	if a.threadsBuf == nil {
+func (a *App) renderSessions() {
+	if a.sessionsBuf == nil {
 		return
 	}
 	th := a.th
@@ -1299,7 +1299,7 @@ func (a *App) renderThreads() {
 	if len(lines) == 0 {
 		lines = []Line{{Prefix: []Span{{" ", th.Fg}}, Spans: []Span{{"no sessions yet", th.Fg3}}}}
 	}
-	a.threadsBuf.SetLines(lines)
+	a.sessionsBuf.SetLines(lines)
 }
 
 // boardWin is the window that shows the board, nil when it is closed.
@@ -1351,7 +1351,7 @@ func (a *App) listOrder() []string {
 }
 
 // allThreads is listOrder with the coordinator first, when there is one.
-func (a *App) allThreads() []string {
+func (a *App) allSessions() []string {
 	if _, ok := a.threads[model.Coordinator]; ok {
 		return append([]string{model.Coordinator}, a.listOrder()...)
 	}

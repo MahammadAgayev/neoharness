@@ -76,7 +76,7 @@ func (e *Engine) watch() {
 	ch, stop := e.h.Subscribe()
 	defer stop()
 	for _, w := range e.h.Workspaces() {
-		if vs, err := e.h.Threads(w.Name); err == nil {
+		if vs, err := e.h.Sessions(w.Name); err == nil {
 			tr.Seed(w.Name, vs)
 		}
 	}

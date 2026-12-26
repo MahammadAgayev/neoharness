@@ -31,7 +31,7 @@ func (h *Server) Cost(workspaceName string) (model.CostReport, error) {
 		}
 		spaces = []*space{ws}
 	}
-	out := model.CostReport{Threads: []model.CostPart{}, Workspaces: []model.CostPart{}, Models: []model.CostPart{}, Top: []model.TurnCost{}}
+	out := model.CostReport{Sessions: []model.CostPart{}, Workspaces: []model.CostPart{}, Models: []model.CostPart{}, Top: []model.TurnCost{}}
 	var names []string
 	for _, ws := range spaces {
 		names = append(names, ws.p.Name)
@@ -41,7 +41,7 @@ func (h *Server) Cost(workspaceName string) (model.CostReport, error) {
 				continue
 			}
 			total += th.t.Cost
-			out.Threads = append(out.Threads, model.CostPart{Workspace: ws.p.Name, Name: th.t.Name, Cost: th.t.Cost})
+			out.Sessions = append(out.Sessions, model.CostPart{Workspace: ws.p.Name, Name: th.t.Name, Cost: th.t.Cost})
 		}
 		out.Total += total
 		if workspaceName == "" && total > 0 {
@@ -90,11 +90,11 @@ func (h *Server) Cost(workspaceName string) (model.CostReport, error) {
 	for _, m := range models {
 		out.Models = append(out.Models, *m)
 	}
-	for i := range out.Threads {
-		out.Threads[i].Turns = turns[[2]string{out.Threads[i].Workspace, out.Threads[i].Name}]
+	for i := range out.Sessions {
+		out.Sessions[i].Turns = turns[[2]string{out.Sessions[i].Workspace, out.Sessions[i].Name}]
 	}
 	most := func(a, b model.CostPart) int { return cmp.Compare(b.Cost, a.Cost) }
-	slices.SortFunc(out.Threads, most)
+	slices.SortFunc(out.Sessions, most)
 	slices.SortFunc(out.Workspaces, most)
 	slices.SortFunc(out.Models, most)
 	slices.SortStableFunc(out.Top, func(a, b model.TurnCost) int { return cmp.Compare(b.Cost, a.Cost) })

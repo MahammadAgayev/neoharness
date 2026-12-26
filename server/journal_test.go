@@ -36,7 +36,7 @@ func TestNewsLeftOnASessionMovesToTheJournal(t *testing.T) {
 	if p := rs[len(rs)-1].Prompt; !strings.Contains(p, "New: recap; done: Add the route.") {
 		t.Fatalf("board = %q", p)
 	}
-	ts, _ := workspace.Threads("demo")
+	ts, _ := workspace.Sessions("demo")
 	for _, t2 := range ts {
 		if t2.News != nil {
 			t.Fatalf("%s still keeps its news on the session", t2.Name)
@@ -77,7 +77,7 @@ func TestTheJournalIsTrimmedWithNoCoordinator(t *testing.T) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws := h.workspaces[name]
-	h.note(ws, ws.threads[firstThread], model.JournalEntry{At: time.Now().Add(-journalKeep - time.Hour), Kind: model.JournalRecap})
+	h.note(ws, ws.threads[firstSession], model.JournalEntry{At: time.Now().Add(-journalKeep - time.Hour), Kind: model.JournalRecap})
 	h.rotateJournal(ws)
 	if len(ws.journal) != 0 {
 		t.Fatalf("journal = %+v", ws.journal)
@@ -142,7 +142,7 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
-	if _, err := h0.addThread(h0.workspaces["demo"], "run", model.RoleSession, model.Location{Dir: t.TempDir()}); err != nil {
+	if _, err := h0.addSession(h0.workspaces["demo"], "run", model.RoleSession, model.Location{Dir: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
 	h0.Close()
@@ -180,7 +180,7 @@ func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	pinned(t, h0, "demo")
 	ws := h0.workspaces["demo"]
 	for _, n := range []string{"asks", "done"} {
-		if _, err := h0.addThread(ws, n, model.RoleSession, model.Location{Dir: t.TempDir()}); err != nil {
+		if _, err := h0.addSession(ws, n, model.RoleSession, model.Location{Dir: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -188,7 +188,7 @@ func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	h0.Close()
 	at := time.Now().Add(-time.Hour).UTC()
 	edit := func(name string, f func(*workspace.Thread)) {
-		ts, _ := workspace.Threads("demo")
+		ts, _ := workspace.Sessions("demo")
 		for _, th := range ts {
 			if th.Name == name {
 				f(th)
@@ -259,7 +259,7 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	stateIs(t, h, "demo", "fails", model.StateFailed)
 	h.Close()
 
-	ts, _ := workspace.Threads("demo")
+	ts, _ := workspace.Sessions("demo")
 	for _, th := range ts {
 		if th.Asking != "" || th.Paused || th.Failed != "" {
 			t.Fatalf("%s keeps state outside the journal: %+v", th.Name, th)

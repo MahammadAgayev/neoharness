@@ -369,7 +369,7 @@ const (
 type Completions struct {
 	Commands []string `json:"commands"`
 	Files    []string `json:"files"`
-	Threads  []string `json:"threads"`
+	Sessions []string `json:"threads"`
 	// Many says the folder has too many files to send: Files are only those
 	// whose path holds Query, and the prompt asks again as its word changes.
 	Many  bool   `json:"many,omitempty"`
@@ -391,10 +391,10 @@ type TurnCost struct {
 // count every turn ever; Days, Models and Top only the turns in the cost
 // logs, which began later: Since is the first of them.
 type CostReport struct {
-	Total   float64    `json:"total"`
-	Today   float64    `json:"today"`
-	Since   time.Time  `json:"since"`
-	Threads []CostPart `json:"threads"`
+	Total    float64    `json:"total"`
+	Today    float64    `json:"today"`
+	Since    time.Time  `json:"since"`
+	Sessions []CostPart `json:"threads"`
 	// Workspaces is filled only for every workspace.
 	Workspaces []CostPart `json:"workspaces"`
 	Models     []CostPart `json:"models"`

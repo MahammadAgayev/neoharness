@@ -119,7 +119,7 @@ func newServer(h *server.Server, id server.Identity) *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{Name: "workspace_status", Description: "Every session in the workspace: state, last progress report, last update. Also the workspace's artifacts."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, any, error) {
-			vs, err := h.Threads(p)
+			vs, err := h.Sessions(p)
 			if err != nil {
 				return nil, nil, err
 			}

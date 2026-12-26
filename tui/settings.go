@@ -15,8 +15,8 @@ import (
 type ServerSettings struct {
 	// Coordinator names the entry of Agents that coordinators run, and
 	// Threads the one threads run; empty runs the coordinator's.
-	Coordinator, Threads string
-	Agents               map[string]AgentSettings
+	Coordinator, Sessions string
+	Agents                map[string]AgentSettings
 	// ReopenCompact is what a thread the coordinator reopens does when its
 	// context is past CompactWarn percent, neoharness.o.compactwarn: compact,
 	// ask or off.
@@ -125,7 +125,7 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 			s.Coordinator = text(v)
 		// threads is its older name.
 		case "neoharness.sessions", "neoharness.threads":
-			s.Threads = text(v)
+			s.Sessions = text(v)
 		case "neoharness.reopen_compact":
 			s.ReopenCompact = text(v)
 		case "neoharness.textwidth":
@@ -192,8 +192,8 @@ func (s ServerSettings) Kind(name string) string {
 // Check says what is wrong with the agents the roles name.
 func (s ServerSettings) Check() error {
 	names := []string{s.Coordinator}
-	if s.Threads != "" {
-		names = append(names, s.Threads)
+	if s.Sessions != "" {
+		names = append(names, s.Sessions)
 	}
 	for _, n := range names {
 		if _, ok := s.Agents[n]; !ok {

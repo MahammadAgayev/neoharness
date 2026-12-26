@@ -28,7 +28,7 @@ func cmdLs() error {
 	}
 	threads := map[string][]model.SessionView{}
 	for _, w := range ws {
-		if threads[w.Name], err = c.Threads(w.Name); err != nil {
+		if threads[w.Name], err = c.Sessions(w.Name); err != nil {
 			return err
 		}
 	}

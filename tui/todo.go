@@ -14,7 +14,7 @@ func todoName(workspace, thread string) string {
 // one the window shows, or the one that moved last.
 func (a *App) showTodo(thread string) {
 	if thread == "" {
-		thread = a.lastThread()
+		thread = a.lastSession()
 		if a.cur.Buf.Kind == KindChat {
 			thread = a.cur.Buf.Thread
 		}

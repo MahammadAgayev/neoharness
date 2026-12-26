@@ -23,7 +23,7 @@ func (a *App) showAllSessions() {
 	slices.SortStableFunc(ws, func(x, y model.WorkspaceView) int { return y.LastUsed.Compare(x.LastUsed) })
 	threads := map[string][]model.SessionView{}
 	for _, w := range ws {
-		if threads[w.Name], err = a.c.Threads(w.Name); err != nil {
+		if threads[w.Name], err = a.c.Sessions(w.Name); err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}

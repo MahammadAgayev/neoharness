@@ -17,7 +17,7 @@ func TestHubSettingsDefaultToOpus(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := s.Agents[s.Coordinator]
-	if s.ReopenCompact != "ask" || s.CompactWarn != 80 || s.AutoCompact != 90 || s.Coordinator != "claude" || s.Threads != "" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.NoTodos || s.TextWidth != 0 ||
+	if s.ReopenCompact != "ask" || s.CompactWarn != 80 || s.AutoCompact != 90 || s.Coordinator != "claude" || s.Sessions != "" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.NoTodos || s.TextWidth != 0 ||
 		!slices.Equal(a.Command, []string{"claude"}) {
 		t.Fatalf("settings = %+v", s)
 	}
@@ -88,7 +88,7 @@ require("neoharness").setup({ threads = "fast" })
 	if err := s.Check(); err != nil {
 		t.Fatal(err)
 	}
-	a := s.Agents[s.Threads]
+	a := s.Agents[s.Sessions]
 	if s.Coordinator != "claude" || s.Kind("fast") != "claude" || a.Model != "sonnet" || a.Command != nil {
 		t.Fatalf("selected = %+v", a)
 	}
@@ -100,7 +100,7 @@ require("neoharness").setup({ threads = "fast" })
 func TestUnknownAgentIsAnError(t *testing.T) {
 	for _, s := range []ServerSettings{
 		{Coordinator: "codex", Agents: map[string]AgentSettings{"claude": {}}},
-		{Coordinator: "claude", Threads: "codex", Agents: map[string]AgentSettings{"claude": {}}},
+		{Coordinator: "claude", Sessions: "codex", Agents: map[string]AgentSettings{"claude": {}}},
 	} {
 		if err := s.Check(); err == nil {
 			t.Errorf("%+v: want an error for an agent that is not set up", s)

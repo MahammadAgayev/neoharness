@@ -132,10 +132,10 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 			out = append(out, l)
 		}
 		out = append(out, head("sessions that cost the most")...)
-		out = append(out, bar(sp.Threads[:min(len(sp.Threads), 10)], true)...)
+		out = append(out, bar(sp.Sessions[:min(len(sp.Sessions), 10)], true)...)
 	} else {
 		out = append(out, head("by session")...)
-		out = append(out, bar(sp.Threads, false)...)
+		out = append(out, bar(sp.Sessions, false)...)
 	}
 	if len(sp.Models) > 0 {
 		out = append(out, head("by model")...)
@@ -182,5 +182,5 @@ func (a *App) openCostRow(item string) {
 		a.notify("run neoharness in the folder of "+ws+" to open it", a.th.Fg3)
 		return
 	}
-	a.showThread(thread)
+	a.showSession(thread)
 }

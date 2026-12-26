@@ -80,10 +80,10 @@ type Config struct {
 	// Agents are the agents of the config, by name. Coordinator names the
 	// coordinator's agent, and Threads the threads'; empty is the
 	// coordinator's. A workspace can choose others with SetLocal.
-	Agents               map[string]Defaults
-	Coordinator, Threads string
-	MaxAgentTurns        int
-	TurnTimeout          time.Duration
+	Agents                map[string]Defaults
+	Coordinator, Sessions string
+	MaxAgentTurns         int
+	TurnTimeout           time.Duration
 	// Files lists a thread's folder for `@` completion. Nil lists nothing.
 	Files FileLister
 	// Branch reads a thread's git branch for the status line. Nil reads
@@ -256,7 +256,7 @@ func New(cfg Config) (*Server, error) {
 
 // load reads a workspace and its threads into the server. Callers hold h.mu.
 func (h *Server) load(p workspace.Workspace) (*space, error) {
-	ts, err := workspace.Threads(p.Name)
+	ts, err := workspace.Sessions(p.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +385,7 @@ func (h *Server) SetLocal(name, option, value string) error {
 	case "coordinator":
 		p.Coordinator, who = agentName, "The coordinator runs"
 	case "sessions":
-		p.Threads, who = agentName, "Sessions run"
+		p.Sessions, who = agentName, "Sessions run"
 	default:
 		return fmt.Errorf("no option %q; the options are coordinator, sessions, reopen_compact, auto_compact and textwidth", option)
 	}
@@ -420,7 +420,7 @@ func (h *Server) Workspaces() []model.WorkspaceView {
 }
 
 // Threads lists a workspace's threads: the coordinator first, then by age.
-func (h *Server) Threads(workspaceName string) ([]model.SessionView, error) {
+func (h *Server) Sessions(workspaceName string) ([]model.SessionView, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, err := h.workspace(workspaceName)
@@ -431,25 +431,25 @@ func (h *Server) Threads(workspaceName string) ([]model.SessionView, error) {
 }
 
 // Events returns the last n transcript events of a thread.
-func (h *Server) Events(workspaceName, threadName string, n int) ([]model.Event, error) {
+func (h *Server) Events(workspaceName, sessionName string, n int) ([]model.Event, error) {
 	h.mu.Lock()
-	_, _, err := h.lookup(workspaceName, threadName)
+	_, _, err := h.lookup(workspaceName, sessionName)
 	h.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	return workspace.Events(workspaceName, threadName, n)
+	return workspace.Events(workspaceName, sessionName, n)
 }
 
 // Tool reads what one tool call of a thread returned.
-func (h *Server) Tool(workspaceName, threadName, id string) (model.ToolResult, error) {
+func (h *Server) Tool(workspaceName, sessionName, id string) (model.ToolResult, error) {
 	h.mu.Lock()
-	_, _, err := h.lookup(workspaceName, threadName)
+	_, _, err := h.lookup(workspaceName, sessionName)
 	h.mu.Unlock()
 	if err != nil {
 		return model.ToolResult{}, err
 	}
-	r, err := workspace.Tool(workspaceName, threadName, id)
+	r, err := workspace.Tool(workspaceName, sessionName, id)
 	if errors.Is(err, os.ErrNotExist) {
 		return r, fmt.Errorf("no result kept for tool call %s", id)
 	}
@@ -460,21 +460,21 @@ func (h *Server) Tool(workspaceName, threadName, id string) (model.ToolResult, e
 // are the ones the thread's last turn reported; before its first turn, those
 // of another thread. In a folder with too many
 // files to send, Files are only those whose path holds query.
-func (h *Server) Completions(workspaceName, threadName, query string) (model.Completions, error) {
+func (h *Server) Completions(workspaceName, sessionName, query string) (model.Completions, error) {
 	h.mu.Lock()
-	ws, th, err := h.lookup(workspaceName, threadName)
+	ws, th, err := h.lookup(workspaceName, sessionName)
 	if err != nil {
 		h.mu.Unlock()
 		return model.Completions{}, err
 	}
-	c := model.Completions{Commands: th.t.Commands, Threads: []string{}}
+	c := model.Completions{Commands: th.t.Commands, Sessions: []string{}}
 	loc := th.t.Location
 	if len(c.Commands) == 0 {
 		c.Commands = h.commandsNear(loc)
 	}
 	for _, v := range h.views(ws) {
-		if v.Name != threadName {
-			c.Threads = append(c.Threads, v.Name)
+		if v.Name != sessionName {
+			c.Sessions = append(c.Sessions, v.Name)
 		}
 	}
 	h.mu.Unlock()
@@ -583,7 +583,7 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 		return fmt.Errorf("the project folder %q is gone", ws.p.Pin)
 	}
 	l := model.Location{Dir: ws.p.Pin}
-	th, err := h.addThread(ws, name, model.RoleSession, l)
+	th, err := h.addSession(ws, name, model.RoleSession, l)
 	if err != nil {
 		return err
 	}
@@ -595,7 +595,7 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 	return nil
 }
 
-func (h *Server) addThread(ws *space, name string, role model.Role, l model.Location) (*thread, error) {
+func (h *Server) addSession(ws *space, name string, role model.Role, l model.Location) (*thread, error) {
 	now := time.Now().UTC()
 	t := &workspace.Thread{
 		Name:         name,
@@ -1965,7 +1965,7 @@ func (h *Server) readBranch(ws *space, th *thread) {
 func (h *Server) agentOf(ws *space, t *workspace.Thread) string {
 	names := []string{ws.p.Coordinator, h.cfg.Coordinator}
 	if t.Role != model.RoleCoordinator {
-		names = []string{ws.p.Threads, h.cfg.Threads, ws.p.Coordinator, h.cfg.Coordinator}
+		names = []string{ws.p.Sessions, h.cfg.Sessions, ws.p.Coordinator, h.cfg.Coordinator}
 	}
 	for _, n := range names {
 		if _, ok := h.cfg.Agents[n]; ok {
@@ -1977,9 +1977,9 @@ func (h *Server) agentOf(ws *space, t *workspace.Thread) string {
 
 // Choices are what /model and /effort of a thread take. The agent may ask
 // its CLI for the models, so this runs outside the lock.
-func (h *Server) Choices(workspaceName, threadName string) (model.Choices, error) {
+func (h *Server) Choices(workspaceName, sessionName string) (model.Choices, error) {
 	h.mu.Lock()
-	ws, th, err := h.lookup(workspaceName, threadName)
+	ws, th, err := h.lookup(workspaceName, sessionName)
 	if err != nil {
 		h.mu.Unlock()
 		return model.Choices{}, err

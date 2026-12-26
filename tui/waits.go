@@ -72,7 +72,7 @@ func (a *App) nextWait(n int) {
 func (a *App) jumpWait(i int) {
 	w := a.waits[i]
 	a.waitAt = waitKey(w)
-	a.goThread(w.Workspace, w.Thread)
+	a.goSession(w.Workspace, w.Thread)
 	if a.cur.Buf.Kind != KindChat || a.cur.Buf.Thread != w.Thread {
 		return
 	}
@@ -132,7 +132,7 @@ func (a *App) waitItems() []pickItem {
 				if i := a.waitIndex(key); i >= 0 {
 					a.jumpWait(i)
 				} else {
-					a.goThread(w.Workspace, w.Thread)
+					a.goSession(w.Workspace, w.Thread)
 				}
 			},
 		})

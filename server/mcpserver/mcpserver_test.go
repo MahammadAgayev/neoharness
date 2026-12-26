@@ -65,7 +65,7 @@ func setup(t *testing.T) (*server.Server, *httptest.Server) {
 
 func token(t *testing.T, name string) string {
 	t.Helper()
-	ths, _ := workspace.Threads("demo")
+	ths, _ := workspace.Sessions("demo")
 	for _, th := range ths {
 		if th.Name == name {
 			return th.Token
@@ -186,7 +186,7 @@ func TestPermissionPromptRoundTrip(t *testing.T) {
 	go func() {
 		deadline := time.Now().Add(3 * time.Second)
 		for time.Now().Before(deadline) {
-			vs, _ := h.Threads("demo")
+			vs, _ := h.Sessions("demo")
 			if vs[0].Permission != nil {
 				_ = h.Answer("demo", model.Coordinator, vs[0].Permission.ID, model.Allow, "")
 				return
@@ -220,7 +220,7 @@ func TestHarnessToolsNeverAsk(t *testing.T) {
 	if !strings.Contains(out, `"behavior":"allow"`) {
 		t.Fatalf("the server's own tools must be allowed without asking: %s", out)
 	}
-	if vs, _ := h.Threads("demo"); vs[0].Permission != nil {
+	if vs, _ := h.Sessions("demo"); vs[0].Permission != nil {
 		t.Fatal("no permission request should be left pending")
 	}
 }
@@ -371,7 +371,7 @@ func TestEverySessionRecaps(t *testing.T) {
 		if _, isErr := call(t, connect(t, srv, token(t, n)), "recap", map[string]any{"text": "Done; review next."}); isErr {
 			t.Fatalf("%s cannot recap", n)
 		}
-		vs, _ := h.Threads("demo")
+		vs, _ := h.Sessions("demo")
 		i := slices.IndexFunc(vs, func(v model.SessionView) bool { return v.Name == n })
 		if vs[i].Recap != "Done; review next." {
 			t.Fatalf("%s recap = %q", n, vs[i].Recap)

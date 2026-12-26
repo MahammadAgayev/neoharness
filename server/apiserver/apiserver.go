@@ -96,7 +96,7 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 		reply(w, m, err)
 	})
 	mux.HandleFunc("GET /workspaces/{p}/threads", func(w http.ResponseWriter, r *http.Request) {
-		vs, err := h.Threads(r.PathValue("p"))
+		vs, err := h.Sessions(r.PathValue("p"))
 		reply(w, vs, err)
 	})
 	mux.HandleFunc("POST /workspaces/{p}/threads", func(w http.ResponseWriter, r *http.Request) {

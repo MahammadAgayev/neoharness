@@ -237,10 +237,10 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"za":         func(int) { a.toggleFold(w()) },
 		"]m":         func(n int) { a.nextMsg(w(), max(n, 1)) },
 		"[m":         func(n int) { a.nextMsg(w(), -max(n, 1)) },
-		"]b":         func(n int) { a.cycleThread(max(n, 1)) },
+		"]b":         func(n int) { a.cycleSession(max(n, 1)) },
 		"]q":         func(n int) { a.nextWait(max(n, 1)) },
 		"[q":         func(n int) { a.nextWait(-max(n, 1)) },
-		"[b":         func(n int) { a.cycleThread(-max(n, 1)) },
+		"[b":         func(n int) { a.cycleSession(-max(n, 1)) },
 		"<C-^>":      func(int) { a.alternate() },
 		"<C-o>":      func(int) { a.jumpBack() },
 		"]c":         func(n int) { a.diffJump(max(n, 1)) },
@@ -305,7 +305,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"@":          func(n int) { a.macroKey, a.macroN = "@", n },
 		// Actions with no ex command, for maps in defaults.lua and init.lua.
 		"<Plug>(neoharness-grep)":        func(int) { a.pickGrep() },
-		"<Plug>(neoharness-sessions)":    func(int) { a.pickThreads() },
+		"<Plug>(neoharness-sessions)":    func(int) { a.pickSessions() },
 		"<Plug>(neoharness-waits)":       func(int) { a.openWaits() },
 		"<Plug>(neoharness-yank)":        func(int) { a.yank() },
 		"<Plug>(neoharness-coordinator)": func(int) { a.goCoordinator() },
@@ -830,7 +830,7 @@ func (a *App) goCoordinator() {
 		// The view arrives over the update stream, as for :open.
 		a.threads[model.Coordinator] = model.SessionView{Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}
 		a.order = append(a.order, model.Coordinator)
-		a.renderThreads()
+		a.renderSessions()
 	}
 	if w := a.windowOf(model.Coordinator); w != nil {
 		a.cur = w
@@ -1090,8 +1090,8 @@ func (a *App) jumpBack() {
 }
 
 // cycleThread shows the next or previous thread in the current window.
-func (a *App) cycleThread(d int) {
-	names := a.allThreads()
+func (a *App) cycleSession(d int) {
+	names := a.allSessions()
 	if len(names) == 0 || a.workspace == "" {
 		return
 	}
@@ -1133,9 +1133,9 @@ func (a *App) enter() {
 		case "":
 		case resolvedRow:
 			a.showResolved = !a.showResolved
-			a.renderThreads()
+			a.renderSessions()
 		default:
-			a.showThread(l.Item)
+			a.showSession(l.Item)
 		}
 	default:
 		if l.Item == todoRow {
@@ -1178,7 +1178,7 @@ func (a *App) splitFromList(vert bool) {
 	switch {
 	case l.Item == "" || l.Item == resolvedRow:
 	default:
-		a.splitThread(l.Item, vert)
+		a.splitSession(l.Item, vert)
 	}
 }
 

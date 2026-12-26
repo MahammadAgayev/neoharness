@@ -64,8 +64,8 @@ func (f *fakeClient) SetLocal(name, option, agent string) error {
 	f.locals = append(f.locals, name+":"+option+"="+agent)
 	return nil
 }
-func (f *fakeClient) Threads(p string) ([]model.SessionView, error) { return f.threads[p], nil }
-func (f *fakeClient) Artifacts(p string) ([]model.Artifact, error)  { return slices.Clone(f.arts), nil }
+func (f *fakeClient) Sessions(p string) ([]model.SessionView, error) { return f.threads[p], nil }
+func (f *fakeClient) Artifacts(p string) ([]model.Artifact, error)   { return slices.Clone(f.arts), nil }
 func (f *fakeClient) Artifact(p, name string) (model.Artifact, string, error) {
 	for _, a := range f.arts {
 		if a.Name == name {
@@ -115,7 +115,7 @@ func (f *fakeClient) Completions(p, t, query string) (model.Completions, error) 
 	return model.Completions{
 		Commands: []string{"simplify", "code-review", "dev:pr-create"},
 		Files:    []string{"main.go", "internal/auth/auth.go", "go.mod"},
-		Threads:  []string{"auth-refactor", "api-tests"},
+		Sessions: []string{"auth-refactor", "api-tests"},
 	}, nil
 }
 func (f *fakeClient) Send(p, t, text string, images ...[]byte) error {
@@ -1127,7 +1127,7 @@ func TestSessionsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 	h.press("<Space>", "s")
 	rows := func() []string {
 		var out []string
-		for _, l := range h.a.threadsBuf.Lines(80, h.a.th, 0) {
+		for _, l := range h.a.sessionsBuf.Lines(80, h.a.th, 0) {
 			if f := strings.Fields(l.Text()); len(f) > 0 {
 				out = append(out, strings.Join(f, " "))
 			}
@@ -3368,7 +3368,7 @@ func TestSessionPickerShowsState(t *testing.T) {
 	v.State, v.Waiting = model.StateWaiting, "Which branch?"
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	details := map[string]string{}
-	for _, it := range h.a.threadItems() {
+	for _, it := range h.a.sessionItems() {
 		details[it.label] = it.detail
 	}
 	if d := details["api-tests"]; !strings.HasPrefix(d, "waiting · question") || strings.Contains(d, "Which branch") {
@@ -3396,7 +3396,7 @@ func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	if row, w := h.rowOf("○ idle  wakes at "+at), h.a.cur.rect; row != w.Y+w.H-1 {
 		t.Fatalf("the wake time should be in the status line, row %d", row)
 	}
-	for _, it := range h.a.threadItems() {
+	for _, it := range h.a.sessionItems() {
 		if it.label == "api-tests" && it.detail != "idle · wakes at "+at {
 			t.Errorf("picker: %q", it.detail)
 		}

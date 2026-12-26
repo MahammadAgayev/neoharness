@@ -162,15 +162,15 @@ func (a *App) closePicker() {
 	a.mode = modeNormal
 }
 
-func (a *App) threadItems() []pickItem {
+func (a *App) sessionItems() []pickItem {
 	var items []pickItem
-	for _, n := range a.allThreads() {
+	for _, n := range a.allSessions() {
 		v, ok := a.threads[n]
 		// A resolved session only fills the list; :reopen brings it back.
 		if !ok || v.State == model.StateResolved {
 			continue
 		}
-		it := a.threadItem(v)
+		it := a.sessionItem(v)
 		it.label = n
 		items = append(items, it)
 	}
@@ -178,24 +178,24 @@ func (a *App) threadItems() []pickItem {
 }
 
 // goThread shows a thread of the project.
-func (a *App) goThread(workspace, thread string) {
+func (a *App) goSession(workspace, thread string) {
 	if workspace == a.workspace {
-		a.showThread(thread)
+		a.showSession(thread)
 	}
 }
 
-func (a *App) threadItem(v model.SessionView) pickItem {
+func (a *App) sessionItem(v model.SessionView) pickItem {
 	name := v.Name
 	return pickItem{
 		glyph:  Span{stateGlyph(v.State), a.th.state(v.State)},
-		detail: a.threadDetail(v),
-		run:    func() { a.showThread(name) },
-		split:  func(vert bool) { a.splitThread(name, vert) },
+		detail: a.sessionDetail(v),
+		run:    func() { a.showSession(name) },
+		split:  func(vert bool) { a.splitSession(name, vert) },
 		thread: name,
 	}
 }
 
-func (a *App) threadDetail(v model.SessionView) string {
+func (a *App) sessionDetail(v model.SessionView) string {
 	detail := viewLabel(v)
 	switch {
 	case v.Permission != nil:
@@ -246,21 +246,21 @@ func (a *App) pickArtifacts() {
 }
 
 // pickThreads picks an open thread of the project.
-func (a *App) pickThreads() {
+func (a *App) pickSessions() {
 	if a.workspace == "" {
 		a.notify(noProject, a.th.Fg3)
 		return
 	}
-	items := a.threadItems()
+	items := a.sessionItems()
 	a.openPicker("sessions", func(q string) []pickItem { return fuzzy(items, q) })
 }
 
 func (a *App) pickBuffers() {
 	var items []pickItem
 	if a.workspace != "" {
-		items = append(a.threadItems(), a.artifactItems()...)
-		if a.threadsBuf != nil {
-			b := a.threadsBuf
+		items = append(a.sessionItems(), a.artifactItems()...)
+		if a.sessionsBuf != nil {
+			b := a.sessionsBuf
 			items = append(items, pickItem{glyph: Span{"≡", a.th.Fg3}, label: "sessions", detail: b.Name, run: func() { a.showBuf(a.cur, b) },
 				split: func(vert bool) { a.splitCur(vert, b) }})
 		}
@@ -286,7 +286,7 @@ func (a *App) pickGrep() {
 		}
 		fold := strings.ToLower(q) == q
 		var items []pickItem
-		for _, n := range a.allThreads() {
+		for _, n := range a.allSessions() {
 			b := a.chat(n)
 			w := 80
 			if b.linesW > 0 {
@@ -316,12 +316,12 @@ func (a *App) pickGrep() {
 					label:  n,
 					detail: detail,
 					run: func() {
-						a.showThread(name)
+						a.showSession(name)
 						a.moveTo(a.cur, line)
 						a.cur.Follow = false
 					},
 					split: func(vert bool) {
-						a.splitThread(name, vert)
+						a.splitSession(name, vert)
 						a.moveTo(a.cur, line)
 						a.cur.Follow = false
 					},

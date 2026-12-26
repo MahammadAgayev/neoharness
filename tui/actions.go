@@ -41,7 +41,7 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 	case "ui.sessions_all":
 		return a.showAllSessions, true
 	case "ui.pick_session":
-		return need(a.pickThreads), true
+		return need(a.pickSessions), true
 	case "ui.waits":
 		return a.openWaits, true
 	case "ui.grep":

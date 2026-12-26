@@ -56,7 +56,7 @@ func (a *App) draw() {
 	// Which threads are on screen changes with every window command, so the
 	// list is redrawn here rather than after each of them. Its rows fit the
 	// width the layout gives.
-	a.renderThreads()
+	a.renderSessions()
 	a.bindDiff()
 	for _, w := range a.root.windows() {
 		a.drawWindow(w, w == a.cur)

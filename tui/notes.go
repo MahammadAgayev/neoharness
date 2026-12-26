@@ -142,7 +142,7 @@ func (a *App) sendNotes(name string) {
 	}
 	g := b.git
 	to := a.sendTo(g, name)
-	if !a.knownThread(to) {
+	if !a.knownSession(to) {
 		a.notify("no session "+to, a.th.Alert)
 		return
 	}

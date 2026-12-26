@@ -240,7 +240,7 @@ func (c *Client) MergeArtifact(workspace, name, text, baseText string, base int)
 	return m, err
 }
 
-func (c *Client) Threads(workspace string) ([]model.SessionView, error) {
+func (c *Client) Sessions(workspace string) ([]model.SessionView, error) {
 	var out []model.SessionView
 	return out, c.do("GET", "/workspaces/"+esc(workspace)+"/threads", nil, &out)
 }

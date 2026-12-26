@@ -126,7 +126,7 @@ func cmdEvents(args []string) error {
 		return err
 	}
 	for _, w := range ws {
-		if vs, err := c.Threads(w.Name); err == nil {
+		if vs, err := c.Sessions(w.Name); err == nil {
 			tr.Seed(w.Name, vs)
 		}
 	}

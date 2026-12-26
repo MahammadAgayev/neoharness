@@ -35,7 +35,7 @@ type Workspace struct {
 	// Coordinator and Threads are agents :setlocal chose for the roles here;
 	// empty runs the config's.
 	Coordinator string `json:"coordinator,omitempty"`
-	Threads     string `json:"threads,omitempty"`
+	Sessions    string `json:"threads,omitempty"`
 	// ReopenCompact is the :setlocal reopen_compact here; empty is the
 	// config's.
 	ReopenCompact string `json:"reopenCompact,omitempty"`
@@ -401,7 +401,7 @@ func List() ([]Workspace, error) {
 }
 
 // Threads loads every thread of a workspace.
-func Threads(workspace string) ([]*Thread, error) {
+func Sessions(workspace string) ([]*Thread, error) {
 	entries, err := os.ReadDir(filepath.Join(Dir(workspace), "threads"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil

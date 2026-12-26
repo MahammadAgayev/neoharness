@@ -32,7 +32,7 @@ func (f *fakeHub) saw() string {
 	return strings.Join(f.calls, "; ")
 }
 func (f *fakeHub) Workspaces() []model.WorkspaceView { return []model.WorkspaceView{{Name: "demo"}} }
-func (f *fakeHub) Threads(p string) ([]model.SessionView, error) {
+func (f *fakeHub) Sessions(p string) ([]model.SessionView, error) {
 	return f.threads, nil
 }
 func (f *fakeHub) OpenSession(p, by, name, brief string) error {

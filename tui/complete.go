@@ -62,7 +62,7 @@ func (a *App) updateMenu() {
 			a.fetchCompletions(a.cur.Buf, q)
 		}
 		// Threads first: fuzzy keeps this order between equal scores.
-		for _, s := range c.Threads {
+		for _, s := range c.Sessions {
 			items = append(items, pickItem{glyph: Span{"#", a.th.Accent}, label: s})
 		}
 		for _, s := range c.Files {
