@@ -206,9 +206,11 @@ of its reply and goes idle; that does not count as waiting.
 In a Rex tab, neoharness also tells Rex the state of the project
 ([program status](https://www.superlogical.com/rex/docs/build/program-status),
 `app=neoharness`): `blocked` while a permission waits, `error` while only a
-failure does, `working` while a session runs, else `idle`. Rex shows it on tabs
-you are not looking at. Rex has no logo for neoharness, so the mark is the
-generic one.
+failure does, and `working` while a session runs. If a turn finished while
+the tab was out of focus, neoharness reports `done` once no session is
+running or waiting. The message names the session and can include a short
+reply preview. Focus the tab again to clear `done`. Rex controls the indicator
+and system notification in **Settings → Notifications → Program Activity**.
 
 - `]q` and `[q`, or `:cn` and `:cp`, go to the next or previous one, oldest
   first, and open its session at its card. `<C-o>` goes back.

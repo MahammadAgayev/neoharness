@@ -8,18 +8,16 @@ import (
 	"unicode"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/oneline"
 )
 
-// In a Rex tab the TUI tells Rex what this project needs, through Rex's
-// program status escape code (OSC 7501), so a tab out of focus shows a
-// spinner or a waiting mark. The sessions run under the server, so no agent
-// writes this; the TUI does, from the same counts as the command line.
+// The sessions run under the server, so the TUI reports their state to Rex
+// with OSC 7501. A tab out of focus can show work, waits or unread results.
 
 // inRex says the TUI runs in a Rex tab.
 func inRex() bool { return os.Getenv("TERM_PROGRAM") == "rex" }
 
-// rexStatus is the report for the project: blocked while a permission waits,
-// error while only a failure does, working while a session runs, else idle.
+// rexStatus gives waits and running turns priority over unread completions.
 func (a *App) rexStatus() string {
 	state, kind, msg := "idle", "", ""
 	permits, fails := 0, 0
@@ -31,7 +29,7 @@ func (a *App) rexStatus() string {
 			fails++
 		}
 		if first == "" {
-			first = w.Session + ": " + flatten(strings.Map(noControl, w.Text))
+			first = w.Session + ": " + w.Text
 		}
 	}
 	running := 0
@@ -47,6 +45,8 @@ func (a *App) rexStatus() string {
 		state = "error"
 	case running > 0:
 		state = "working"
+	case a.rexDone > 0:
+		state, msg = "done", a.rexCompletion()
 	}
 	if n := permits + fails; n > 1 {
 		msg = fmt.Sprintf("%d wait: %s", n, first)
@@ -59,9 +59,22 @@ func (a *App) rexStatus() string {
 	}
 	s += ":app=neoharness"
 	if msg != "" {
+		msg = flatten(strings.Map(noControl, msg))
 		s += ":msg=" + base64.StdEncoding.EncodeToString([]byte(truncate(msg, 120)))
 	}
 	return "\x1b]7501;" + s + "\x1b\\"
+}
+
+func (a *App) rexCompletion() string {
+	name := a.rexDoneSession
+	if a.rexDone > 1 {
+		return fmt.Sprintf("%d turns finished · latest: %s", a.rexDone, name)
+	}
+	reply := oneline.First(a.sessions[name].Reply)
+	if reply == "" || strings.EqualFold(strings.TrimSuffix(reply, "."), "done") {
+		return name + " finished"
+	}
+	return name + ": " + reply
 }
 
 // sendRexStatus writes the report when it changes.

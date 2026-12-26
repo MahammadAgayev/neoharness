@@ -213,6 +213,9 @@ type App struct {
 	// the report written last (rexstatus.go).
 	rexOut  func([]byte)
 	rexSent string
+	// Unread completions in the current workspace, and the newest session.
+	rexDone        int
+	rexDoneSession string
 	// replacing is set by r: the next key replaces replaceN runes.
 	replacing bool
 	// finding is f F t T, after an operator if one came first: the next key
@@ -597,6 +600,10 @@ func (a *App) apply(u model.Update) {
 			return
 		}
 		a.chat(u.Session).AddEvent(*u.Event)
+		if a.rexOut != nil && !a.blurAt.IsZero() && u.Event.Kind == model.EventTurnEnd && u.Event.Parent == "" {
+			a.rexDone++
+			a.rexDoneSession = u.Session
+		}
 		switch {
 		case u.Event.Parent != "":
 			a.refreshSubagent(u.Session, u.Event.Parent)
@@ -749,6 +756,9 @@ func (a *App) chat(session string) *Buffer {
 
 // enterWorkspace opens a project: one window, on the session that moved last.
 func (a *App) enterWorkspace(name string) {
+	if a.workspace != name {
+		a.rexDone, a.rexDoneSession = 0, ""
+	}
 	a.workspace = name
 	a.sessionsBuf = newBuffer("neoharness://"+name+"/sessions", KindSessions)
 	a.bufs[a.sessionsBuf.Name] = a.sessionsBuf
@@ -1413,6 +1423,7 @@ func (a *App) focus(in bool) {
 		a.cameBack()
 	}
 	// The person is here now; their next key is not a second return.
+	a.rexDone, a.rexDoneSession = 0, ""
 	a.blurAt, a.lastKey = time.Time{}, a.now()
 	// They may have changed files in another program.
 	a.liveRefresh()
