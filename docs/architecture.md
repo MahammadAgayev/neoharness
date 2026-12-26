@@ -103,6 +103,13 @@ UUID.
   to read its result. That turn shows and ends as any other, and the
   process is not ended for idleness while work runs. A message goes in at
   once, as claude takes one while its work runs.
+- A subagent's messages carry `parent_tool_use_id`, the call that started
+  it. The adapter gives their events that `Parent`, so the subagent's text,
+  tool calls and context are not the session's. Its `task_*` records become
+  `subagent` events: name, brief, what it does now, tool count, state and
+  report. They go into the transcript, and the latest one per subagent
+  stands. While the server reads a session for its background work, only
+  the agent's own records start a turn.
 - From each turn the adapter reads the slash commands, the model, the
   context size and the cost. The status line shows the model and the
   context; the cost shows only in the cost view.

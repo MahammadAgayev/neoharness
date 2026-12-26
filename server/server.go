@@ -160,6 +160,9 @@ type thread struct {
 	// which background counts the tasks. cancel stops the wait.
 	following  bool
 	background int
+	// subagents are the subagents that run now, by the tool call that
+	// started them.
+	subagents map[string]bool
 	// interrupted marks a turn that SendNow or Stop stopped; dropped says
 	// Stop did, so the messages of the turn do not go again.
 	interrupted, dropped bool
@@ -1721,6 +1724,10 @@ func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.R
 	if err == nil {
 		th.background = res.Background
 	}
+	if th.background == 0 {
+		// The process ends, and with it any subagent that did not say so.
+		th.subagents = nil
+	}
 	if h.ctx.Err() == nil && th.background > 0 && !t.Resolved {
 		h.follow(ws, th)
 	}
@@ -1753,7 +1760,9 @@ func (h *Server) follow(ws *space, th *thread) {
 	}
 	req.OnEvent = func(e agent.Event) {
 		h.mu.Lock()
-		if e.Kind != agent.KindBackground && th.following {
+		// The agent's own records start a turn; its subagents' do not, as
+		// they go on with the work the last turn started.
+		if e.Kind != agent.KindBackground && e.Kind != agent.KindSubagent && e.Parent == "" && th.following {
 			th.following = false
 			th.busy = true
 			th.started, th.interrupted, th.dropped, th.recapped, th.todoTurn = false, false, false, false, false
@@ -1780,7 +1789,7 @@ func (h *Server) follow(ws *space, th *thread) {
 			return
 		}
 		defer h.mu.Unlock()
-		th.following, th.cancel, th.background = false, nil, 0
+		th.following, th.cancel, th.background, th.subagents = false, nil, 0, nil
 		h.changed(ws, th)
 		if h.ctx.Err() == nil {
 			h.kick(ws, th)
@@ -1801,9 +1810,9 @@ func (h *Server) onAgentEvent(ws *space, th *thread, e agent.Event) {
 	}
 	switch e.Kind {
 	case agent.KindToolStart:
-		h.event(ws, th, model.Event{Kind: model.EventTool, Tool: e.Tool, Detail: e.Detail, ID: e.ID})
+		h.event(ws, th, model.Event{Kind: model.EventTool, Tool: e.Tool, Detail: e.Detail, ID: e.ID, Parent: e.Parent})
 	case agent.KindToolFailed:
-		h.event(ws, th, model.Event{Kind: model.EventTool, ID: e.ID, Exit: 1, Text: e.Text})
+		h.event(ws, th, model.Event{Kind: model.EventTool, ID: e.ID, Parent: e.Parent, Exit: 1, Text: e.Text})
 	case agent.KindToolDone:
 		if th.deleted || e.ID == "" {
 			break
@@ -1813,7 +1822,7 @@ func (h *Server) onAgentEvent(ws *space, th *thread, e agent.Event) {
 			r.Hunks = append(r.Hunks, model.Hunk{OldStart: hk.OldStart, OldLines: hk.OldLines, NewStart: hk.NewStart, NewLines: hk.NewLines, Lines: hk.Lines})
 		}
 		_ = workspace.SaveTool(ws.p.Name, th.t.Name, r)
-		done := model.Event{Kind: model.EventToolDone, ID: e.ID}
+		done := model.Event{Kind: model.EventToolDone, ID: e.ID, Parent: e.Parent}
 		if e.Output != "" {
 			done.Rows = strings.Count(strings.TrimSuffix(e.Output, "\n"), "\n") + 1
 		}
@@ -1845,8 +1854,29 @@ func (h *Server) onAgentEvent(ws *space, th *thread, e agent.Event) {
 	case agent.KindTextDelta:
 		h.streamText(ws, th, e.Text)
 	case agent.KindAssistantText:
+		if e.Parent != "" {
+			h.event(ws, th, model.Event{Kind: model.EventText, Text: e.Text, Parent: e.Parent})
+			break
+		}
 		h.endStream(ws, th, false)
 		h.event(ws, th, model.Event{Kind: model.EventText, Text: e.Text})
+	case agent.KindSubagent:
+		if e.Subagent == nil || e.ID == "" {
+			break
+		}
+		sa := e.Subagent
+		if sa.State == agent.SubagentRunning {
+			if th.subagents == nil {
+				th.subagents = map[string]bool{}
+			}
+			th.subagents[e.ID] = true
+		} else {
+			delete(th.subagents, e.ID)
+		}
+		h.event(ws, th, model.Event{Kind: model.EventSubagent, ID: e.ID, Subagent: &model.Subagent{
+			Name: sa.Name, Type: sa.Type, Prompt: sa.Prompt, Doing: sa.Doing, State: sa.State, Summary: sa.Summary,
+			Tools: sa.Tools, Background: sa.Background, Started: sa.Started, Ended: sa.Ended}})
+		h.changed(ws, th)
 	case agent.KindError:
 		h.event(ws, th, model.Event{Kind: model.EventError, Text: e.Text})
 	}
@@ -2220,6 +2250,7 @@ func (h *Server) view(ws *space, th *thread) model.ThreadView {
 		State:         th.state,
 		Queued:        len(t.Queue),
 		Background:    th.background,
+		Subagents:     len(th.subagents),
 		Pending:       unshown(t.Queue),
 		Reply:         t.Reply,
 		Recap:         t.Recap,

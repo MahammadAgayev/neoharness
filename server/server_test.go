@@ -447,7 +447,9 @@ func TestTheNextTurnResumesTheConversationTheAgentNamed(t *testing.T) {
 	}
 	pinned(t, h, "demo")
 	_ = h.Send("demo", model.User, model.Coordinator, "one")
-	eventually(t, "the first turn", func() bool { return view(t, h, "demo", model.Coordinator).State == model.StateIdle && len(f.requests()) == 1 })
+	eventually(t, "the first turn", func() bool {
+		return view(t, h, "demo", model.Coordinator).State == model.StateIdle && len(f.requests()) == 1
+	})
 	_ = h.Send("demo", model.User, model.Coordinator, "two")
 	eventually(t, "the second turn", func() bool { return len(f.requests()) == 2 })
 	if r := f.requests()[1]; r.Conversation != "ses_1" || !r.Resume {
@@ -2705,4 +2707,71 @@ func TestTheEndOfBackgroundWorkIsNotIdle(t *testing.T) {
 	}
 	close(turn)
 	stateIs(t, h, "demo", "api", model.StateIdle)
+}
+
+// TestASubagentsWorkIsItsOwn: a background subagent's progress and messages
+// do not start a turn of its session, they keep their parent in the
+// transcript, and the view counts the subagent while it runs.
+func TestASubagentsWorkIsItsOwn(t *testing.T) {
+	progressed, done := make(chan struct{}), make(chan struct{})
+	sub := func(state, doing string) agent.Event {
+		return agent.Event{Kind: agent.KindSubagent, ID: "a1", Subagent: &agent.Subagent{Name: "read the queue", State: state, Doing: doing, Background: true}}
+	}
+	f := &fake{}
+	f.script = func(ctx context.Context, req agent.Request) agent.Result {
+		if !req.Follow {
+			req.OnEvent(agent.Event{Kind: agent.KindToolStart, Tool: "Agent", ID: "a1", Detail: "read the queue"})
+			req.OnEvent(sub(agent.SubagentRunning, ""))
+			req.OnEvent(agent.Event{Kind: agent.KindBackground, Background: 1})
+			req.OnEvent(agent.Event{Kind: agent.KindAssistantText, Text: "started"})
+			return agent.Result{Text: "started", Tools: 1, Background: 1}
+		}
+		req.OnEvent(agent.Event{Kind: agent.KindToolStart, Tool: "Read", ID: "r1", Parent: "a1", Detail: "queue.go"})
+		req.OnEvent(agent.Event{Kind: agent.KindAssistantText, Parent: "a1", Text: "the queue is a slice"})
+		req.OnEvent(sub(agent.SubagentRunning, "Reading queue.go"))
+		close(progressed)
+		select {
+		case <-ctx.Done():
+			return agent.Result{Background: 1}
+		case <-done:
+		}
+		req.OnEvent(sub(agent.SubagentDone, ""))
+		req.OnEvent(agent.Event{Kind: agent.KindBackground, Background: 0})
+		req.OnEvent(agent.Event{Kind: agent.KindAssistantText, Text: "all done"})
+		return agent.Result{Text: "all done"}
+	}
+	h := newHub(t, f)
+	pinned(t, h, "demo")
+	if err := h.OpenThread("demo", model.Coordinator, "api", "read the queue"); err != nil {
+		t.Fatal(err)
+	}
+	<-progressed
+	stateIs(t, h, "demo", "api", model.StateBackground)
+	if v := view(t, h, "demo", "api"); v.Subagents != 1 {
+		t.Fatalf("view counts %d subagents, want 1", v.Subagents)
+	}
+	close(done)
+	stateIs(t, h, "demo", "api", model.StateIdle)
+	if v := view(t, h, "demo", "api"); v.Subagents != 0 || v.Reply != "all done" {
+		t.Fatalf("view %+v, want no subagent and the session's reply", v)
+	}
+	evs, _ := h.Events("demo", "api", 0)
+	var got []string
+	for _, e := range evs {
+		switch e.Kind {
+		case model.EventText, model.EventTool:
+			got = append(got, fmt.Sprintf("%s:%s%s:%s", e.Kind, e.Text, e.Detail, e.Parent))
+		case model.EventSubagent:
+			if e.Subagent == nil || e.ID != "a1" {
+				t.Fatalf("subagent event %+v", e)
+			}
+			got = append(got, "subagent:"+e.Subagent.State+":"+e.Subagent.Doing)
+		}
+	}
+	want := []string{"tool:read the queue:", "subagent:running:", "text:started:",
+		"tool:queue.go:a1", "text:the queue is a slice:a1", "subagent:running:Reading queue.go",
+		"subagent:done:", "text:all done:"}
+	if !slices.Equal(got, want) {
+		t.Errorf("events\n%v\nwant\n%v", got, want)
+	}
 }

@@ -116,7 +116,37 @@ const (
 	// Removed count the lines it changed, Rows the lines of its output. The
 	// result itself is read apart, so the transcript stays small.
 	EventToolDone EventKind = "tool done"
+	// EventSubagent is how a subagent the thread started stands now, by the
+	// ID of the tool call that started it. The latest one replaces the ones
+	// before it.
+	EventSubagent EventKind = "subagent"
 )
+
+// The states of a subagent.
+const (
+	SubagentRunning = "running"
+	SubagentDone    = "done"
+	SubagentFailed  = "failed"
+	SubagentStopped = "stopped"
+)
+
+// Subagent is a subagent's state, for EventSubagent.
+type Subagent struct {
+	// Name says what it was started for, Type what kind of subagent it
+	// is, and Prompt is the brief it was given.
+	Name   string `json:"name"`
+	Type   string `json:"type,omitempty"`
+	Prompt string `json:"prompt,omitempty"`
+	// Doing is what it does now, while it runs.
+	Doing string `json:"doing,omitempty"`
+	State string `json:"state"`
+	// Summary is its report, once it is done.
+	Summary    string    `json:"summary,omitempty"`
+	Tools      int       `json:"tools,omitempty"`
+	Background bool      `json:"background,omitempty"`
+	Started    time.Time `json:"started,omitzero"`
+	Ended      time.Time `json:"ended,omitzero"`
+}
 
 // Event is one transcript entry.
 type Event struct {
@@ -127,9 +157,12 @@ type Event struct {
 	Tool   string    `json:"tool,omitempty"`
 	Detail string    `json:"detail,omitempty"`
 	ID     string    `json:"id,omitempty"`
-	Tools  int       `json:"tools,omitempty"`
-	Tokens int       `json:"tokens,omitempty"`
-	Exit   int       `json:"exit,omitempty"`
+	// Parent is the tool call that started the subagent this event is of;
+	// empty for the thread's own events.
+	Parent string `json:"parent,omitempty"`
+	Tools  int    `json:"tools,omitempty"`
+	Tokens int    `json:"tokens,omitempty"`
+	Exit   int    `json:"exit,omitempty"`
 	// Background is how many background tasks a turn end left running.
 	Background int `json:"background,omitempty"`
 	// Version is an artifact's version.
@@ -141,6 +174,8 @@ type Event struct {
 	Added   int `json:"added,omitempty"`
 	Removed int `json:"removed,omitempty"`
 	Rows    int `json:"rows,omitempty"`
+	// Subagent is the state, for EventSubagent.
+	Subagent *Subagent `json:"subagent,omitempty"`
 }
 
 // ToolResult is what one tool call returned. It is kept apart from the
@@ -282,6 +317,8 @@ type ThreadView struct {
 	Queued    int      `json:"queued"`
 	// Background is how many tasks the agent runs in the background.
 	Background int `json:"background,omitempty"`
+	// Subagents is how many subagents run now, in the background or not.
+	Subagents int `json:"subagents,omitempty"`
 	// WakeAt is when the thread asked to be woken; zero is never.
 	WakeAt     time.Time   `json:"wakeAt,omitzero"`
 	Waiting    string      `json:"waiting,omitempty"`
