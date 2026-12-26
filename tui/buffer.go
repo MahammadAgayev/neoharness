@@ -64,6 +64,8 @@ const (
 	bKey
 	// bAgents is the subagents a turn started, a row each.
 	bAgents
+	// bTurnEnd closes a turn: when it ended and how long it ran.
+	bTurnEnd
 )
 
 // subRow is one subagent of a bAgents block, by the tool call that
@@ -172,6 +174,9 @@ type Buffer struct {
 	// todoPast says a message came after the list was done, so the folded
 	// line no longer shows.
 	todoPast bool
+	// turnFrom is when the running turn's first message came; zero between
+	// turns.
+	turnFrom time.Time
 	// recap is the recap the dock shows above the todo line; "" when closed.
 	recap string
 	// stream is the reply the session writes now, from the server's deltas; the
@@ -615,6 +620,9 @@ func (b *Buffer) AddEvent(e model.Event) {
 			b.setSubagent(e.ID, *e.Subagent)
 		}
 	case model.EventMessage:
+		if b.turnFrom.IsZero() {
+			b.turnFrom = e.At
+		}
 		b.endLive()
 		b.push(&block{kind: bMessage, from: e.From, text: e.Text})
 		b.todoPast = b.todoPast || todosDone(b.todos)
@@ -654,7 +662,10 @@ func (b *Buffer) AddEvent(e model.Event) {
 		// A question or permission card after the tool calls is the last
 		// block, so ending only the last one left the tools spinning.
 		b.settle(false)
+		b.push(&block{kind: bTurnEnd, text: turnEnd(b.turnFrom, e.At)})
+		b.turnFrom = time.Time{}
 	case model.EventError:
+		b.turnFrom = time.Time{}
 		b.settle(false)
 		b.push(&block{kind: bError, text: e.Text})
 	case model.EventPermission:
@@ -725,15 +736,23 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 	switch bl.kind {
 	case bMessage:
 		if bl.from == model.User {
-			// What you typed shows as you typed it: a * is a *.
-			bar := []Span{{"▎ ", th.Accent}}
+			// What you typed shows as you typed it: a * is a *. It sits on a
+			// band, so a turn's start is easy to find when you scroll back.
+			mark, pad := []Span{{"› ", th.Fg3}}, []Span{{"  ", th.Fg}}
 			var lines []Line
-			for _, l := range strings.Split(bl.text, "\n") {
-				rows := wrap([]Span{{l, th.Fg}}, w, bar, bar)
+			for i, l := range strings.Split(bl.text, "\n") {
+				first := pad
+				if i == 0 {
+					first = mark
+				}
+				rows := wrap([]Span{{l, th.Fg}}, w, first, pad)
 				if len(rows) == 0 {
-					rows = []Line{{Prefix: bar}}
+					rows = []Line{{Prefix: first}}
 				}
 				lines = append(lines, rows...)
+			}
+			for i := range lines {
+				lines[i].Tint = true
 			}
 			return lines
 		}
@@ -792,6 +811,8 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 		return append(lines, optionLines(bl.options, w, th, th.Fg3, bar)...)
 	case bProgress:
 		return wrap([]Span{{bl.text, th.Fg2}}, w, []Span{{"  ↳ ", th.Run}}, []Span{{"    ", th.Fg}})
+	case bTurnEnd:
+		return []Line{{Prefix: pad, Spans: []Span{{bl.text, th.Fg3}}}}
 	case bNote:
 		return wrap([]Span{{bl.text, th.Fg3.Italic(true)}}, w, []Span{{"  — ", th.Fg3}}, []Span{{"    ", th.Fg}})
 	case bNotice:
@@ -1093,4 +1114,29 @@ func optionLines(opts []string, w int, th *Theme, ink tcell.Style, prefix []Span
 		out = append(out, wrap(spans, w, prefix, append(clone(prefix), Span{"  ", th.Fg}))...)
 	}
 	return out
+}
+
+// turnEnd says when a turn ended and, when its start is known, how long it
+// ran: "done 4:33 PM · 1m 45s". A day other than today shows its date.
+func turnEnd(from, at time.Time) string {
+	if at.IsZero() {
+		return "done"
+	}
+	at = at.Local()
+	layout := "3:04 PM"
+	if y, m, d := at.Date(); y != time.Now().Year() || m != time.Now().Month() || d != time.Now().Day() {
+		layout = "Jan 2 3:04 PM"
+	}
+	text := "done " + at.Format(layout)
+	if from.IsZero() || !at.After(from) {
+		return text
+	}
+	took := at.Sub(from).Round(time.Second)
+	switch {
+	case took < time.Minute:
+		return fmt.Sprintf("%s · %ds", text, int(took.Seconds()))
+	case took < time.Hour:
+		return fmt.Sprintf("%s · %dm %ds", text, int(took.Minutes()), int(took.Seconds())%60)
+	}
+	return fmt.Sprintf("%s · %dh %dm", text, int(took.Hours()), int(took.Minutes())%60)
 }

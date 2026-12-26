@@ -3013,6 +3013,36 @@ func TestYourMessagesShowAsTyped(t *testing.T) {
 	}
 }
 
+// TestYourMessagesStandOnABand: each row of what you sent is tinted, so a
+// turn's start is easy to find when you scroll back; the reply is not.
+func TestYourMessagesStandOnABand(t *testing.T) {
+	b := newChat("demo", "api")
+	b.AddEvent(model.Event{Kind: model.EventMessage, From: model.User, Text: "first line\nsecond line"})
+	b.AddEvent(model.Event{Kind: model.EventText, Text: "the reply"})
+	for _, l := range b.Lines(80, newTheme(256), 0) {
+		text := strings.Join(texts([]Line{l}), "")
+		if strings.Contains(text, "line") != l.Tint {
+			t.Errorf("row %q: tint %v", text, l.Tint)
+		}
+	}
+}
+
+// TestATurnEndsWithItsTimeAndLength: a muted line closes each turn, so you
+// see when it ended and how long it ran, from the message that started it.
+func TestATurnEndsWithItsTimeAndLength(t *testing.T) {
+	start := time.Date(2026, 12, 26, 16, 32, 0, 0, time.Local)
+	b := newChat("demo", "api")
+	b.AddEvent(model.Event{At: start, Kind: model.EventMessage, From: model.User, Text: "go"})
+	b.AddEvent(model.Event{At: start.Add(10 * time.Second), Kind: model.EventMessage, From: model.User, Text: "and this"})
+	b.AddEvent(model.Event{At: start.Add(20 * time.Second), Kind: model.EventText, Text: "done"})
+	b.AddEvent(model.Event{At: start.Add(105 * time.Second), Kind: model.EventTurnEnd})
+	all := strings.Join(texts(b.Lines(80, newTheme(256), 0)), "\n")
+	want := "done " + start.Add(105*time.Second).Format("3:04 PM") + " · 1m 45s"
+	if !strings.HasSuffix(strings.TrimSpace(all), want) {
+		t.Fatalf("want the turn to end with %q:\n%s", want, all)
+	}
+}
+
 func TestChatKeepsLineBreaks(t *testing.T) {
 	b := newChat("demo", "api")
 	b.AddEvent(model.Event{Kind: model.EventText, Text: "line 1\nline 2\n\npara"})

@@ -52,7 +52,7 @@ func TestATurnWithNoChangeShowsNoCount(t *testing.T) {
 		model.Event{Kind: model.EventToolDone, ID: "tu2", Rows: 1},
 		model.Event{Kind: model.EventTurnEnd},
 	)
-	h.press("<Esc>", "G", "?▸ 1 tool call", "<CR>", "za")
+	h.press("<Esc>", "G", "?1 tool call", "<CR>", "za")
 	h.a.draw()
 	h.see("Bash  true  1 row")
 	if strings.Contains(h.screen(), "1 rows") {
