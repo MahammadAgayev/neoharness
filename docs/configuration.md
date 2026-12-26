@@ -107,9 +107,8 @@ require("neoharness.agents").setup({
 
 An agent has a name you choose. `kind` is the adapter that runs it; leave it
 out when the name is the kind. The kinds are `claude` and `opencode`. By default
-the coordinator runs `claude` with opus, and sessions run `opencode`, on
-opencode's own default model. `sessions = "claude"` in init.lua runs them on
-Claude.
+the coordinator and sessions run Claude Code with Opus. Set
+`sessions = "opencode"` to use OpenCode with its own default model.
 
 In a project, `:setlocal coordinator=<agent>` and `sessions=<agent>` choose
 other agents for it, from each session's next turn. `:setlocal sessions&`
@@ -132,7 +131,9 @@ require("neoharness").setup({ sessions = "oc" })
 
 - `command` is `opencode` by default; a wrapper works too. The agent adds
   `acp`.
-- Shell commands and file edits ask you, on the same card as Claude's, and
+- The built-in `opencode` agent has `permissions = "allow"`: shell commands
+  and edits run without a neoharness approval. Set `permissions = "ask"`
+  to use the same approval card as Claude. In that mode,
   `:always` makes the same rules. A read-only command runs without a card:
   one plain `ls`, `cat`, `head`, `tail`, `wc`, `rg`, `grep`, `pwd`, `which`,
   `stat`, `git status`, `git diff`, `git log`, `git show` or a `go vet` with

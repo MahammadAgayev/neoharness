@@ -20,7 +20,7 @@ require("neoharness").setup({
   textwidth = 0,                 -- the widest column of chats and artifacts; 0: the full width. :setlocal textwidth=<n> in a workspace
   todos = true,                  -- sessions keep a task list, shown above the prompt and in the sessions list; false: none
   coordinator = "claude",        -- the agent below that coordinators run
-  sessions = "opencode",         -- the sessions' agent; left out: the coordinator's
+  sessions = "claude",           -- the sessions' agent; left out: the coordinator's
 })
 
 -- Agents, by a name you choose. kind is the adapter that runs one; leave it
@@ -33,7 +33,7 @@ require("neoharness.agents").setup({
     model = "claude-opus-5-5[1m]",
     context_window = 400000,     -- ctx % counts up to this, though the model takes more
   },
-  opencode = { command = "opencode" },  -- opencode's own default model
+  opencode = { command = "opencode", permissions = "allow" },  -- opencode's own default model; "allow" runs shell commands and edits without asking, "ask" asks
   -- oc = { kind = "opencode", model = "openai/gpt-6.2-sol" },  -- any model opencode reaches
 })
 
