@@ -29,7 +29,7 @@ type Line struct {
 	Src, Off int
 	// Block is the index of the block the line came from, for folding.
 	Block int
-	// Item is what <CR> on this line opens: a workspace or thread name.
+	// Item is what <CR> on this line opens: a workspace or session name.
 	Item string
 	// Tint draws the line on the cursor line's color: a board row that has
 	// just changed group settles with it.

@@ -14,10 +14,10 @@ import (
 // require("neoharness.agents").setup.
 type ServerSettings struct {
 	// Coordinator names the entry of Agents that coordinators run, and
-	// Threads the one threads run; empty runs the coordinator's.
+	// Sessions the one sessions run; empty runs the coordinator's.
 	Coordinator, Sessions string
 	Agents                map[string]AgentSettings
-	// ReopenCompact is what a thread the coordinator reopens does when its
+	// ReopenCompact is what a session the coordinator reopens does when its
 	// context is past CompactWarn percent, neoharness.o.compactwarn: compact,
 	// ask or off.
 	ReopenCompact string
@@ -25,7 +25,7 @@ type ServerSettings struct {
 	// AutoCompact is the context percent at which a session compacts before
 	// its next turn; 0 never.
 	AutoCompact int
-	// NoTodos is todos = false: threads keep no todo list.
+	// NoTodos is todos = false: sessions keep no todo list.
 	NoTodos bool
 	// TextWidth is the widest column of reading text; 0 is the full width.
 	TextWidth int
@@ -38,7 +38,7 @@ type AgentSettings struct {
 	Kind string
 	// Command is the command words; it may be a wrapper.
 	Command []string
-	// Model and Effort are used when a thread has no /model or /effort of its
+	// Model and Effort are used when a session has no /model or /effort of its
 	// own. Empty leaves the agent's default.
 	Model, Effort string
 	// ContextWindow, when not 0, is the most of the model's window the
@@ -123,7 +123,7 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 		switch module + "." + key {
 		case "neoharness.coordinator":
 			s.Coordinator = text(v)
-		// threads is its older name.
+		// sessions is its older name.
 		case "neoharness.sessions", "neoharness.threads":
 			s.Sessions = text(v)
 		case "neoharness.reopen_compact":

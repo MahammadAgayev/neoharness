@@ -307,7 +307,7 @@ func (h *neoharness) see(want string) {
 	}
 }
 
-// openDemo loads the project as the fake server has it now, and shows the coordinator on the left and the threads list on the
+// openDemo loads the project as the fake server has it now, and shows the coordinator on the left and the sessions list on the
 // right, with the coordinator in focus.
 func (h *neoharness) openDemo() {
 	h.t.Helper()
@@ -373,7 +373,7 @@ func TestSessionsPaneShowsTheListThenSessions(t *testing.T) {
 	}
 	coord, pane := wins[0], wins[1]
 	// Rows: running, auth-refactor, blank, idle, api-tests. <CR> opens the
-	// thread in the list's place; <C-o> brings the list back.
+	// session in the list's place; <C-o> brings the list back.
 	h.press("G", "<CR>")
 	if len(h.a.root.windows()) != 2 || h.a.cur != pane || pane.Buf.Session != "api-tests" || coord.Buf.Session != model.Coordinator {
 		t.Fatalf("<CR> should show api-tests in the list's place; got %q", pane.Buf.Name)
@@ -387,7 +387,7 @@ func TestSessionsPaneShowsTheListThenSessions(t *testing.T) {
 	if len(wins) != 3 || wins[1] != pane || wins[2] != h.a.cur || h.a.cur.Buf.Session != "api-tests" || pane.Buf.Kind != KindSessions {
 		t.Fatalf("<C-v> in a picker should split the pane on the right; got %d windows", len(wins))
 	}
-	// A second <C-v> splits again: it does not replace the thread on the right.
+	// A second <C-v> splits again: it does not replace the session on the right.
 	h.press("<C-w>h", "gg", "j", "<C-v>")
 	wins = h.a.root.windows()
 	if len(wins) != 4 || wins[1] != pane || wins[2].Buf.Session != "auth-refactor" || wins[3].Buf.Session != "api-tests" {
@@ -700,7 +700,7 @@ func TestQuitClosesLastWindow(t *testing.T) {
 	}
 }
 
-// TestQuitWhileThreadsRun: the server runs on after the TUI, so quitting stops
+// TestQuitWhileSessionsRun: the server runs on after the TUI, so quitting stops
 // no turn and needs no !.
 func TestQuitWhileSessionsRun(t *testing.T) {
 	for _, cmd := range []string{":q", ":qa"} {
@@ -864,7 +864,7 @@ func TestCompletionMenu(t *testing.T) {
 		t.Fatal("a `/` inside the text opened the menu")
 	}
 
-	// `@` offers threads, marked `#`, before files.
+	// `@` offers sessions, marked `#`, before files.
 	h.press(" @a")
 	h.see("#auth-refactor")
 	h.see("#api-tests")
@@ -3171,7 +3171,7 @@ func TestMouseClickFocusesAWindow(t *testing.T) {
 	}
 }
 
-// Each group says how many threads it holds, so a look tells how the work
+// Each group says how many sessions it holds, so a look tells how the work
 // stands.
 func TestSessionGroupsShowTheirCount(t *testing.T) {
 	h := start(t)
@@ -3226,7 +3226,7 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 }
 
 // <C-c> in Normal, x on the transcript and :stop stop the turn of the agent
-// in focus, or of the thread on the list's row. <C-c> in Insert or Visual,
+// in focus, or of the session on the list's row. <C-c> in Insert or Visual,
 // and any key on an idle agent, stops nothing.
 func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	h := start(t)

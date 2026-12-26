@@ -52,7 +52,7 @@ func TestCostShowsTheCostAndOpensASession(t *testing.T) {
 	if strings.Contains(screen, "by project") {
 		t.Fatal("one workspace has no breakdown by project")
 	}
-	// <CR> on the costliest turn, the last row that opens a thread, opens it.
+	// <CR> on the costliest turn, the last row that opens a session, opens it.
 	for i, l := range b.Lines(120, h.a.th, 0) {
 		if strings.HasPrefix(l.Item, costRow) {
 			h.a.cur.Cur = i

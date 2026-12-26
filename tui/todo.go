@@ -10,7 +10,7 @@ func todoName(workspace, session string) string {
 	return "neoharness://" + workspace + "/todo/" + session
 }
 
-// showTodo shows a thread's todo list in the window: the named thread, the
+// showTodo shows a session's todo list in the window: the named session, the
 // one the window shows, or the one that moved last.
 func (a *App) showTodo(session string) {
 	if session == "" {
@@ -36,14 +36,14 @@ func (a *App) showTodo(session string) {
 	a.cur.Follow = false
 }
 
-// refreshTodo follows a thread's todo list while it is open.
+// refreshTodo follows a session's todo list while it is open.
 func (a *App) refreshTodo(v model.SessionView) {
 	if b, ok := a.bufs[todoName(a.workspace, v.Name)]; ok {
 		b.SetLines(a.todoLines(v.Todos))
 	}
 }
 
-// todoProgress is a thread's todo list on its row of the threads list: the
+// todoProgress is a session's todo list on its row of the sessions list: the
 // count and the item in hand.
 func todoProgress(todos []model.Todo, th *Theme) []Span {
 	done, cur := 0, ""

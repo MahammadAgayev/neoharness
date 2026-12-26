@@ -53,7 +53,7 @@ func (a *App) draw() {
 	// row is the command line.
 	area := Rect{margin, 1, W - 2*margin, H - 2}
 	a.root.layout(area, sep)
-	// Which threads are on screen changes with every window command, so the
+	// Which sessions are on screen changes with every window command, so the
 	// list is redrawn here rather than after each of them. Its rows fit the
 	// width the layout gives.
 	a.renderSessions()

@@ -181,7 +181,7 @@ func stateLabel(s model.State) string {
 	return string(s)
 }
 
-// viewLabel is a thread's state in words; background work says how much
+// viewLabel is a session's state in words; background work says how much
 // runs.
 func viewLabel(v model.SessionView) string {
 	if v.State == model.StateBackground && v.Background > 0 {

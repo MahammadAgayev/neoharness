@@ -189,7 +189,7 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 }
 
 // complete cycles through candidates for the word before the cursor: a
-// command name for the first word, else a thread name.
+// command name for the first word, else a session name.
 func (a *App) complete(forward bool) {
 	c := a.cmd
 	if c.comp == nil {
@@ -277,7 +277,7 @@ func (a *App) exec(line string) {
 		}
 		return ""
 	}
-	// The thread a command acts on when none is named.
+	// The session a command acts on when none is named.
 	target := func() string {
 		if n := arg(0); n != "" {
 			return n
@@ -396,7 +396,7 @@ func (a *App) exec(line string) {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}
-		// The view arrives over the update stream; make the thread known now
+		// The view arrives over the update stream; make the session known now
 		// so it can be shown at once.
 		if _, ok := a.sessions[arg(0)]; !ok {
 			a.sessions[arg(0)] = model.SessionView{Name: arg(0), Role: model.RoleSession, State: model.StateIdle}
@@ -494,7 +494,7 @@ func (a *App) exec(line string) {
 	}
 }
 
-// findBuffer resolves a name typed after :b — a thread name, a full buffer
+// findBuffer resolves a name typed after :b — a session name, a full buffer
 // name, or a unique substring of one.
 func (a *App) findBuffer(name string) *Buffer {
 	if a.workspace != "" {
@@ -599,7 +599,7 @@ func (a *App) seek(q string, d int, report bool) bool {
 
 // searchCount shows the search with which match the cursor is on and how
 // many there are, and W when it went past the end, as Neovim does when
-// shortmess has no S: "/thread  W [1/7]". at is the match's byte in its row.
+// shortmess has no S: "/session  W [1/7]". at is the match's byte in its row.
 func (a *App) searchCount(re *regexp.Regexp, rows []string, row, at int, wrapped bool) {
 	n, total := 0, 0
 	for i, r := range rows {

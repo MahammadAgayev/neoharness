@@ -35,7 +35,7 @@ type gitView struct {
 	spec string
 	// loading says a source is read in the background, as gh is slow.
 	loading bool
-	// thread is the session :send writes to: the one whose chat :diff was
+	// session is the session :send writes to: the one whose chat :diff was
 	// opened from.
 	session string
 	// notes are what ga and :note marked for :send; draft is the lines ga

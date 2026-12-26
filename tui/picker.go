@@ -20,7 +20,7 @@ type pickItem struct {
 	// split opens the row in a split, right of the window (vert) or above
 	// it: <C-v> and <C-x>, as in Telescope.
 	split func(vert bool)
-	// thread is set on a row that is a thread, so <C-d> can delete it.
+	// session is set on a row that is a session, so <C-d> can delete it.
 	session string
 	// wait is set on a row of the waits list, so <C-d> can dismiss it, and
 	// done on one that left the list while the picker is open.
@@ -177,7 +177,7 @@ func (a *App) sessionItems() []pickItem {
 	return items
 }
 
-// goThread shows a thread of the project.
+// goSession shows a session of the project.
 func (a *App) goSession(workspace, session string) {
 	if workspace == a.workspace {
 		a.showSession(session)
@@ -245,7 +245,7 @@ func (a *App) pickArtifacts() {
 	a.openPicker("artifacts", func(q string) []pickItem { return fuzzy(items, q) })
 }
 
-// pickThreads picks an open thread of the project.
+// pickSessions picks an open session of the project.
 func (a *App) pickSessions() {
 	if a.workspace == "" {
 		a.notify(noProject, a.th.Fg3)

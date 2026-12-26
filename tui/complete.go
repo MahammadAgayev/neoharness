@@ -6,7 +6,7 @@ import "unicode"
 const menuRows = 8
 
 // menu is the completion popup over the prompt: `/` commands at the start
-// of the prompt, `@` threads and files at the start of a word. Thread rows
+// of the prompt, `@` sessions and files at the start of a word. Session rows
 // carry a `#` so they stand out from files.
 type menu struct {
 	start int // where the word with the sigil starts in the prompt
@@ -61,7 +61,7 @@ func (a *App) updateMenu() {
 		if q := string(p.Text[i+1 : p.Cur]); c.Many && q != c.Query && !a.compBusy[a.cur.Buf.Name] {
 			a.fetchCompletions(a.cur.Buf, q)
 		}
-		// Threads first: fuzzy keeps this order between equal scores.
+		// Sessions first: fuzzy keeps this order between equal scores.
 		for _, s := range c.Sessions {
 			items = append(items, pickItem{glyph: Span{"#", a.th.Accent}, label: s})
 		}

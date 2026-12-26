@@ -68,7 +68,7 @@ func (a *App) nextWait(n int) {
 	a.jumpWait(i)
 }
 
-// jumpWait opens the thread of a wait, at its end, where its card is.
+// jumpWait opens the session of a wait, at its end, where its card is.
 func (a *App) jumpWait(i int) {
 	w := a.waits[i]
 	a.waitAt = waitKey(w)

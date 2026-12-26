@@ -130,16 +130,16 @@ type App struct {
 	sessions   map[string]model.SessionView
 	order      []string
 	artifacts  []model.Artifact
-	// stopping are the threads the person stopped here, until their turn ends.
+	// stopping are the sessions the person stopped here, until their turn ends.
 	stopping map[string]bool
 
 	sessionsBuf *Buffer
 	// pane is the window on the right that <leader>s opens. It shows the
-	// threads list, and the threads opened from it.
+	// sessions list, and the sessions opened from it.
 	pane         *Window
 	showResolved bool
 	// lastChat is the chat window that had focus last: what the waits list
-	// opens a thread in, as Vim's quickfix opens in the previous window.
+	// opens a session in, as Vim's quickfix opens in the previous window.
 	lastChat    *Window
 	messagesBuf *Buffer
 	messages    []Line
@@ -197,7 +197,7 @@ type App struct {
 	recapOpen map[string]bool
 	recapSeen map[string]time.Time
 	// boardAt is the state each board row is grouped by: it lags the
-	// thread's while the person is on the board or the command line, so no
+	// session's while the person is on the board or the command line, so no
 	// row moves under them. settleUntil is when a moved row's tint goes.
 	boardAt     map[string]model.State
 	settleUntil map[string]time.Time
@@ -612,7 +612,7 @@ func (a *App) apply(u model.Update) {
 	}
 }
 
-// dropThread forgets a deleted thread. Windows that showed it show the
+// dropSession forgets a deleted session. Windows that showed it show the
 // session that moved last instead.
 func (a *App) dropSession(name string) {
 	if _, ok := a.sessions[name]; !ok {
@@ -634,7 +634,7 @@ func (a *App) dropSession(name string) {
 }
 
 // localOptions are the options :setlocal sets in a workspace: the agents its
-// roles run, what a reopened thread with a full context does, the context
+// roles run, what a reopened session with a full context does, the context
 // percent at which a session compacts by itself, and the widest column of
 // reading text.
 var localOptions = []string{"coordinator", "sessions", "reopen_compact", "auto_compact", "textwidth"}
@@ -683,7 +683,7 @@ func (a *App) setLocal(args []string) {
 	}
 }
 
-// askDelete asks before deleting a thread: it cannot be undone.
+// askDelete asks before deleting a session: it cannot be undone.
 func (a *App) askDelete(name string) {
 	a.notice, a.noticeSt = "delete "+name+" and its transcript? y/n", a.th.Wait
 	a.confirm = func() {
@@ -707,7 +707,7 @@ func (a *App) onView(v model.SessionView) {
 	if v.State == model.StateRunning {
 		delete(a.recapOpen, a.recapKey(v.Name))
 	}
-	// A turn that ended may have reported the thread's first command list.
+	// A turn that ended may have reported the session's first command list.
 	if had && old.State == model.StateRunning && v.State != model.StateRunning {
 		if b := a.chat(v.Name); a.mode == modeInsert && a.cur.Buf == b {
 			a.fetchCompletions(b, "")
@@ -725,7 +725,7 @@ func (a *App) focusedOn(session string) bool {
 	return a.cur != nil && a.cur.Buf.Kind == KindChat && a.cur.Buf.Session == session
 }
 
-// chat returns the chat buffer of a thread in the open workspace, creating it.
+// chat returns the chat buffer of a session in the open workspace, creating it.
 func (a *App) chat(session string) *Buffer {
 	name := chatName(a.workspace, session)
 	if b, ok := a.bufs[name]; ok {
@@ -751,7 +751,7 @@ func (a *App) enterWorkspace(name string) {
 	a.mode = modeNormal
 }
 
-// lastThread is the open session that moved last, or else the last resolved
+// lastSession is the open session that moved last, or else the last resolved
 // one; empty when the project has none. A coordinator nobody wrote to is
 // not what the person worked in.
 func (a *App) lastSession() string {
@@ -778,7 +778,7 @@ func (a *App) unused(v model.SessionView) bool {
 	return v.Role == model.RoleCoordinator && len(a.chat(v.Name).blocks) == 0
 }
 
-// lastBuf is the chat of lastThread, or the list when there is no session.
+// lastBuf is the chat of lastSession, or the list when there is no session.
 func (a *App) lastBuf() *Buffer {
 	if n := a.lastSession(); n != "" {
 		return a.chat(n)
@@ -806,7 +806,7 @@ func (a *App) knownSession(name string) bool {
 	return true
 }
 
-// toPane shows a buffer in the threads pane on the right and focuses it. If
+// toPane shows a buffer in the sessions pane on the right and focuses it. If
 // the pane was closed, it opens again at full height.
 func (a *App) toPane(b *Buffer) {
 	switch {
@@ -838,7 +838,7 @@ func (a *App) paneOnRight() bool {
 	return a.root.vert && a.root.kids[len(a.root.kids)-1].win == a.pane
 }
 
-// showList opens the threads list in the pane.
+// showList opens the sessions list in the pane.
 func (a *App) showList() {
 	if a.workspace == "" {
 		a.notify(noProject, a.th.Fg3)
@@ -851,7 +851,7 @@ func (a *App) showList() {
 		}
 	}
 	// The list gets a column of its own, as a file tree does, so it never
-	// takes the place of a thread you read.
+	// takes the place of a session you read.
 	if a.pane != nil && a.pane.Buf != a.sessionsBuf {
 		a.pane = nil
 	}
@@ -859,14 +859,14 @@ func (a *App) showList() {
 	a.cur.Follow = false
 }
 
-// paneThread opens a thread in the pane.
+// paneSession opens a session in the pane.
 func (a *App) paneSession(name string) {
 	if a.knownSession(name) {
 		a.toPane(a.chat(name))
 	}
 }
 
-// splitThread opens a thread in a new split of the current window: right
+// splitSession opens a session in a new split of the current window: right
 // of it (vert) or above it.
 func (a *App) splitSession(name string, vert bool) {
 	if a.knownSession(name) {
@@ -874,7 +874,7 @@ func (a *App) splitSession(name string, vert bool) {
 	}
 }
 
-// showThread focuses the window that shows a thread, or shows the thread in
+// showSession focuses the window that shows a session, or shows the session in
 // the current window, as :b does.
 func (a *App) showSession(name string) {
 	if !a.knownSession(name) {
@@ -887,8 +887,8 @@ func (a *App) showSession(name string) {
 	a.cur.show(a.chat(name))
 }
 
-// leaveList says the thread opens in a.cur: from the board it does, the
-// thread takes the list's place, beside the coordinator, and <C-o> brings
+// leaveList says the session opens in a.cur: from the board it does, the
+// session takes the list's place, beside the coordinator, and <C-o> brings
 // the list back.
 func (a *App) leaveList() bool {
 	return a.cur.Buf.Kind == KindSessions
@@ -1134,7 +1134,7 @@ func (a *App) loadArtifact(b *Buffer) (model.Artifact, bool) {
 
 // --- rendering lists ---
 
-// wakeLabel says when an idle thread wakes, if it asked to be woken. A
+// wakeLabel says when an idle session wakes, if it asked to be woken. A
 // passed time says nothing: the server clears it when the wake-up comes.
 func wakeLabel(v model.SessionView) string {
 	if v.State != model.StateIdle || !v.WakeAt.After(time.Now()) {
@@ -1143,8 +1143,8 @@ func wakeLabel(v model.SessionView) string {
 	return "wakes at " + v.WakeAt.Local().Format("15:04")
 }
 
-// resolvedRow is the Item of the row that folds the resolved threads. A
-// thread name cannot hold a NUL.
+// resolvedRow is the Item of the row that folds the resolved sessions. A
+// session name cannot hold a NUL.
 const resolvedRow = "\x00resolved"
 
 // queuedRow starts the Item of a queued message's rows, then when it was
@@ -1166,7 +1166,7 @@ func (a *App) renderSessions() {
 		return
 	}
 	th := a.th
-	// The coordinator is not a thread; <leader>c goes to it.
+	// The coordinator is not a session; <leader>c goes to it.
 	names := a.listOrder()
 	nameW := 0
 	for _, n := range names {
@@ -1223,7 +1223,7 @@ func (a *App) renderSessions() {
 			Item:   n,
 			Tint:   tint(n),
 		}}
-		// What a waiting thread needs, to read without opening it.
+		// What a waiting session needs, to read without opening it.
 		var need []Span
 		if v.State == model.StateWaiting {
 			switch {
@@ -1318,7 +1318,7 @@ func (a *App) boardWin() *Window {
 // settle is how long a board row that changed group keeps its tint.
 const settle = 1500 * time.Millisecond
 
-// hover shows the last reply of the thread on the cursor's board row, as
+// hover shows the last reply of the session on the cursor's board row, as
 // Vim's K shows what is under the cursor.
 func (a *App) hover() {
 	n := a.line(a.cur).Item
@@ -1333,7 +1333,7 @@ func (a *App) hover() {
 	a.notify(n+": "+flatten(v.Reply), a.th.Fg2)
 }
 
-// listOrder is the threads in display order: open ones by age, resolved last.
+// listOrder is the sessions in display order: open ones by age, resolved last.
 // The coordinator is left out; callers that want it put it first.
 func (a *App) listOrder() []string {
 	var open, done []string
@@ -1350,7 +1350,7 @@ func (a *App) listOrder() []string {
 	return append(open, done...)
 }
 
-// allThreads is listOrder with the coordinator first, when there is one.
+// allSessions is listOrder with the coordinator first, when there is one.
 func (a *App) allSessions() []string {
 	if _, ok := a.sessions[model.Coordinator]; ok {
 		return append([]string{model.Coordinator}, a.listOrder()...)

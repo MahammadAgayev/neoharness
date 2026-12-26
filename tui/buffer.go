@@ -30,7 +30,7 @@ const (
 	KindDiff
 	// KindCost is what the project, or every project, cost.
 	KindCost
-	// KindTodo is a thread's todo list.
+	// KindTodo is a session's todo list.
 	KindTodo
 	// KindTool is what tool calls did, read-only: a diff or an output.
 	KindTool
@@ -153,9 +153,9 @@ type Buffer struct {
 	// pending are a chat's queued messages, shown after the transcript
 	// until the turn that reads them starts.
 	pending []model.Event
-	// working is set while the chat's thread has a turn running.
+	// working is set while the chat's session has a turn running.
 	working bool
-	// todos is the thread's todo list, shown after the queue while it has
+	// todos is the session's todo list, shown after the queue while it has
 	// open items; todoOpen unfolds it.
 	todos    []model.Todo
 	todoOpen bool
@@ -165,7 +165,7 @@ type Buffer struct {
 	// grew counts what the chat got, so a window knows that something came
 	// after it was last at the end, whatever the width.
 	grew int
-	// subagents is how many subagents the thread says run now. A row that
+	// subagents is how many subagents the session says run now. A row that
 	// says running when no turn runs and none are counted ended with the
 	// session.
 	subagents int
@@ -174,7 +174,7 @@ type Buffer struct {
 	todoPast bool
 	// recap is the recap the dock shows above the todo line; "" when closed.
 	recap string
-	// stream is the reply the thread writes now, from the server's deltas; the
+	// stream is the reply the session writes now, from the server's deltas; the
 	// finished text event replaces it.
 	stream string
 	lines  []Line
@@ -375,7 +375,7 @@ func (b *Buffer) recapLines(w int, th *Theme) []Line {
 	return rows
 }
 
-// SetStream shows the reply the thread writes now; "" drops it.
+// SetStream shows the reply the session writes now; "" drops it.
 func (b *Buffer) SetStream(text string) {
 	if b.stream != text {
 		b.stream = text
@@ -392,7 +392,7 @@ func (b *Buffer) SetRecap(text string) {
 	}
 }
 
-// lastMessage is the block of the last message to the thread, from anyone;
+// lastMessage is the block of the last message to the session, from anyone;
 // -1 when there is none.
 func (b *Buffer) lastMessage() int {
 	for i := len(b.blocks) - 1; i >= 0; i-- {
@@ -411,7 +411,7 @@ func (b *Buffer) SetPending(evs []model.Event) {
 	}
 }
 
-// SetTodos shows the thread's todo list above the prompt.
+// SetTodos shows the session's todo list above the prompt.
 func (b *Buffer) SetTodos(todos []model.Todo) {
 	if !slices.Equal(b.todos, todos) {
 		b.todos, b.todoPast = todos, false
@@ -430,7 +430,7 @@ func (b *Buffer) ToggleTodo() bool {
 	return true
 }
 
-// SetSubagents tells a chat how many subagents its thread runs now.
+// SetSubagents tells a chat how many subagents its session runs now.
 func (b *Buffer) SetSubagents(n int) {
 	if b.subagents != n {
 		b.subagents = n
@@ -495,7 +495,7 @@ func (bl *block) running(alive bool) bool {
 	return false
 }
 
-// SetWorking tells a chat whether its thread has a turn running.
+// SetWorking tells a chat whether its session has a turn running.
 func (b *Buffer) SetWorking(on bool) {
 	if b.working != on {
 		b.working = on
@@ -566,7 +566,7 @@ func (b *Buffer) last() *block {
 	return b.blocks[len(b.blocks)-1]
 }
 
-// settle stops every activity line except, if the thread is running, the
+// settle stops every activity line except, if the session is running, the
 // last one. Used after loading history, which may end mid-turn.
 func (b *Buffer) settle(running bool) {
 	if !running {
@@ -736,7 +736,7 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 		bar := []Span{{"▎ ", th.Peer}}
 		label := Line{Prefix: bar, Spans: []Span{{"from " + bl.from, th.Peer.Italic(true)}}}
 		body := renderMarkdown(bl.text, w, th, bar)
-		// A long brief would push the thread's own work below the fold.
+		// A long brief would push the session's own work below the fold.
 		bl.brief = (bl.from == model.Coordinator || bl.foldable) && len(body) > briefRows
 		if bl.brief {
 			if !bl.open {

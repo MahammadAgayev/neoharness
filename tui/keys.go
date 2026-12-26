@@ -885,7 +885,7 @@ func (a *App) outline() {
 			here = len(items)
 		}
 		label := strings.TrimSpace(l.Text())
-		// A thread's message and a question start with a label line ("from
+		// A session's message and a question start with a label line ("from
 		// lint", "question"); the line under it says what it is about.
 		if w.Buf.Edit == nil && l.Block < len(w.Buf.blocks) && i+1 < len(lines) {
 			if bl := w.Buf.blocks[l.Block]; bl.kind == bAsk || bl.kind == bMessage && bl.from != model.User {
@@ -995,7 +995,7 @@ func (a *App) interrupt() {
 	}
 }
 
-// stopTurn stops a thread's running turn. The chat says it was interrupted,
+// stopTurn stops a session's running turn. The chat says it was interrupted,
 // so only a failure shows here.
 func (a *App) stopTurn(name string) {
 	if a.workspace == "" || name == "" {
@@ -1089,7 +1089,7 @@ func (a *App) jumpBack() {
 	}
 }
 
-// cycleThread shows the next or previous thread in the current window.
+// cycleSession shows the next or previous session in the current window.
 func (a *App) cycleSession(d int) {
 	names := a.allSessions()
 	if len(names) == 0 || a.workspace == "" {
@@ -1168,7 +1168,7 @@ func (a *App) enter() {
 	}
 }
 
-// splitFromList opens the thread under the cursor of the threads list in the
+// splitFromList opens the session under the cursor of the sessions list in the
 // split on the right (<C-v>) or above (<C-x>), as in a picker.
 func (a *App) splitFromList(vert bool) {
 	if a.cur.Buf.Kind != KindSessions {
@@ -1336,7 +1336,7 @@ func (a *App) send() {
 
 // --- permissions ---
 
-// answer replies to the permission request of the thread in focus, or of the
+// answer replies to the permission request of the session in focus, or of the
 // first window on screen that has one.
 func (a *App) answer(d model.Decision, msg string) {
 	name := ""
@@ -1363,7 +1363,7 @@ func (a *App) answer(d model.Decision, msg string) {
 // vBlock is the vmode of block Visual, the rune <C-v> types, as Vim names it.
 const vBlock = '\x16'
 
-// ctrlV opens a split from the threads list, as in a picker; elsewhere it is
+// ctrlV opens a split from the sessions list, as in a picker; elsewhere it is
 // block Visual.
 func (a *App) ctrlV() {
 	if a.cur.Buf.Kind == KindSessions {

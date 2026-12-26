@@ -8,8 +8,8 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-// costRow starts the Item of a row of :cost that opens a thread; the
-// workspace and the thread follow, apart by a NUL.
+// costRow starts the Item of a row of :cost that opens a session; the
+// workspace and the session follow, apart by a NUL.
 const costRow = "\x00cost\x00"
 
 const costBuf = "neoharness://cost"
@@ -174,7 +174,7 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 	return out
 }
 
-// openCostRow opens the thread a row of :cost names, when it is this
+// openCostRow opens the session a row of :cost names, when it is this
 // project's.
 func (a *App) openCostRow(item string) {
 	ws, session, _ := strings.Cut(strings.TrimPrefix(item, costRow), "\x00")
