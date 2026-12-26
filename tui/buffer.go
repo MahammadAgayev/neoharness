@@ -228,15 +228,6 @@ func (b *Buffer) SetDoc(a model.Artifact, text string) {
 	b.dirty = true
 }
 
-// headingLevel is the level of a markdown heading line, 0 if it is not one.
-func headingLevel(s string) int {
-	n := len(s) - len(strings.TrimLeft(s, "#"))
-	if n < 1 || n > 6 || len(s) > n && s[n] != ' ' && s[n] != '\t' {
-		return 0
-	}
-	return n
-}
-
 // SetLines replaces the buffer's content with fixed lines.
 func (b *Buffer) SetLines(lines []Line) {
 	b.blocks = []*block{{kind: bRaw, raw: lines}}

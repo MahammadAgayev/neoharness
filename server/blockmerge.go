@@ -6,13 +6,11 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/api/linediff"
+	"github.com/MahammadAgayev/neoharness/api/md"
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-var (
-	fenceRE = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
-	itemRE  = regexp.MustCompile(`^\s*([-*+]|\d+[.)])(\s|$)`)
-)
+var itemRE = regexp.MustCompile(`^\s*([-*+]|\d+[.)])(\s|$)`)
 
 func blank(l string) bool { return strings.TrimSpace(l) == "" }
 
@@ -38,14 +36,9 @@ func blocks(text string) []string {
 		start := i
 		list := itemRE.MatchString(lines[i])
 		for {
-			fence := ""
-			for i < len(lines) && (fence != "" || !blank(lines[i])) {
-				switch m := fenceRE.FindStringSubmatch(lines[i]); {
-				case fence == "" && m != nil:
-					fence = m[1]
-				case fence != "" && closes(lines[i], fence):
-					fence = ""
-				}
+			var code md.Fence
+			for i < len(lines) && (code.Open() || !blank(lines[i])) {
+				code.Next(lines[i])
 				i++
 			}
 			j := i
@@ -61,12 +54,6 @@ func blocks(text string) []string {
 		out = append(out, strings.Join(lines[start:i], ""))
 	}
 	return out
-}
-
-// closes says a line ends a fence opened with fence.
-func closes(line, fence string) bool {
-	t := strings.TrimLeft(line, " ")
-	return len(line)-len(t) <= 3 && strings.HasPrefix(t, fence) && strings.Trim(t, fence[:1]+" \t\r\n") == ""
 }
 
 // lineCount is how many lines a piece of text holds.

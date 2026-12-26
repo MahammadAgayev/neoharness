@@ -17,7 +17,7 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-var md = goldmark.New(goldmark.WithExtensions(extension.GFM))
+var parser = goldmark.New(goldmark.WithExtensions(extension.GFM))
 
 var codeStyle = styles.Get("rose-pine-moon")
 
@@ -25,7 +25,7 @@ var codeStyle = styles.Get("rose-pine-moon")
 // every line (a message's gutter bar).
 func renderMarkdown(src string, w int, th *Theme, prefix []Span) []Line {
 	source := []byte(src)
-	doc := md.Parser().Parse(text.NewReader(source))
+	doc := parser.Parser().Parse(text.NewReader(source))
 	r := &mdRenderer{src: source, th: th, w: w}
 	r.blocks(doc, prefix, prefix)
 	if len(r.out) == 0 {

@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/api/md"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/oneline"
 	"github.com/MahammadAgayev/neoharness/server/agent"
@@ -1267,11 +1268,13 @@ func (h *Server) Artifacts(workspaceName string) ([]model.Artifact, error) {
 
 // title is a document's first heading, without its marks.
 func title(text, fallback string) string {
+	var code md.Fence
 	for _, l := range strings.Split(text, "\n") {
-		if h, ok := strings.CutPrefix(strings.TrimSpace(l), "#"); ok {
-			if t := strings.TrimSpace(strings.TrimLeft(h, "#")); t != "" {
-				return t
-			}
+		if code.Next(l) {
+			continue
+		}
+		if level, t := md.Heading(l); level > 0 && t != "" {
+			return t
 		}
 	}
 	return fallback

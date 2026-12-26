@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/api/linediff"
+	"github.com/MahammadAgayev/neoharness/api/md"
 )
 
 // diffLimit is the largest diff a note carries, in bytes. A larger edit is
@@ -20,13 +21,11 @@ func unifiedDiff(old, new string) (diff string, sections []string, added, remove
 	ops := linediff.Lines(strings.Split(old, "\n"), strings.Split(new, "\n"))
 	const context = 1
 	var b strings.Builder
-	heading, fence := "", false
+	heading, code := "", md.Fence{}
 	headings := make([]string, len(ops))
 	for i, o := range ops {
-		if o.Kind != '-' {
-			if strings.HasPrefix(o.Text, "```") {
-				fence = !fence
-			} else if !fence && strings.HasPrefix(o.Text, "#") {
+		if o.Kind != '-' && !code.Next(o.Text) {
+			if level, _ := md.Heading(o.Text); level > 0 {
 				heading = o.Text
 			}
 		}

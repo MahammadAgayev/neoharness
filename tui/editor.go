@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/MahammadAgayev/neoharness/api/md"
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
@@ -723,17 +724,18 @@ func (e *Editor) render(w int, th *Theme) []Line {
 		e.deco, e.decoW, e.decoR = decorate(e.Src, w, th, e.memo), w, e.rev
 	}
 	out := []Line{{}, {Prefix: margin, Spans: []Span{{e.meta(), th.Fg3}}}, {}}
-	fence := false
+	var code md.Fence
 	for i, l := range e.Src {
 		st, head := th.Fg, 0
 		s := string(l)
-		switch {
-		case strings.HasPrefix(s, "```"):
-			fence = !fence
-			st = th.Fg3
-		case !fence && headingLevel(s) > 0:
-			head = headingLevel(s)
-			st = headingStyle(th, head)
+		wasCode := code.Open()
+		switch isCode := code.Next(s); {
+		case isCode && wasCode != code.Open():
+			st = th.Fg3 // a fence line
+		case !isCode:
+			if head, _ = md.Heading(s); head > 0 {
+				st = headingStyle(th, head)
+			}
 		}
 		if !e.isRaw(i) {
 			for _, row := range e.deco[i] {

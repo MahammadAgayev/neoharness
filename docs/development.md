@@ -42,6 +42,7 @@ an import through, so `check.sh` also builds each module without it.
 | `api/model` | shared types; a leaf package |
 | `api/serverapi` | the local API client (unix socket, SSE) |
 | `api/linediff` | line diff for the artifact merge and diff mode |
+| `api/md` | markdown headings and code fences, so the server and the TUI read a document the same way |
 | `api/oneline` | one line of a text: its first line, or all of it cut to a length |
 | `server` | the core: queues, turns, state, routing, permissions, slash commands, artifacts |
 | `server/workspace` | disk storage of workspaces, sessions, transcripts, artifacts |

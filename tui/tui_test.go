@@ -2159,14 +2159,6 @@ func TestArtifactEditMergesANewerVersion(t *testing.T) {
 	}
 }
 
-func TestHeadingLevel(t *testing.T) {
-	for s, want := range map[string]int{"# A": 1, "### A": 3, "#": 1, "#tag": 0, "####### A": 0, "text": 0, "#\tA": 1} {
-		if got := headingLevel(s); got != want {
-			t.Errorf("headingLevel(%q) = %d, want %d", s, got, want)
-		}
-	}
-}
-
 func TestRepeatOnTheDocument(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n\ntwo\n")
 	h.press("/one", "<CR>", "A", "!", "<Esc>", "/two", "<CR>", ".")

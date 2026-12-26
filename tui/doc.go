@@ -9,6 +9,8 @@ import (
 	"github.com/yuin/goldmark/ast"
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
+
+	"github.com/MahammadAgayev/neoharness/api/md"
 )
 
 // decorate renders an artifact's markdown line by line, as
@@ -22,12 +24,10 @@ func decorate(src [][]rune, w int, th *Theme, memo map[string][]Line) [][]Line {
 	r := &mdRenderer{th: th, w: w, doc: true}
 	margin := []Span{{"  ", th.Fg}}
 	lines := make([]string, len(src))
-	fence := false
+	var code md.Fence
 	for i, l := range src {
 		lines[i] = strings.ReplaceAll(string(l), "\t", "    ")
-		if fenceOpen.MatchString(lines[i]) {
-			fence = !fence
-		} else if !fence && refURL.MatchString(lines[i]) {
+		if !code.Next(lines[i]) && refURL.MatchString(lines[i]) {
 			r.refs += "\n" + lines[i]
 		}
 	}
@@ -35,8 +35,9 @@ func decorate(src [][]rune, w int, th *Theme, memo map[string][]Line) [][]Line {
 	numW := numberWidths(lines)
 	alert := ""
 	for i := 0; i < len(lines); i++ {
-		if f := fenceOpen.FindStringSubmatch(lines[i]); f != nil {
-			i = r.fenced(lines, i, f[1], f[2], margin, rows)
+		if mark, info, ok := md.Opens(lines[i]); ok {
+			lang, _, _ := strings.Cut(info, " ")
+			i = r.fenced(lines, i, mark, lang, margin, rows)
 			continue
 		}
 		if i+1 < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|") && tableDelim.MatchString(lines[i+1]) {
@@ -56,11 +57,9 @@ func decorate(src [][]rune, w int, th *Theme, memo map[string][]Line) [][]Line {
 }
 
 var (
-	fenceOpen  = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})\\s*([^`\\s]*)")
 	tableDelim = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
 	quoteLine  = regexp.MustCompile(`^ {0,3}((?:>\s?)+)(.*)$`)
 	alertLine  = regexp.MustCompile(`^\[!(\w+)\]\s*$`)
-	headLine   = regexp.MustCompile(`^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$`)
 	ruleLine   = regexp.MustCompile(`^ {0,3}([-*_])(?:\s*[-*_]){2,}\s*$`)
 	itemLine   = regexp.MustCompile(`^(\s*)([-*+]|\d{1,9}[.)])(?:\s+(.*))?$`)
 )
@@ -142,9 +141,8 @@ func (r *mdRenderer) docLine(s string, margin []Span, alert *string, numW int) [
 // list item or a paragraph line. numW is the width of a numbered item's
 // number.
 func (r *mdRenderer) body(s string, first, rest []Span, numW int) []Line {
-	if h := headLine.FindStringSubmatch(s); h != nil {
-		level := len(h[1])
-		out := r.wrapped(r.inlineOf(h[2], headingStyle(r.th, level)), first, rest)
+	if level, text := md.Heading(s); level > 0 {
+		out := r.wrapped(r.inlineOf(text, headingStyle(r.th, level)), first, rest)
 		out[0].Msg, out[0].Head = true, level
 		if level <= 2 {
 			rule := "─"
@@ -211,7 +209,7 @@ func (r *mdRenderer) inlineOf(s string, st tcell.Style) []Span {
 		return nil
 	}
 	src := []byte(s + "\n" + r.refs)
-	p := md.Parser().Parse(text.NewReader(src)).FirstChild()
+	p := parser.Parser().Parse(text.NewReader(src)).FirstChild()
 	next := p.NextSibling()
 	for ; next != nil; next = next.NextSibling() {
 		if _, ok := next.(*ast.LinkReferenceDefinition); !ok {
@@ -233,8 +231,7 @@ func (r *mdRenderer) inlineOf(s string, st tcell.Style) []Span {
 func (r *mdRenderer) fenced(lines []string, i int, marker, lang string, margin []Span, rows [][]Line) int {
 	end := len(lines)
 	for j := i + 1; j < len(lines); j++ {
-		t := strings.TrimSpace(lines[j])
-		if strings.HasPrefix(t, marker) && strings.Trim(t, marker[:1]) == "" {
+		if md.Closes(lines[j], marker) {
 			end = j
 			break
 		}
