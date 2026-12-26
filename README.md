@@ -93,7 +93,7 @@ sessions, and they show in the sessions list.
 ## Configure
 
 Every default key, color and setting is in
-[`defaults.lua`](tui/defaults.lua): the model, the context
+[`defaults.lua`](api/luaapi/defaults.lua): the model, the context
 warning, the leader and all binds. To change one, copy its line to
 `~/.neoharness/init.lua` and edit it. For example:
 

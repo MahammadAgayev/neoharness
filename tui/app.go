@@ -24,6 +24,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	lua "github.com/yuin/gopher-lua"
 
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
@@ -348,7 +349,7 @@ func newApp(s tcell.Screen, c Client) *App {
 	a.bufs[a.messagesBuf.Name] = a.messagesBuf
 	a.cmd = &cmdline{}
 	a.builtin = a.normalBindings()
-	a.runConfig(defaultsLua, "defaults.lua", true)
+	a.runConfig(luaapi.Defaults, "defaults.lua", true)
 	a.loadWorkspaces()
 	a.loadWaits()
 	// Until the project opens, the messages say why it did not.

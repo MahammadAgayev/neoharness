@@ -1,4 +1,4 @@
-package tui
+package luaapi
 
 import (
 	"errors"
@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -117,10 +116,10 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 	}
 	// Only the setup calls count here; the server's scripts and the TUI run
 	// the rest.
-	nh := luaapi.Table(L, nil, func(string) lua.LGFunction { return luaapi.Noop }, set)
+	nh := Table(L, nil, func(string) lua.LGFunction { return Noop }, set)
 	o, _ := L.GetField(nh, "o").(*lua.LTable)
 
-	if err := L.DoString(defaultsLua); err != nil {
+	if err := L.DoString(Defaults); err != nil {
 		return ServerSettings{}, fmt.Errorf("defaults.lua: %w", err)
 	}
 	src, err := os.ReadFile(path)

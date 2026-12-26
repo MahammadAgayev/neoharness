@@ -6,10 +6,17 @@
 package luaapi
 
 import (
+	_ "embed"
 	"encoding/json"
 
 	lua "github.com/yuin/gopher-lua"
 )
+
+// Defaults is defaults.lua: every default map, color and setting. The server
+// and the TUI run it before init.lua.
+//
+//go:embed defaults.lua
+var Defaults string
 
 // ToGo turns a Lua value into what encoding/json makes: a table with keys 1
 // to n is a list, any other table a map.

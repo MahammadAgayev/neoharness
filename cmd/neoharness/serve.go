@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
 	"github.com/MahammadAgayev/neoharness/server"
 	"github.com/MahammadAgayev/neoharness/server/agent"
@@ -23,7 +24,6 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/mcpserver"
 	"github.com/MahammadAgayev/neoharness/server/script"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
-	"github.com/MahammadAgayev/neoharness/tui"
 )
 
 // logOut is where the server logs. Never the terminal: the TUI owns it.
@@ -139,7 +139,7 @@ func startServer(asked func()) (stop func(), err error) {
 	// init.lua is logged: the settings read above already passed.
 	initPath := filepath.Join(filepath.Dir(sock), "init.lua")
 	initSrc, _ := os.ReadFile(initPath)
-	eng, err := script.New(h, logf, script.Source{Name: "defaults.lua", Text: tui.DefaultsLua()},
+	eng, err := script.New(h, logf, script.Source{Name: "defaults.lua", Text: luaapi.Defaults},
 		script.Source{Name: initPath, Text: string(initSrc)})
 	if err != nil {
 		logf("%v", err)
@@ -177,8 +177,8 @@ func startServer(asked func()) (stop func(), err error) {
 }
 
 // serverSettings reads init.lua. The error is one line, without Lua's traceback.
-func serverSettings() (tui.ServerSettings, error) {
-	cfg, err := tui.ReadServerSettings(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
+func serverSettings() (luaapi.ServerSettings, error) {
+	cfg, err := luaapi.ReadServerSettings(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
 	if err == nil {
 		err = cfg.Check()
 	}
