@@ -107,6 +107,11 @@ func (f *fakeClient) OpenCoordinator(p string) error {
 	return nil
 }
 func (f *fakeClient) Events(p, t string, tail int) ([]model.Event, error) { return f.events[t], nil }
+func (f *fakeClient) Choices(p, t string) (model.Choices, error) {
+	return model.Choices{Model: "test/current", Models: []model.ModelChoice{
+		{Name: "test/current"}, {Name: "test/other", Label: "Other model"},
+	}}, nil
+}
 func (f *fakeClient) Completions(p, t, query string) (model.Completions, error) {
 	if f.many != nil {
 		f.queries = append(f.queries, query)
@@ -887,6 +892,27 @@ func TestWrapKeepsAStyledWordTogether(t *testing.T) {
 		if strings.HasSuffix(l, "report_") || strings.HasPrefix(l, "progress") {
 			t.Fatalf("report_progress was split: %q", got)
 		}
+	}
+}
+
+func TestModelPickerSelectsForTheNextTurn(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("i")
+	h.settle()
+	h.press("/model ", "<CR>")
+	deadline := time.Now().Add(time.Second)
+	for h.a.picker != nil && h.a.picker.title == "loading models" && time.Now().Before(deadline) {
+		for h.s.HasPendingEvent() {
+			h.a.handle(h.s.PollEvent())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	h.a.draw()
+	h.see("model · test/current")
+	h.press("other", "<CR>")
+	if got := h.srv.sent; !slices.Equal(got, []string{"coordinator: /model test/other"}) {
+		t.Fatalf("sent %q, want the selected model command", got)
 	}
 }
 

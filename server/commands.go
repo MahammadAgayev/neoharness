@@ -145,9 +145,17 @@ func (h *Server) Choices(workspaceName, sessionName string) (model.Choices, erro
 	a := h.cfg.Factory(h.agentOf(ws, &t), ws.p, t)
 	h.mu.Unlock()
 	c := model.Choices{Model: cmp.Or(t.ModelChoice, d.Model), Effort: cmp.Or(t.Effort, d.Effort), Models: []model.ModelChoice{}, Efforts: []string{}}
+	ctx, cancel := context.WithTimeout(h.ctx, 30*time.Second)
+	defer cancel()
+	if c.Model == "" {
+		c.Model = t.Model
+		if m, ok := a.(interface {
+			DefaultModel(context.Context, string) string
+		}); c.Model == "" && ok {
+			c.Model = m.DefaultModel(ctx, t.Location.Dir)
+		}
+	}
 	if m, ok := a.(agent.Modeler); ok {
-		ctx, cancel := context.WithTimeout(h.ctx, 30*time.Second)
-		defer cancel()
 		for _, x := range m.Models(ctx) {
 			c.Models = append(c.Models, model.ModelChoice{Name: x.Name, Label: x.Label, Version: x.Version, Description: x.Description, Efforts: x.Efforts})
 		}
@@ -161,12 +169,13 @@ func (h *Server) Choices(workspaceName, sessionName string) (model.Choices, erro
 // sayChoice is what a bare /model or /effort says: the value now, and how
 // to change it. The models can take a while, so the note comes after.
 func (h *Server) sayChoice(ws *space, th *session, cmd string) {
+	workspaceName, sessionName := ws.p.Name, th.t.Name
 	go func() {
-		c, err := h.Choices(ws.p.Name, th.t.Name)
+		c, err := h.Choices(workspaceName, sessionName)
 		if err != nil {
 			return
 		}
-		name, arg, now, names := "Model", "<name>", cmp.Or(c.Model, th.t.Model), []string{}
+		name, arg, now, names := "Model", "<name>", c.Model, []string{}
 		for _, m := range c.Models {
 			n := m.Name
 			if m.Version != "" && m.Version != m.Name {

@@ -43,6 +43,7 @@ type Client interface {
 	OpenCoordinator(workspace string) error
 	Events(workspace, session string, tail int) ([]model.Event, error)
 	Tool(workspace, session, id string) (model.ToolResult, error)
+	Choices(workspace, session string) (model.Choices, error)
 	Completions(workspace, session, query string) (model.Completions, error)
 	Info() (serverapi.Info, error)
 	Send(workspace, session, text string, images ...[]byte) error
@@ -445,6 +446,8 @@ func (a *App) handle(ev tcell.Event) {
 		} else if ev.seq == a.pendSeq && len(a.pending) > 0 {
 			a.flushPending()
 		}
+	case evModelChoices:
+		a.showModelChoices(ev)
 	case evComplete:
 		delete(a.compBusy, ev.buf)
 		if !ev.ok {

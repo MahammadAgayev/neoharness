@@ -454,6 +454,7 @@ func (a *App) helpBuf() *Buffer {
 		row("<leader>a A x", "allow, allow always (what the card names), deny a permission"),
 		{},
 		sec("commands"),
+		row("/model", "pick a model for this chat; type to filter, <CR> selects it for the next turn"),
 		row(":open <name>", "open a session in the project folder, and write its brief in its prompt"),
 		row(":open <name> <brief>", "open a session that starts on the brief at once"),
 		row(":resolve  :reopen [name]", "close or bring back this session, the row's, or the one named; your message or the coordinator's brings it back too"),

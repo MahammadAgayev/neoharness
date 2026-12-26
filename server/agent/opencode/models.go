@@ -2,12 +2,50 @@ package opencode
 
 import (
 	"context"
+	"encoding/json"
+	"net/url"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/MahammadAgayev/neoharness/server/agent"
 	"github.com/MahammadAgayev/neoharness/server/agentproc"
 )
+
+// DefaultModel asks for the workspace's default without creating a session.
+func (a *Agent) DefaultModel(ctx context.Context, dir string) string {
+	query := url.Values{"location[directory]": {dir}}
+	args := append(append([]string{}, a.Command...), "api", "get", "/api/model/default?"+query.Encode())
+	// A newly opened location can return null until its model catalog loads.
+	for attempt := 0; attempt < 4; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ""
+			case <-time.After(500 * time.Millisecond):
+			}
+		}
+		cmd := exec.Command(args[0], args[1:]...)
+		cmd.Dir = dir
+		out, err := agentproc.Output(ctx, cmd)
+		if err != nil {
+			return ""
+		}
+		var reply struct {
+			Data *struct {
+				Provider string `json:"providerID"`
+				ID       string `json:"id"`
+			} `json:"data"`
+		}
+		if json.Unmarshal(out, &reply) != nil {
+			return ""
+		}
+		if reply.Data != nil && reply.Data.Provider != "" && reply.Data.ID != "" {
+			return reply.Data.Provider + "/" + reply.Data.ID
+		}
+	}
+	return ""
+}
 
 // Efforts are the levels opencode named for the model in a turn; none
 // before the first turn.

@@ -1310,7 +1310,9 @@ func (a *App) send() {
 	if text == "" && len(images) == 0 {
 		return
 	}
-	if err := a.c.Send(b.Workspace, b.Session, text, images...); err != nil {
+	if text == "/model" && len(images) == 0 {
+		a.pickModel(b)
+	} else if err := a.c.Send(b.Workspace, b.Session, text, images...); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}

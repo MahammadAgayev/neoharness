@@ -162,6 +162,9 @@ resolved sessions, `:resolve` the open ones.
   output goes to Claude with your next message.
 - `/clear`, `/compact`, `/model <name>` and `/effort <level>` work per
   session.
+- Send `/model` by itself to open the model picker. The title shows the
+  current model when known. Type to filter and press `<CR>` to select a
+  model for the next turn.
 
 ### Permissions
 
