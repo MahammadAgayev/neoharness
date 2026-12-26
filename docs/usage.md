@@ -213,7 +213,8 @@ reports. They belong to the project, and every session can read them.
   If the agent wrote since, the server merges by blocks: changes to different
   paragraphs, lists, tables or code blocks both stay, and so do changes to
   different lines of one block. Changes to the same lines are refused:
-  `:w!` saves over them, `:e!` takes the agent's version.
+  `:w!` saves over them, `:e!` takes the agent's version, and `:diffoff`
+  closes the diff of the two. `:wq` or `:x` saves and closes the window.
 - The agent sees your edit as a diff in its next turn.
 - `gx` opens the link under the cursor. In a Rex tab it
   opens on the computer you sit at, also when neoharness runs on a remote host.
@@ -269,7 +270,9 @@ to select text with the terminal.
 ## Commands
 
 `:b <name>`, `:ls`, `:split`, `:vsplit`, `:only`, `:sessions`, `:artifacts`,
-`:waits`, `:messages`, `:help`, `:q`, `:qa`, `:q!`, `:qa!`.
+`:waits`, `:messages`, `:help`, `:q`, `:qa`, `:q!`, `:qa!`. `:do <action>
+key=value` runs an action, as `neoharness do` does; `:<Tab>` completes every
+command.
 
 `:todo` shows the todo list of the session in the window: what it plans to do,
 what it does now and what is done, struck through. It follows the work as

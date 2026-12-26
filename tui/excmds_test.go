@@ -1,6 +1,26 @@
 package tui
 
-import "testing"
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Every `:` command is in :help, so a command added to the table and not to
+// the help fails here.
+func TestEveryCommandIsInHelp(t *testing.T) {
+	h := start(t)
+	var text strings.Builder
+	for _, bl := range h.a.helpBuf().blocks {
+		text.WriteString(" " + bl.text + " ")
+	}
+	for _, c := range exCmds() {
+		name := c.Names[0]
+		if !regexp.MustCompile(`:` + regexp.QuoteMeta(name) + `\b`).MatchString(text.String()) {
+			t.Errorf(":%s is not in :help", name)
+		}
+	}
+}
 
 // Names and abbreviations are unique, so a name runs one command only.
 func TestCommandNamesAreUnique(t *testing.T) {

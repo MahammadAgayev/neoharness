@@ -217,8 +217,8 @@ func (a *App) needProject() bool {
 	return true
 }
 
-// runEx runs a `:` command.
-func (a *App) runEx(line string) {
+// exec runs a `:` command.
+func (a *App) exec(line string) {
 	fields := strings.Fields(line)
 	cmd, ok, bangOK := findEx(fields[0])
 	if !ok || !bangOK {

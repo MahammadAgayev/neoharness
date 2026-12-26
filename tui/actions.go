@@ -29,16 +29,16 @@ type tuiAction struct {
 // A function, not a var: the actions reach back into the key loop.
 func uiActions() map[string]func(a *App, args map[string]any) {
 	return map[string]func(a *App, args map[string]any){
-		"ui.sessions":     needProject((*App).showList),
+		"ui.sessions":     inProject((*App).showList),
 		"ui.sessions_all": func(a *App, _ map[string]any) { a.showAllSessions() },
-		"ui.pick_session": needProject((*App).pickSessions),
+		"ui.pick_session": inProject((*App).pickSessions),
 		"ui.waits":        func(a *App, _ map[string]any) { a.openWaits() },
-		"ui.grep":         needProject((*App).pickGrep),
-		"ui.coordinator":  needProject((*App).goCoordinator),
-		"ui.todo":         needProject((*App).toggleTodo),
+		"ui.grep":         inProject((*App).pickGrep),
+		"ui.coordinator":  inProject((*App).goCoordinator),
+		"ui.todo":         inProject((*App).toggleTodo),
 		"ui.yank":         func(a *App, _ map[string]any) { a.yank() },
-		"ui.diff":         needProject(func(a *App) { a.openGitDiff("") }),
-		"ui.stack":        needProject((*App).pickStack),
+		"ui.diff":         inProject(func(a *App) { a.openGitDiff("") }),
+		"ui.stack":        inProject((*App).pickStack),
 		"ui.stack_next":   func(a *App, _ map[string]any) { a.stackMove(1) },
 		"ui.stack_prev":   func(a *App, _ map[string]any) { a.stackMove(-1) },
 		"ui.stage":        func(a *App, _ map[string]any) { a.gitStage(opStage) },
@@ -60,8 +60,8 @@ func uiActions() map[string]func(a *App, args map[string]any) {
 	}
 }
 
-// needProject runs fn only when a project is open.
-func needProject(fn func(*App)) func(*App, map[string]any) {
+// inProject runs fn only when a project is open.
+func inProject(fn func(*App)) func(*App, map[string]any) {
 	return func(a *App, _ map[string]any) {
 		if a.workspace == "" {
 			a.notify(noProject, a.th.Fg3)

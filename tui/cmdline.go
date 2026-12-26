@@ -27,12 +27,6 @@ type cmdline struct {
 	compHead string
 }
 
-var commands = []string{
-	"allow", "always", "artifacts", "b", "buffer", "cn", "coordinator", "copen", "cp", "deny", "diff", "diffoff", "do", "Git", "edit", "help", "image", "ls", "messages", "note", "notes",
-	"only", "open", "page", "q", "qa", "quit", "recap", "reopen", "resolve", "cost", "sessions", "send", "server", "setlocal", "split", "stack", "stop", "todo",
-	"vsplit", "waits", "wq",
-}
-
 func (a *App) startCmd(prefix rune) {
 	if a.cmd.history == nil {
 		a.cmd.history = map[rune][]string{}
@@ -206,7 +200,7 @@ func (a *App) complete(forward bool) {
 		}
 		var pool []string
 		if argIdx == 0 {
-			pool = commands
+			pool = exNames()
 		} else {
 			switch fields[0] {
 			case "setlocal":
@@ -262,233 +256,6 @@ func (a *App) complete(forward bool) {
 	// again from the new text: a folder then completes one level deeper.
 	if len(c.comp) == 1 {
 		c.comp = nil
-	}
-}
-
-// exec runs a `:` command.
-func (a *App) exec(line string) {
-	fields := strings.Fields(line)
-	cmd, args := fields[0], fields[1:]
-	arg := func(i int) string {
-		if i < len(args) {
-			return args[i]
-		}
-		return ""
-	}
-	// The session a command acts on when none is named.
-	target := func() string {
-		if n := arg(0); n != "" {
-			return n
-		}
-		if a.cur.Buf.Kind == KindChat {
-			return a.cur.Buf.Session
-		}
-		if a.cur.Buf.Kind == KindSessions {
-			return a.line(a.cur).Item
-		}
-		return ""
-	}
-	needWorkspace := func() bool {
-		if a.workspace == "" {
-			a.notify(noProject, a.th.Fg3)
-			return false
-		}
-		return true
-	}
-
-	edit := a.cur.Buf.Edit
-	switch cmd {
-	case "q", "quit", "close":
-		a.closeCur(false)
-	case "q!", "quit!":
-		if edit != nil && edit.Dirty {
-			a.dropEdit()
-		}
-		a.closeCur(true)
-	case "e", "edit":
-		switch {
-		case edit == nil:
-			a.notify("only an artifact can be edited", a.th.Fg3)
-		case edit.Dirty:
-			a.notify("no write since the last change · :w saves, :e! drops it", a.th.Wait)
-		default:
-			a.dropEdit()
-		}
-	case "e!", "edit!":
-		if edit != nil {
-			a.dropEdit()
-		}
-	case "diff", "diff!":
-		switch {
-		case arg(0) == "turn":
-			a.showTurnDiff()
-		case needWorkspace():
-			if cmd == "diff!" {
-				a.dropStack()
-			}
-			a.openGitDiff(arg(0))
-		}
-	case "note":
-		a.addNote(strings.Join(args, " "))
-	case "notes", "notes!":
-		a.showNotes(cmd == "notes!")
-	case "send":
-		if needWorkspace() {
-			a.sendNotes(arg(0))
-		}
-	case "stack":
-		if needWorkspace() {
-			a.pickStack()
-		}
-
-	case "Git", "G":
-		a.git(strings.Join(args, " "))
-	case "diffoff", "diffo":
-		if e := diffOf(a.cur); e != nil {
-			a.closeDiff(e)
-		}
-	case "w", "write", "w!", "write!":
-		if edit == nil {
-			a.notify("nothing to write here", a.th.Fg3)
-			return
-		}
-		a.saveEdit(strings.HasSuffix(cmd, "!"))
-	case "page":
-		a.newPage(edit, arg(0))
-	case "wq", "x", "xit":
-		switch {
-		case edit == nil:
-			a.notify("nothing to write here", a.th.Fg3)
-		case a.saveEdit(false):
-			a.closeCur(false)
-		}
-	case "qa", "qall", "quitall":
-		a.quitAll(false)
-	case "qa!", "qall!", "quitall!":
-		a.quitAll(true)
-	case "only", "on":
-		a.only()
-	case "sessions":
-		if arg(0) == "all" {
-			a.showAllSessions()
-			return
-		}
-		if !needWorkspace() {
-			return
-		}
-		a.showList()
-	case "setlocal":
-		if needWorkspace() {
-			a.setLocal(args)
-		}
-	case "open":
-		if !needWorkspace() {
-			return
-		}
-		if arg(0) == "" {
-			a.notify("usage: :open <name> [message]", a.th.Fg3)
-			return
-		}
-		brief := strings.Join(args[1:], " ")
-		if err := a.c.OpenSession(a.workspace, arg(0), brief); err != nil {
-			a.notify(err.Error(), a.th.Alert)
-			return
-		}
-		// The view arrives over the update stream; make the session known now
-		// so it can be shown at once.
-		if _, ok := a.sessions[arg(0)]; !ok {
-			a.sessions[arg(0)] = model.SessionView{Name: arg(0), Role: model.RoleSession, State: model.StateIdle}
-			a.order = append(a.order, arg(0))
-			a.renderSessions()
-		}
-		if a.leaveList() || a.pane == nil {
-			a.showSession(arg(0))
-		} else {
-			a.paneSession(arg(0))
-		}
-		if brief == "" {
-			a.insert('i')
-		}
-	case "coordinator":
-		a.goCoordinator()
-	case "resolve":
-		if !needWorkspace() {
-			return
-		}
-		if err := a.c.Resolve(a.workspace, target()); err != nil {
-			a.notify(err.Error(), a.th.Alert)
-		}
-	case "reopen":
-		if !needWorkspace() {
-			return
-		}
-		if err := a.c.Reopen(a.workspace, target()); err != nil {
-			a.notify(err.Error(), a.th.Alert)
-		}
-	case "stop":
-		if needWorkspace() {
-			a.stopTurn(target())
-		}
-	case "b", "buffer", "buf":
-		if arg(0) == "" {
-			a.pickBuffers()
-			return
-		}
-		if b := a.findBuffer(arg(0)); b != nil {
-			a.showBuf(a.cur, b)
-		} else {
-			a.notify("no buffer "+arg(0), a.th.Alert)
-		}
-	case "ls", "buffers":
-		a.pickBuffers()
-	case "cn", "cnext":
-		a.nextWait(1)
-	case "cp", "cprevious", "cN", "cNext":
-		a.nextWait(-1)
-	case "waits", "copen", "cope", "cw", "cwindow":
-		a.openWaits()
-	case "messages", "mes":
-		a.cur.show(a.messagesBuf)
-		a.cur.Follow = true
-	case "cost":
-		a.showCost(arg(0) == "all")
-	case "do":
-		a.doCmd(args)
-	case "todo":
-		if needWorkspace() {
-			a.showTodo(arg(0))
-		}
-	case "recap":
-		a.openRecap()
-	case "image":
-		a.attachImage(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), cmd)))
-	case "server", "hub":
-		if arg(0) != "restart" {
-			a.notify("the server commands here: :server restart", a.th.Alert)
-			break
-		}
-		a.askRestartServer()
-	case "vsplit", "vs", "split", "sp":
-		var b *Buffer
-		if arg(0) != "" {
-			if b = a.findBuffer(arg(0)); b == nil {
-				a.notify("no buffer "+arg(0), a.th.Alert)
-				return
-			}
-		}
-		a.splitCur(cmd == "vsplit" || cmd == "vs", b)
-	case "allow":
-		a.answer(model.Allow, "")
-	case "always":
-		a.answer(model.Always, "")
-	case "deny":
-		a.answer(model.Deny, strings.Join(args, " "))
-	case "artifacts":
-		a.pickArtifacts()
-	case "help", "h":
-		a.showHelp()
-	default:
-		a.notify("not a command: "+cmd, a.th.Alert)
 	}
 }
 
@@ -698,7 +465,7 @@ func (a *App) helpBuf() *Buffer {
 		row("<Tab>  <C-w>w", "next window"),
 		row("<C-w>h j k l  <C-h>…", "window in a direction"),
 		row("<C-w>v  <C-w>s", "split vertically / horizontally"),
-		row("<C-w>c  <C-w>o  <C-w>=", "close, only, equal sizes"),
+		row("<C-w>c  <C-w>o  <C-w>=  :only", "close, only, equal sizes"),
 		row("]b [b  <C-^>", "next / previous session, alternate"),
 		row("]q [q  :cn :cp", "next / previous wait in this project: a permission or a failure, oldest first"),
 		row(":waits  :copen  <leader>pq", "what waits for you; <CR> goes to one, <C-d> dismisses a failure. The terminal title shows ◆ while something waits"),
@@ -736,6 +503,7 @@ func (a *App) helpBuf() *Buffer {
 		row(":do <action> [k=v]", "run an action, as neoharness do from the shell; neoharness actions lists them"),
 		row(":cost  :cost all", "what this project, or every project, cost: by day, session and model; <CR> opens a session"),
 		row(":q  :qa", "close window, quit; the server and its turns run on"),
+		row(":help", "this help, in a split above"),
 		row(":q!  :qa!", "quit and drop unsaved artifact changes"),
 		row("neoharness server stop", "in a shell: stop the turns and the server; also restart, status"),
 		{},
