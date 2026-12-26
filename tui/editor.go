@@ -1156,12 +1156,11 @@ func (a *App) takeBack(w *Window) bool {
 		}
 	}
 	last := b.lastMessage()
-	state := a.sessions[b.Session].State
 	switch {
 	case queued >= 0:
 		e := b.pending[queued]
 		text, err = e.Text, a.c.Unqueue(b.Workspace, b.Session, e.At)
-	case last >= 0 && b.blocks[last].from == model.User && (state == model.StateRunning || state == model.StateWaiting):
+	case last >= 0 && b.blocks[last].from == model.User && a.sessions[b.Session].Allows(model.CanTakeBack):
 		text, err = b.blocks[last].text, a.c.TakeBack(b.Workspace, b.Session)
 	default:
 		return false

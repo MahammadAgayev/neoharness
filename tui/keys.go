@@ -1001,7 +1001,7 @@ func (a *App) stopTurn(name string) {
 	if a.workspace == "" || name == "" {
 		return
 	}
-	if s := a.sessions[name].State; s != model.StateRunning && s != model.StateWaiting {
+	if !a.sessions[name].Allows(model.CanStop) {
 		a.notify(name+" has no turn running", a.th.Fg3)
 		return
 	}
@@ -1351,6 +1351,10 @@ func (a *App) answer(d model.Decision, msg string) {
 		return
 	}
 	v := a.sessions[name]
+	if d == model.Always && !v.Allows(model.CanAlways) {
+		a.notify("this call takes no always; :allow allows it once", a.th.Fg3)
+		return
+	}
 	if err := a.c.Answer(a.workspace, name, v.Permission.ID, d, msg); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return

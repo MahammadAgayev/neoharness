@@ -325,7 +325,10 @@ type SessionView struct {
 	WakeAt     time.Time   `json:"wakeAt,omitzero"`
 	Waiting    string      `json:"waiting,omitempty"`
 	Permission *Permission `json:"permission,omitempty"`
-	Pending    []Event     `json:"pending,omitempty"` // queued, not yet in the transcript
+	// Can is what can be done to the session now, by the rules the server
+	// acts on, so a client offers only what works.
+	Can     []string `json:"can,omitempty"`
+	Pending []Event  `json:"pending,omitempty"` // queued, not yet in the transcript
 	// Reply is the start of the last turn's reply; empty while a turn runs,
 	// as it is older news then.
 	Reply string `json:"reply,omitempty"`
@@ -505,3 +508,21 @@ const (
 	Always Decision = "always"
 	Deny   Decision = "deny"
 )
+
+// What can be done to a session now, in SessionView.Can.
+const (
+	CanStop     = "stop"     // a turn runs
+	CanTakeBack = "takeback" // a message of the person's runs and can come back
+	CanAnswer   = "answer"   // a permission waits
+	CanAlways   = "always"   // the permission can be allowed always
+)
+
+// Allows says whether can is in v.Can.
+func (v SessionView) Allows(can string) bool {
+	for _, c := range v.Can {
+		if c == can {
+			return true
+		}
+	}
+	return false
+}

@@ -642,7 +642,7 @@ func (h *Server) Stop(workspaceName, name string) error {
 	if err != nil {
 		return err
 	}
-	if !th.busy || th.cancel == nil {
+	if !th.canStop() {
 		return errors.New("nothing runs")
 	}
 	th.interrupted, th.dropped = true, true
@@ -660,11 +660,8 @@ func (h *Server) TakeBack(workspaceName, name string) error {
 	if err != nil {
 		return err
 	}
-	i := len(th.t.InFlight) - 1
-	for i >= 0 && (th.t.InFlight[i].From != model.User || th.t.InFlight[i].Compact) {
-		i--
-	}
-	if !th.busy || th.cancel == nil || i < 0 {
+	i := th.takeBackAt()
+	if i < 0 {
 		return errors.New("no message of yours runs")
 	}
 	text := th.t.InFlight[i].Text
@@ -2262,7 +2259,43 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 	case th.f.hold != nil:
 		v.Waiting = "paused"
 	}
+	v.Can = th.can()
 	return v
+}
+
+// canStop says a turn runs that Stop can end.
+func (th *session) canStop() bool { return th.busy && th.cancel != nil }
+
+// takeBackAt is the person's last message in the running turn, which
+// TakeBack takes back; -1 when there is none.
+func (th *session) takeBackAt() int {
+	if !th.canStop() {
+		return -1
+	}
+	i := len(th.t.InFlight) - 1
+	for i >= 0 && (th.t.InFlight[i].From != model.User || th.t.InFlight[i].Compact) {
+		i--
+	}
+	return i
+}
+
+// can is what can be done to the session now, by the rules Stop, TakeBack
+// and Answer act on.
+func (th *session) can() []string {
+	var out []string
+	if th.canStop() {
+		out = append(out, model.CanStop)
+	}
+	if th.takeBackAt() >= 0 {
+		out = append(out, model.CanTakeBack)
+	}
+	if len(th.perms) > 0 {
+		out = append(out, model.CanAnswer)
+		if th.perms[0].Scope != "" {
+			out = append(out, model.CanAlways)
+		}
+	}
+	return out
 }
 
 func (h *Server) views(ws *space) []model.SessionView {

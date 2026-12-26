@@ -2831,3 +2831,40 @@ func TestWritingDuringASubagentKeepsItCounted(t *testing.T) {
 		t.Fatalf("view counts %d subagents after the message, want 1", v.Subagents)
 	}
 }
+
+// A session says what can be done to it now, by the same rules the server
+// acts on: a paused session waits, but nothing runs to stop.
+func TestASessionSaysWhatCanBeDoneNow(t *testing.T) {
+	f := &fake{}
+	gate := make(chan struct{})
+	f.script = func(ctx context.Context, req agent.Request) agent.Result {
+		select {
+		case <-gate:
+			return agent.Result{Text: "ok"}
+		case <-ctx.Done():
+			return agent.Result{ExitCode: -1}
+		}
+	}
+	h := newHub(t, f)
+	t.Cleanup(func() { close(gate) })
+	pinned(t, h, "demo")
+	if v := view(t, h, "demo", model.Coordinator); v.Allows(model.CanStop) || v.Allows(model.CanTakeBack) {
+		t.Fatalf("an idle session can %v", v.Can)
+	}
+	_ = h.Send("demo", model.User, model.Coordinator, "long task")
+	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
+	if v := view(t, h, "demo", model.Coordinator); !v.Allows(model.CanStop) || !v.Allows(model.CanTakeBack) {
+		t.Fatalf("a running turn can %v", v.Can)
+	}
+	_ = h.Send("demo", model.User, model.Coordinator, "next one")
+	if err := h.Stop("demo", model.Coordinator); err != nil {
+		t.Fatal(err)
+	}
+	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
+	if v := view(t, h, "demo", model.Coordinator); v.Allows(model.CanStop) {
+		t.Fatalf("a paused session can %v", v.Can)
+	}
+	if err := h.Stop("demo", model.Coordinator); err == nil {
+		t.Fatal("a paused session stopped")
+	}
+}

@@ -173,7 +173,7 @@ func newFake() *fakeClient {
 		workspaces: []model.WorkspaceView{{Name: "demo", Pin: "/src/demo", Counts: map[model.State]int{model.StateRunning: 1}, Activity: []int{0, 1, 3}}},
 		sessions: map[string][]model.SessionView{"demo": {
 			{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle, CreatedAt: now},
-			{Workspace: "demo", Name: "auth-refactor", Role: model.RoleSession, State: model.StateRunning, CreatedAt: now, Since: now},
+			{Workspace: "demo", Name: "auth-refactor", Role: model.RoleSession, State: model.StateRunning, Can: []string{model.CanStop}, CreatedAt: now, Since: now},
 			{Workspace: "demo", Name: "api-tests", Role: model.RoleSession, State: model.StateIdle, CreatedAt: now},
 		}},
 		events: map[string][]model.Event{
@@ -3203,7 +3203,7 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 	chat.SetPending(nil)
 	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventMessage, From: model.User, Text: "fix it"}})
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: model.Coordinator,
-		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning}})
+		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning, Can: []string{model.CanStop, model.CanTakeBack}}})
 	h.press("u")
 	if got := string(chat.Prompt.Text); got != "fix it" || h.srv.sent[len(h.srv.sent)-1] != "takeback coordinator" {
 		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
@@ -3237,7 +3237,7 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 		t.Fatalf("sent %q, notice %q: nothing runs", h.srv.sent, h.a.notice)
 	}
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: model.Coordinator,
-		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning}})
+		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning, Can: []string{model.CanStop, model.CanTakeBack}}})
 	h.press("i", "<C-c>", "<C-c>", "<Esc>", "v", "<C-c>")
 	if len(h.srv.sent) != 0 || h.a.mode != modeNormal {
 		t.Fatalf("sent %q, mode %v: <C-c> in Insert and Visual must not stop", h.srv.sent, h.a.mode)
@@ -3259,6 +3259,12 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 		if bl.live {
 			t.Fatalf("%+v still spins", bl)
 		}
+	}
+	// Paused, it waits but nothing runs, so :stop does not ask the server.
+	h.srv.sent = nil
+	h.press(":stop auth-refactor", "<CR>")
+	if len(h.srv.sent) != 0 || h.a.notice != "auth-refactor has no turn running" {
+		t.Fatalf("sent %q, notice %q: a paused session has no turn", h.srv.sent, h.a.notice)
 	}
 }
 

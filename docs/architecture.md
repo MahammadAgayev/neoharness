@@ -285,3 +285,8 @@ A session's state is not stored. The server calculates it from the stored
 fields each time, so it cannot drift. `failed` comes after resolved,
 waiting and running: the last turn failed and nothing came after it. It
 stays until the session runs again or the person dismisses the failure.
+
+A session's view also says what can be done to it now, in `can`: `stop`,
+`takeback`, `answer` and `always`. The server fills it from the same rules
+`Stop`, `TakeBack` and `Answer` act on, so a client offers only what works:
+a paused session waits, but has no `stop`.
