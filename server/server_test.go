@@ -344,7 +344,7 @@ func TestNamesAreChecked(t *testing.T) {
 	}
 	for _, name := range []string{"api-tests", "coordinator", "Bad Name", "user"} {
 		if err := h.OpenSession("demo", model.Coordinator, name, ""); err == nil {
-			t.Errorf("OpenThread(%q) should fail", name)
+			t.Errorf("OpenSession(%q) should fail", name)
 		}
 	}
 	if err := h.Send("demo", model.User, "nobody", "hi"); err == nil {

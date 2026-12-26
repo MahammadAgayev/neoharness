@@ -42,7 +42,7 @@ func TestCreateListSessionsEvents(t *testing.T) {
 	}
 	ths, err := Sessions("demo")
 	if err != nil || len(ths) != 1 || ths[0].Token != "secret" {
-		t.Fatalf("Threads = %+v, %v", ths, err)
+		t.Fatalf("Sessions = %+v, %v", ths, err)
 	}
 
 	for i := range 5 {
@@ -86,7 +86,7 @@ func TestMigrateFromProjects(t *testing.T) {
 		t.Fatalf("List = %+v, %v", ws, err)
 	}
 	if ths, _ := Sessions("demo"); len(ths) != 1 {
-		t.Fatalf("threads = %+v", ths)
+		t.Fatalf("sessions = %+v", ths)
 	}
 	// The old path still reaches the data, for sessions that ran inside it.
 	if _, err := os.Stat(filepath.Join(old, "demo", "workspace.json")); err != nil {

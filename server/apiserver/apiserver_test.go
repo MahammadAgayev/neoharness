@@ -119,7 +119,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 	}
 	vs, err := c.Sessions("demo")
 	if err != nil || len(vs) != 3 || vs[0].Name != model.Coordinator {
-		t.Fatalf("threads = %+v, %v", vs, err)
+		t.Fatalf("sessions = %+v, %v", vs, err)
 	}
 	evs, err := c.Events("demo", "api-tests", 0)
 	if err != nil || len(evs) < 2 {

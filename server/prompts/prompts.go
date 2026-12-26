@@ -12,7 +12,7 @@ import (
 //go:embed coordinator.md
 var coordinatorMD string
 
-//go:embed thread.md
+//go:embed session.md
 var sessionMD string
 
 //go:embed todos.md
@@ -42,7 +42,7 @@ func Session(in SessionInput) string {
 		todos = "\n\n" + strings.TrimSpace(todosMD)
 	}
 	if in.Coordinator {
-		from = "the person, from the coordinator, or from other\nthreads"
+		from = "the person, from the coordinator, or from other\nsessions"
 		task = " The coordinator splits the work\ninto sessions and keeps its overall status."
 		board = "the board\n  shows your state and your recap. You cannot message the coordinator."
 	}

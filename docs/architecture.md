@@ -7,8 +7,9 @@
                                                └─ MCP server http://127.0.0.1:<free port>/mcp (token = which session)
 ```
 
-In the code, the API and the files on disk, a project is a `workspace` and a
-session a `thread`: there `session` is the running `claude` process.
+In the code, a project is a `workspace` and a session is a `session`; the id
+an agent resumes is its `Conversation`. The HTTP routes, the JSON keys and the
+files on disk still say `thread`, so stored data and clients keep working.
 
 ## The server
 
