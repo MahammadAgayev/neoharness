@@ -77,7 +77,11 @@ func (d *promptDock) summarySpans(w int, count, current string, th *Theme) []Spa
 }
 
 func (d *promptDock) appendTo(out []Line, block, w int, th *Theme) []Line {
-	rows := append(d.recapLines(w, th), d.todoLines(w, th)...)
+	rows, tasks := d.recapLines(w, th), d.todoLines(w, th)
+	if len(rows) > 0 && len(tasks) > 0 {
+		rows = append(rows, Line{})
+	}
+	rows = append(rows, tasks...)
 	if len(rows) == 0 {
 		return out
 	}

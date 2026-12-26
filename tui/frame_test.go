@@ -164,17 +164,26 @@ func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.press(":recap", "<CR>")
 	recap, todo, prompt := h.rowOf("※ recap: Cache added"), h.rowOf("0 of 2 · Write its test"), h.rowOf("▎ write to")
-	if recap < 0 || todo != recap+1 || prompt != todo+2 {
-		t.Fatalf("the dock should be the recap, the todo line, a blank row, the prompt; rows %d %d %d:\n%s", recap, todo, prompt, h.screen())
+	if recap < 0 || todo != recap+2 || prompt != todo+2 {
+		t.Fatalf("the recap, task line, and prompt should have blank rows between them; rows %d %d %d:\n%s", recap, todo, prompt, h.screen())
 	}
-	if w := h.a.cur; h.inPane(w, recap-1) != "" || h.inPane(w, prompt+1) != "" {
-		t.Fatalf("one blank row above the dock and one below the prompt:\n%s", h.screen())
+	if w := h.a.cur; h.inPane(w, recap-1) != "" || h.inPane(w, recap+1) != "" || h.inPane(w, prompt+1) != "" {
+		t.Fatalf("blank rows should surround the recap and follow the prompt:\n%s", h.screen())
 	}
 	if strings.Contains(h.screen(), "╭") || strings.Contains(h.screen(), "▍") || strings.Contains(h.screen(), "×") {
 		t.Fatalf("the recap is dim text, with no box, bar or ×:\n%s", h.screen())
 	}
 	if fg := h.fgAt("Cache added"); fg != fgOf(h.a.th.Fg3) {
 		t.Fatal("the recap should be dim, in fg-3")
+	}
+
+	v.Todos = nil
+	v.Progress = &model.Progress{Percent: 90, Left: "run the tests"}
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
+	h.a.draw()
+	recap, progress := h.rowOf("※ recap: Cache added"), h.rowOf("~90%")
+	if recap < 0 || progress != recap+2 || h.inPane(h.a.cur, recap+1) != "" {
+		t.Fatalf("expected a blank row between the recap and the progress bar:\n%s", h.screen())
 	}
 }
 
