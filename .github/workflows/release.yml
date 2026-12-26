@@ -1,18 +1,52 @@
-# A tag v* makes a GitHub release: the CLI for macOS, Linux and Windows.
+# Publish the CLI for macOS, Linux and Windows.
 name: release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (for example, v0.1.0)'
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.source.outputs.tag }}
+      commit: ${{ steps.source.outputs.commit }}
+      create_tag: ${{ steps.source.outputs.create_tag }}
     steps:
       - uses: actions/checkout@v5
+      - name: Choose release source
+        id: source
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[[:alnum:]][[:alnum:].+_-]*$ ]] ||
+             ! git check-ref-format "refs/tags/$RELEASE_TAG"; then
+            echo "Use a version tag such as v0.1.0 or v0.1.0-rc.1." >&2
+            exit 1
+          fi
+          create_tag=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if git ls-remote --exit-code --refs origin "refs/tags/$RELEASE_TAG" >/dev/null; then
+              git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
+              git checkout --detach 'FETCH_HEAD^{commit}'
+            elif [[ $? == 2 ]]; then
+              create_tag=true
+            else
+              exit 1
+            fi
+          fi
+          printf 'tag=%s\ncommit=%s\ncreate_tag=%s\n' \
+            "$RELEASE_TAG" "$(git rev-parse HEAD)" "$create_tag" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.work
@@ -24,16 +58,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.test.outputs.commit }}
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.work
           cache-dependency-path: '**/go.sum'
       - name: build
+        env:
+          RELEASE_TAG: ${{ needs.test.outputs.tag }}
         run: |
           mkdir -p out
           for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
             os=${target%/*} arch=${target#*/}
-            name=neoharness-$GITHUB_REF_NAME-$os-$arch
+            name=neoharness-$RELEASE_TAG-$os-$arch
             exe=neoharness
             [ "$os" = windows ] && exe=neoharness.exe
             mkdir -p "build/$name"
@@ -51,18 +89,34 @@ jobs:
           path: out/*
 
   release:
-    needs: cli
+    needs: [test, cli]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.test.outputs.commit }}
       - uses: actions/download-artifact@v5
         with:
           path: out
           merge-multiple: true
       - name: release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.test.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.test.outputs.commit }}
+          CREATE_TAG: ${{ needs.test.outputs.create_tag }}
         run: |
-          cd out
-          sha256sum * > checksums.txt
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes *
+          if [[ "$CREATE_TAG" == true ]]; then
+            git push origin "$RELEASE_COMMIT:refs/tags/$RELEASE_TAG"
+          fi
+          git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
+          if [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" != "$RELEASE_COMMIT" ]]; then
+            echo "The release tag no longer points at the tested commit." >&2
+            exit 1
+          fi
+          cd out || exit 1
+          sha256sum -- * > checksums.txt
+          gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --generate-notes -- *

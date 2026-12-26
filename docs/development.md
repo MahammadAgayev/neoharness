@@ -28,6 +28,11 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
+To run it manually, open [Actions → release](https://github.com/MahammadAgayev/neoharness/actions/workflows/release.yml),
+click **Run workflow**, choose a branch (usually `main`), and enter a version
+tag such as `v0.1.0`. If the tag exists, the workflow builds that tag. If
+it is new, the workflow tags the selected commit after the tests and builds pass.
+
 The workflow runs the tests. It then builds the binary for macOS, Linux and
 Windows on amd64 and arm64, and publishes them with `checksums.txt` and notes
 made from the commits.
