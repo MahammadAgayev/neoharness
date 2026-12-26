@@ -242,6 +242,10 @@ type Result struct {
 	// Lost says the agent has no record of the conversation the request
 	// resumed. The caller starts a new conversation and sends the prompt again.
 	Lost bool
+	// Conversation is the id the CLI gave a conversation that this turn
+	// created, for a CLI that makes its own ids. The caller resumes with it.
+	// Empty means Request.Conversation stands.
+	Conversation string
 }
 
 // Agent runs one turn and reports what happened.

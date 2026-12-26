@@ -433,6 +433,28 @@ func TestRequestPermitAsksThePerson(t *testing.T) {
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
 }
 
+// A CLI that makes its own conversation ids gets its id back on the next
+// turn, with Resume.
+func TestTheNextTurnResumesTheConversationTheAgentNamed(t *testing.T) {
+	f := &fake{}
+	h := newHub(t, f)
+	f.script = func(ctx context.Context, req agent.Request) agent.Result {
+		req.OnEvent(agent.Event{Kind: agent.KindAssistantText, Text: "ok"})
+		if req.Resume {
+			return agent.Result{Text: "ok"}
+		}
+		return agent.Result{Text: "ok", Conversation: "ses_1"}
+	}
+	pinned(t, h, "demo")
+	_ = h.Send("demo", model.User, model.Coordinator, "one")
+	eventually(t, "the first turn", func() bool { return view(t, h, "demo", model.Coordinator).State == model.StateIdle && len(f.requests()) == 1 })
+	_ = h.Send("demo", model.User, model.Coordinator, "two")
+	eventually(t, "the second turn", func() bool { return len(f.requests()) == 2 })
+	if r := f.requests()[1]; r.Conversation != "ses_1" || !r.Resume {
+		t.Fatalf("second turn: conversation %q, resume %v; want ses_1, true", r.Conversation, r.Resume)
+	}
+}
+
 func TestPendingPermissionIsDeniedWhenTheTurnEnds(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)

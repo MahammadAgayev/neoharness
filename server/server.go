@@ -1631,6 +1631,9 @@ func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.R
 	if th.started {
 		t.Started = true
 	}
+	if res.Conversation != "" {
+		t.SessionID = res.Conversation
+	}
 	if len(res.Commands) > 0 {
 		t.Commands = res.Commands
 	}
