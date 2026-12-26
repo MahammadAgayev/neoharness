@@ -18,6 +18,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/server"
 	"github.com/MahammadAgayev/neoharness/server/agent"
 	agentclaude "github.com/MahammadAgayev/neoharness/server/agent/claude"
+	agentopencode "github.com/MahammadAgayev/neoharness/server/agent/opencode"
 	"github.com/MahammadAgayev/neoharness/server/apiserver"
 	"github.com/MahammadAgayev/neoharness/server/mcpserver"
 	"github.com/MahammadAgayev/neoharness/server/script"
@@ -190,7 +191,8 @@ func serverSettings() (tui.ServerSettings, error) {
 
 // kinds are the agent adapters init.lua can name as an agent's kind.
 var kinds = map[string]func() agent.Provider{
-	"claude": func() agent.Provider { return agentclaude.NewProvider() },
+	"claude":   func() agent.Provider { return agentclaude.NewProvider() },
+	"opencode": func() agent.Provider { return agentopencode.NewProvider() },
 }
 
 // configured is an agent of the config: its kind's provider and what it runs.

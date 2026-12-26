@@ -105,7 +105,7 @@ require("neoharness.agents").setup({
 ```
 
 An agent has a name you choose. `kind` is the adapter that runs it; leave it
-out when the name is the kind. `claude` is the only kind for now. By default
+out when the name is the kind. The kinds are `claude` and `opencode`. By default
 the coordinator runs `claude` with opus, and sessions run the coordinator's
 agent.
 
@@ -114,6 +114,37 @@ other agents for it, from each session's next turn. `:setlocal sessions&`
 goes back to the config, and `:setlocal` alone shows both. Sessions with no
 agent of their own follow the coordinator's here too. A new model or command
 restarts claude with `--resume`, so the conversation goes on.
+
+### opencode
+
+An `opencode` agent runs `opencode acp`, so a session can use any model that
+opencode reaches. `model` is opencode's name for it, `provider/model`, and
+`/model` lists them.
+
+```lua
+require("neoharness.agents").setup({
+  oc = { kind = "opencode", model = "openai/gpt-6.2-sol", effort = "high" },
+})
+require("neoharness").setup({ sessions = "oc" })
+```
+
+- `command` is `opencode` by default; a wrapper works too. The agent adds
+  `acp`.
+- Shell commands and file edits ask you, on the same card as Claude's, and
+  `:always` makes the same rules. A read-only command runs without a card:
+  one plain `ls`, `cat`, `head`, `tail`, `wc`, `rg`, `grep`, `pwd`, `which`,
+  `file`, `stat`, `git status`, `git diff`, `git log`, `git show`,
+  `git branch` or `go vet`. A command joined with `;`, `|`, `&&` or `$(`
+  asks. When you deny a call, opencode ends its turn.
+- The sessions live in opencode's own store, as Claude's live in Claude's:
+  `opencode -s ses_…` opens one.
+- opencode cannot run a coordinator yet. It calls MCP tools through its own
+  `execute` tool, so the neoharness tools cannot be kept apart from the
+  rest. A coordinator turn on opencode fails and says so.
+- opencode counts a session's cost from its start. The first turn after a
+  server restart has no total to count from, so its cost is not counted.
+- A session keeps the kind it started with. `:setlocal sessions=` to an
+  agent of another kind starts a new conversation on the next turn.
 
 When the coordinator writes to a resolved session, the session comes back with
 its conversation. Every turn sends all of it again, so a session whose

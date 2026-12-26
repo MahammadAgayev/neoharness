@@ -64,7 +64,11 @@ only neutral fields.
 
 To add an agent kind, write an `agent.Provider` in `server/agent/<kind>`
 and add it to `kinds` in `cmd/neoharness/serve.go`. `init.lua` then names it
-as an agent's `kind`.
+as an agent's `kind`. A CLI that makes its own conversation ids returns the
+id in `Result.Conversation`, and returns `Lost` for an id it did not make. A
+CLI that asks before a tool call over its own protocol asks the person
+through `Request.Permit`; `agent.CommandScope`, `FolderScope` and `ReadOnly`
+give it the same rules as Claude's.
 
 ## End-to-end runs on a scratch server
 

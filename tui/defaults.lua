@@ -24,7 +24,7 @@ require("neoharness").setup({
 })
 
 -- Agents, by a name you choose. kind is the adapter that runs one; leave it
--- out when the name is the kind. claude is the only kind for now. Leave
+-- out when the name is the kind. The kinds are claude and opencode. Leave
 -- effort out for the agent's own. In a workspace, :setlocal coordinator=<name>
 -- and sessions=<name> choose others; /model and /effort change one session.
 require("neoharness.agents").setup({
@@ -33,6 +33,7 @@ require("neoharness.agents").setup({
     model = "claude-opus-5-5[1m]",
     context_window = 400000,     -- ctx % counts up to this, though the model takes more
   },
+  -- oc = { kind = "opencode", model = "openai/gpt-6.2-sol" },  -- any model opencode reaches
 })
 
 local bind = neoharness.bind

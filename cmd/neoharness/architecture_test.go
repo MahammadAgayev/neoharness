@@ -91,6 +91,7 @@ func TestPromptsDependsOnlyOnItself(t *testing.T) {
 func TestServerKnowsNoTransport(t *testing.T) {
 	forbidden := []string{
 		repo + "/server/agent/claude",
+		repo + "/server/agent/opencode",
 		repo + "/server/mcpserver",
 		repo + "/server/apiserver",
 		"github.com/modelcontextprotocol/go-sdk",

@@ -22,8 +22,9 @@ session a `thread`: there `session` is the running `claude` process.
   running turns, sends a last `stopped` update and exits; SIGHUP and SIGTERM
   do the same. A TUI that gets `stopped` waits for a server and does not start
   one. A TUI that loses the server without it starts a new one.
-- Reopening loses nothing. Each session keeps its Claude session UUID on
-  disk, and the next turn continues it with `--resume`. A message from the
+- Reopening loses nothing. Each session keeps its agent's conversation id
+  on disk (a UUID for Claude, `ses_…` for opencode), and the next turn
+  continues it. A message from the
   person or the coordinator reopens a resolved session; another session's is
   refused. When the coordinator reopens one past `compactwarn`,
   `reopen_compact` compacts first, holds the message until the person
@@ -107,6 +108,31 @@ UUID.
   context; the cost shows only in the cost view.
 - Under `-p`, `/clear`, `/compact`, `/model`, `/effort` and `!` do not work
   as in the interactive CLI, so the server does them itself.
+
+### opencode
+
+An opencode conversation runs in one `opencode acp` process: the Agent
+Client Protocol, JSON-RPC over stdio (`server/agent/opencode`).
+
+- `session/new` makes the conversation and names it `ses_…`. The agent
+  returns that id in `Result.Conversation`, and the server keeps it in place
+  of its own UUID. A later process continues it with `session/resume`. An id
+  that is not `ses_…` is `Lost`, and the server starts a new conversation.
+- The session runs as an inline agent, `neoharness`, set in
+  `OPENCODE_CONFIG_CONTENT`. The system prompt goes in a file that the
+  agent names in `instructions`, which opencode adds to its own prompt.
+  Shell commands and edits ask; the rest goes ahead.
+- opencode asks with `session/request_permission`. The agent answers a
+  read-only command (`agent.ReadOnly`) itself, and asks the person the rest
+  through `Request.Permit`, which is the server's `Permission`: the same
+  card, rules and scopes as Claude's. It never sends opencode's own
+  "always", so the rules stay in one place.
+- `/model` and `/effort` become `session/set_config_option`. A stop is
+  `session/cancel`; the process stays.
+- opencode calls MCP tools from code in its `execute` tool. A call whose
+  code runs `tools.<server>.<tool>(…)` shows as that MCP tool.
+- `usage_update` gives the context and the session's cost so far; the
+  agent reports the change since the last turn.
 
 ## MCP tools
 
