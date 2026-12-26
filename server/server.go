@@ -146,12 +146,12 @@ type fileList struct {
 
 type space struct {
 	p        workspace.Workspace
-	sessions map[string]*thread
+	sessions map[string]*session
 	// journal is the workspace's journal, oldest first.
 	journal []model.JournalEntry
 }
 
-type thread struct {
+type session struct {
 	t       *workspace.Session
 	busy    bool
 	started bool // the current turn produced output, so its session exists
@@ -206,7 +206,7 @@ type pending struct {
 
 type ident struct {
 	workspace string
-	thread    string
+	session   string
 }
 
 // Identity is who an MCP token belongs to.
@@ -260,10 +260,10 @@ func (h *Server) load(p workspace.Workspace) (*space, error) {
 	if err != nil {
 		return nil, err
 	}
-	ws := &space{p: p, sessions: map[string]*thread{}}
+	ws := &space{p: p, sessions: map[string]*session{}}
 	h.workspaces[p.Name] = ws
 	for _, t := range ts {
-		th := &thread{t: t}
+		th := &session{t: t}
 		ws.sessions[t.Name] = th
 		h.tokens[t.Token] = ident{p.Name, t.Name}
 		if len(t.InFlight) > 0 {
@@ -325,7 +325,7 @@ func (h *Server) create(name, pin string) (*space, error) {
 	if err := workspace.Create(p); err != nil {
 		return nil, err
 	}
-	ws := &space{p: p, sessions: map[string]*thread{}}
+	ws := &space{p: p, sessions: map[string]*session{}}
 	h.workspaces[name] = ws
 	return ws, nil
 }
@@ -595,7 +595,7 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 	return nil
 }
 
-func (h *Server) addSession(ws *space, name string, role model.Role, l model.Location) (*thread, error) {
+func (h *Server) addSession(ws *space, name string, role model.Role, l model.Location) (*session, error) {
 	now := time.Now().UTC()
 	t := &workspace.Session{
 		Name:         name,
@@ -610,7 +610,7 @@ func (h *Server) addSession(ws *space, name string, role model.Role, l model.Loc
 	if err := workspace.SaveSession(ws.p.Name, t); err != nil {
 		return nil, err
 	}
-	th := &thread{t: t, state: model.StateIdle}
+	th := &session{t: t, state: model.StateIdle}
 	ws.sessions[name] = th
 	h.tokens[t.Token] = ident{ws.p.Name, name}
 	h.changed(ws, th)
@@ -634,7 +634,7 @@ func (h *Server) Send(workspaceName, from, to, text string, images ...[]byte) er
 func (h *Server) SendNow(workspaceName, to, text string, images ...[]byte) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var th *thread
+	var th *session
 	var err error
 	if strings.TrimSpace(text) == "" && len(images) == 0 {
 		var ws *space
@@ -728,7 +728,7 @@ func (h *Server) Unqueue(workspaceName, name string, at time.Time) error {
 	return nil
 }
 
-func (h *Server) send(workspaceName, from, to, text string, images [][]byte) (*thread, error) {
+func (h *Server) send(workspaceName, from, to, text string, images [][]byte) (*session, error) {
 	if strings.TrimSpace(text) == "" && len(images) == 0 {
 		return nil, errors.New("empty message")
 	}
@@ -798,7 +798,7 @@ func checkImages(from, text string, images [][]byte) error {
 // command runs the slash commands that do not work under --print: each turn
 // is a new process, so /model and /effort last one turn, and /clear and
 // /compact do nothing. It reports whether text was one of them.
-func (h *Server) command(ws *space, th *thread, text string) (bool, error) {
+func (h *Server) command(ws *space, th *session, text string) (bool, error) {
 	f := strings.Fields(text)
 	if len(f) == 0 {
 		return false, nil
@@ -859,7 +859,7 @@ const shellLimit = 30000
 // shell runs a `!` command, like Claude Code's shell mode: the output shows
 // in the transcript and goes to Claude with the next message. It starts no
 // turn. Claude's own `!` does not work under --print.
-func (h *Server) shell(ws *space, th *thread, command string) error {
+func (h *Server) shell(ws *space, th *session, command string) error {
 	if command == "" {
 		return errors.New("write a command after !")
 	}
@@ -895,7 +895,7 @@ func (h *Server) shell(ws *space, th *thread, command string) error {
 
 // clear gives a thread a new Claude session. Claude's own /clear does nothing
 // under --print: the next turn resumes the same session, so the server does it.
-func (h *Server) clear(ws *space, th *thread) error {
+func (h *Server) clear(ws *space, th *session) error {
 	if th.busy {
 		return errors.New("a turn is running; /clear when it ends")
 	}
@@ -910,7 +910,7 @@ func (h *Server) clear(ws *space, th *thread) error {
 	return nil
 }
 
-func (h *Server) enqueue(ws *space, th *thread, from, text string, images ...string) {
+func (h *Server) enqueue(ws *space, th *session, from, text string, images ...string) {
 	t := th.t
 	m := workspace.Message{From: from, Text: text, At: time.Now().UTC(), Images: images}
 	// The message goes into the transcript when its turn starts (kick), so
@@ -1003,7 +1003,7 @@ func (h *Server) Reopen(workspaceName, name string) error {
 
 // reopen brings a resolved thread back; by names who did, empty for the
 // person.
-func (h *Server) reopen(ws *space, th *thread, by string) {
+func (h *Server) reopen(ws *space, th *session, by string) {
 	th.t.Resolved = false
 	th.t.AgentTurns = 0
 	text := "Reopened"
@@ -1044,7 +1044,7 @@ func (h *Server) textWidth(ws *space) int {
 // autoCompactDue says whether a thread's next turn is to be a /compact
 // first, and how full its context is. kick asks it, so it runs only
 // between turns, with no card or question waiting.
-func (h *Server) autoCompactDue(ws *space, th *thread) (int, bool) {
+func (h *Server) autoCompactDue(ws *space, th *session) (int, bool) {
 	t := th.t
 	limit := h.autoCompact(ws)
 	if limit <= 0 || th.autoTried || !t.Started || t.ContextWindow <= 0 || slices.ContainsFunc(t.Queue, func(m workspace.Message) bool { return m.Compact }) {
@@ -1058,7 +1058,7 @@ func (h *Server) autoCompactDue(ws *space, th *thread) (int, bool) {
 // message is queued. Every turn sends the whole context again, so a session
 // past CompactWarn is costly to go on with: it compacts first, or the
 // message waits for the person to choose.
-func (h *Server) compactReopened(ws *space, th *thread) {
+func (h *Server) compactReopened(ws *space, th *session) {
 	t := th.t
 	if h.cfg.CompactWarn <= 0 || t.ContextWindow <= 0 || !t.Started || th.busy {
 		return
@@ -1347,7 +1347,7 @@ func (h *Server) WakeMe(workspaceName, name string, d time.Duration, note string
 
 // armWake sets the timer of a thread's wake-up, or stops it when there is
 // none. A wake-up whose time passed while the server was down fires at once.
-func (h *Server) armWake(ws *space, th *thread) {
+func (h *Server) armWake(ws *space, th *session) {
 	if th.wake != nil {
 		th.wake.Stop()
 		th.wake = nil
@@ -1397,8 +1397,8 @@ func (h *Server) Identify(token string) (Identity, bool) {
 		return Identity{}, false
 	}
 	ws := h.workspaces[id.workspace]
-	th := ws.sessions[id.thread]
-	return Identity{Workspace: id.workspace, Session: id.thread, Role: th.t.Role}, true
+	th := ws.sessions[id.session]
+	return Identity{Workspace: id.workspace, Session: id.session, Role: th.t.Role}, true
 }
 
 // Whoami describes a thread to itself.
@@ -1495,7 +1495,7 @@ func (h *Server) Answer(workspaceName, name, id string, d model.Decision, msg st
 
 // dropPerm takes a permission off the thread, answered or not: text says
 // how it ended.
-func (h *Server) dropPerm(ws *space, th *thread, id, text string) {
+func (h *Server) dropPerm(ws *space, th *session, id, text string) {
 	if !slices.ContainsFunc(th.perms, func(p *pending) bool { return p.ID == id }) {
 		return
 	}
@@ -1504,7 +1504,7 @@ func (h *Server) dropPerm(ws *space, th *thread, id, text string) {
 	h.changed(ws, th)
 }
 
-func (h *Server) denyAll(ws *space, th *thread, why string) {
+func (h *Server) denyAll(ws *space, th *session, why string) {
 	for _, p := range th.perms {
 		p.msg = why
 		p.done <- model.Deny
@@ -1516,7 +1516,7 @@ func (h *Server) denyAll(ws *space, th *thread, why string) {
 // --- turns ---
 
 // kick starts a turn if the thread has work and nothing stops it.
-func (h *Server) kick(ws *space, th *thread) {
+func (h *Server) kick(ws *space, th *session) {
 	t := th.t
 	if t.Location.Host != "" {
 		return
@@ -1624,7 +1624,7 @@ func (h *Server) kick(ws *space, th *thread) {
 	}()
 }
 
-func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.Result, err error) {
+func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.Result, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	t := th.t
@@ -1746,7 +1746,7 @@ func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.R
 // agent starts a turn by itself, and that is a turn of the thread as one the
 // server starts: it shows and ends the same way. A queued message stops
 // the wait in kick. Callers hold h.mu and send the change.
-func (h *Server) follow(ws *space, th *thread) {
+func (h *Server) follow(ws *space, th *session) {
 	t := th.t
 	ctx, cancelCause := context.WithCancelCause(h.ctx)
 	cancel := func() { cancelCause(context.Canceled) }
@@ -1807,7 +1807,7 @@ func (h *Server) follow(ws *space, th *thread) {
 	}()
 }
 
-func (h *Server) onAgentEvent(ws *space, th *thread, e agent.Event) {
+func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	th.started = true
@@ -1936,7 +1936,7 @@ func changeTodo(todos []model.Todo, e agent.Event, newTurn bool) []model.Todo {
 
 // readBranch reads a thread's git branch in the background, as callers hold
 // h.mu.
-func (h *Server) readBranch(ws *space, th *thread) {
+func (h *Server) readBranch(ws *space, th *session) {
 	if h.cfg.Branch == nil {
 		return
 	}
@@ -2004,7 +2004,7 @@ func (h *Server) Choices(workspaceName, sessionName string) (model.Choices, erro
 
 // sayChoice is what a bare /model or /effort says: the value now, and how
 // to change it. The models can take a while, so the note comes after.
-func (h *Server) sayChoice(ws *space, th *thread, cmd string) {
+func (h *Server) sayChoice(ws *space, th *session, cmd string) {
 	go func() {
 		c, err := h.Choices(ws.p.Name, th.t.Name)
 		if err != nil {
@@ -2035,7 +2035,7 @@ func (h *Server) defaults(ws *space, t *workspace.Session) Defaults {
 	return h.cfg.Agents[h.agentOf(ws, t)]
 }
 
-func (h *Server) systemPrompt(ws *space, th *thread) string {
+func (h *Server) systemPrompt(ws *space, th *session) string {
 	in := prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String(), Todos: !h.cfg.NoTodos}
 	_, in.Coordinator = ws.sessions[model.Coordinator]
 	if th.t.Role == model.RoleCoordinator {
@@ -2048,7 +2048,7 @@ func (h *Server) systemPrompt(ws *space, th *thread) string {
 // anyone but the user are labelled, so the agent knows who to answer. An
 // `@name` of a thread gets a note that says how to read it, not the thread's
 // history: the agent decides how much of it it needs.
-func compose(batch []workspace.Message, sessions map[string]*thread, coordinator bool) string {
+func compose(batch []workspace.Message, sessions map[string]*session, coordinator bool) string {
 	parts := make([]string, 0, len(batch))
 	var named []string
 	images := 0
@@ -2063,7 +2063,7 @@ func compose(batch []workspace.Message, sessions map[string]*thread, coordinator
 			// `@api,` at the end of a clause still names api; `@api.go` is a
 			// file, because the whole word must be a thread name.
 			n, ok := strings.CutPrefix(strings.TrimRight(w, ".,;:!?)"), "@")
-			if _, thread := sessions[n]; ok && thread && !slices.Contains(named, n) {
+			if _, session := sessions[n]; ok && session && !slices.Contains(named, n) {
 				named = append(named, n)
 			}
 		}
@@ -2093,7 +2093,7 @@ func renumber(text string, n, offset int) string {
 
 // images reads the batch's images for the agent, in order. One that cannot
 // be read is left out; its token still says the person sent it.
-func (h *Server) images(ws *space, th *thread, batch []workspace.Message) []agent.Image {
+func (h *Server) images(ws *space, th *session, batch []workspace.Message) []agent.Image {
 	var out []agent.Image
 	for _, m := range batch {
 		for _, name := range m.Images {
@@ -2133,7 +2133,7 @@ func (h *Server) board(ws *space) string {
 
 // boardThread is a thread as the board shows it, without its news, which
 // each reader takes from the news log.
-func boardSession(th *thread) prompts.BoardSession {
+func boardSession(th *session) prompts.BoardSession {
 	t := th.t
 	b := prompts.BoardSession{Name: t.Name, State: string(th.state), Wait: boardWait(th), Recap: t.Recap, Failed: failure(th), Total: len(t.Todos)}
 	for _, td := range t.Todos {
@@ -2148,7 +2148,7 @@ func boardSession(th *thread) prompts.BoardSession {
 }
 
 // boardWait is what a thread waits for, in the order derive ranks it.
-func boardWait(th *thread) prompts.Wait {
+func boardWait(th *session) prompts.Wait {
 	switch {
 	case len(th.perms) > 0:
 		p := th.perms[0].Permission
@@ -2161,7 +2161,7 @@ func boardWait(th *thread) prompts.Wait {
 
 // derive computes the visible state. A pending permission outranks a running
 // turn, because it is the reason the turn is not moving.
-func (th *thread) derive() model.State {
+func (th *session) derive() model.State {
 	t := th.t
 	switch {
 	case t.Resolved:
@@ -2185,7 +2185,7 @@ func (th *thread) derive() model.State {
 }
 
 // changed saves a thread and tells subscribers. Callers hold h.mu.
-func (h *Server) changed(ws *space, th *thread) {
+func (h *Server) changed(ws *space, th *session) {
 	if th.deleted {
 		return
 	}
@@ -2207,7 +2207,7 @@ func (h *Server) publishWorkspace(ws *space) {
 }
 
 // event appends to a transcript and tells subscribers. Callers hold h.mu.
-func (h *Server) event(ws *space, th *thread, e model.Event) {
+func (h *Server) event(ws *space, th *session, e model.Event) {
 	if th.deleted {
 		return
 	}
@@ -2260,7 +2260,7 @@ func unshown(q []workspace.Message) []model.Event {
 	return out
 }
 
-func (h *Server) view(ws *space, th *thread) model.SessionView {
+func (h *Server) view(ws *space, th *session) model.SessionView {
 	t := th.t
 	v := model.SessionView{
 		Workspace:     ws.p.Name,
@@ -2357,7 +2357,7 @@ func (h *Server) workspace(name string) (*space, error) {
 	return ws, nil
 }
 
-func (h *Server) lookup(workspaceName, name string) (*space, *thread, error) {
+func (h *Server) lookup(workspaceName, name string) (*space, *session, error) {
 	ws, err := h.workspace(workspaceName)
 	if err != nil {
 		return nil, nil, err

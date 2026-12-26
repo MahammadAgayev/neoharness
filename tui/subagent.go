@@ -6,7 +6,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-func subagentName(thread, id string) string { return "neoharness://agent/" + thread + "/" + id }
+func subagentName(session, id string) string { return "neoharness://agent/" + session + "/" + id }
 
 // subagent is the state of a subagent of the chat, by the tool call that
 // started it.
@@ -38,9 +38,9 @@ func (a *App) openSubagent(id string) {
 
 // refreshSubagent rebuilds a subagent's view, if it is open, as its work
 // comes in.
-func (a *App) refreshSubagent(thread, id string) {
-	if b, ok := a.bufs[subagentName(thread, id)]; ok {
-		a.fillSubagent(b, a.chat(thread), id)
+func (a *App) refreshSubagent(session, id string) {
+	if b, ok := a.bufs[subagentName(session, id)]; ok {
+		a.fillSubagent(b, a.chat(session), id)
 	}
 }
 

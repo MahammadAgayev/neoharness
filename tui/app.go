@@ -41,21 +41,21 @@ type Client interface {
 	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
 	OpenSession(workspace, name, brief string) error
 	OpenCoordinator(workspace string) error
-	Events(workspace, thread string, tail int) ([]model.Event, error)
-	Tool(workspace, thread, id string) (model.ToolResult, error)
-	Completions(workspace, thread, query string) (model.Completions, error)
+	Events(workspace, session string, tail int) ([]model.Event, error)
+	Tool(workspace, session, id string) (model.ToolResult, error)
+	Completions(workspace, session, query string) (model.Completions, error)
 	Info() (serverapi.Info, error)
-	Send(workspace, thread, text string, images ...[]byte) error
-	SendNow(workspace, thread, text string, images ...[]byte) error
-	Stop(workspace, thread string) error
-	TakeBack(workspace, thread string) error
-	Unqueue(workspace, thread string, at time.Time) error
-	Resolve(workspace, thread string) error
-	Delete(workspace, thread string) error
-	Reopen(workspace, thread string) error
-	Answer(workspace, thread, id string, d model.Decision, msg string) error
+	Send(workspace, session, text string, images ...[]byte) error
+	SendNow(workspace, session, text string, images ...[]byte) error
+	Stop(workspace, session string) error
+	TakeBack(workspace, session string) error
+	Unqueue(workspace, session string, at time.Time) error
+	Resolve(workspace, session string) error
+	Delete(workspace, session string) error
+	Reopen(workspace, session string) error
+	Answer(workspace, session, id string, d model.Decision, msg string) error
 	Waits() ([]model.Wait, error)
-	Dismiss(workspace, thread, id string) error
+	Dismiss(workspace, session, id string) error
 	Updates(ctx context.Context) (<-chan model.Update, error)
 }
 
@@ -721,17 +721,17 @@ func (a *App) onView(v model.SessionView) {
 	a.renderSessions()
 }
 
-func (a *App) focusedOn(thread string) bool {
-	return a.cur != nil && a.cur.Buf.Kind == KindChat && a.cur.Buf.Session == thread
+func (a *App) focusedOn(session string) bool {
+	return a.cur != nil && a.cur.Buf.Kind == KindChat && a.cur.Buf.Session == session
 }
 
 // chat returns the chat buffer of a thread in the open workspace, creating it.
-func (a *App) chat(thread string) *Buffer {
-	name := chatName(a.workspace, thread)
+func (a *App) chat(session string) *Buffer {
+	name := chatName(a.workspace, session)
 	if b, ok := a.bufs[name]; ok {
 		return b
 	}
-	b := newChat(a.workspace, thread)
+	b := newChat(a.workspace, session)
 	a.bufs[name] = b
 	return b
 }
@@ -786,9 +786,9 @@ func (a *App) lastBuf() *Buffer {
 	return a.sessionsBuf
 }
 
-func (a *App) windowOf(thread string) *Window {
+func (a *App) windowOf(session string) *Window {
 	for _, w := range a.root.windows() {
-		if w.Buf.Kind == KindChat && w.Buf.Session == thread {
+		if w.Buf.Kind == KindChat && w.Buf.Session == session {
 			return w
 		}
 	}
@@ -1420,7 +1420,7 @@ func (a *App) cameBack() {
 	}
 }
 
-func (a *App) recapKey(thread string) string { return a.workspace + "/" + thread }
+func (a *App) recapKey(session string) string { return a.workspace + "/" + session }
 
 // openRecap shows the recap card of the chat in the window, as :recap asks.
 func (a *App) openRecap() {
@@ -1438,8 +1438,8 @@ func (a *App) openRecap() {
 
 // closeRecap closes a chat's recap card; it opens again only for a newer
 // recap.
-func (a *App) closeRecap(thread string) {
-	k := a.recapKey(thread)
+func (a *App) closeRecap(session string) {
+	k := a.recapKey(session)
 	delete(a.recapOpen, k)
-	a.recapSeen[k] = a.sessions[thread].RecapAt
+	a.recapSeen[k] = a.sessions[session].RecapAt
 }

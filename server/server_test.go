@@ -320,19 +320,19 @@ func TestOnlyTheCoordinatorIsHarnessOnly(t *testing.T) {
 	stateIs(t, h, "demo", "lint", model.StateIdle)
 	_ = h.Send("demo", model.User, model.Coordinator, "hi")
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	var coord, thread int
+	var coord, session int
 	for _, r := range f.requests() {
 		switch coordinator := strings.Contains(r.SystemPrompt, "You coordinate the"); {
 		case coordinator && r.HarnessOnly:
 			coord++
 		case !coordinator && !r.HarnessOnly:
-			thread++
+			session++
 		default:
 			t.Errorf("coordinator %v, harness only %v", coordinator, r.HarnessOnly)
 		}
 	}
-	if coord == 0 || thread == 0 {
-		t.Fatalf("%d coordinator and %d session turns", coord, thread)
+	if coord == 0 || session == 0 {
+		t.Fatalf("%d coordinator and %d session turns", coord, session)
 	}
 }
 
@@ -688,7 +688,7 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 }
 
 func TestComposeNotesSessionMentions(t *testing.T) {
-	sessions := map[string]*thread{"api": {}, model.Coordinator: {}}
+	sessions := map[string]*session{"api": {}, model.Coordinator: {}}
 	got := compose([]workspace.Message{{From: model.User, Text: "compare @api and @coordinator, not @api.go, @nope or a@api"}}, sessions, false)
 	if strings.Count(got, "read_session") != 2 || !strings.Contains(got, "@api is the session api") || !strings.Contains(got, "@coordinator is the session") {
 		t.Fatalf("prompt = %q", got)

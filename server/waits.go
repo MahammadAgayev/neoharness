@@ -11,7 +11,7 @@ import (
 
 // waitsOf is what waits on the person in one thread: what its journal
 // opened and nothing closed since.
-func waitsOf(ws *space, th *thread) []model.Wait {
+func waitsOf(ws *space, th *session) []model.Wait {
 	var out []model.Wait
 	add := func(kind model.WaitKind, id string, e model.JournalEntry) {
 		out = append(out, model.Wait{Workspace: ws.p.Name, Session: th.t.Name, Kind: kind, ID: id, Text: e.Text, Since: e.At})
@@ -31,12 +31,12 @@ const failedID = "failed"
 
 // failed says the thread's last turn failed and nothing came after it: while
 // a turn runs or messages wait, the failure is behind it.
-func failed(th *thread) bool {
+func failed(th *session) bool {
 	return th.f.failure != nil && !th.t.Resolved && !th.busy && len(th.t.Queue) == 0
 }
 
 // failure is why the thread's last turn failed, while that is open.
-func failure(th *thread) string {
+func failure(th *session) string {
 	if th.f.failure == nil {
 		return ""
 	}

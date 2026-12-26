@@ -103,9 +103,9 @@ func (a *App) sendTo(g *gitView, name string) string {
 	switch {
 	case name != "":
 		return name
-	case g.thread != "":
-		if _, ok := a.sessions[g.thread]; ok {
-			return g.thread
+	case g.session != "":
+		if _, ok := a.sessions[g.session]; ok {
+			return g.session
 		}
 	}
 	return "coordinator"

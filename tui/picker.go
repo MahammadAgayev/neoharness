@@ -21,7 +21,7 @@ type pickItem struct {
 	// it: <C-v> and <C-x>, as in Telescope.
 	split func(vert bool)
 	// thread is set on a row that is a thread, so <C-d> can delete it.
-	thread string
+	session string
 	// wait is set on a row of the waits list, so <C-d> can dismiss it, and
 	// done on one that left the list while the picker is open.
 	wait string
@@ -115,9 +115,9 @@ func (a *App) pickerKey(k string, ev *tcell.EventKey) {
 		switch it := p.items[p.sel]; {
 		case it.wait != "" && !it.done:
 			a.dismissWait(it.wait)
-		case it.thread != "":
+		case it.session != "":
 			a.closePicker()
-			a.askDelete(it.thread)
+			a.askDelete(it.session)
 		}
 	case "<C-v>", "<C-x>":
 		if p.sel < len(p.items) && p.items[p.sel].split != nil {
@@ -178,20 +178,20 @@ func (a *App) sessionItems() []pickItem {
 }
 
 // goThread shows a thread of the project.
-func (a *App) goSession(workspace, thread string) {
+func (a *App) goSession(workspace, session string) {
 	if workspace == a.workspace {
-		a.showSession(thread)
+		a.showSession(session)
 	}
 }
 
 func (a *App) sessionItem(v model.SessionView) pickItem {
 	name := v.Name
 	return pickItem{
-		glyph:  Span{stateGlyph(v.State), a.th.state(v.State)},
-		detail: a.sessionDetail(v),
-		run:    func() { a.showSession(name) },
-		split:  func(vert bool) { a.splitSession(name, vert) },
-		thread: name,
+		glyph:   Span{stateGlyph(v.State), a.th.state(v.State)},
+		detail:  a.sessionDetail(v),
+		run:     func() { a.showSession(name) },
+		split:   func(vert bool) { a.splitSession(name, vert) },
+		session: name,
 	}
 }
 

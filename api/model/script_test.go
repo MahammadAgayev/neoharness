@@ -15,19 +15,19 @@ func TestSignalTrackerNamesWhatHappened(t *testing.T) {
 		}
 		return out
 	}
-	thread := func(s State) Update {
+	session := func(s State) Update {
 		return Update{Kind: UpdateSession, Workspace: "demo", View: &SessionView{Name: "api", State: s, Waiting: "a review"}}
 	}
-	if got := names(thread(StateIdle)); got != nil {
+	if got := names(session(StateIdle)); got != nil {
 		t.Fatalf("a seeded state that did not change made %v", got)
 	}
-	if got := names(thread(StateRunning)); !slices.Equal(got, []string{SignalState}) {
+	if got := names(session(StateRunning)); !slices.Equal(got, []string{SignalState}) {
 		t.Fatalf("idle to running made %v", got)
 	}
-	if got := names(thread(StateWaiting)); !slices.Equal(got, []string{SignalState, SignalTurnDone, SignalWaiting}) {
+	if got := names(session(StateWaiting)); !slices.Equal(got, []string{SignalState, SignalTurnDone, SignalWaiting}) {
 		t.Fatalf("running to waiting made %v", got)
 	}
-	if got := tr.Next(thread(StateWaiting)); got != nil {
+	if got := tr.Next(session(StateWaiting)); got != nil {
 		t.Fatalf("the same state again made %v", got)
 	}
 	art := tr.Next(Update{Kind: UpdateArtifact, Workspace: "demo", Artifact: &Artifact{Name: "plan", Session: "api"}})

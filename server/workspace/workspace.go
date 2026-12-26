@@ -210,8 +210,8 @@ func Dir(name string) string { return filepath.Join(Root(), name) }
 func workspaceFile(name string) string { return filepath.Join(Dir(name), "workspace.json") }
 
 // ThreadDir is a thread's folder.
-func SessionDir(workspace, thread string) string {
-	return filepath.Join(Dir(workspace), "threads", thread)
+func SessionDir(workspace, session string) string {
+	return filepath.Join(Dir(workspace), "threads", session)
 }
 
 func artifactDir(workspace string) string {
@@ -263,16 +263,16 @@ func Artifacts(workspace string) ([]model.Artifact, error) {
 	return out, nil
 }
 
-func imageDir(workspace, thread string) string {
-	return filepath.Join(SessionDir(workspace, thread), "images")
+func imageDir(workspace, session string) string {
+	return filepath.Join(SessionDir(workspace, session), "images")
 }
 
 var imageNameRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // SaveImage keeps an image a thread was sent, named by its content, and
 // returns the name. The caller checked it with model.ImageType.
-func SaveImage(workspace, thread string, data []byte) (string, error) {
-	dir := imageDir(workspace, thread)
+func SaveImage(workspace, session string, data []byte) (string, error) {
+	dir := imageDir(workspace, session)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -282,12 +282,12 @@ func SaveImage(workspace, thread string, data []byte) (string, error) {
 }
 
 // Image reads an image SaveImage kept.
-func Image(workspace, thread, name string) ([]byte, error) {
+func Image(workspace, session, name string) ([]byte, error) {
 	// The name comes from thread.json; a path in it would read other files.
 	if !imageNameRE.MatchString(name) {
 		return nil, fmt.Errorf("bad image name %q", name)
 	}
-	return os.ReadFile(filepath.Join(imageDir(workspace, thread), name))
+	return os.ReadFile(filepath.Join(imageDir(workspace, session), name))
 }
 
 // MaxToolOutput is the most of a tool's output kept. A longer one keeps its
@@ -296,17 +296,17 @@ const MaxToolOutput = 256 << 10
 
 // toolFile is named by a hash of the call's id: each agent has its own id
 // format, and a path in one would write other files.
-func toolFile(workspace, thread, id string) (string, error) {
+func toolFile(workspace, session, id string) (string, error) {
 	if id == "" {
 		return "", errors.New("a tool call with no id")
 	}
 	sum := sha256.Sum256([]byte(id))
-	return filepath.Join(SessionDir(workspace, thread), "tools", hex.EncodeToString(sum[:16])+".json"), nil
+	return filepath.Join(SessionDir(workspace, session), "tools", hex.EncodeToString(sum[:16])+".json"), nil
 }
 
 // SaveTool keeps a tool call's result, with its output cut to MaxToolOutput.
-func SaveTool(workspace, thread string, r model.ToolResult) error {
-	path, err := toolFile(workspace, thread, r.ID)
+func SaveTool(workspace, session string, r model.ToolResult) error {
+	path, err := toolFile(workspace, session, r.ID)
 	if err != nil {
 		return err
 	}
@@ -323,9 +323,9 @@ func SaveTool(workspace, thread string, r model.ToolResult) error {
 
 // Tool reads a result SaveTool kept. A call with none, as in a transcript
 // from before results were kept, is os.ErrNotExist.
-func Tool(workspace, thread, id string) (model.ToolResult, error) {
+func Tool(workspace, session, id string) (model.ToolResult, error) {
 	var r model.ToolResult
-	path, err := toolFile(workspace, thread, id)
+	path, err := toolFile(workspace, session, id)
 	if err != nil {
 		return r, err
 	}
@@ -348,12 +348,12 @@ func cutMiddle(s string, max int) (string, int) {
 	return s[:head] + s[tail:], tail - head
 }
 
-func sessionFile(workspace, thread string) string {
-	return filepath.Join(SessionDir(workspace, thread), "thread.json")
+func sessionFile(workspace, session string) string {
+	return filepath.Join(SessionDir(workspace, session), "thread.json")
 }
 
-func eventsFile(workspace, thread string) string {
-	return filepath.Join(SessionDir(workspace, thread), "events.jsonl")
+func eventsFile(workspace, session string) string {
+	return filepath.Join(SessionDir(workspace, session), "events.jsonl")
 }
 
 // Create writes a new workspace. It fails if one of that name exists.
@@ -435,17 +435,17 @@ func SaveSession(workspace string, t *Session) error {
 }
 
 // DeleteThread removes a thread's folder: its state and transcript.
-func DeleteSession(workspace, thread string) error {
-	return os.RemoveAll(SessionDir(workspace, thread))
+func DeleteSession(workspace, session string) error {
+	return os.RemoveAll(SessionDir(workspace, session))
 }
 
 // AppendEvent adds one event to a thread's transcript.
-func AppendEvent(workspace, thread string, e model.Event) error {
+func AppendEvent(workspace, session string, e model.Event) error {
 	data, err := json.Marshal(e)
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(eventsFile(workspace, thread), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(eventsFile(workspace, session), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}
@@ -567,8 +567,8 @@ func Costs(workspace string) ([]model.TurnCost, error) {
 
 // Events reads the last n events of a transcript; n <= 0 reads all. A
 // truncated last line, left by a crash mid-write, is skipped.
-func Events(workspace, thread string, n int) ([]model.Event, error) {
-	f, err := os.Open(eventsFile(workspace, thread))
+func Events(workspace, session string, n int) ([]model.Event, error) {
+	f, err := os.Open(eventsFile(workspace, session))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

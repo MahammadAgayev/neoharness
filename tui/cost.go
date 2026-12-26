@@ -177,10 +177,10 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 // openCostRow opens the thread a row of :cost names, when it is this
 // project's.
 func (a *App) openCostRow(item string) {
-	ws, thread, _ := strings.Cut(strings.TrimPrefix(item, costRow), "\x00")
+	ws, session, _ := strings.Cut(strings.TrimPrefix(item, costRow), "\x00")
 	if ws != a.workspace {
 		a.notify("run neoharness in the folder of "+ws+" to open it", a.th.Fg3)
 		return
 	}
-	a.showSession(thread)
+	a.showSession(session)
 }

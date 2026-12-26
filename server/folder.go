@@ -106,7 +106,7 @@ func holder(ws *space) string {
 	if _, ok := ws.sessions[model.Coordinator]; ok {
 		return model.Coordinator
 	}
-	var last *thread
+	var last *session
 	for _, th := range ws.sessions {
 		if !th.t.Resolved && (last == nil || th.t.Since.After(last.t.Since)) {
 			last = th

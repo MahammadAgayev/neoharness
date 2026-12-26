@@ -14,7 +14,7 @@ import (
 type diffMode struct {
 	theirs  []string
 	version int
-	thread  string
+	session string
 	buf     *Buffer
 	win     *Window
 	// w is the text width of both sides: the narrower window's.
@@ -43,7 +43,7 @@ func (e *Editor) renderDiff(avail int, th *Theme, margin []Span) []Line {
 	d.hunks, d.starts = nil, nil
 	fill := Span{strings.Repeat("╱", avail), th.Separator}
 	out := []Line{{}, {Prefix: margin, Spans: []Span{{e.meta(), th.Fg3}}}, {}}
-	theirs := []Line{{}, {Prefix: margin, Spans: []Span{{fmt.Sprintf("◇ v%d · by %s · read-only", d.version, d.thread), th.Fg3}}}, {}}
+	theirs := []Line{{}, {Prefix: margin, Spans: []Span{{fmt.Sprintf("◇ v%d · by %s · read-only", d.version, d.session), th.Fg3}}}, {}}
 	rows := func(s string, src, at int, st Span) []Line {
 		var ls []Line
 		r := []rune(strings.ReplaceAll(s, "\t", " "))
@@ -132,7 +132,7 @@ func (a *App) openDiff(w *Window, refused error) {
 	tb.diffOf = e
 	tw := newWindow(tb)
 	tw.Follow = false
-	e.diff = &diffMode{theirs: strings.Split(text, "\n"), version: art.Version, thread: art.Session, buf: tb, win: tw}
+	e.diff = &diffMode{theirs: strings.Split(text, "\n"), version: art.Version, session: art.Session, buf: tb, win: tw}
 	e.art, e.Base, e.saved = art, art.Version, text
 	e.cacheW = 0
 	a.root.splitWindow(w, tw, true)

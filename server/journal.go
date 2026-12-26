@@ -25,7 +25,7 @@ const (
 )
 
 // note adds an entry to the journal of a session's workspace. Callers hold h.mu.
-func (h *Server) note(ws *space, th *thread, e model.JournalEntry) {
+func (h *Server) note(ws *space, th *session, e model.JournalEntry) {
 	if th.deleted {
 		return
 	}
@@ -131,7 +131,7 @@ func (h *Server) fold(ws *space) {
 // moves into it what the thread kept in its own file before the journal.
 // A permission never outlives the server, as its turn died with it. Callers
 // hold h.mu.
-func (h *Server) reconcile(ws *space, th *thread) {
+func (h *Server) reconcile(ws *space, th *session) {
 	t, f := th.t, &th.f
 	for _, p := range slices.Clone(f.perms) {
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalDecided, ID: p.ID, Text: "lost: neoharness stopped"})
@@ -188,10 +188,10 @@ func (h *Server) migrate(ws *space) {
 // shown into what it shows: a recap, todo items done, artifacts named
 // once, and the reply of a turn that ran tools and brought no recap, the
 // newest. A failure shows as the thread's state, not here.
-func newsOf(ws *space, thread string) (out prompts.News) {
+func newsOf(ws *space, session string) (out prompts.News) {
 	recapped := false
 	for _, e := range ws.journal {
-		if e.Session != thread {
+		if e.Session != session {
 			continue
 		}
 		if e.Kind == model.JournalStarted {

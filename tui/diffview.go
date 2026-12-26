@@ -37,7 +37,7 @@ type gitView struct {
 	loading bool
 	// thread is the session :send writes to: the one whose chat :diff was
 	// opened from.
-	thread string
+	session string
 	// notes are what ga and :note marked for :send; draft is the lines ga
 	// took, waiting for :note's text.
 	notes []diffNote
@@ -75,7 +75,7 @@ func (a *App) openGitDiff(spec string) {
 	}
 	g := b.git
 	if a.cur.Buf.Kind == KindChat {
-		g.thread = a.cur.Buf.Session
+		g.session = a.cur.Buf.Session
 	}
 	if a.cur.Buf != b {
 		a.showBuf(a.cur, b)

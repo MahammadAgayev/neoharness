@@ -12,7 +12,7 @@ var streamEvery = 50 * time.Millisecond
 
 // streamText keeps the reply so far and sends the newest of it once per
 // streamEvery. Callers hold h.mu.
-func (h *Server) streamText(ws *space, th *thread, text string) {
+func (h *Server) streamText(ws *space, th *session, text string) {
 	if th.deleted {
 		return
 	}
@@ -39,7 +39,7 @@ func (h *Server) streamText(ws *space, th *thread, text string) {
 
 // endStream stops the stream. clear tells clients to drop what they show,
 // when no text event will replace it. Callers hold h.mu.
-func (h *Server) endStream(ws *space, th *thread, clear bool) {
+func (h *Server) endStream(ws *space, th *session, clear bool) {
 	if th.streamTimer != nil {
 		th.streamTimer.Stop()
 		th.streamTimer = nil

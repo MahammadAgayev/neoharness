@@ -186,14 +186,14 @@ func newBuffer(name string, kind BufKind) *Buffer {
 	return &Buffer{Name: name, Kind: kind, dirty: true}
 }
 
-func newChat(workspace, thread string) *Buffer {
-	b := newBuffer(chatName(workspace, thread), KindChat)
-	b.Workspace, b.Session = workspace, thread
+func newChat(workspace, session string) *Buffer {
+	b := newBuffer(chatName(workspace, session), KindChat)
+	b.Workspace, b.Session = workspace, session
 	b.Prompt = &Prompt{}
 	return b
 }
 
-func chatName(workspace, thread string) string { return "neoharness://" + workspace + "/" + thread }
+func chatName(workspace, session string) string { return "neoharness://" + workspace + "/" + session }
 
 func newArtifact(workspace, name string) *Buffer {
 	b := newBuffer(artifactName(workspace, name), KindArtifact)

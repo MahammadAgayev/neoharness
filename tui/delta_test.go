@@ -8,8 +8,8 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-func delta(thread, text string) model.Update {
-	return model.Update{Kind: model.UpdateDelta, Workspace: "demo", Session: thread, Text: text}
+func delta(session, text string) model.Update {
+	return model.Update{Kind: model.UpdateDelta, Workspace: "demo", Session: session, Text: text}
 }
 
 func TestAReplyStreamsInAndTheFinishedTextReplacesIt(t *testing.T) {

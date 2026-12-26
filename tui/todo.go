@@ -6,29 +6,29 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-func todoName(workspace, thread string) string {
-	return "neoharness://" + workspace + "/todo/" + thread
+func todoName(workspace, session string) string {
+	return "neoharness://" + workspace + "/todo/" + session
 }
 
 // showTodo shows a thread's todo list in the window: the named thread, the
 // one the window shows, or the one that moved last.
-func (a *App) showTodo(thread string) {
-	if thread == "" {
-		thread = a.lastSession()
+func (a *App) showTodo(session string) {
+	if session == "" {
+		session = a.lastSession()
 		if a.cur.Buf.Kind == KindChat {
-			thread = a.cur.Buf.Session
+			session = a.cur.Buf.Session
 		}
 	}
-	v, ok := a.sessions[thread]
+	v, ok := a.sessions[session]
 	if !ok {
-		a.notify("no session "+thread, a.th.Alert)
+		a.notify("no session "+session, a.th.Alert)
 		return
 	}
-	name := todoName(a.workspace, thread)
+	name := todoName(a.workspace, session)
 	b, ok := a.bufs[name]
 	if !ok {
 		b = newBuffer(name, KindTodo)
-		b.Workspace, b.Session = a.workspace, thread
+		b.Workspace, b.Session = a.workspace, session
 		a.bufs[name] = b
 	}
 	b.SetLines(a.todoLines(v.Todos))
