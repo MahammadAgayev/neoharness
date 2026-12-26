@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"maps"
 	"slices"
 	"time"
@@ -233,4 +234,29 @@ func (h *Server) summary(ws *space) model.WorkspaceView {
 		}
 	}
 	return v
+}
+
+// readBranch reads a session's git branch in the background, as callers hold
+// h.mu.
+func (h *Server) readBranch(ws *space, th *session) {
+	if h.cfg.Branch == nil {
+		return
+	}
+	loc := th.t.Location
+	h.wg.Add(1)
+	go func() {
+		defer h.wg.Done()
+		ctx, cancel := context.WithTimeout(h.ctx, 10*time.Second)
+		defer cancel()
+		b, err := h.cfg.Branch(ctx, loc)
+		if err != nil {
+			b = ""
+		}
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if th.branch != b {
+			th.branch = b
+			h.changed(ws, th)
+		}
+	}()
 }
