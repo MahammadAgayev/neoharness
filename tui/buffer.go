@@ -791,7 +791,7 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 	case bMessage:
 		if bl.from == model.User {
 			// What you typed shows as you typed it: a * is a *.
-			bar := []Span{{"▎ ", th.Accent}}
+			bar := []Span{{promptMark, th.Accent}}
 			var lines []Line
 			for _, l := range strings.Split(bl.text, "\n") {
 				rows := wrap([]Span{{l, th.Fg}}, w, bar, bar)

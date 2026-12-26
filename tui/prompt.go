@@ -1,6 +1,8 @@
 package tui
 
-const promptMark = " ▎ "
+import "strings"
+
+const promptMark = "▎ "
 
 // The prompt is the end of a chat buffer, as in Neovim chat plugins: in
 // Normal mode the cursor goes into it with j or G and out with k or gg, and
@@ -16,8 +18,9 @@ func (a *App) promptRows(w *Window) []Line { return a.promptRowsAt(w, a.textWidt
 
 func (a *App) promptRowsAt(w *Window, textW int) []Line {
 	p := w.Buf.Prompt
-	const inset = "   "
-	tw := max(textW-width(inset), 8)
+	markWidth := width(promptMark)
+	inset := strings.Repeat(" ", markWidth)
+	tw := max(textW-markWidth, 8)
 	var rows []Line
 	for li, l := range splitRunes(p.Text) {
 		starts := wrapRunes(l, tw)

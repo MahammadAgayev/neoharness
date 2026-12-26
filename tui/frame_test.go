@@ -36,7 +36,7 @@ func TestPromptMarksOnlyTheFirstVisibleDraftRow(t *testing.T) {
 	}
 	x := h.a.cur.rect.X
 	for i := 5; i <= maxPromptLines+2; i++ {
-		if got := h.line(first + i - 4)[x:]; !strings.HasPrefix(got, "   draft line "+strconv.Itoa(i)) {
+		if got := h.line(first + i - 4)[x:]; !strings.HasPrefix(got, "  draft line "+strconv.Itoa(i)) {
 			t.Fatalf("continuation %d is not aligned without a marker: %q", i, got)
 		}
 	}
@@ -113,7 +113,13 @@ func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 	h.openDemo()
 	_, H := h.s.Size()
 	w := h.a.cur
+	applyAll(h, model.Event{Kind: model.EventMessage, From: model.User, Text: "sent message"})
 	prompt := h.rowOf("▎ write to coordinator")
+	messageX, _ := h.at("▎ sent message")
+	promptX, _ := h.at("▎ write to coordinator")
+	if messageX != promptX {
+		t.Fatalf("prompt marker at column %d, want sent message column %d", promptX, messageX)
+	}
 	if got := h.fgAt("▎ write to coordinator"); got != fgOf(h.a.th.Fg3) {
 		t.Fatalf("idle prompt marker = %v, want muted", got)
 	}

@@ -2682,7 +2682,7 @@ func TestPromptMotionsFollowItsWrappedRows(t *testing.T) {
 		t.Fatalf("the cursor should be on the last of %d rows, on %d", len(rows), w.Cur)
 	}
 	first, _, _ := h.a.promptLines(w, true)
-	if first[0].Prefix[0].Text != " ▎ " || first[1].Prefix[0].Text != "   " {
+	if first[0].Prefix[0].Text != "▎ " || first[1].Prefix[0].Text != "  " {
 		t.Fatalf("wrapped rows should share the same inset with one marker: %v, %v", first[0].Prefix, first[1].Prefix)
 	}
 	h.press("k", "$")
