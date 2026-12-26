@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/server/agent"
+	"github.com/MahammadAgayev/neoharness/server/agentproc"
 )
 
 // Agent runs turns through the Claude Code CLI.
@@ -27,7 +28,7 @@ type Agent struct {
 	// claude` — so this cannot be a constant.
 	Command []string
 
-	pool *pool
+	pool *agentproc.Pool[*session]
 	// oldCLI is a claude from before --system-prompt-snapshot or
 	// --include-partial-messages.
 	oldCLI bool
@@ -38,16 +39,16 @@ func New(command ...string) *Agent {
 	if len(command) == 0 {
 		command = []string{"claude"}
 	}
-	return &Agent{Command: command, pool: newPool()}
+	return &Agent{Command: command, pool: agentproc.NewPool[*session]()}
 }
 
 // Provider makes claude agents. Its agents share the sessions it keeps
 // between turns.
 type Provider struct {
-	pool *pool
+	pool *agentproc.Pool[*session]
 }
 
-func NewProvider() *Provider { return &Provider{pool: newPool()} }
+func NewProvider() *Provider { return &Provider{pool: agentproc.NewPool[*session]()} }
 
 // Agent runs s.Command; empty means `claude`.
 func (p *Provider) Agent(s agent.Settings) agent.Agent {
@@ -57,9 +58,8 @@ func (p *Provider) Agent(s agent.Settings) agent.Agent {
 }
 
 // Close ends the sessions.
-func (p *Provider) Close() { p.pool.close() }
+func (p *Provider) Close() { p.pool.Close() }
 
-const maxStderr = 2000
 
 const (
 	// harnessTools is how Claude names the neoharness server's MCP tools.
@@ -109,7 +109,7 @@ func (a *Agent) run(ctx context.Context, req agent.Request) (agent.Result, error
 	}
 	args := a.args(req)
 	key := strings.Join(append(sessionArgs(args), req.Cwd), "\x00")
-	if s := a.pool.take(req.Conversation, key); s != nil {
+	if s, ok := a.pool.Take(req.Conversation, key); ok {
 		// A session can die while it waits; then a new one takes the turn.
 		if res, ok := a.turn(ctx, s, req, true); ok {
 			return res, nil
@@ -128,7 +128,7 @@ func (a *Agent) run(ctx context.Context, req agent.Request) (agent.Result, error
 func (a *Agent) turn(ctx context.Context, s *session, req agent.Request, reused bool) (res agent.Result, ok bool) {
 	if reused {
 		// What the session wrote between turns is not this turn's.
-		s.stderr.take()
+		s.Stderr.Take()
 	}
 	acc := &accumulator{onEvent: req.OnEvent, background: s.background, book: s.subagentBook()}
 	// A failed write means the process is gone; the read below sees it.
@@ -137,7 +137,7 @@ func (a *Agent) turn(ctx context.Context, s *session, req agent.Request, reused 
 	stopped, kill := ctx.Done(), (<-chan time.Time)(nil)
 	for !acc.ended && !exited {
 		select {
-		case line, open := <-s.lines:
+		case line, open := <-s.Lines():
 			if !open {
 				exited = true
 				break
@@ -151,7 +151,7 @@ func (a *Agent) turn(ctx context.Context, s *session, req agent.Request, reused 
 			kill = time.After(interruptWait)
 		case <-kill:
 			kill = nil
-			s.kill()
+			s.Kill()
 		}
 	}
 	if exited && reused && read == 0 {
@@ -167,7 +167,7 @@ func (a *Agent) finish(s *session, req agent.Request, acc *accumulator, exited b
 		Text:       acc.text,
 		Tools:      acc.tools,
 		Tokens:     acc.tokens,
-		Stderr:     trim(s.stderr.take(), maxStderr),
+		Stderr:     agentproc.Trim(s.Stderr.Take(), agentproc.MaxStderr),
 		Commands:   acc.commands,
 		Model:      acc.model,
 		Context:    acc.context,
@@ -180,8 +180,8 @@ func (a *Agent) finish(s *session, req agent.Request, acc *accumulator, exited b
 		res.Cost, s.cost = acc.cost-s.cost, acc.cost
 	}
 	switch {
-	case exited && s.exitCode() != 0:
-		res.ExitCode = s.exitCode()
+	case exited && s.ExitCode() != 0:
+		res.ExitCode = s.ExitCode()
 	case acc.isError || exited && !acc.ended:
 		// Claude reports a failed turn in the result record while still
 		// exiting zero.
@@ -189,10 +189,10 @@ func (a *Agent) finish(s *session, req agent.Request, acc *accumulator, exited b
 	}
 	if exited {
 		res.Background = 0
-		s.kill()
+		s.Kill()
 	} else {
 		s.background = acc.background
-		a.pool.put(req.Conversation, s)
+		a.pool.Put(req.Conversation, s, idleFor)
 	}
 	return res
 }
@@ -204,11 +204,11 @@ var followGrace = 5 * time.Second
 // follow waits in the conversation's session for its background work to
 // end and for the turn claude then starts by itself.
 func (a *Agent) follow(ctx context.Context, req agent.Request) agent.Result {
-	s := a.pool.take(req.Conversation, "")
-	if s == nil {
+	s, ok := a.pool.Take(req.Conversation, "")
+	if !ok {
 		return agent.Result{}
 	}
-	s.stderr.take()
+	s.Stderr.Take()
 	acc := &accumulator{onEvent: req.OnEvent, background: s.background, book: s.subagentBook()}
 	exited := false
 	stopped, kill := ctx.Done(), (<-chan time.Time)(nil)
@@ -221,31 +221,31 @@ func (a *Agent) follow(ctx context.Context, req agent.Request) agent.Result {
 			grace.Reset(followGrace)
 		}
 		select {
-		case line, open := <-s.lines:
+		case line, open := <-s.Lines():
 			if !open {
 				exited = true
 				break
 			}
 			acc.consume(line)
 		case <-grace.C:
-			a.pool.put(req.Conversation, s)
+			a.pool.Put(req.Conversation, s, idleFor)
 			return agent.Result{}
 		case <-stopped:
 			stopped = nil
 			if !acc.turned {
 				// The person writes; their turn takes the session now.
-				a.pool.put(req.Conversation, s)
+				a.pool.Put(req.Conversation, s, idleFor)
 				return agent.Result{Background: acc.background}
 			}
 			_ = s.interrupt()
 			kill = time.After(interruptWait)
 		case <-kill:
 			kill = nil
-			s.kill()
+			s.Kill()
 		}
 	}
 	if exited && !acc.turned {
-		s.kill()
+		s.Kill()
 		return agent.Result{}
 	}
 	return a.finish(s, req, acc, exited)
@@ -899,12 +899,4 @@ func detailOf(raw json.RawMessage) string {
 		}
 	}
 	return ""
-}
-
-func trim(s string, n int) string {
-	s = strings.TrimSpace(s)
-	if len(s) <= n {
-		return s
-	}
-	return s[len(s)-n:]
 }

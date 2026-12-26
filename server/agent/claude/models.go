@@ -46,15 +46,15 @@ func (a *Agent) askModels(ctx context.Context) ([]agent.Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer s.kill()
-	if err := s.send(map[string]any{"type": "control_request", "request_id": "models", "request": map[string]any{"subtype": "initialize"}}); err != nil {
+	defer s.Kill()
+	if err := s.Send(map[string]any{"type": "control_request", "request_id": "models", "request": map[string]any{"subtype": "initialize"}}); err != nil {
 		return nil, err
 	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case line, open := <-s.lines:
+		case line, open := <-s.Lines():
 			if !open {
 				return nil, nil
 			}

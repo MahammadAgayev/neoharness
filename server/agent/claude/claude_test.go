@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/server/agent"
+	"github.com/MahammadAgayev/neoharness/server/agentproc"
 )
 
 // feed replays a stream of NDJSON lines through the accumulator, the way the
@@ -424,16 +425,6 @@ esac
 	}
 }
 
-func TestTrimKeepsTheTail(t *testing.T) {
-	// The error is at the end of a stderr dump, not the start.
-	if got := trim("aaaabcde", 4); got != "bcde" {
-		t.Errorf("trim = %q, want the last 4 chars", got)
-	}
-	if got := trim("  hi  ", 100); got != "hi" {
-		t.Errorf("trim = %q, want trimmed", got)
-	}
-}
-
 // TestBuiltinCommandOutputIsShown: /context and the like answer only in the
 // result record.
 func TestBuiltinCommandOutputIsShown(t *testing.T) {
@@ -687,9 +678,7 @@ func TestAnIdleProcessEnds(t *testing.T) {
 	p, starts := fakeSession(t, false)
 	turn(t, p, context.Background(), agent.Request{Prompt: "hi", Conversation: "c1"})
 	time.Sleep(200 * time.Millisecond)
-	p.pool.mu.Lock()
-	n := len(p.pool.sessions)
-	p.pool.mu.Unlock()
+	n := idleSessions(p.pool, "c1")
 	if n != 0 {
 		t.Fatalf("%d idle sessions after idleFor", n)
 	}
@@ -705,13 +694,14 @@ func TestAnIdleProcessEnds(t *testing.T) {
 func TestAnotherAgentOfTheKindTakesOverTheSession(t *testing.T) {
 	p, starts := fakeSession(t, false)
 	turn(t, p, context.Background(), agent.Request{Prompt: "hi", Conversation: "c1"})
-	old := p.pool.sessions["c1"]
+	old, _ := p.pool.Take("c1", "")
+	p.pool.Put("c1", old, idleFor)
 	other := agent.Settings{Command: []string{p.script, "--other"}}
 	if _, err := p.Agent(other).Run(context.Background(), agent.Request{Prompt: "hi", Conversation: "c1", Resume: true}); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case <-old.lines:
+	case <-old.Lines():
 	case <-time.After(3 * time.Second):
 		t.Fatal("the old process is still up")
 	}
@@ -1024,9 +1014,7 @@ func TestAnIdleProcessWithBackgroundWorkStays(t *testing.T) {
 	p, _ := bgSession(t, "5")
 	turn(t, p, context.Background(), agent.Request{Prompt: "hi", Conversation: "c1"})
 	time.Sleep(200 * time.Millisecond)
-	p.pool.mu.Lock()
-	n := len(p.pool.sessions)
-	p.pool.mu.Unlock()
+	n := idleSessions(p.pool, "c1")
 	if n != 1 {
 		t.Fatalf("%d idle sessions, want the one with background work kept", n)
 	}
@@ -1218,4 +1206,14 @@ func TestASubagentsRecordIsNotATurn(t *testing.T) {
 	if acc.turned {
 		t.Fatal("a subagent's record counts as the agent's turn")
 	}
+}
+
+// idleSessions counts the idle sessions of the conversation, 0 or 1.
+func idleSessions(p *agentproc.Pool[*session], conversation string) int {
+	s, ok := p.Take(conversation, "")
+	if !ok {
+		return 0
+	}
+	p.Put(conversation, s, idleFor)
+	return 1
 }
