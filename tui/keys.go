@@ -412,7 +412,7 @@ func (a *App) normalKey(k string) {
 	fn, exact := binds[seq]
 	longer := false
 	for s := range binds {
-		if len(s) > len(seq) && strings.HasPrefix(s, seq) {
+		if startsWithKeys(s, a.pending) {
 			longer = true
 			break
 		}
@@ -431,6 +431,21 @@ func (a *App) normalKey(k string) {
 		a.pending = nil
 		a.count = 0
 	}
+}
+
+// startsWithKeys says the bound keys s start with keys and go on. It compares
+// whole keys, as the key < is not the start of <C-w>.
+func startsWithKeys(s string, keys []string) bool {
+	ks := parseKeys(s, "")
+	if len(ks) <= len(keys) {
+		return false
+	}
+	for i, k := range keys {
+		if ks[i] != k {
+			return false
+		}
+	}
+	return true
 }
 
 // flushPending runs a sequence that was a complete binding but also the start

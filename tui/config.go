@@ -445,7 +445,7 @@ func (a *App) insertMap(ev *tcell.EventKey, k string) bool {
 	fn, exact := a.imaps[seq]
 	longer := false
 	for s := range a.imaps {
-		if len(s) > len(seq) && strings.HasPrefix(s, seq) {
+		if startsWithKeys(s, a.ikeys) {
 			longer = true
 			break
 		}

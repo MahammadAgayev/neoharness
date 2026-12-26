@@ -257,8 +257,8 @@ func (h *neoharness) press(keys ...string) {
 		case "<End>":
 			ev = tcell.NewEventKey(tcell.KeyEnd, 0, 0)
 		default:
-			for _, r := range k {
-				h.a.handle(tcell.NewEventKey(tcell.KeyRune, r, 0))
+			for _, key := range parseKeys(k, h.a.leader()) {
+				h.a.handle(keyEvent(key))
 				h.a.draw()
 			}
 			continue
