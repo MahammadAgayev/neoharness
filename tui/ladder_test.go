@@ -182,11 +182,22 @@ func TestThePermissionCardIsAWaitBarWithTheFullCommand(t *testing.T) {
 	}
 	in := func(y int) string { return strings.TrimSpace(string([]rune(h.line(y))[x : x+w.rect.W])) }
 	var cmd string
+	hint := 0
 	for y := tool + 1; strings.HasPrefix(in(y), "┃"); y++ {
+		if strings.Contains(in(y), "<Space>a allow") {
+			hint = y
+			continue
+		}
 		if fg, _, _ := cells[y*sw+x+2].Style.Decompose(); fg != fgOf(h.a.th.Fg) {
 			t.Fatalf("row %d of the command is not in fg", y)
 		}
 		cmd += strings.TrimPrefix(in(y), "┃")
+	}
+	if hint == 0 {
+		t.Fatalf("the card ends with a hint of the keys:\n%s", h.screen())
+	}
+	if fg, _, _ := cells[hint*sw+x+2].Style.Decompose(); fg != fgOf(h.a.th.Fg3) {
+		t.Fatal("the hint is muted")
 	}
 	if strings.ReplaceAll(cmd, " ", "") != strings.ReplaceAll(long, " ", "") {
 		t.Fatalf("the card should hold the full command, wrapped; got %q", cmd)

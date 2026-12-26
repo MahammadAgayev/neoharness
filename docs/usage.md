@@ -168,7 +168,7 @@ resolved sessions, `:resolve` the open ones.
 Turns run in Claude's auto permission mode. When Claude asks for approval, a
 card shows above the prompt: a bar in gold, the tool, and the full command,
 up to 8 rows. When a subagent asks, the tool row says which one,
-`Bash · from run the tests`. It has no key hints; these are the keys:
+`Bash · from run the tests`. Its last row is a muted hint of the keys:
 
 ```
 <leader>a   :allow           allow once

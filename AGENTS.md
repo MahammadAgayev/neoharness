@@ -49,7 +49,7 @@ tcell simulation screen. A bug fix starts with a test that fails without it.
 ## TUI design rules
 
 1. Minimal: names, states, the conversation, the permission and question
-   cards, and the status line. Key hints and extra data go in `:help`.
+   cards, and the status line. The permission card ends with one muted row of its keys. Other key hints and extra data go in `:help`.
 2. Vim motions and ex commands, not new shortcuts.
 3. Start simple and unfold: a project opens as one window, on the session
    that moved last; the sessions list shows only when you open it; an artifact

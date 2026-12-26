@@ -722,9 +722,12 @@ func (a *App) card(w *Window) (title string, body [][]Span, bw int) {
 		}
 		body = append(body, rows...)
 		// What "always" would allow is part of the decision, not a key hint.
+		hint := "<Space>a allow · x deny"
 		if sc := v.Permission.Scope; sc != "" {
 			body = append(body, []Span{{"always: " + truncate(sc, bw-10), th.Fg3}})
+			hint = "<Space>a allow · A always · x deny"
 		}
+		body = append(body, []Span{{truncate(hint, bw-2), th.Fg3}})
 	case v.Waiting == "paused":
 		title = "paused"
 		body = [][]Span{{{"paused", th.Fg2}}, {{"write to continue", th.Fg3}}}
