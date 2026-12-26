@@ -148,6 +148,11 @@ Client Protocol, JSON-RPC over stdio (`server/agent/opencode`).
   code runs `tools.<server>.<tool>(…)` shows as that MCP tool.
 - `usage_update` gives the context and the session's cost so far; the
   agent reports the change since the last turn.
+- While a work turn runs, the server can ask OpenCode's `session.generate`
+  endpoint for a progress estimate every 30 seconds. Estimates use the
+  existing conversation and stay out of the transcript. When the turn ends,
+  it cancels the pending estimate. New work marks the last estimate stale.
+  Estimates that return a charge count apart from normal turns.
 
 ## MCP tools
 

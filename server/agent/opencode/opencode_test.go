@@ -21,10 +21,42 @@ import (
 // for a prompt. It logs each line it reads to OC_FAKE_LOG.
 func TestMain(m *testing.M) {
 	if mode := os.Getenv("OC_FAKE"); mode != "" {
+		if strings.HasPrefix(mode, "progress-") {
+			fakeProgress(mode)
+			os.Exit(0)
+		}
 		fakeACP(mode)
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+func fakeProgress(mode string) {
+	if mode == "progress-total" && len(os.Args) == 5 && os.Args[3] == "get" && os.Args[4] == "/api/session/ses_test" {
+		fmt.Println(`{"data":{"cost":1.5}}`)
+		return
+	}
+	if len(os.Args) != 7 || os.Args[1] != "api" || os.Args[2] != "--standalone" ||
+		os.Args[3] != "post" || os.Args[4] != "/api/session/ses_test/generate" || os.Args[5] != "--data" {
+		fmt.Fprintln(os.Stderr, "incorrect progress command")
+		os.Exit(1)
+	}
+	var body map[string]string
+	if json.Unmarshal([]byte(os.Args[6]), &body) != nil || body["prompt"] != progressPrompt ||
+		!strings.Contains(os.Getenv("OPENCODE_CONFIG_CONTENT"), `"neoharness"`) {
+		os.Exit(1)
+	}
+	switch mode {
+	case "progress-missing":
+		fmt.Fprintln(os.Stderr, "HTTP 404")
+		os.Exit(1)
+	case "progress-cancel":
+		time.Sleep(30 * time.Second)
+	case "progress-invalid":
+		fmt.Println(`{"data":{"text":"not an estimate","cost":0.25}}`)
+	default:
+		fmt.Println(`{"data":{"text":"{\"percent\":40,\"left\":\"write the test\"}","cost":0.25}}`)
+	}
 }
 
 func fakeACP(mode string) {

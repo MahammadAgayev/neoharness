@@ -42,7 +42,8 @@ type Provider struct {
 	efforts map[string][]string
 	// costs is each session's running total when its last turn ended:
 	// opencode counts from the session's start, across processes.
-	costs map[string]float64
+	costs         map[string]float64
+	progressCosts map[string]chan struct{}
 }
 
 func NewProvider() *Provider {
@@ -246,6 +247,7 @@ func (a *Agent) learn(c *conn, raw json.RawMessage) {
 // turn sends the prompt and reads the session's updates until opencode
 // answers it.
 func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accumulator) agent.Result {
+	costBefore, pendingBefore := a.p.progressCostState(c.session)
 	// What the process wrote between turns is not this turn's.
 	c.Stderr.Take()
 	var blocks []any
@@ -255,6 +257,12 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 	}
 	blocks = append(blocks, map[string]any{"type": "text", "text": req.Prompt})
 	id := c.request("session/prompt", map[string]any{"sessionId": c.session, "prompt": blocks})
+	var stopProgress context.CancelFunc
+	if req.WatchProgress != nil {
+		active, stop := context.WithCancel(ctx)
+		stopProgress = stop
+		req.WatchProgress(active, c.session, c.model)
+	}
 
 	var answer message
 	answered, exited := false, false
@@ -290,6 +298,9 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 			c.Kill()
 		}
 	}
+	if stopProgress != nil {
+		stopProgress()
+	}
 	acc.flush()
 	res := agent.Result{
 		Text:          acc.text,
@@ -305,12 +316,12 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 		res.Conversation = c.session
 	}
 	if acc.costSeen {
-		a.p.mu.Lock()
-		if was, ok := a.p.costs[c.session]; ok && acc.cost >= was {
-			res.Cost = acc.cost - was
+		knownCost, pending := a.p.progressCostState(c.session)
+		total := acc.cost
+		if pending != nil || pendingBefore != nil || knownCost != costBefore {
+			total = a.settledCost(ctx, req, c.session, pending, total)
 		}
-		a.p.costs[c.session] = acc.cost
-		a.p.mu.Unlock()
+		res.Cost = a.p.turnCost(c.session, total)
 	}
 	var r struct {
 		StopReason string `json:"stopReason"`
