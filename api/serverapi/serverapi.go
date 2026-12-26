@@ -153,7 +153,8 @@ func New(socket string) *Client {
 	}}}
 }
 
-// Ping reports whether a server answers.
+// Ping reports whether a server answers. It lists the workspaces, which
+// every server version serves.
 func (c *Client) Ping() error {
 	_, err := c.Workspaces()
 	return err
@@ -161,74 +162,74 @@ func (c *Client) Ping() error {
 
 func (c *Client) Info() (Info, error) {
 	var out Info
-	return out, c.do("GET", "/hub", nil, &out)
+	return out, c.do(RouteInfo.Method, RouteInfo.Path(), nil, &out)
 }
 
 // StopServer asks the server to stop its turns and exit. It returns before the server
 // is gone.
 func (c *Client) StopServer() error {
-	return c.do("POST", "/hub/stop", nil, nil)
+	return c.do(RouteStopServer.Method, RouteStopServer.Path(), nil, nil)
 }
 
 // Cost is what a workspace cost, or every workspace for "".
 func (c *Client) Cost(workspace string) (model.CostReport, error) {
 	var out model.CostReport
-	return out, c.do("GET", "/cost?workspace="+url.QueryEscape(workspace), nil, &out)
+	return out, c.do(RouteCost.Method, RouteCost.Path()+"?workspace="+url.QueryEscape(workspace), nil, &out)
 }
 
 // Actions lists what Do can run.
 func (c *Client) Actions() ([]model.Action, error) {
 	var out []model.Action
-	return out, c.do("GET", "/actions", nil, &out)
+	return out, c.do(RouteActions.Method, RouteActions.Path(), nil, &out)
 }
 
 // Do runs an action in the server and returns its result as JSON.
 func (c *Client) Do(call Call) (json.RawMessage, error) {
 	var out json.RawMessage
-	return out, c.do("POST", "/actions/do", call, &out)
+	return out, c.do(RouteDo.Method, RouteDo.Path(), call, &out)
 }
 
 func (c *Client) Workspaces() ([]model.WorkspaceView, error) {
 	var out []model.WorkspaceView
-	return out, c.do("GET", "/workspaces", nil, &out)
+	return out, c.do(RouteWorkspaces.Method, RouteWorkspaces.Path(), nil, &out)
 }
 
 // OpenFolder is the project of a folder, which the server makes the first time.
 func (c *Client) OpenFolder(dir string) (model.WorkspaceView, error) {
 	var out model.WorkspaceView
-	return out, c.do("POST", "/open", Folder{Dir: dir}, &out)
+	return out, c.do(RouteOpenFolder.Method, RouteOpenFolder.Path(), Folder{Dir: dir}, &out)
 }
 
 // OpenCoordinator gives a project its coordinator, made the first time.
 func (c *Client) OpenCoordinator(workspace string) error {
-	return c.do("POST", "/workspaces/"+esc(workspace)+"/coordinator", nil, nil)
+	return c.do(RouteCoordinator.Method, RouteCoordinator.Path(workspace), nil, nil)
 }
 
 func (c *Client) SetLocal(name, option, value string) error {
-	return c.do("PUT", "/workspaces/"+esc(name)+"/local", Local{Option: option, Agent: value}, nil)
+	return c.do(RouteSetLocal.Method, RouteSetLocal.Path(name), Local{Option: option, Agent: value}, nil)
 }
 
 func (c *Client) Artifacts(workspace string) ([]model.Artifact, error) {
 	var out []model.Artifact
-	return out, c.do("GET", "/workspaces/"+esc(workspace)+"/artifacts", nil, &out)
+	return out, c.do(RouteArtifacts.Method, RouteArtifacts.Path(workspace), nil, &out)
 }
 
 // Tool reads what one tool call of a session returned.
 func (c *Client) Tool(workspace, session, id string) (model.ToolResult, error) {
 	var out model.ToolResult
-	err := c.do("GET", "/workspaces/"+esc(workspace)+"/threads/"+esc(session)+"/tools/"+esc(id), nil, &out)
+	err := c.do(RouteTool.Method, RouteTool.Path(workspace, session, id), nil, &out)
 	return out, err
 }
 
 func (c *Client) Artifact(workspace, name string) (model.Artifact, string, error) {
 	var out ArtifactText
-	err := c.do("GET", "/workspaces/"+esc(workspace)+"/artifacts/"+esc(name), nil, &out)
+	err := c.do(RouteArtifact.Method, RouteArtifact.Path(workspace, name), nil, &out)
 	return out.Artifact, out.Text, err
 }
 
 func (c *Client) EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error) {
 	var out ArtifactText
-	err := c.do("PUT", "/workspaces/"+esc(workspace)+"/artifacts/"+esc(name), ArtifactEdit{Text: text, Base: base, BaseText: baseText, Force: force}, &out)
+	err := c.do(RouteEditArtifact.Method, RouteEditArtifact.Path(workspace, name), ArtifactEdit{Text: text, Base: base, BaseText: baseText, Force: force}, &out)
 	return out.Artifact, out.Text, err
 }
 
@@ -236,87 +237,87 @@ func (c *Client) EditArtifact(workspace, name, text, baseText string, base int, 
 // without saving it.
 func (c *Client) MergeArtifact(workspace, name, text, baseText string, base int) (model.Merge, error) {
 	var m model.Merge
-	err := c.do("POST", "/workspaces/"+esc(workspace)+"/artifacts/"+esc(name)+"/merge", ArtifactEdit{Text: text, Base: base, BaseText: baseText}, &m)
+	err := c.do(RouteMergeArtifact.Method, RouteMergeArtifact.Path(workspace, name), ArtifactEdit{Text: text, Base: base, BaseText: baseText}, &m)
 	return m, err
 }
 
 func (c *Client) Sessions(workspace string) ([]model.SessionView, error) {
 	var out []model.SessionView
-	return out, c.do("GET", "/workspaces/"+esc(workspace)+"/threads", nil, &out)
+	return out, c.do(RouteSessions.Method, RouteSessions.Path(workspace), nil, &out)
 }
 
 func (c *Client) OpenSession(workspace, name, brief string) error {
-	return c.do("POST", "/workspaces/"+esc(workspace)+"/threads", NewSession{Name: name, Brief: brief}, nil)
+	return c.do(RouteOpenSession.Method, RouteOpenSession.Path(workspace), NewSession{Name: name, Brief: brief}, nil)
 }
 
 func (c *Client) Events(workspace, session string, tail int) ([]model.Event, error) {
 	var out []model.Event
-	return out, c.do("GET", fmt.Sprintf("%s/events?tail=%d", sessionPath(workspace, session), tail), nil, &out)
+	return out, c.do(RouteEvents.Method, fmt.Sprintf("%s?tail=%d", RouteEvents.Path(workspace, session), tail), nil, &out)
 }
 
 func (c *Client) Choices(workspace, session string) (model.Choices, error) {
 	var out model.Choices
-	return out, c.do("GET", sessionPath(workspace, session)+"/choices", nil, &out)
+	return out, c.do(RouteChoices.Method, RouteChoices.Path(workspace, session), nil, &out)
 }
 
 func (c *Client) Completions(workspace, session, query string) (model.Completions, error) {
 	var out model.Completions
-	return out, c.do("GET", sessionPath(workspace, session)+"/completions?q="+url.QueryEscape(query), nil, &out)
+	return out, c.do(RouteCompletions.Method, RouteCompletions.Path(workspace, session)+"?q="+url.QueryEscape(query), nil, &out)
 }
 
 func (c *Client) Send(workspace, session, text string, images ...[]byte) error {
-	return c.do("POST", sessionPath(workspace, session)+"/messages", Message{Text: text, Images: images}, nil)
+	return c.do(RouteSend.Method, RouteSend.Path(workspace, session), Message{Text: text, Images: images}, nil)
 }
 
 func (c *Client) SendNow(workspace, session, text string, images ...[]byte) error {
-	return c.do("POST", sessionPath(workspace, session)+"/messages", Message{Text: text, Images: images, Now: true}, nil)
+	return c.do(RouteSend.Method, RouteSend.Path(workspace, session), Message{Text: text, Images: images, Now: true}, nil)
 }
 
 func (c *Client) Stop(workspace, session string) error {
-	return c.do("POST", sessionPath(workspace, session)+"/stop", nil, nil)
+	return c.do(RouteStop.Method, RouteStop.Path(workspace, session), nil, nil)
 }
 
 // TakeBack stops the running turn and takes the person's message in it off
 // the transcript.
 func (c *Client) TakeBack(workspace, session string) error {
-	return c.do("POST", sessionPath(workspace, session)+"/takeback", nil, nil)
+	return c.do(RouteTakeBack.Method, RouteTakeBack.Path(workspace, session), nil, nil)
 }
 
 // Unqueue takes back a queued message; at is when it was queued.
 func (c *Client) Unqueue(workspace, session string, at time.Time) error {
-	return c.do("DELETE", sessionPath(workspace, session)+"/queue?at="+url.QueryEscape(at.Format(time.RFC3339Nano)), nil, nil)
+	return c.do(RouteUnqueue.Method, RouteUnqueue.Path(workspace, session)+"?at="+url.QueryEscape(at.Format(time.RFC3339Nano)), nil, nil)
 }
 
 func (c *Client) Resolve(workspace, session string) error {
-	return c.do("POST", sessionPath(workspace, session)+"/resolve", nil, nil)
+	return c.do(RouteResolve.Method, RouteResolve.Path(workspace, session), nil, nil)
 }
 
 func (c *Client) Delete(workspace, session string) error {
-	return c.do("DELETE", sessionPath(workspace, session), nil, nil)
+	return c.do(RouteDelete.Method, RouteDelete.Path(workspace, session), nil, nil)
 }
 
 func (c *Client) Reopen(workspace, session string) error {
-	return c.do("POST", sessionPath(workspace, session)+"/reopen", nil, nil)
+	return c.do(RouteReopen.Method, RouteReopen.Path(workspace, session), nil, nil)
 }
 
 func (c *Client) Answer(workspace, session, id string, d model.Decision, msg string) error {
-	return c.do("POST", sessionPath(workspace, session)+"/answer", Answer{ID: id, Decision: d, Message: msg}, nil)
+	return c.do(RouteAnswer.Method, RouteAnswer.Path(workspace, session), Answer{ID: id, Decision: d, Message: msg}, nil)
 }
 
 func (c *Client) Waits() ([]model.Wait, error) {
 	var ws []model.Wait
-	return ws, c.do("GET", "/waits", nil, &ws)
+	return ws, c.do(RouteWaits.Method, RouteWaits.Path(), nil, &ws)
 }
 
 // Dismiss takes a notice or a failure off the waits list.
 func (c *Client) Dismiss(workspace, session, id string) error {
-	return c.do("DELETE", sessionPath(workspace, session)+"/waits/"+esc(id), nil, nil)
+	return c.do(RouteDismiss.Method, RouteDismiss.Path(workspace, session, id), nil, nil)
 }
 
 // Updates streams server updates until ctx ends or the connection drops. The
 // channel is closed when the stream ends; the caller reconnects and reloads.
 func (c *Client) Updates(ctx context.Context) (<-chan model.Update, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", "http://server/updates", nil)
+	req, err := http.NewRequestWithContext(ctx, RouteUpdates.Method, "http://server"+RouteUpdates.Path(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -390,8 +391,3 @@ func (c *Client) do(method, path string, body, out any) error {
 // ErrOldServer is a call the server does not know, as one of an older build.
 var ErrOldServer = errors.New("the server is older and does not know this")
 
-func sessionPath(workspace, session string) string {
-	return "/workspaces/" + esc(workspace) + "/threads/" + esc(session)
-}
-
-func esc(s string) string { return url.PathEscape(s) }
