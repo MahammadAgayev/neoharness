@@ -1,32 +1,38 @@
 # neoharness
 
-**A Vim-style terminal editor for working with coding agents.** Give each
-task its own chat, put two sessions side by side, and close the terminal
-without stopping their work.
+**A terminal workspace for coding agents, built for people who use Neovim.**
+Start with one chat. Open a split when you need a second agent. Close the
+terminal while they work, then run `neoharness` again to pick up where you
+left off.
+
+[![Build](https://github.com/MahammadAgayev/neoharness/actions/workflows/build.yml/badge.svg)](https://github.com/MahammadAgayev/neoharness/actions/workflows/build.yml)
 
 ![A scripted demo: two sessions, a live tool preview, and the reply-first chat layout](docs/demo/demo.gif)
 
-## Why use it?
+## A workflow that feels like Neovim
 
-- **The chat is a buffer.** Edit drafts with Vim motions, search the
-  transcript, and open tool output in the same window. The optional
-  reply-first layout puts the answer above one tool fold that shows the
-  latest call while the agent works.
-- **Start with one session.** Open more as you need them, or ask a
-  coordinator to split the work. Permission cards show what needs you;
-  `]q` takes you to the next one. The background server keeps turns running
-  when the UI closes.
-- **Review where you work.** Read and edit an agent’s Markdown plan; it sees
-  your changes as a diff. Open `:diff` to review and stage Git changes by
-  line, or send a note on a hunk back to a session.
+| What you want to do | How it works |
+| --- | --- |
+| Write or find something in chat | Edit your draft with Vim motions. Press `/` in Normal mode to search the transcript. Open tool output in the same window and use `<C-o>` to go back. |
+| Work on two things at once | Open a second session with `:open tests`. Open the sessions list with `<leader>s` and press `Enter` on a session to see both chats side by side. |
+| See what needs you | Press `]q` to jump to the next permission request or failed turn. |
+| Review the work | Edit an agent’s Markdown plan in place; the agent gets your edits as a diff. Use `:diff` to review and stage individual Git hunks or lines, or send a note on a hunk back to the session. |
+| Split up a larger task | Open `:coordinator` and give it a goal. It can open sessions and track their work. |
 
-Claude Code is the default. OpenCode can run sessions, but it can’t run
-the coordinator yet. Sessions in a project share its checkout, so give
-parallel edits separate files or use separate worktrees.
+## Close the UI. Keep the work running.
+
+Like tmux, neoharness has a local background server. The server owns the
+agent processes, queues, and session history. Closing a window or quitting
+the UI leaves running agents alone. Open the same project again to reconnect
+to the existing server and see what happened while you were away. There’s
+no new agent process to start just because you reopened the UI.
+
+Use `:stop` when you want to interrupt a turn. Stopping the server ends
+active turns; saved conversations are still there when it restarts.
 
 ## Get started
 
-Install Go 1.26.2 or later and put `claude` on your `PATH`:
+Install Go 1.26.2 or later and put `claude` or `opencode` on your `PATH`:
 
 ```sh
 git clone https://github.com/MahammadAgayev/neoharness
@@ -38,8 +44,19 @@ The script installs to `~/.local/bin`; add it to your `PATH` if needed.
 On Windows, use `.\install.ps1` and install [Git for Windows](https://git-scm.com/download/win).
 
 Run `neoharness` from a project folder. Press `i` to write, `Enter` to send,
-and `Esc` to return to Normal mode. `:open fix-auth` opens another session;
-`:help` shows the keys.
+and `Esc` to return to Normal mode. Press `Tab` to complete `:` commands
+and run `:help` for the keys.
+
+Claude Code is the default. To use OpenCode for work sessions, put this in
+`~/.neoharness/init.lua` before starting the server:
+
+```lua
+require("neoharness").setup({ sessions = "opencode" })
+```
+
+The optional coordinator still uses Claude Code. Sessions in a project
+share its checkout, so give parallel edits separate files or use separate
+worktrees.
 
 [Usage](docs/usage.md) · [Lua config and agent setup](docs/configuration.md) ·
 [Architecture](docs/architecture.md) · [Development](docs/development.md)

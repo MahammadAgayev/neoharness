@@ -8,6 +8,17 @@
 The tests need no model and no real terminal: they use a fake agent, a fake
 client and the tcell simulation screen.
 
+## GitHub Actions
+
+Pull requests and pushes to `main` run `./check.sh` on Linux and macOS and
+build the CLI on Windows.
+
+The landing page is [`docs/index.html`](index.html). Preview it locally by
+opening the file in a browser. The `pages` workflow publishes the page and
+its demo when either changes on `main`. In the repository's **Settings →
+Pages**, set **Source** to **GitHub Actions** before the first deploy. Run
+the `pages` workflow manually if the page was unchanged when Pages was enabled.
+
 ## Releases
 
 A tag `v*` makes a GitHub release (`.github/workflows/release.yml`):
