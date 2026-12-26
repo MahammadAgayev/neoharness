@@ -71,6 +71,7 @@ func (a *App) draw() {
 	}
 	a.drawGlobal(W, H)
 	a.setTitle()
+	a.sendRexStatus()
 
 	if a.cursorX >= 0 {
 		s.ShowCursor(a.cursorX, a.cursorY)

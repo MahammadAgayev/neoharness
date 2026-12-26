@@ -188,6 +188,13 @@ line counts them, `◆ 2 waiting`, and the title of the terminal's tab says
 you. A session that needs a decision asks it at the end
 of its reply and goes idle; that does not count as waiting.
 
+In a Rex tab, neoharness also tells Rex the state of the project
+([program status](https://www.superlogical.com/rex/docs/build/program-status),
+`app=neoharness`): `blocked` while a permission waits, `error` while only a
+failure does, `working` while a session runs, else `idle`. Rex shows it on tabs
+you are not looking at. Rex has no logo for neoharness, so the mark is the
+generic one.
+
 - `]q` and `[q`, or `:cn` and `:cp`, go to the next or previous one, oldest
   first, and open its session at its card. `<C-o>` goes back.
 - `:waits`, `:copen` or `<leader>pq` shows the list, with how long each has

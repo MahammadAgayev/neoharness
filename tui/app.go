@@ -207,6 +207,10 @@ type App struct {
 	waitAt string
 	// title is the terminal's title as set last.
 	title string
+	// rexOut writes to the terminal in a Rex tab, nil elsewhere; rexSent is
+	// the report written last (rexstatus.go).
+	rexOut  func([]byte)
+	rexSent string
 	// replacing is set by r: the next key replaces replaceN runes.
 	replacing bool
 	// finding is f F t T, after an operator if one came first: the next key
@@ -311,6 +315,11 @@ func Run(c Client, srv Server, dir string) error {
 	// Focus tells when the person comes back, for the recap.
 	s.EnableFocus()
 	a := newApp(s, c)
+	if tty, ok := s.Tty(); ok && inRex() {
+		a.rexOut = func(b []byte) { _, _ = tty.Write(b) }
+		// The report must not outlive the TUI.
+		defer a.rexOut([]byte("\x1b]7501;state=idle:app=neoharness\x1b\\"))
+	}
 	a.server = srv
 	a.dir = dir
 	a.openProject()
