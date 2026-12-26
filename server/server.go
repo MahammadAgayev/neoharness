@@ -1835,7 +1835,7 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 		}
 		r := model.ToolResult{ID: e.ID, Output: e.Output, File: e.File}
 		for _, hk := range e.Hunks {
-			r.Hunks = append(r.Hunks, model.Hunk{OldStart: hk.OldStart, OldLines: hk.OldLines, NewStart: hk.NewStart, NewLines: hk.NewLines, Lines: hk.Lines})
+			r.Hunks = append(r.Hunks, model.Hunk(hk))
 		}
 		_ = workspace.SaveTool(ws.p.Name, th.t.Name, r)
 		done := model.Event{Kind: model.EventToolDone, ID: e.ID, Parent: e.Parent}
@@ -1893,9 +1893,7 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 		} else {
 			delete(th.subagents, e.ID)
 		}
-		h.event(ws, th, model.Event{Kind: model.EventSubagent, ID: e.ID, Subagent: &model.Subagent{
-			Name: sa.Name, Type: sa.Type, Prompt: sa.Prompt, Doing: sa.Doing, State: sa.State, Summary: sa.Summary,
-			Tools: sa.Tools, Background: sa.Background, Started: sa.Started, Ended: sa.Ended}})
+		h.event(ws, th, model.Event{Kind: model.EventSubagent, ID: e.ID, Subagent: new(model.Subagent(*sa))})
 		h.changed(ws, th)
 	case agent.KindError:
 		h.event(ws, th, model.Event{Kind: model.EventError, Text: e.Text})

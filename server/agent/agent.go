@@ -66,7 +66,8 @@ const (
 	SubagentStopped = "stopped"
 )
 
-// Subagent is a subagent's state.
+// Subagent is a subagent's state. model.Subagent has the same fields, and the
+// server converts one to the other, so the two cannot drift apart.
 type Subagent struct {
 	// Name says what it was started for, Type what kind of subagent it is,
 	// and Prompt is the brief it was given.
@@ -151,6 +152,7 @@ type Event struct {
 
 // Hunk is one changed part of a file, as in a unified diff. Lines start
 // with ' ', '-' or '+'. A start of 0 means the line number is not known.
+// model.Hunk has the same fields, and the server converts one to the other.
 type Hunk struct {
 	OldStart, OldLines int
 	NewStart, NewLines int
