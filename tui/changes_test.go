@@ -66,7 +66,7 @@ func TestATurnWithNoChangeShowsNoCount(t *testing.T) {
 // aTurn is a message, then two edits of one file, a test run and a third
 // edit of another file.
 func aTurn(h *neoharness) {
-	h.hub.tools = map[string]model.ToolResult{
+	h.srv.tools = map[string]model.ToolResult{
 		"tu1": {ID: "tu1", File: "/p/hub/waits.go", Hunks: []model.Hunk{{OldStart: 4, OldLines: 2, NewStart: 4, NewLines: 2, Lines: []string{" keep", "-old one", "+new one"}}}},
 		"tu2": {ID: "tu2", File: "/p/hub/waits.go", Hunks: []model.Hunk{{OldStart: 20, OldLines: 1, NewStart: 20, NewLines: 2, Lines: []string{" ctx", "+added line"}}}},
 		"tu3": {ID: "tu3", Output: "ok  hub\nPASS\n"},
@@ -160,7 +160,7 @@ func TestDiffOnATurnThatChangedNothingSaysSo(t *testing.T) {
 func TestDiffTakesTheTurnUnderTheCursor(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.hub.tools = map[string]model.ToolResult{
+	h.srv.tools = map[string]model.ToolResult{
 		"tu1": {ID: "tu1", File: "/p/a.md", Hunks: []model.Hunk{{NewStart: 1, NewLines: 1, Lines: []string{"+first turn"}}}},
 		"tu2": {ID: "tu2", File: "/p/b.md", Hunks: []model.Hunk{{NewStart: 1, NewLines: 1, Lines: []string{"+second turn"}}}},
 	}

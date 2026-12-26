@@ -9,7 +9,7 @@ import (
 )
 
 func TestHubSettingsDefaultToOpus(t *testing.T) {
-	s, err := ReadHubSettings(filepath.Join(t.TempDir(), "init.lua"))
+	s, err := ReadServerSettings(filepath.Join(t.TempDir(), "init.lua"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ require("neoharness.claude").setup({ command = "authwrap agent run claude", mode
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s, err := ReadHubSettings(path)
+	s, err := ReadServerSettings(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ require("neoharness").setup({ reopen_compact = "compact", auto_compact = 0, todo
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s, err := ReadHubSettings(path)
+	s, err := ReadServerSettings(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ require("neoharness").setup({ threads = "fast" })
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s, err := ReadHubSettings(path)
+	s, err := ReadServerSettings(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ require("neoharness").setup({ threads = "fast" })
 }
 
 func TestUnknownAgentIsAnError(t *testing.T) {
-	for _, s := range []HubSettings{
+	for _, s := range []ServerSettings{
 		{Coordinator: "codex", Agents: map[string]AgentSettings{"claude": {}}},
 		{Coordinator: "claude", Threads: "codex", Agents: map[string]AgentSettings{"claude": {}}},
 	} {
@@ -140,7 +140,7 @@ require("neoharness.agents").setup({ claude = { remote_command = "claude" }, att
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := ReadHubSettings(path); err != nil || s.Check() != nil || !s.NoTodos {
+	if s, err := ReadServerSettings(path); err != nil || s.Check() != nil || !s.NoTodos {
 		t.Fatalf("settings = %+v, %v", s, err)
 	}
 	h := start(t)

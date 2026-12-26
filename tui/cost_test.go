@@ -8,7 +8,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-// costHub is the fake hub with a cost to add up.
+// costHub is the fake server with a cost to add up.
 type costHub struct {
 	*fakeClient
 	asked []string
@@ -35,7 +35,7 @@ func (s *costHub) Cost(workspace string) (model.CostReport, error) {
 
 func TestCostShowsTheCostAndOpensAThread(t *testing.T) {
 	h := start(t)
-	sh := &costHub{fakeClient: h.hub}
+	sh := &costHub{fakeClient: h.srv}
 	h.a.c = sh
 	h.press("<CR>")
 	h.press(":cost", "<CR>")

@@ -13,7 +13,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-// goneHub is a hub whose update stream ends once, with or without a stopped
+// goneHub is a server whose update stream ends once, with or without a stopped
 // update, and then does not answer.
 type goneHub struct {
 	*fakeClient
@@ -23,7 +23,7 @@ type goneHub struct {
 
 func (g *goneHub) Updates(ctx context.Context) (<-chan model.Update, error) {
 	if g.calls.Add(1) > 1 {
-		return nil, errors.New("no hub")
+		return nil, errors.New("no server")
 	}
 	ch := make(chan model.Update, 1)
 	if g.stopped {
@@ -43,7 +43,7 @@ func listenUntilGone(t *testing.T, stopped bool) (restarts int32, screen string)
 	g := &goneHub{fakeClient: newFake(), stopped: stopped}
 	a := newApp(s, g)
 	var n atomic.Int32
-	a.hub.Start = func() error { n.Add(1); return errors.New("no hub") }
+	a.server.Start = func() error { n.Add(1); return errors.New("no server") }
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.listen(ctx)
@@ -56,26 +56,26 @@ func listenUntilGone(t *testing.T, stopped bool) (restarts int32, screen string)
 		a.handle(s.PollEvent())
 	}
 	a.draw()
-	h := &neoharness{t: t, a: a, s: s, hub: g.fakeClient}
+	h := &neoharness{t: t, a: a, s: s, srv: g.fakeClient}
 	return n.Load(), h.screen()
 }
 
 func TestStoppedHubIsNotStartedAgain(t *testing.T) {
 	restarts, screen := listenUntilGone(t, true)
 	if restarts != 0 {
-		t.Fatalf("a hub stopped on purpose was started again %d times", restarts)
+		t.Fatalf("a server stopped on purpose was started again %d times", restarts)
 	}
 	if !strings.Contains(screen, "the server stopped") {
-		t.Fatalf("screen does not say the hub stopped:\n%s", screen)
+		t.Fatalf("screen does not say the server stopped:\n%s", screen)
 	}
 }
 
 func TestLostHubIsStartedAgain(t *testing.T) {
 	restarts, screen := listenUntilGone(t, false)
 	if restarts == 0 {
-		t.Fatal("a hub that went away by itself should be started again")
+		t.Fatal("a server that went away by itself should be started again")
 	}
 	if !strings.Contains(screen, "lost the server") {
-		t.Fatalf("screen does not say the hub was lost:\n%s", screen)
+		t.Fatalf("screen does not say the server was lost:\n%s", screen)
 	}
 }

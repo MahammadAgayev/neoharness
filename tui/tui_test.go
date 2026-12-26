@@ -10,13 +10,13 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
-// fakeClient is a hub that records what the UI asked of it.
+// fakeClient is a server that records what the UI asked of it.
 type fakeClient struct {
-	// version is the commit the hub says it runs.
+	// version is the commit the server says it runs.
 	version    string
 	workspaces []model.WorkspaceView
 	threads    map[string][]model.ThreadView
@@ -50,7 +50,7 @@ func (f *fakeClient) Tool(p, t, id string) (model.ToolResult, error) {
 	return model.ToolResult{}, fmt.Errorf("no result kept for tool call %s", id)
 }
 
-func (f *fakeClient) Info() (hubapi.Info, error)                 { return hubapi.Info{Version: f.version}, nil }
+func (f *fakeClient) Info() (serverapi.Info, error)              { return serverapi.Info{Version: f.version}, nil }
 func (f *fakeClient) Workspaces() ([]model.WorkspaceView, error) { return f.workspaces, nil }
 func (f *fakeClient) OpenFolder(dir string) (model.WorkspaceView, error) {
 	for _, w := range f.workspaces {
@@ -194,7 +194,7 @@ type neoharness struct {
 	t   *testing.T
 	a   *App
 	s   tcell.SimulationScreen
-	hub *fakeClient
+	srv *fakeClient
 }
 
 func start(t *testing.T) *neoharness {
@@ -205,7 +205,7 @@ func start(t *testing.T) *neoharness {
 	}
 	s.SetSize(120, 36)
 	f := newFake()
-	h := &neoharness{t: t, a: newApp(s, f), s: s, hub: f}
+	h := &neoharness{t: t, a: newApp(s, f), s: s, srv: f}
 	h.a.dir = "/src/demo"
 	h.a.openProject()
 	h.a.draw()
@@ -307,7 +307,7 @@ func (h *neoharness) see(want string) {
 	}
 }
 
-// openDemo loads the project as the fake hub has it now, and shows the coordinator on the left and the threads list on the
+// openDemo loads the project as the fake server has it now, and shows the coordinator on the left and the threads list on the
 // right, with the coordinator in focus.
 func (h *neoharness) openDemo() {
 	h.t.Helper()
@@ -323,8 +323,8 @@ func TestInsertSendsToTheFocusedThread(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("i", "hello there", "<C-j>", "second line", "<CR>")
-	if len(h.hub.sent) != 1 || h.hub.sent[0] != "coordinator: hello there\nsecond line" {
-		t.Fatalf("sent = %q", h.hub.sent)
+	if len(h.srv.sent) != 1 || h.srv.sent[0] != "coordinator: hello there\nsecond line" {
+		t.Fatalf("sent = %q", h.srv.sent)
 	}
 	if h.a.mode != modeInsert {
 		t.Error("sending keeps Insert mode, so a conversation can continue")
@@ -441,8 +441,8 @@ func TestPickerBoxFitsItsRows(t *testing.T) {
 
 func TestPickerSplitsArtifactsAndBuffers(t *testing.T) {
 	h := start(t)
-	h.hub.arts = []model.Artifact{{Name: "design", Title: "Session store design", Thread: "auth-refactor", Version: 1}}
-	h.hub.docs = map[string]string{"design": "# Session store design\n\nFirst draft."}
+	h.srv.arts = []model.Artifact{{Name: "design", Title: "Session store design", Thread: "auth-refactor", Version: 1}}
+	h.srv.docs = map[string]string{"design": "# Session store design\n\nFirst draft."}
 	h.openDemo()
 	coord, n := h.a.cur, len(h.a.root.windows())
 	h.press("<Space>", "<Space>", "design", "<C-v>")
@@ -499,23 +499,23 @@ func TestPermissionCardAndAnswer(t *testing.T) {
 	h.see("permission")
 	h.see("rm -rf ./tmp/cache")
 	h.press("<Space>", "y")
-	if len(h.hub.answers) != 0 {
+	if len(h.srv.answers) != 0 {
 		t.Fatal("<leader>y yanks; it must not answer a permission")
 	}
 	if strings.Contains(h.screen(), "␣a") {
 		t.Fatalf("the card has no key hints; they are in :help:\n%s", h.screen())
 	}
 	h.press("<Space>", "a")
-	if len(h.hub.answers) != 1 || h.hub.answers[0] != "auth-refactor p1 allow " {
-		t.Fatalf("answers = %q", h.hub.answers)
+	if len(h.srv.answers) != 1 || h.srv.answers[0] != "auth-refactor p1 allow " {
+		t.Fatalf("answers = %q", h.srv.answers)
 	}
 	h.press(":deny not now", "<CR>")
-	if h.hub.answers[1] != "auth-refactor p1 deny not now" {
-		t.Fatalf("answers = %q", h.hub.answers)
+	if h.srv.answers[1] != "auth-refactor p1 deny not now" {
+		t.Fatalf("answers = %q", h.srv.answers)
 	}
 }
 
-// The card says what "always" would allow, and offers none when the hub gives
+// The card says what "always" would allow, and offers none when the server gives
 // no scope.
 func TestPermissionCardShowsTheScopeOfAlways(t *testing.T) {
 	h := start(t)
@@ -545,12 +545,12 @@ func TestCommandsAndCompletion(t *testing.T) {
 		t.Fatalf(":b with completion opened %q", h.a.cur.Buf.Name)
 	}
 	h.press(":resolve", "<CR>")
-	if len(h.hub.resolved) != 1 || h.hub.resolved[0] != "api-tests" {
-		t.Fatalf("resolved = %q", h.hub.resolved)
+	if len(h.srv.resolved) != 1 || h.srv.resolved[0] != "api-tests" {
+		t.Fatalf("resolved = %q", h.srv.resolved)
 	}
 	h.press(":open docs", "<CR>")
-	if len(h.hub.opened) != 1 || h.hub.opened[0] != "docs" {
-		t.Fatalf("opened = %q", h.hub.opened)
+	if len(h.srv.opened) != 1 || h.srv.opened[0] != "docs" {
+		t.Fatalf("opened = %q", h.srv.opened)
 	}
 	if h.a.cur.Buf.Thread != "docs" || h.a.mode != modeInsert {
 		t.Fatalf(":open should show the new session ready to write; buf %q mode %v", h.a.cur.Buf.Name, h.a.mode)
@@ -566,8 +566,8 @@ func TestOpenTakesABrief(t *testing.T) {
 	h.press(":open docs write the guide", "<CR>", "<Esc>")
 	want := []string{"web", "docs"}
 	briefs := []string{"fix the login bug", "write the guide"}
-	if !slices.Equal(h.hub.opened, want) || !slices.Equal(h.hub.briefs, briefs) {
-		t.Fatalf("opened %q with %q; want %q with %q", h.hub.opened, h.hub.briefs, want, briefs)
+	if !slices.Equal(h.srv.opened, want) || !slices.Equal(h.srv.briefs, briefs) {
+		t.Fatalf("opened %q with %q; want %q with %q", h.srv.opened, h.srv.briefs, want, briefs)
 	}
 	h.press("<Esc>", ":open fresh check the logs", "<CR>")
 	if h.a.cur.Buf.Thread != "fresh" || h.a.mode != modeNormal {
@@ -692,7 +692,7 @@ func TestSearchHighlightsAsYouType(t *testing.T) {
 
 func TestQuitClosesLastWindow(t *testing.T) {
 	h := start(t)
-	h.hub.workspaces[0].Counts = nil
+	h.srv.workspaces[0].Counts = nil
 	h.a.loadWorkspaces()
 	h.press(":q", "<CR>")
 	if !h.a.quit {
@@ -700,7 +700,7 @@ func TestQuitClosesLastWindow(t *testing.T) {
 	}
 }
 
-// TestQuitWhileThreadsRun: the hub runs on after the TUI, so quitting stops
+// TestQuitWhileThreadsRun: the server runs on after the TUI, so quitting stops
 // no turn and needs no !.
 func TestQuitWhileThreadsRun(t *testing.T) {
 	for _, cmd := range []string{":q", ":qa"} {
@@ -872,8 +872,8 @@ func TestCompletionMenu(t *testing.T) {
 		t.Fatalf("first row = %+v, want the session auth-refactor", it)
 	}
 	h.press("<C-n>", "<CR>")
-	if len(h.hub.sent) != 0 {
-		t.Fatalf("<CR> on the menu sent the prompt: %q", h.hub.sent)
+	if len(h.srv.sent) != 0 {
+		t.Fatalf("<CR> on the menu sent the prompt: %q", h.srv.sent)
 	}
 	h.press("@auth.go")
 	h.see("internal/auth/auth.go")
@@ -910,7 +910,7 @@ func TestDeleteThreadFromThePicker(t *testing.T) {
 	h.press("<Space>", "<Space>", "auth", "<C-d>")
 	h.see("delete auth-refactor and its transcript? y/n")
 	h.press("n")
-	if len(h.hub.deleted) != 0 {
+	if len(h.srv.deleted) != 0 {
 		t.Fatal("n deleted the session")
 	}
 	h.press("<Space>", "<Space>", "coord", "<C-d>")
@@ -918,8 +918,8 @@ func TestDeleteThreadFromThePicker(t *testing.T) {
 	h.press("n")
 
 	h.press("<Space>", "<Space>", "auth", "<C-d>", "y")
-	if strings.Join(h.hub.deleted, " ") != "auth-refactor" {
-		t.Fatalf("deleted = %q", h.hub.deleted)
+	if strings.Join(h.srv.deleted, " ") != "auth-refactor" {
+		t.Fatalf("deleted = %q", h.srv.deleted)
 	}
 	h.a.apply(model.Update{Kind: model.UpdateDeleted, Workspace: "demo", Thread: "auth-refactor"})
 	h.a.draw()
@@ -1094,8 +1094,8 @@ func TestSetlocalChoosesTheWorkspacesAgents(t *testing.T) {
 	h.a.workspaces[i].ReopenCompact = "ask"
 
 	h.press(":setlocal sessions=small coordinator&", "<CR>")
-	if want := []string{"demo:sessions=small", "demo:coordinator="}; !slices.Equal(h.hub.locals, want) {
-		t.Fatalf("locals = %q, want %q", h.hub.locals, want)
+	if want := []string{"demo:sessions=small", "demo:coordinator="}; !slices.Equal(h.srv.locals, want) {
+		t.Fatalf("locals = %q, want %q", h.srv.locals, want)
 	}
 	h.press(":setlocal", "<CR>")
 	if h.a.notice != "coordinator=big  sessions=small  reopen_compact=ask  auto_compact=0  textwidth=0" {
@@ -1157,8 +1157,8 @@ func TestEnterOnAQueuedMessageSendsItNow(t *testing.T) {
 		h.press("k")
 	}
 	h.press("<CR>")
-	if strings.Join(h.hub.sent, "|") != "now coordinator: " {
-		t.Fatalf("sent = %q", h.hub.sent)
+	if strings.Join(h.srv.sent, "|") != "now coordinator: " {
+		t.Fatalf("sent = %q", h.srv.sent)
 	}
 }
 
@@ -1235,15 +1235,15 @@ func TestShellCommandShowsAndFolds(t *testing.T) {
 	h.press("za")
 	h.see("line12")
 	h.press("i", "!ls", "<CR>")
-	if h.hub.sent[len(h.hub.sent)-1] != "coordinator: !ls" {
-		t.Fatalf("sent = %q", h.hub.sent)
+	if h.srv.sent[len(h.srv.sent)-1] != "coordinator: !ls" {
+		t.Fatalf("sent = %q", h.srv.sent)
 	}
 }
 
 func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	h := start(t)
-	h.hub.arts = []model.Artifact{{Name: "design", Title: "Session store design", Thread: "auth-refactor", Version: 1}}
-	h.hub.docs = map[string]string{"design": "# Session store design\n\nFirst draft."}
+	h.srv.arts = []model.Artifact{{Name: "design", Title: "Session store design", Thread: "auth-refactor", Version: 1}}
+	h.srv.docs = map[string]string{"design": "# Session store design\n\nFirst draft."}
 	h.openDemo()
 	layout, coord := h.a.root, h.a.cur
 	e := model.Event{Kind: model.EventArtifact, Detail: "design", Text: "Session store design", Version: 1}
@@ -1263,9 +1263,9 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	h.see("by auth-refactor · v1")
 	h.see("First draft.")
 
-	h.hub.arts[0].Version = 2
-	h.hub.docs["design"] = "# Session store design\n\nSecond draft."
-	a := h.hub.arts[0]
+	h.srv.arts[0].Version = 2
+	h.srv.docs["design"] = "# Session store design\n\nSecond draft."
+	a := h.srv.arts[0]
 	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
 	h.a.draw()
 	h.see("Second draft.")
@@ -1370,7 +1370,7 @@ func TestFramesSendOnlyWhatChangedAndTheCursorIsDrawn(t *testing.T) {
 	}
 	sim.SetSize(120, 36)
 	s := &counting{SimulationScreen: sim}
-	h := &neoharness{t: t, a: newApp(s, newFake()), s: sim, hub: nil}
+	h := &neoharness{t: t, a: newApp(s, newFake()), s: sim, srv: nil}
 	h.a.dir = "/src/demo"
 	h.a.draw()
 	h.openDemo()
@@ -1435,8 +1435,8 @@ func TestOnlyTheNewestToolBlockSpins(t *testing.T) {
 
 func TestArtifactNamesInAChatAreLinks(t *testing.T) {
 	h := start(t)
-	h.hub.arts = []model.Artifact{{Name: "cache-design", Title: "Cache", Thread: "auth-refactor", Version: 1}}
-	h.hub.docs = map[string]string{"cache-design": "# Cache\n\nLRU."}
+	h.srv.arts = []model.Artifact{{Name: "cache-design", Title: "Cache", Thread: "auth-refactor", Version: 1}}
+	h.srv.docs = map[string]string{"cache-design": "# Cache\n\nLRU."}
 	h.openDemo()
 	e := model.Event{Kind: model.EventText, Text: "auth-refactor wrote `cache-design`; see the cache-designer note too."}
 	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
@@ -1486,8 +1486,8 @@ func TestTurnEndStopsEverySpinner(t *testing.T) {
 func TestArtifactRailFollowsTheCursor(t *testing.T) {
 	h := start(t)
 	body := "# Design\n\nIntro.\n\n## Store\n\n" + strings.Repeat("Text.\n\n", 30) + "## Tunnel\n\nEnd."
-	h.hub.arts = []model.Artifact{{Name: "design", Title: "Design", Thread: "auth-refactor", Version: 1}}
-	h.hub.docs = map[string]string{"design": body}
+	h.srv.arts = []model.Artifact{{Name: "design", Title: "Design", Thread: "auth-refactor", Version: 1}}
+	h.srv.docs = map[string]string{"design": body}
 	h.openDemo()
 	h.a.openArtifact("design")
 	h.press("<C-w>", "o")
@@ -1510,8 +1510,8 @@ func TestArtifactRailFollowsTheCursor(t *testing.T) {
 
 func editDemo(t *testing.T, body string) *neoharness {
 	h := start(t)
-	h.hub.arts = []model.Artifact{{Name: "design", Title: "Design", Thread: "auth-refactor", Version: 1}}
-	h.hub.docs = map[string]string{"design": body}
+	h.srv.arts = []model.Artifact{{Name: "design", Title: "Design", Thread: "auth-refactor", Version: 1}}
+	h.srv.docs = map[string]string{"design": body}
 	h.openDemo()
 	h.a.openArtifact("design")
 	h.a.draw()
@@ -1550,11 +1550,11 @@ func TestOutlineNamesAThreadsMessageByItsText(t *testing.T) {
 
 func TestGfOpensTheArtifactUnderTheCursor(t *testing.T) {
 	h := start(t)
-	h.hub.arts = []model.Artifact{
+	h.srv.arts = []model.Artifact{
 		{Name: "design", Title: "Design", Thread: "auth-refactor", Version: 1},
 		{Name: "doc-notes", Title: "Notes", Thread: "auth-refactor", Version: 1},
 	}
-	h.hub.docs = map[string]string{"design": "# D\n\nSee doc-notes here.\n", "doc-notes": "# Notes\n"}
+	h.srv.docs = map[string]string{"design": "# D\n\nSee doc-notes here.\n", "doc-notes": "# Notes\n"}
 	h.openDemo()
 	h.a.openArtifact("design")
 	h.a.draw()
@@ -1669,8 +1669,8 @@ func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
 		t.Fatal(":qa should not drop an unsaved change")
 	}
 	h.press(":w", "<CR>")
-	if h.hub.docs["design"] != "# Design\n\nIntro.\n\n## Store\n\nKeep it in redis. Or sqlite.\n" || h.hub.arts[0].Version != 2 {
-		t.Fatalf("saved %q v%d", h.hub.docs["design"], h.hub.arts[0].Version)
+	if h.srv.docs["design"] != "# Design\n\nIntro.\n\n## Store\n\nKeep it in redis. Or sqlite.\n" || h.srv.arts[0].Version != 2 {
+		t.Fatalf("saved %q v%d", h.srv.docs["design"], h.srv.arts[0].Version)
 	}
 	if b.Edit.Dirty || h.a.cur.Buf != b {
 		t.Fatal(":w should save and keep the artifact in the window")
@@ -1883,7 +1883,7 @@ func TestUnsavedChangesStayAndDrop(t *testing.T) {
 		t.Fatalf("u goes back to the saved text: %q", b.Edit.Text())
 	}
 	h.press("<C-r>", ":q!", "<CR>")
-	if b.Edit.Dirty || b.Edit.Text() != "# D\n\none\n" || h.hub.docs["design"] != "# D\n\none\n" {
+	if b.Edit.Dirty || b.Edit.Text() != "# D\n\none\n" || h.srv.docs["design"] != "# D\n\none\n" {
 		t.Fatalf(":q! should drop the change: %q", b.Edit.Text())
 	}
 }
@@ -1913,7 +1913,7 @@ func TestArtifactEditNormalCommandsAndUndo(t *testing.T) {
 		t.Fatalf("<C-r> = %q", got)
 	}
 	h.press(":q!", "<CR>")
-	if h.a.cur.Buf.Edit != nil || h.hub.docs["design"] != "# D\n\none\ntwo\n" {
+	if h.a.cur.Buf.Edit != nil || h.srv.docs["design"] != "# D\n\none\ntwo\n" {
 		t.Fatal(":q! should drop the changes and show the document")
 	}
 }
@@ -1940,19 +1940,19 @@ func TestArtifactEditWrapsLongLines(t *testing.T) {
 func TestArtifactEditRefusesToSaveOverANewerVersion(t *testing.T) {
 	h := editDemo(t, "# D\n\nmine\n")
 	h.press(":e", "<CR>", "G", "k", "A", "!", "<Esc>")
-	h.hub.arts[0].Version = 2
-	h.hub.docs["design"] = "# D\n\ntheirs\n"
-	a := h.hub.arts[0]
+	h.srv.arts[0].Version = 2
+	h.srv.docs["design"] = "# D\n\ntheirs\n"
+	a := h.srv.arts[0]
 	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
 	h.a.draw()
 	h.see("auth-refactor wrote v2 while you edit")
 	h.press(":w", "<CR>")
-	if h.hub.docs["design"] != "# D\n\ntheirs\n" {
+	if h.srv.docs["design"] != "# D\n\ntheirs\n" {
 		t.Fatal(":w should not save over a newer version")
 	}
 	h.press(":w!", "<CR>")
-	if h.hub.docs["design"] != "# D\n\nmine!\n" || h.hub.arts[0].Version != 3 {
-		t.Fatalf(":w! = %q v%d", h.hub.docs["design"], h.hub.arts[0].Version)
+	if h.srv.docs["design"] != "# D\n\nmine!\n" || h.srv.arts[0].Version != 3 {
+		t.Fatalf(":w! = %q v%d", h.srv.docs["design"], h.srv.arts[0].Version)
 	}
 }
 
@@ -1960,9 +1960,9 @@ func TestAConflictOpensADiff(t *testing.T) {
 	h := editDemo(t, "# D\n\nkeep\nmine\nend\n")
 	e := h.a.cur.Buf.Edit
 	h.press("/mine", "<CR>", "A", "!", "<Esc>")
-	h.hub.arts[0].Version = 2
-	h.hub.docs["design"] = "# D\n\nkeep\ntheirs\nend\nadded\n"
-	a := h.hub.arts[0]
+	h.srv.arts[0].Version = 2
+	h.srv.docs["design"] = "# D\n\nkeep\ntheirs\nend\nadded\n"
+	a := h.srv.arts[0]
 	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
 	mine := h.a.cur
 	h.press(":w", "<CR>")
@@ -1982,21 +1982,21 @@ func TestAConflictOpensADiff(t *testing.T) {
 		t.Fatalf("]c should go to the added line's filler row, beside it: %+v", l)
 	}
 	h.press("do")
-	if got := e.Text(); got != h.hub.docs["design"] {
+	if got := e.Text(); got != h.srv.docs["design"] {
 		t.Fatalf("do on an added line should add it: %q", got)
 	}
 	h.press("gg", "A", " v3", "<Esc>", ":w", "<CR>")
-	if h.hub.docs["design"] != "# D v3\n\nkeep\ntheirs\nend\nadded\n" || h.hub.arts[0].Version != 3 {
-		t.Fatalf(":w in the diff should save over the newer version: %q v%d", h.hub.docs["design"], h.hub.arts[0].Version)
+	if h.srv.docs["design"] != "# D v3\n\nkeep\ntheirs\nend\nadded\n" || h.srv.arts[0].Version != 3 {
+		t.Fatalf(":w in the diff should save over the newer version: %q v%d", h.srv.docs["design"], h.srv.arts[0].Version)
 	}
 	if e.diff != nil || len(h.a.root.windows()) != 2 {
 		t.Fatal(":w should end the diff")
 	}
 
 	h.press("A", "!", "<Esc>")
-	h.hub.arts[0].Version = 4
-	h.hub.docs["design"] = "# D v4\n"
-	a = h.hub.arts[0]
+	h.srv.arts[0].Version = 4
+	h.srv.docs["design"] = "# D v4\n"
+	a = h.srv.arts[0]
 	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
 	h.press(":w", "<CR>", "<C-w>", "l", ":q", "<CR>")
 	if e.diff != nil || h.a.cur.Buf.Edit != e || len(h.a.root.windows()) != 2 {
@@ -2006,9 +2006,9 @@ func TestAConflictOpensADiff(t *testing.T) {
 
 func TestANewVersionReloadsAnUnchangedBuffer(t *testing.T) {
 	h := editDemo(t, "# D\n\nold\n")
-	h.hub.arts[0].Version = 2
-	h.hub.docs["design"] = "# D\n\nnew\n"
-	a := h.hub.arts[0]
+	h.srv.arts[0].Version = 2
+	h.srv.docs["design"] = "# D\n\nnew\n"
+	a := h.srv.arts[0]
 	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
 	e := h.a.cur.Buf.Edit
 	if e.Text() != "# D\n\nnew\n" || e.Base != 2 || e.Dirty {
@@ -2127,15 +2127,15 @@ func TestArtifactEditMergesANewerVersion(t *testing.T) {
 	h := editDemo(t, "# D\n\n## A\none\n")
 	h.press(":e", "<CR>", "/one", "<CR>", "A", "!", "<Esc>")
 	ed := h.a.cur.Buf.Edit
-	h.hub.arts[0].Version = 2
-	h.hub.docs["design"] = "# D\n\n## Aye\none\n"
-	a := h.hub.arts[0]
+	h.srv.arts[0].Version = 2
+	h.srv.docs["design"] = "# D\n\n## Aye\none\n"
+	a := h.srv.arts[0]
 	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
 	h.a.draw()
 	h.see("auth-refactor wrote v2 while you edit · :w merges it")
-	h.hub.merged = "# D\n\n## Aye\none!\n"
+	h.srv.merged = "# D\n\n## Aye\none!\n"
 	h.press(":w", "<CR>")
-	if ed.Text() != h.hub.merged || ed.Dirty || ed.Base != 3 {
+	if ed.Text() != h.srv.merged || ed.Dirty || ed.Base != 3 {
 		t.Fatalf("after the merge: %q dirty %v base %d", ed.Text(), ed.Dirty, ed.Base)
 	}
 	h.see("merged and saved design v3")
@@ -2345,12 +2345,12 @@ func TestLinewiseMotions(t *testing.T) {
 	}
 	// In a rendered artifact, as in the source.
 	h := start(t)
-	h.hub.arts = append(h.hub.arts, model.Artifact{Name: "notes", Title: "Notes", Version: 1})
-	h.hub.docs = map[string]string{"notes": "# Notes\n\n## Now\n- one\n"}
+	h.srv.arts = append(h.srv.arts, model.Artifact{Name: "notes", Title: "Notes", Version: 1})
+	h.srv.docs = map[string]string{"notes": "# Notes\n\n## Now\n- one\n"}
 	h.openDemo()
 	h.a.openDoc("demo", "notes")
 	h.press("gg", "dG", ":w", "<CR>")
-	if got := h.hub.docs["notes"]; strings.TrimSpace(got) != "" {
+	if got := h.srv.docs["notes"]; strings.TrimSpace(got) != "" {
 		t.Fatalf("ggdG should empty it, saved %q", got)
 	}
 }
@@ -2360,8 +2360,8 @@ func TestFastEscapeThenKeyIsTwoKeys(t *testing.T) {
 	h.press(":e", "<CR>", "G", "k", "A", "!")
 	h.a.key(tcell.NewEventKey(tcell.KeyRune, ':', tcell.ModAlt))
 	h.press("w", "<CR>")
-	if h.hub.docs["design"] != "# D\n\none!\n" {
-		t.Fatalf("<Esc>:w typed fast should save, saved %q", h.hub.docs["design"])
+	if h.srv.docs["design"] != "# D\n\none!\n" {
+		t.Fatalf("<Esc>:w typed fast should save, saved %q", h.srv.docs["design"])
 	}
 	if h.a.mode != modeNormal {
 		t.Fatal("<Esc> typed fast should leave Insert")
@@ -2480,8 +2480,8 @@ func TestNormalModeEditsThePrompt(t *testing.T) {
 		t.Fatal("a search should go to the transcript")
 	}
 	h.press("G", "<CR>")
-	if len(h.hub.sent) != 1 || h.hub.sent[0] != "coordinator: new more text" || h.prompt() != "" {
-		t.Fatalf("G then <CR> should send the prompt; sent %q", h.hub.sent)
+	if len(h.srv.sent) != 1 || h.srv.sent[0] != "coordinator: new more text" || h.prompt() != "" {
+		t.Fatalf("G then <CR> should send the prompt; sent %q", h.srv.sent)
 	}
 }
 
@@ -3175,14 +3175,14 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	chat.SetPending([]model.Event{{Kind: model.EventMessage, From: model.User, Text: "queued one", At: at}})
 	h.press("u")
-	if got := string(chat.Prompt.Text); got != "queued one" || strings.Join(h.hub.sent, "|") != "unqueue coordinator 2026-01-02T03:04:05Z" {
-		t.Fatalf("prompt %q, sent %q", got, h.hub.sent)
+	if got := string(chat.Prompt.Text); got != "queued one" || strings.Join(h.srv.sent, "|") != "unqueue coordinator 2026-01-02T03:04:05Z" {
+		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
 	}
 
 	// A draft in the prompt is not overwritten: u undoes in it.
 	h.press("u")
-	if len(h.hub.sent) != 1 {
-		t.Fatalf("sent = %q, want nothing more with a draft", h.hub.sent)
+	if len(h.srv.sent) != 1 {
+		t.Fatalf("sent = %q, want nothing more with a draft", h.srv.sent)
 	}
 
 	chat.Prompt.Text, chat.Prompt.Cur, chat.Prompt.ed = nil, 0, nil
@@ -3191,10 +3191,10 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: model.Coordinator,
 		View: &model.ThreadView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning}})
 	h.press("u")
-	if got := string(chat.Prompt.Text); got != "fix it" || h.hub.sent[len(h.hub.sent)-1] != "takeback coordinator" {
-		t.Fatalf("prompt %q, sent %q", got, h.hub.sent)
+	if got := string(chat.Prompt.Text); got != "fix it" || h.srv.sent[len(h.srv.sent)-1] != "takeback coordinator" {
+		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
 	}
-	// The hub says it is taken back: it leaves the transcript.
+	// The server says it is taken back: it leaves the transcript.
 	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventTakeBack, Text: "fix it"}})
 	if chat.lastMessage() >= 0 && chat.blocks[chat.lastMessage()].text == "fix it" {
 		t.Fatal("the taken-back message still shows")
@@ -3204,10 +3204,10 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 	chat.Prompt.Text, chat.Prompt.Cur, chat.Prompt.ed = nil, 0, nil
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: model.Coordinator,
 		View: &model.ThreadView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}})
-	n := len(h.hub.sent)
+	n := len(h.srv.sent)
 	h.press("u")
-	if len(chat.Prompt.Text) != 0 || len(h.hub.sent) != n {
-		t.Fatalf("prompt %q, sent %q: an answered message stays", string(chat.Prompt.Text), h.hub.sent)
+	if len(chat.Prompt.Text) != 0 || len(h.srv.sent) != n {
+		t.Fatalf("prompt %q, sent %q: an answered message stays", string(chat.Prompt.Text), h.srv.sent)
 	}
 }
 
@@ -3219,22 +3219,22 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	h.openDemo()
 	h.press("<Esc>")
 	h.press("<C-c>", ":stop api-tests", "<CR>")
-	if len(h.hub.sent) != 0 || h.a.notice != "api-tests has no turn running" {
-		t.Fatalf("sent %q, notice %q: nothing runs", h.hub.sent, h.a.notice)
+	if len(h.srv.sent) != 0 || h.a.notice != "api-tests has no turn running" {
+		t.Fatalf("sent %q, notice %q: nothing runs", h.srv.sent, h.a.notice)
 	}
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: model.Coordinator,
 		View: &model.ThreadView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning}})
 	h.press("i", "<C-c>", "<C-c>", "<Esc>", "v", "<C-c>")
-	if len(h.hub.sent) != 0 || h.a.mode != modeNormal {
-		t.Fatalf("sent %q, mode %v: <C-c> in Insert and Visual must not stop", h.hub.sent, h.a.mode)
+	if len(h.srv.sent) != 0 || h.a.mode != modeNormal {
+		t.Fatalf("sent %q, mode %v: <C-c> in Insert and Visual must not stop", h.srv.sent, h.a.mode)
 	}
 	h.press("<C-c>", "k", "x", ":stop", "<CR>")
-	if got := strings.Join(h.hub.sent, "|"); got != "stop coordinator|stop coordinator|stop coordinator" {
+	if got := strings.Join(h.srv.sent, "|"); got != "stop coordinator|stop coordinator|stop coordinator" {
 		t.Fatalf("sent = %q", got)
 	}
-	h.hub.sent = nil
+	h.srv.sent = nil
 	h.press("<C-w>l", "gg", "j", "<C-c>")
-	if got := strings.Join(h.hub.sent, "|"); got != "stop auth-refactor" || h.a.notice != "" {
+	if got := strings.Join(h.srv.sent, "|"); got != "stop auth-refactor" || h.a.notice != "" {
 		t.Fatalf("sent %q, notice %q", got, h.a.notice)
 	}
 	// Stopped with a message queued, it waits paused: its tool calls stop
@@ -3256,8 +3256,8 @@ func TestMouseDoubleClickOnAQueuedMessageSendsItNow(t *testing.T) {
 	x, y := h.at("stop now please")
 	h.click(x, y)
 	h.click(x, y)
-	if strings.Join(h.hub.sent, "|") != "now coordinator: " {
-		t.Fatalf("sent = %q", h.hub.sent)
+	if strings.Join(h.srv.sent, "|") != "now coordinator: " {
+		t.Fatalf("sent = %q", h.srv.sent)
 	}
 }
 
@@ -3280,7 +3280,7 @@ func TestMouseWheelMovesTheWindowUnderIt(t *testing.T) {
 
 func TestAtSearchesAFolderWithManyFiles(t *testing.T) {
 	h := start(t)
-	h.hub.many = func(q string) []string {
+	h.srv.many = func(q string) []string {
 		if q == "" {
 			return nil
 		}
@@ -3302,8 +3302,8 @@ func TestAtSearchesAFolderWithManyFiles(t *testing.T) {
 	h.press("@mouse")
 	wait()
 	h.see("src/mouse.go")
-	if last := h.hub.queries[len(h.hub.queries)-1]; last != "mouse" || len(h.hub.queries) > 4 {
-		t.Fatalf("queries = %q; one search at a time, the last for the whole word", h.hub.queries)
+	if last := h.srv.queries[len(h.srv.queries)-1]; last != "mouse" || len(h.srv.queries) > 4 {
+		t.Fatalf("queries = %q; one search at a time, the last for the whole word", h.srv.queries)
 	}
 }
 
@@ -3332,16 +3332,16 @@ func TestQuitKeepsAnEditedArtifactOpen(t *testing.T) {
 func TestPageMakesAPageAndLinksItAtTheCursor(t *testing.T) {
 	h := editDemo(t, "# Design\n\nRead:\n\n")
 	h.press("G", ":page runbook", "<CR>")
-	if h.hub.docs["runbook"] != "# Runbook\n\n" {
-		t.Fatalf("runbook = %q, want a new page with its title", h.hub.docs["runbook"])
+	if h.srv.docs["runbook"] != "# Runbook\n\n" {
+		t.Fatalf("runbook = %q, want a new page with its title", h.srv.docs["runbook"])
 	}
 	e := h.a.cur.Buf.Edit
 	if !strings.Contains(e.Text(), "\n`runbook`") || !e.Dirty {
 		t.Fatalf("the link goes in at the cursor, as the agents write it:\n%s", e.Text())
 	}
 	h.press(":page design", "<CR>")
-	if len(h.hub.arts) != 2 || !strings.Contains(e.Text(), "`design`") {
-		t.Fatalf("a page that is there already is only linked: %d artifacts\n%s", len(h.hub.arts), e.Text())
+	if len(h.srv.arts) != 2 || !strings.Contains(e.Text(), "`design`") {
+		t.Fatalf("a page that is there already is only linked: %d artifacts\n%s", len(h.srv.arts), e.Text())
 	}
 	h.press(":page", "<CR>")
 	h.see("usage: :page <name>")
@@ -3388,7 +3388,7 @@ func TestAnIdleThreadSaysWhenItWakes(t *testing.T) {
 		}
 	}
 
-	// A passed time is not a future one, even before the hub says so.
+	// A passed time is not a future one, even before the server says so.
 	v.WakeAt = time.Now().Add(-time.Hour)
 	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()

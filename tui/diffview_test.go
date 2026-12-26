@@ -271,10 +271,10 @@ func TestNotesGoToASessionAsOneMessage(t *testing.T) {
 	h.press("V", "ga", "<CR>")
 	h.see("2 notes")
 	h.press(":send", "<CR>")
-	if len(h.hub.sent) != 1 {
-		t.Fatalf("sent %q", h.hub.sent)
+	if len(h.srv.sent) != 1 {
+		t.Fatalf("sent %q", h.srv.sent)
 	}
-	msg := h.hub.sent[0]
+	msg := h.srv.sent[0]
 	for _, want := range []string{"coordinator: Review notes on the work tree:", "1. a.go:1\nwhy this name?\n```diff\n", "+changed", "2. a.go:25\n```diff\n+later\n```"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("no %q in:\n%s", want, msg)

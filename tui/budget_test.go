@@ -18,7 +18,7 @@ type timer struct {
 }
 
 // clocked runs the app on a clock of its own: timers wait in a list, and run
-// fires them and the hub events in time order, as the loop would.
+// fires them and the server events in time order, as the loop would.
 type clocked struct {
 	h      *neoharness
 	now    time.Time
@@ -75,7 +75,7 @@ func TestALiveTurnDrawsAtMostEightFramesASecond(t *testing.T) {
 	if !c.h.a.cur.Buf.Live() {
 		t.Fatal("the running session should have a live tool row")
 	}
-	// 30 hub events a second for 10 seconds, as a busy turn sends.
+	// 30 server events a second for 10 seconds, as a busy turn sends.
 	var events []timer
 	for i := 0; i < 300; i++ {
 		e := model.Event{Kind: model.EventText, Text: "more"}

@@ -13,7 +13,7 @@ import (
 )
 
 func (h *neoharness) setWaits(ws ...model.Wait) {
-	h.hub.waits = ws
+	h.srv.waits = ws
 	h.a.apply(model.Update{Kind: model.UpdateWaits, Waits: ws})
 	h.a.draw()
 }
@@ -106,16 +106,16 @@ func TestWaitsOpensTheListWhereEnterJumpsAndCtrlDDismisses(t *testing.T) {
 		t.Fatalf("<CR> should jump to the wait on the row, got %q", h.a.cur.Buf.Thread)
 	}
 	h.press(":waits", "<CR>", "<Tab>", "<Tab>", "<C-d>")
-	if !slices.Equal(h.hub.dismissed, []string{"demo/api-tests/failed"}) {
-		t.Fatalf("<C-d> should dismiss the failure, got %v", h.hub.dismissed)
+	if !slices.Equal(h.srv.dismissed, []string{"demo/api-tests/failed"}) {
+		t.Fatalf("<C-d> should dismiss the failure, got %v", h.srv.dismissed)
 	}
 	h.press("<Tab>", "<C-d>")
-	if len(h.hub.dismissed) != 1 || !strings.Contains(h.a.notice, "answer") {
-		t.Fatalf("a permission is answered, not dismissed: %v %q", h.hub.dismissed, h.a.notice)
+	if len(h.srv.dismissed) != 1 || !strings.Contains(h.a.notice, "answer") {
+		t.Fatalf("a permission is answered, not dismissed: %v %q", h.srv.dismissed, h.a.notice)
 	}
 }
 
-// The waits list follows the hub while it is open: a new wait comes in its
+// The waits list follows the server while it is open: a new wait comes in its
 // place, one that goes stays where it was, muted, until the list closes,
 // and the cursor stays on its row.
 func TestTheWaitsListMovesOnlyWhenTheHubDoes(t *testing.T) {

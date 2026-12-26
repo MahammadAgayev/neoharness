@@ -5,27 +5,27 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
-// doHub is the fake hub with actions.
+// doHub is the fake server with actions.
 type doHub struct {
 	*fakeClient
-	calls []hubapi.Call
+	calls []serverapi.Call
 }
 
 func (d *doHub) Actions() ([]model.Action, error) {
 	return []model.Action{{Name: "review", Where: "hub", Args: map[string]string{"pr": "number"}}}, nil
 }
-func (d *doHub) Do(c hubapi.Call) (json.RawMessage, error) {
+func (d *doHub) Do(c serverapi.Call) (json.RawMessage, error) {
 	d.calls = append(d.calls, c)
 	return json.RawMessage(`{"opened":"review-42"}`), nil
 }
 
 func TestDoRunsAHubActionFromHere(t *testing.T) {
 	h := start(t)
-	d := &doHub{fakeClient: h.hub}
+	d := &doHub{fakeClient: h.srv}
 	h.a.c = d
 	h.press(":do review pr=42", "<CR>")
 	if len(d.calls) != 1 {
@@ -54,7 +54,7 @@ nh.bind("gH", "hello", { args = { who = "you" } })
 		t.Fatalf("bind and action should load quietly, got %q", h.a.notice)
 	}
 	if act, ok := h.a.tuiActions["hubonly"]; !ok || act.fn != nil {
-		t.Fatal("the TUI should know a hub action by name and not run it")
+		t.Fatal("the TUI should know a server action by name and not run it")
 	}
 	h.press("g", "H")
 	if h.a.notice != `"hi you in demo"` {
@@ -105,7 +105,7 @@ end)`, "init.lua", false)
 
 func TestBindToAHubActionWithNoDotRunsIt(t *testing.T) {
 	h := start(t)
-	d := &doHub{fakeClient: h.hub}
+	d := &doHub{fakeClient: h.srv}
 	h.a.c = d
 	h.a.runConfig(`
 local nh = require("neoharness")
@@ -119,7 +119,7 @@ nh.action{ name = "sys", where = "tui", run = function() nh.system({ "true" }) e
 	}
 	h.press("g", "R")
 	if len(d.calls) != 1 || d.calls[0].Name != "review" || d.calls[0].Args["pr"] != 7.0 {
-		t.Fatalf("gR should run the hub's review; calls %+v", d.calls)
+		t.Fatalf("gR should run the server's review; calls %+v", d.calls)
 	}
 	h.press(":do enc", "<CR>")
 	if h.a.notice != `"{\"a\":1}"` {

@@ -52,10 +52,10 @@ func TestImageAttachesTheClipboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.press("and", "<Esc>", ":image "+file, "<CR>", "<CR>")
-	if got := h.hub.sent[len(h.hub.sent)-1]; got != "coordinator: what is in [image 1] and [image 2]" {
+	if got := h.srv.sent[len(h.srv.sent)-1]; got != "coordinator: what is in [image 1] and [image 2]" {
 		t.Fatalf("sent = %q", got)
 	}
-	if imgs := h.hub.images[len(h.hub.sent)-1]; len(imgs) != 2 || !bytes.Equal(imgs[0], small) {
+	if imgs := h.srv.images[len(h.srv.sent)-1]; len(imgs) != 2 || !bytes.Equal(imgs[0], small) {
 		t.Fatalf("images = %d, want the clipboard's and the file's", len(imgs))
 	}
 }
@@ -73,8 +73,8 @@ func TestADeletedImageTokenDoesNotGo(t *testing.T) {
 		t.Fatalf("prompt = %q after x on the first token", got)
 	}
 	h.press("A", "<CR>")
-	if got := h.hub.sent[len(h.hub.sent)-1]; got != "coordinator: a b [image 1]" || len(h.hub.images[len(h.hub.sent)-1]) != 1 {
-		t.Fatalf("sent = %q with %d images", got, len(h.hub.images[len(h.hub.sent)-1]))
+	if got := h.srv.sent[len(h.srv.sent)-1]; got != "coordinator: a b [image 1]" || len(h.srv.images[len(h.srv.sent)-1]) != 1 {
+		t.Fatalf("sent = %q with %d images", got, len(h.srv.images[len(h.srv.sent)-1]))
 	}
 }
 
@@ -122,7 +122,7 @@ func TestTakingAMessageBackBringsItsImagesBack(t *testing.T) {
 		t.Fatalf("prompt = %q", got)
 	}
 	h.press("A", "<CR>")
-	if imgs := h.hub.images[len(h.hub.sent)-1]; len(imgs) != 1 || !bytes.Equal(imgs[0], small) {
+	if imgs := h.srv.images[len(h.srv.sent)-1]; len(imgs) != 1 || !bytes.Equal(imgs[0], small) {
 		t.Fatalf("images = %d, want the one taken back", len(imgs))
 	}
 }

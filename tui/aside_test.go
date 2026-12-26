@@ -108,13 +108,13 @@ func fakeNvim(t *testing.T) string {
 	return dir
 }
 
-// The hub's updates go on while a program has the terminal, and tcell's
-// queue drops what it cannot hold; the chat reads the hub again after.
+// The server's updates go on while a program has the terminal, and tcell's
+// queue drops what it cannot hold; the chat reads the server again after.
 func TestUpdatesLostWhileAsideComeBack(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.a.runTTY = func(dir string, command ...string) error {
-		h.hub.events[model.Coordinator] = append(h.hub.events[model.Coordinator],
+		h.srv.events[model.Coordinator] = append(h.srv.events[model.Coordinator],
 			model.Event{Kind: model.EventText, Text: "written while you were in your editor"})
 		return nil
 	}

@@ -18,7 +18,7 @@ func startProject(t *testing.T, f *fakeClient, dir string) *neoharness {
 		t.Fatal(err)
 	}
 	s.SetSize(120, 36)
-	h := &neoharness{t: t, a: newApp(s, f), s: s, hub: f}
+	h := &neoharness{t: t, a: newApp(s, f), s: s, srv: f}
 	h.a.dir = dir
 	h.a.openProject()
 	h.a.draw()
@@ -70,7 +70,7 @@ func TestDeletedSessionFallsBackWithNoCoordinator(t *testing.T) {
 func TestProjectOpensWhenAnOlderHubHasRestarted(t *testing.T) {
 	f := newFake()
 	ws := f.workspaces
-	f.workspaces = nil // OpenFolder fails, as on a hub that lacks it
+	f.workspaces = nil // OpenFolder fails, as on a server that lacks it
 	h := startProject(t, f, "/src/demo")
 	if h.a.workspace != "" {
 		t.Fatal("nothing should be open")
@@ -82,7 +82,7 @@ func TestProjectOpensWhenAnOlderHubHasRestarted(t *testing.T) {
 	}
 }
 
-// Another project shares the hub, and this TUI hears of it: nothing on
+// Another project shares the server, and this TUI hears of it: nothing on
 // screen may change.
 func TestAnotherProjectChangesNothingOnScreen(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
@@ -111,7 +111,7 @@ func TestAnotherProjectsTurnHoldsTheRestart(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
 	h.a.apply(model.Update{Kind: model.UpdateWorkspace, Workspace: "ops", Summary: &model.WorkspaceView{Name: "ops", Counts: map[model.State]int{model.StateRunning: 1}}})
 	if n := h.a.running(); n != 2 {
-		t.Errorf("running = %d, want the turn here and the other project's: they share the hub", n)
+		t.Errorf("running = %d, want the turn here and the other project's: they share the server", n)
 	}
 }
 
@@ -124,7 +124,7 @@ func TestTheCoordinatorIsMadeWhenYouAskForIt(t *testing.T) {
 			t.Fatalf(":coordinator shows %q", h.a.cur.Buf.Name)
 		}
 	}
-	if !slices.Equal(h.hub.opened, []string{model.Coordinator}) {
-		t.Fatalf("made %q, want one", h.hub.opened)
+	if !slices.Equal(h.srv.opened, []string{model.Coordinator}) {
+		t.Fatalf("made %q, want one", h.srv.opened)
 	}
 }
