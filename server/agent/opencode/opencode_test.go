@@ -1,0 +1,468 @@
+package opencode
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MahammadAgayev/neoharness/server/agent"
+)
+
+// The test binary is also the fake `opencode acp`: with OC_FAKE set it
+// answers ACP on stdin and stdout, and replays testdata/edit-turn.ndjson
+// for a prompt. It logs each line it reads to OC_FAKE_LOG.
+func TestMain(m *testing.M) {
+	if mode := os.Getenv("OC_FAKE"); mode != "" {
+		fakeACP(mode)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func fakeACP(mode string) {
+	log, _ := os.OpenFile(os.Getenv("OC_FAKE_LOG"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	in := bufio.NewScanner(os.Stdin)
+	in.Buffer(nil, 16*1024*1024)
+	out := json.NewEncoder(os.Stdout)
+	read := func() (map[string]any, bool) {
+		if !in.Scan() {
+			return nil, false
+		}
+		fmt.Fprintln(log, in.Text())
+		var m map[string]any
+		_ = json.Unmarshal(in.Bytes(), &m)
+		return m, true
+	}
+	model, effort := "anthropic/a", "default"
+	options := func() map[string]any {
+		return map[string]any{"configOptions": []any{
+			map[string]any{"id": "model", "currentValue": model, "options": []any{
+				map[string]any{"value": "anthropic/a", "name": "anthropic/A"}, map[string]any{"value": "openai/b", "name": "openai/B"}}},
+			map[string]any{"id": "effort", "currentValue": effort, "options": []any{
+				map[string]any{"value": "low"}, map[string]any{"value": "high"}, map[string]any{"value": "default"}}},
+		}}
+	}
+	reply := func(id any, result any) { _ = out.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "result": result}) }
+	for {
+		m, ok := read()
+		if !ok {
+			return
+		}
+		id, params := m["id"], m["params"].(map[string]any)
+		switch m["method"] {
+		case "initialize":
+			reply(id, map[string]any{"protocolVersion": 1})
+		case "session/new":
+			r := options()
+			r["sessionId"] = "ses_test"
+			reply(id, r)
+		case "session/resume":
+			if params["sessionId"] == "ses_gone" {
+				_ = out.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32602, "message": "Invalid params: session not found: ses_gone"}})
+				continue
+			}
+			reply(id, options())
+		case "session/set_config_option":
+			switch params["configId"] {
+			case "model":
+				model = params["value"].(string)
+			case "effort":
+				effort = params["value"].(string)
+			}
+			reply(id, options())
+		case "session/prompt":
+			switch mode {
+			case "hang":
+				for {
+					c, ok := read()
+					if !ok {
+						return
+					}
+					if c["method"] == "session/cancel" {
+						reply(id, map[string]any{"stopReason": "cancelled"})
+						break
+					}
+				}
+			case "exit":
+				os.Exit(3)
+			default:
+				replay(id, out, read)
+			}
+		}
+	}
+}
+
+// replay sends the recorded turn, and waits for the answer to each
+// permission question before it goes on.
+func replay(id any, out *json.Encoder, read func() (map[string]any, bool)) {
+	f, _ := os.Open(os.Getenv("OC_FAKE_FIXTURE"))
+	defer f.Close()
+	lines := bufio.NewScanner(f)
+	lines.Buffer(nil, 16*1024*1024)
+	for lines.Scan() {
+		var m map[string]any
+		_ = json.Unmarshal([]byte(strings.ReplaceAll(lines.Text(), "/work", os.Getenv("OC_FAKE_WORK"))), &m)
+		if _, ok := m["result"]; ok {
+			m["id"] = id
+			_ = out.Encode(m)
+			return
+		}
+		_ = out.Encode(m)
+		if m["method"] == "session/request_permission" {
+			for {
+				r, ok := read()
+				if !ok || fmt.Sprint(r["id"]) == fmt.Sprint(m["id"]) && r["method"] == nil {
+					break
+				}
+			}
+		}
+	}
+}
+
+// fake makes an agent that runs the fake in mode, and returns the file the
+// fake logs to. The recorded turn's folder /work becomes work, the folder
+// the test's turns run in.
+func fake(t *testing.T, mode string) (*Agent, string) {
+	t.Helper()
+	log := filepath.Join(t.TempDir(), "fake.log")
+	t.Setenv("OC_FAKE", mode)
+	t.Setenv("OC_FAKE_LOG", log)
+	t.Setenv("OC_FAKE_WORK", work(t))
+	fixture, err := filepath.Abs(filepath.Join("testdata", "edit-turn.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OC_FAKE_FIXTURE", fixture)
+	p := NewProvider()
+	t.Cleanup(p.Close)
+	return p.Agent(agent.Settings{Command: []string{os.Args[0]}}).(*Agent), log
+}
+
+// work is the folder of the test's turns.
+func work(t *testing.T) string {
+	t.Helper()
+	if w := os.Getenv("OC_FAKE_WORK"); w != "" {
+		return w
+	}
+	d, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// sent returns the messages the fake read.
+func sent(t *testing.T, log string) []map[string]any {
+	t.Helper()
+	b, _ := os.ReadFile(log)
+	var out []map[string]any
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var m map[string]any
+		if json.Unmarshal([]byte(l), &m) == nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func count(msgs []map[string]any, method string) int {
+	n := 0
+	for _, m := range msgs {
+		if m["method"] == method {
+			n++
+		}
+	}
+	return n
+}
+
+// The recorded turn runs `git status`, reads notes.txt and edits it. The
+// read-only command goes ahead without the person; the edit asks them, in
+// the server's terms, and comes back as a change with its hunk.
+func TestRecordedTurn(t *testing.T) {
+	a, log := fake(t, "replay")
+	var asked []agent.Permission
+	var got []agent.Event
+	res, err := a.Run(context.Background(), agent.Request{
+		Prompt: "go", Cwd: work(t), Conversation: "a-uuid",
+		SystemPrompt: "You are the session x.",
+		Harness:      agent.Harness{URL: "http://127.0.0.1:4242/mcp", Token: "tok"},
+		Permit: func(ctx context.Context, q agent.Permission) (bool, string) {
+			asked = append(asked, q)
+			return true, ""
+		},
+		OnEvent: func(e agent.Event) { got = append(got, e) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := work(t)
+	if want := []agent.Permission{{Tool: "edit", Detail: w + "/notes.txt", Scope: w + "/"}}; !reflect.DeepEqual(asked, want) {
+		t.Errorf("asked %+v, want %+v", asked, want)
+	}
+	var starts []string
+	var edit agent.Event
+	for _, e := range got {
+		switch e.Kind {
+		case agent.KindToolStart:
+			starts = append(starts, e.Tool+" "+e.Detail)
+		case agent.KindToolDone:
+			if e.File != "" {
+				edit = e
+			}
+		}
+	}
+	if want := []string{"shell git status", "read notes.txt", "edit notes.txt"}; !reflect.DeepEqual(starts, want) {
+		t.Errorf("tool starts %q, want %q", starts, want)
+	}
+	if want := []agent.Hunk{{OldStart: 1, OldLines: 2, NewStart: 1, NewLines: 2, Lines: []string{" hello", "-world", "+there"}}}; edit.File != w+"/notes.txt" || !reflect.DeepEqual(edit.Hunks, want) {
+		t.Errorf("edit = %q %+v, want notes.txt %+v", edit.File, edit.Hunks, want)
+	}
+	if res.Text != "Done." || res.Tools != 3 || res.Conversation != "ses_test" || res.ExitCode != 0 {
+		t.Errorf("result = %+v", res)
+	}
+	if res.Context != 48170 || res.ContextWindow != 1000000 || math.Abs(res.Cost-0.00646) > 0.0001 || res.Tokens != 144255 || res.Model != "anthropic/a" {
+		t.Errorf("usage = context %d/%d, cost %v, tokens %d, model %q", res.Context, res.ContextWindow, res.Cost, res.Tokens, res.Model)
+	}
+
+	msgs := sent(t, log)
+	var new, mode map[string]any
+	var outcomes []string
+	for _, m := range msgs {
+		switch {
+		case m["method"] == "session/new":
+			new = m["params"].(map[string]any)
+		case m["method"] == "session/set_config_option" && m["params"].(map[string]any)["configId"] == "mode":
+			mode = m
+		case m["method"] == nil:
+			outcomes = append(outcomes, m["result"].(map[string]any)["outcome"].(map[string]any)["optionId"].(string))
+		}
+	}
+	if mode == nil || mode["params"].(map[string]any)["value"] != "neoharness" {
+		t.Errorf("no session/set_config_option mode=neoharness in %v", msgs)
+	}
+	if fmt.Sprint(new["mcpServers"]) != "[map[headers:[map[name:Authorization value:Bearer tok]] name:neoharness type:http url:http://127.0.0.1:4242/mcp]]" {
+		t.Errorf("mcpServers = %v", new["mcpServers"])
+	}
+	if want := []string{"once", "once"}; !reflect.DeepEqual(outcomes, want) {
+		t.Errorf("answers %q, want %q", outcomes, want)
+	}
+}
+
+// A deny rejects the call; opencode then ends the turn.
+func TestDenyRejects(t *testing.T) {
+	a, log := fake(t, "replay")
+	_, err := a.Run(context.Background(), agent.Request{Prompt: "go", Cwd: work(t),
+		Permit: func(context.Context, agent.Permission) (bool, string) { return false, "no" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var outcomes []string
+	for _, m := range sent(t, log) {
+		if m["method"] == nil {
+			outcomes = append(outcomes, m["result"].(map[string]any)["outcome"].(map[string]any)["optionId"].(string))
+		}
+	}
+	if want := []string{"once", "reject"}; !reflect.DeepEqual(outcomes, want) {
+		t.Errorf("answers %q, want %q: git status needs no one, the edit is denied", outcomes, want)
+	}
+}
+
+// The next turn of a conversation reuses its process, and changes the model
+// and effort only when the request names others.
+func TestNextTurnReusesTheProcess(t *testing.T) {
+	a, log := fake(t, "replay")
+	allow := func(context.Context, agent.Permission) (bool, string) { return true, "" }
+	res, err := a.Run(context.Background(), agent.Request{Prompt: "one", Cwd: work(t), Permit: allow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = a.Run(context.Background(), agent.Request{Prompt: "two", Cwd: work(t), Conversation: res.Conversation, Resume: true,
+		Model: "openai/b", Effort: "high", Permit: allow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs := sent(t, log)
+	if n := count(msgs, "initialize"); n != 1 {
+		t.Errorf("%d processes, want 1", n)
+	}
+	if n := count(msgs, "session/set_config_option"); n != 3 {
+		t.Errorf("%d config changes, want mode, model and effort", n)
+	}
+	// With no /effort any more, the process goes back to the model's own.
+	if _, err := a.Run(context.Background(), agent.Request{Prompt: "three", Cwd: work(t), Conversation: "ses_test", Resume: true,
+		Model: "openai/b", Permit: allow}); err != nil {
+		t.Fatal(err)
+	}
+	last := sent(t, log)
+	var efforts []any
+	for _, m := range last {
+		if m["method"] == "session/set_config_option" && m["params"].(map[string]any)["configId"] == "effort" {
+			efforts = append(efforts, m["params"].(map[string]any)["value"])
+		}
+	}
+	if fmt.Sprint(efforts) != "[high default]" {
+		t.Errorf("efforts set %v, want [high default]", efforts)
+	}
+	if res.Model != "openai/b" || res.Conversation != "" {
+		t.Errorf("result = model %q, conversation %q; want openai/b and none, as the id did not change", res.Model, res.Conversation)
+	}
+	if got := a.Efforts(); !reflect.DeepEqual(got, []string{"low", "high"}) {
+		t.Errorf("efforts = %q", got)
+	}
+	if got := a.Models(context.Background()); len(got) != 2 || got[1].Name != "openai/b" || got[1].Label != "openai/B" {
+		t.Errorf("models = %+v", got)
+	}
+}
+
+// A new process resumes the conversation by its id.
+func TestResumeInANewProcess(t *testing.T) {
+	a, log := fake(t, "replay")
+	res, err := a.Run(context.Background(), agent.Request{Prompt: "go", Cwd: work(t), Conversation: "ses_old", Resume: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 0 || res.Lost {
+		t.Fatalf("result = %+v", res)
+	}
+	if n := count(sent(t, log), "session/resume"); n != 1 {
+		t.Errorf("%d resumes, want 1", n)
+	}
+	// opencode counted the session's cost before this process; with no
+	// earlier total to subtract, the turn reports none rather than all of it.
+	if res.Cost != 0 {
+		t.Errorf("cost = %v, want 0", res.Cost)
+	}
+}
+
+// opencode's "session not found", and an id it never made, are a lost
+// conversation: the caller starts a new one.
+func TestLostConversation(t *testing.T) {
+	a, log := fake(t, "replay")
+	for _, id := range []string{"ses_gone", "6f1c0e8e-claude-uuid"} {
+		res, err := a.Run(context.Background(), agent.Request{Prompt: "go", Cwd: work(t), Conversation: id, Resume: true})
+		if err != nil || !res.Lost {
+			t.Errorf("%s: result %+v, err %v; want Lost", id, res, err)
+		}
+	}
+	if n := count(sent(t, log), "initialize"); n != 1 {
+		t.Errorf("%d processes, want 1: a foreign id needs none", n)
+	}
+}
+
+// A stop cancels the turn and keeps the process for the next one.
+func TestStopCancelsTheTurn(t *testing.T) {
+	a, log := fake(t, "hang")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan agent.Result)
+	go func() {
+		res, _ := a.Run(ctx, agent.Request{Prompt: "go", Cwd: work(t)})
+		done <- res
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for count(sent(t, log), "session/prompt") == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case res := <-done:
+		if res.ExitCode != 0 || res.Conversation != "ses_test" {
+			t.Errorf("result = %+v", res)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the turn did not stop")
+	}
+	if n := count(sent(t, log), "session/cancel"); n != 1 {
+		t.Errorf("%d cancels, want 1", n)
+	}
+	if a.p.pool.take("ses_test", a.p.pool.conns["ses_test"].key) == nil {
+		t.Error("the process was not kept")
+	}
+}
+
+// A process that dies in a turn fails it.
+func TestExitFailsTheTurn(t *testing.T) {
+	a, _ := fake(t, "exit")
+	res, err := a.Run(context.Background(), agent.Request{Prompt: "go", Cwd: work(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 3 {
+		t.Errorf("exit code = %d, want 3", res.ExitCode)
+	}
+}
+
+// The thread's prompt goes in as instructions, which opencode adds to its
+// own. Shell commands and edits ask.
+func TestConfig(t *testing.T) {
+	p := NewProvider()
+	t.Cleanup(p.Close)
+	a := p.Agent(agent.Settings{}).(*Agent)
+	if !reflect.DeepEqual(a.Command, []string{"opencode"}) {
+		t.Errorf("command = %q", a.Command)
+	}
+	cfg, err := a.config(agent.Request{SystemPrompt: "You are x."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Agent        map[string]struct{ Permission map[string]string } `json:"agent"`
+		Instructions []string                                          `json:"instructions"`
+	}
+	if err := json.Unmarshal([]byte(cfg), &c); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"*": "allow", "bash": "ask", "edit": "ask"}; !reflect.DeepEqual(c.Agent["neoharness"].Permission, want) {
+		t.Errorf("permission = %v", c.Agent["neoharness"].Permission)
+	}
+	if len(c.Instructions) != 1 {
+		t.Fatalf("instructions = %q", c.Instructions)
+	}
+	if b, _ := os.ReadFile(c.Instructions[0]); string(b) != "You are x." {
+		t.Errorf("prompt file holds %q", b)
+	}
+	p.Close()
+	if _, err := os.Stat(c.Instructions[0]); !os.IsNotExist(err) {
+		t.Error("Close left the prompt file")
+	}
+}
+
+// A coordinator needs the harness tools alone, which opencode cannot give:
+// the turn fails and says so, without starting opencode.
+func TestNoCoordinator(t *testing.T) {
+	a, log := fake(t, "replay")
+	res, err := a.Run(context.Background(), agent.Request{Prompt: "go", Cwd: work(t), HarnessOnly: true})
+	if err != nil || res.ExitCode == 0 || !strings.Contains(res.Stderr, "coordinator") {
+		t.Errorf("result %+v, err %v; want a failed turn that names the coordinator", res, err)
+	}
+	if len(sent(t, log)) != 0 {
+		t.Error("opencode was started")
+	}
+}
+
+func TestPermissionScopes(t *testing.T) {
+	for _, c := range []struct {
+		name, kind, input string
+		want              agent.Permission
+	}{
+		{"shell", "execute", `{"command":"git push origin main"}`, agent.Permission{Tool: "shell", Detail: "git push origin main", Scope: "git push"}},
+		{"shell", "execute", `{"command":"rm -rf build"}`, agent.Permission{Tool: "shell", Detail: "rm -rf build"}},
+		{"edit", "edit", `{"path":"/src/app/x.go"}`, agent.Permission{Tool: "edit", Detail: "/src/app/x.go", Scope: "/src/app/"}},
+		{"write", "edit", `{"filePath":"/etc/hosts"}`, agent.Permission{Tool: "write", Detail: "/etc/hosts"}},
+		{"edit", "edit", `{"path":"x/y.go"}`, agent.Permission{Tool: "edit", Detail: "/src/app/x/y.go", Scope: "/src/app/"}},
+		{"edit", "edit", `{"path":"../other/y.go"}`, agent.Permission{Tool: "edit", Detail: "/src/other/y.go"}},
+		{"webfetch", "fetch", `{"url":"https://go.dev/doc"}`, agent.Permission{Tool: "webfetch", Detail: "https://go.dev/doc", Scope: "go.dev"}},
+		{"glob", "search", `{"pattern":"*.go"}`, agent.Permission{Tool: "glob", Detail: "*.go", Scope: "glob"}},
+	} {
+		if got := ask(c.name, c.kind, json.RawMessage(c.input), "", "/src/app"); got != c.want {
+			t.Errorf("ask(%s, %s) = %+v, want %+v", c.name, c.input, got, c.want)
+		}
+	}
+}
