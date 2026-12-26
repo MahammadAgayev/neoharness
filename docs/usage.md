@@ -105,7 +105,8 @@ resolved sessions, `:resolve` the open ones.
   now or the first line of its report, and how many tools it used. A row
   changes in place, so nothing moves. Their own text and tool calls stay
   out of the chat and out of the turn's count. Once all are done, your next
-  message folds the group; `za` opens it. A subagent that never said it
+  message folds the group; `za` opens it. `<CR>` on a row shows the
+  subagent's own work. A subagent that never said it
   ended, as when the server restarted, shows `ended with its session`.
 - A message from the coordinator longer than 3 rows, such as a session's
   brief, folds to one row, `▎ from coordinator · brief ▸`. `za` on it
@@ -234,6 +235,7 @@ reports. They belong to the project, and every session can read them.
 | `gO` | outline: messages, or headings in an artifact |
 | `za` `<leader>e` | open or close a turn's tool calls, its subagents, or a brief from the coordinator |
 | `<CR>` on a tool call | its diff, or what it printed, read-only; `<C-o>` goes back. The fold counts the lines a turn changed, `+12 −3` |
+| `<CR>` on a subagent | its own work, read-only: its brief, folded, its tool calls and its text, and its report; it follows the work while open, and its status line says its state; `<C-o>` goes back |
 | `:diff turn` | what the turn under the cursor changed, by file. A `sed -i` or other command that edits a file does not show here |
 | `]c` `[c` `gf` | in a diff: next/previous change; the file in `$VISUAL` or `$EDITOR` at that line |
 | `:diff` `<leader>g` | the project's work tree as git sees it: unstaged, staged and new files, a line each, as in fugitive. `=` shows a file's diff inline. Changed words in a changed line are marked. It reads git again after each tool call of a session, and your cursor stays on its line |

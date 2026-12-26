@@ -1146,6 +1146,10 @@ func (a *App) enter() {
 			a.openTool(id)
 			return
 		}
+		if id, ok := strings.CutPrefix(l.Item, agentRow); ok {
+			a.openSubagent(id)
+			return
+		}
 		if strings.HasPrefix(l.Item, queuedRow) {
 			if err := a.c.SendNow(a.cur.Buf.Workspace, a.cur.Buf.Thread, ""); err != nil {
 				a.notify(err.Error(), a.th.Alert)

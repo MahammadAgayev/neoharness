@@ -584,6 +584,12 @@ func (a *App) apply(u model.Update) {
 			return
 		}
 		a.chat(u.Thread).AddEvent(*u.Event)
+		switch {
+		case u.Event.Parent != "":
+			a.refreshSubagent(u.Thread, u.Event.Parent)
+		case u.Event.Kind == model.EventSubagent:
+			a.refreshSubagent(u.Thread, u.Event.ID)
+		}
 		if k := u.Event.Kind; k == model.EventToolDone || k == model.EventTurnEnd {
 			a.liveRefresh()
 		}

@@ -99,3 +99,47 @@ func TestBackgroundSubagentsAreNamed(t *testing.T) {
 		}
 	}
 }
+
+// TestEnterOnASubagentOpensItsWork: its brief, its tool calls and its text,
+// read-only, and <C-o> goes back to the chat.
+func TestEnterOnASubagentOpensItsWork(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("<C-w>o")
+	setCoordinator(h, model.StateRunning, 1)
+	brief := subEvent("a1", "read the queue", model.SubagentRunning, "Reading queue.go", "", 1)
+	brief.Subagent.Prompt = "Read server/queue.go.\nSay how it drops messages.\nBe short.\nNo edits.\nOne more line."
+	applyAll(h,
+		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a1", Detail: "read the queue"},
+		brief,
+		model.Event{Kind: model.EventTool, Tool: "Read", ID: "r1", Parent: "a1", Detail: "server/queue.go"},
+		model.Event{Kind: model.EventText, Parent: "a1", Text: "the queue is a slice"},
+	)
+	h.press("<Esc>", "gg", "/Reading queue", "<CR>", "<CR>")
+	if b := h.a.cur.Buf; b.Kind != KindTool || !strings.Contains(b.Title, "read the queue") {
+		t.Fatalf("<CR> on the row opened %v %q", b.Kind, b.Title)
+	}
+	h.a.draw()
+	for _, want := range []string{"from coordinator · brief ▸", "▸ 1 tool call", "the queue is a slice", "● running"} {
+		h.see(want)
+	}
+	if strings.Contains(h.screen(), "Say how it drops") {
+		t.Fatal("a long brief starts folded")
+	}
+
+	// Its new work shows while the view is open.
+	applyAll(h,
+		model.Event{Kind: model.EventText, Parent: "a1", Text: "it drops one on a stop"},
+		subEvent("a1", "read the queue", model.SubagentDone, "", "it drops one on a stop", 2),
+	)
+	h.see("it drops one on a stop")
+	h.see("✓ done")
+	if n := strings.Count(h.screen(), "it drops one on a stop"); n != 1 {
+		t.Errorf("the report shows %d times, want once", n)
+	}
+
+	h.press("<C-o>")
+	if h.a.cur.Buf.Kind != KindChat {
+		t.Fatalf("<C-o> went to %v", h.a.cur.Buf.Kind)
+	}
+}

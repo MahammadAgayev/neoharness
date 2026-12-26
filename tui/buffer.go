@@ -101,10 +101,12 @@ type block struct {
 	open  bool
 	// brief is a coordinator's message long enough to fold, as of the last
 	// render.
-	brief  bool
-	raw    []Line
-	cacheW int
-	cache  []Line
+	brief bool
+	// foldable makes a long message fold as a brief does: a subagent's.
+	foldable bool
+	raw      []Line
+	cacheW   int
+	cache    []Line
 }
 
 // Prompt is the editable region at the end of a chat buffer.
@@ -730,7 +732,7 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 		label := Line{Prefix: bar, Spans: []Span{{"from " + bl.from, th.Peer.Italic(true)}}}
 		body := renderMarkdown(bl.text, w, th, bar)
 		// A long brief would push the thread's own work below the fold.
-		bl.brief = bl.from == model.Coordinator && len(body) > briefRows
+		bl.brief = (bl.from == model.Coordinator || bl.foldable) && len(body) > briefRows
 		if bl.brief {
 			if !bl.open {
 				label.Spans = append(label.Spans, Span{" · brief ▸", th.Fg3})
