@@ -1086,3 +1086,67 @@ func TestToolsRunFixture(t *testing.T) {
 		t.Errorf("failed Bash mark = %q, want Exit code 3", failed["toolu_01MEQk8aZd1PcuxHrkjkLH9L"])
 	}
 }
+
+// TestASubagentsRecordsAreNotTheSessions: a subagent's text, tool calls and
+// usage belong to it, not to the session that started it, and its task
+// records tell how it goes.
+func TestASubagentsRecordsAreNotTheSessions(t *testing.T) {
+	f, err := os.Open(filepath.Join("testdata", "tools-run.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	const agentCall = "toolu_01Hnpr8sAvudWYY3dHZvgATH"
+	var subs []agent.Subagent
+	parents := map[string]string{}
+	acc := &accumulator{onEvent: func(e agent.Event) {
+		switch e.Kind {
+		case agent.KindAssistantText:
+			if e.Parent == "" && strings.Contains(e.Text, "Both steps are complete") {
+				t.Errorf("the subagent's text is the session's reply: %q", e.Text)
+			}
+		case agent.KindToolStart, agent.KindToolDone:
+			parents[e.ID] = e.Parent
+		case agent.KindSubagent:
+			if e.ID != agentCall || e.Subagent == nil {
+				t.Fatalf("subagent event %+v, want one for %s", e, agentCall)
+			}
+			subs = append(subs, *e.Subagent)
+		}
+	}}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for sc.Scan() {
+		acc.consume(sc.Bytes())
+	}
+	for id, want := range map[string]string{
+		"toolu_01RVkkdkQLi8dzgNNK6pDtvW": agentCall, // the subagent's Write
+		"toolu_01MzWRvQss26oA4QHY31LpGa": agentCall, // the subagent's Edit
+		agentCall:                        "",
+		"toolu_01SuGvQzbG7b815Rc8fFE1N9": "",
+	} {
+		if got := parents[id]; got != want {
+			t.Errorf("%s: parent %q, want %q", id, got, want)
+		}
+	}
+	if acc.tools != 4 {
+		t.Errorf("the session made %d tool calls, want 4: Agent, Edit and two Bash", acc.tools)
+	}
+	if len(subs) < 4 {
+		t.Fatalf("%d subagent events, want start, two progress and the end", len(subs))
+	}
+	first, last := subs[0], subs[len(subs)-1]
+	if first.Name != "Create and edit notes.md" || first.Type != "general-purpose" || !strings.HasPrefix(first.Prompt, "Do exactly two things") ||
+		first.State != agent.SubagentRunning || !first.Background {
+		t.Errorf("start = %+v", first)
+	}
+	if subs[1].Doing != "Writing notes.md" || subs[1].Tools != 1 || subs[2].Doing != "Editing notes.md" || subs[2].Tools != 2 {
+		t.Errorf("progress = %+v, %+v", subs[1], subs[2])
+	}
+	if last.State != agent.SubagentDone || last.Summary != "Both steps are complete." || last.Tools != 2 || last.Name != first.Name {
+		t.Errorf("end = %+v", last)
+	}
+	if last.Started.IsZero() || last.Ended.Before(last.Started) {
+		t.Errorf("times: started %v, ended %v", last.Started, last.Ended)
+	}
+}

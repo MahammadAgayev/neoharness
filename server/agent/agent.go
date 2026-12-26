@@ -13,7 +13,10 @@
 // never emits.
 package agent
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Kind classifies an Event. Small and closed on purpose: these are the things
 // worth showing a human watching a thread, and every adapter can produce all
@@ -48,7 +51,36 @@ const (
 	// Output what it returned. A call that changed a file names it in File,
 	// with the change in Hunks.
 	KindToolDone
+	// KindSubagent is how a subagent the agent started stands now: ID is
+	// the tool call that started it, Subagent the whole of its state, so
+	// the latest event replaces the ones before it.
+	KindSubagent
 )
+
+// The states of a subagent, for KindSubagent.
+const (
+	SubagentRunning = "running"
+	SubagentDone    = "done"
+	SubagentFailed  = "failed"
+	SubagentStopped = "stopped"
+)
+
+// Subagent is a subagent's state.
+type Subagent struct {
+	// Name says what it was started for, Type what kind of subagent it is,
+	// and Prompt is the brief it was given.
+	Name, Type, Prompt string
+	// Doing is what it does now, while it runs.
+	Doing string
+	State string
+	// Summary is its report, once it is done.
+	Summary string
+	// Tools is how many tool calls it made.
+	Tools int
+	// Background says the turn did not wait for it.
+	Background     bool
+	Started, Ended time.Time
+}
 
 // The states of a todo item, for KindTodo.
 const (
@@ -78,6 +110,8 @@ func (k Kind) String() string {
 		return "background"
 	case KindToolDone:
 		return "tool done"
+	case KindSubagent:
+		return "subagent"
 	}
 	return "unknown"
 }
@@ -89,6 +123,11 @@ type Event struct {
 	Tool string
 	// ID ties a KindToolFailed to its KindToolStart.
 	ID string
+	// Parent is the tool call that started the subagent this event is of;
+	// empty for the agent's own events.
+	Parent string
+	// Subagent is the state, for KindSubagent.
+	Subagent *Subagent
 	// Detail is the interesting argument to that tool — a path, a command, a
 	// pattern — flattened to a single line. Which argument that is varies by
 	// tool and by CLI, so picking it is the adapter's job, not the display's.

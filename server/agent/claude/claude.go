@@ -349,6 +349,10 @@ type accumulator struct {
 	// subjects are the todo items' names by id, for the tool row of a
 	// TaskUpdate, whose input names the item only by its id.
 	subjects map[string]string
+	// subagents are the subagents of this turn by the tool call that
+	// started them, and tasks the same calls by Claude's task id.
+	subagents map[string]*agent.Subagent
+	tasks     map[string]string
 	// edits holds the input of Edit and Write calls until their result:
 	// a subagent's result has no patch, so the change comes from the input.
 	edits map[string]edit
@@ -360,22 +364,25 @@ type accumulator struct {
 	turned     bool
 }
 
+// content is one block of a message.
+type content struct {
+	Type  string          `json:"type"`
+	Text  string          `json:"text"`
+	Name  string          `json:"name"`
+	Input json.RawMessage `json:"input"`
+	ID    string          `json:"id"`
+	// A tool result, in a "user" record.
+	ToolUseID string          `json:"tool_use_id"`
+	IsError   bool            `json:"is_error"`
+	Result    json.RawMessage `json:"content"`
+}
+
 type wire struct {
 	Type    string `json:"type"`
 	Subtype string `json:"subtype"`
 	Message *struct {
-		Content []struct {
-			Type  string          `json:"type"`
-			Text  string          `json:"text"`
-			Name  string          `json:"name"`
-			Input json.RawMessage `json:"input"`
-			ID    string          `json:"id"`
-			// A tool result, in a "user" record.
-			ToolUseID string          `json:"tool_use_id"`
-			IsError   bool            `json:"is_error"`
-			Result    json.RawMessage `json:"content"`
-		} `json:"content"`
-		Usage *usage `json:"usage"`
+		Content []content `json:"content"`
+		Usage   *usage    `json:"usage"`
 	} `json:"message"`
 	// What a tool returned, as data, in a "user" record.
 	// Raw, as a failed call has a string here and others an object.
@@ -396,6 +403,22 @@ type wire struct {
 	Parent *string `json:"parent_tool_use_id"`
 	// The background tasks that run now.
 	Tasks []json.RawMessage `json:"tasks"`
+	// A subagent's task records: task_started, task_progress, task_updated
+	// and task_notification. Only task_updated lacks tool_use_id.
+	TaskID       string    `json:"task_id"`
+	ToolUseID    string    `json:"tool_use_id"`
+	Description  string    `json:"description"`
+	SubagentType string    `json:"subagent_type"`
+	Prompt       string    `json:"prompt"`
+	Backgrounded bool      `json:"is_backgrounded"`
+	SpawnDepth   int       `json:"spawn_depth"`
+	Status       string    `json:"status"`
+	Summary      string    `json:"summary"`
+	WrittenAt    time.Time `json:"written_at"`
+	Patch        *struct {
+		Status  string `json:"status"`
+		EndTime int64  `json:"end_time"`
+	} `json:"patch"`
 	// Init record.
 	Model            string   `json:"model"`
 	SlashCommands    []string `json:"slash_commands"`
@@ -410,6 +433,8 @@ type modelUsage struct {
 }
 
 type usage struct {
+	// ToolUses is a subagent's count of tool calls, in its task records.
+	ToolUses      int `json:"tool_uses"`
 	Input         int `json:"input_tokens"`
 	Output        int `json:"output_tokens"`
 	CacheCreation int `json:"cache_creation_input_tokens"`
@@ -441,6 +466,9 @@ func (a *accumulator) consume(line []byte) {
 			a.background = len(e.Tasks)
 			a.emit(agent.Event{Kind: agent.KindBackground, Background: a.background, Tokens: a.tokens})
 		}
+		if strings.HasPrefix(e.Subtype, "task_") {
+			a.subagent(e)
+		}
 		if e.Subtype == "init" {
 			a.model = e.Model
 			// Terminal commands act on the interactive screen, which a
@@ -464,6 +492,10 @@ func (a *accumulator) consume(line []byte) {
 
 	case "assistant":
 		if e.Message == nil {
+			return
+		}
+		if e.Parent != nil {
+			a.child(*e.Parent, e.Message.Content)
 			return
 		}
 		if t := e.Message.Usage.total(); t > a.tokens {
@@ -513,20 +545,24 @@ func (a *accumulator) consume(line []byte) {
 		}
 		var res toolUseResult
 		_ = json.Unmarshal(e.ToolUseResult, &res)
+		parent := ""
+		if e.Parent != nil {
+			parent = *e.Parent
+		}
 		for _, c := range e.Message.Content {
 			if c.Type != "tool_result" {
 				continue
 			}
 			out := resultText(c.Result)
 			if c.IsError {
-				a.emit(agent.Event{Kind: agent.KindToolFailed, ID: c.ToolUseID, Text: firstLine(out)})
+				a.emit(agent.Event{Kind: agent.KindToolFailed, ID: c.ToolUseID, Parent: parent, Text: firstLine(out)})
 			}
-			if t := res.Task; a.creates[c.ToolUseID] && t != nil {
+			if t := res.Task; parent == "" && a.creates[c.ToolUseID] && t != nil {
 				delete(a.creates, c.ToolUseID)
 				a.subject(t.ID, t.Subject)
 				a.emit(agent.Event{Kind: agent.KindTodo, ID: t.ID, Text: t.Subject, State: agent.TodoPending})
 			}
-			done := agent.Event{Kind: agent.KindToolDone, ID: c.ToolUseID, Output: out, Tokens: a.tokens}
+			done := agent.Event{Kind: agent.KindToolDone, ID: c.ToolUseID, Parent: parent, Output: out, Tokens: a.tokens}
 			if ed, ok := a.edits[c.ToolUseID]; ok {
 				delete(a.edits, c.ToolUseID)
 				if !c.IsError {
@@ -645,6 +681,86 @@ func (a *accumulator) todo(tool, id string, input json.RawMessage) {
 			a.emit(agent.Event{Kind: agent.KindTodo, ID: in.TaskID, Text: in.Subject, State: todoStates[in.Status]})
 		}
 	}
+}
+
+// child takes a message of a subagent: its tool calls and its text are its
+// own, and its usage is not the session's context.
+func (a *accumulator) child(parent string, content []content) {
+	for _, c := range content {
+		switch c.Type {
+		case "text":
+			if t := strings.TrimSpace(c.Text); t != "" {
+				a.emit(agent.Event{Kind: agent.KindAssistantText, Parent: parent, Text: t, Tokens: a.tokens})
+			}
+		case "tool_use":
+			a.emit(agent.Event{Kind: agent.KindToolStart, Parent: parent, Tool: c.Name, ID: c.ID, Detail: detailOf(c.Input), Tokens: a.tokens})
+			if c.Name == "Edit" || c.Name == "Write" {
+				if a.edits == nil {
+					a.edits = map[string]edit{}
+				}
+				a.edits[c.ID] = edit{tool: c.Name, input: c.Input}
+			}
+		}
+	}
+}
+
+// subagentStates are Claude's task states in the server's terms.
+var subagentStates = map[string]string{
+	"running":   agent.SubagentRunning,
+	"completed": agent.SubagentDone,
+	"failed":    agent.SubagentFailed,
+	"killed":    agent.SubagentStopped,
+	"stopped":   agent.SubagentStopped,
+}
+
+// subagent follows a subagent's task records. Only the first level shows:
+// a subagent's own subagents are part of its work.
+func (a *accumulator) subagent(e wire) {
+	id := e.ToolUseID
+	if id == "" {
+		id = a.tasks[e.TaskID]
+	}
+	sub := a.subagents[id]
+	switch {
+	case e.Subtype == "task_started" && e.SubagentType != "" && e.SpawnDepth <= 1 && id != "":
+		if a.subagents == nil {
+			a.subagents, a.tasks = map[string]*agent.Subagent{}, map[string]string{}
+		}
+		sub = &agent.Subagent{Name: e.Description, Type: e.SubagentType, Prompt: e.Prompt,
+			State: agent.SubagentRunning, Background: e.Backgrounded, Started: e.WrittenAt}
+		a.subagents[id], a.tasks[e.TaskID] = sub, id
+	case sub == nil:
+		return
+	case e.Subtype == "task_progress":
+		sub.Doing = e.Description
+	case e.Subtype == "task_updated" && e.Patch != nil:
+		if st, ok := subagentStates[e.Patch.Status]; ok {
+			sub.State = st
+		}
+		if e.Patch.EndTime > 0 {
+			sub.Ended = time.UnixMilli(e.Patch.EndTime).UTC()
+		}
+	case e.Subtype == "task_notification":
+		if st, ok := subagentStates[e.Status]; ok {
+			sub.State = st
+		} else if e.Status != "" {
+			sub.State = agent.SubagentFailed
+		}
+		sub.Summary = strings.TrimSpace(e.Summary)
+		if sub.Ended.IsZero() {
+			sub.Ended = e.WrittenAt
+		}
+	default:
+		return
+	}
+	if e.Usage != nil && e.Usage.ToolUses > sub.Tools {
+		sub.Tools = e.Usage.ToolUses
+	}
+	if sub.State != agent.SubagentRunning {
+		sub.Doing = ""
+	}
+	snap := *sub
+	a.emit(agent.Event{Kind: agent.KindSubagent, ID: id, Subagent: &snap, Tokens: a.tokens})
 }
 
 // detail is what a tool row shows of the call's input.
