@@ -66,6 +66,12 @@ func (a *App) runConfig(src, name string, defaults bool) {
 		a.cfgGone = nil
 	}
 	a.buildMaps()
+	turns := a.useTurnLayout()
+	for _, b := range a.bufs {
+		if b.Kind == KindChat && b.turns != turns {
+			b.turns, b.dirty = turns, true
+		}
+	}
 	// The commands run once the maps are in place, as Neovim runs init.lua
 	// before the first screen.
 	for _, c := range a.cfgCmds {
@@ -320,6 +326,10 @@ func (a *App) opt(name string) lua.LValue {
 // option is a neoharness.o option that is on or off.
 func (a *App) option(name string) bool {
 	return lua.LVAsBool(a.opt(name))
+}
+
+func (a *App) useTurnLayout() bool {
+	return a.opt("chat_layout") == lua.LString("turns")
 }
 
 // equalAlways is Neovim's equalalways: after a split or a close, the windows

@@ -103,6 +103,11 @@ resolved sessions, `:resolve` the open ones.
 - What you sent sits on a shaded band, `› your text`, so each turn's start
   is easy to find. A muted line closes each turn: `done 4:33 PM · 1m 45s`,
   when it ended and how long it ran from the message that started it.
+- Set `neoharness.o.chat_layout = "turns"` in `init.lua` to show the reply
+  before its tools. The tool calls sit in one fold below the reply. The fold
+  shows the latest tool while the turn runs, then shows the turn time.
+  Use `za` to open the fold or `:help` for the usual keys.
+  `"chronological"` is the default.
 - The subagents a turn starts show as one group in the chat,
   `▾ 3 subagents · 2 running · 1 done`, a row each: its name, what it does
   now or the first line of its report, and how many tools it used. A row

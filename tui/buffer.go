@@ -182,6 +182,7 @@ type Buffer struct {
 	// stream is the reply the session writes now, from the server's deltas; the
 	// finished text event replaces it.
 	stream string
+	turns  bool
 	lines  []Line
 	linesW int
 	dirty  bool
@@ -249,27 +250,22 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 		return b.lines
 	}
 	var out []Line
-	for i, bl := range b.blocks {
-		if i > 0 && bl.kind != bRaw && !b.joins(i) {
-			out = append(out, Line{Block: i})
+	var hasFooter bool
+	if b.turns {
+		out, hasFooter = b.turnLines(w, th, spin)
+	} else {
+		for i := range b.blocks {
+			out = b.appendBlock(out, i, w, th, spin)
 		}
-		b.markLive(bl)
-		rendered := bl.render(w, th, spin)
-		for _, l := range rendered {
-			l.Block = i
-			out = append(out, l)
-		}
+		out = b.appendStream(out, w, th, spin)
 	}
-	if b.stream != "" {
-		out = append(out, Line{Block: len(b.blocks)})
-		for _, l := range (&block{kind: bText, text: b.stream}).renderFresh(w, th, spin) {
-			l.Block = len(b.blocks)
-			out = append(out, l)
+	if !hasFooter && b.waiting() {
+		ink := th.Run
+		if b.turns {
+			ink = th.Accent
 		}
-	}
-	if b.waiting() {
 		out = append(out, Line{Block: len(b.blocks)}, Line{Block: len(b.blocks),
-			Prefix: []Span{{"  " + spinner[spin%len(spinner)] + " ", th.Run}},
+			Prefix: []Span{{"  " + spinner[spin%len(spinner)] + " ", ink}},
 			Spans:  []Span{{"working", th.Fg2}}})
 	}
 	for _, e := range b.pending {
@@ -296,6 +292,31 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 		out = append(out, dock...)
 	}
 	b.lines, b.linesW, b.dirty = out, w, false
+	return out
+}
+
+func (b *Buffer) appendBlock(out []Line, i, w int, th *Theme, spin int) []Line {
+	bl := b.blocks[i]
+	if i > 0 && bl.kind != bRaw && !b.joins(i) {
+		out = append(out, Line{Block: i})
+	}
+	b.markLive(bl)
+	for _, l := range bl.render(w, th, spin) {
+		l.Block = i
+		out = append(out, l)
+	}
+	return out
+}
+
+func (b *Buffer) appendStream(out []Line, w int, th *Theme, spin int) []Line {
+	if b.stream == "" {
+		return out
+	}
+	out = append(out, Line{Block: len(b.blocks)})
+	for _, l := range (&block{kind: bText, text: b.stream}).renderFresh(w, th, spin) {
+		l.Block = len(b.blocks)
+		out = append(out, l)
+	}
 	return out
 }
 

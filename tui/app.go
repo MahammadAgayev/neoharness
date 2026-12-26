@@ -740,6 +740,7 @@ func (a *App) chat(session string) *Buffer {
 		return b
 	}
 	b := newChat(a.workspace, session)
+	b.turns = a.useTurnLayout()
 	a.bufs[name] = b
 	return b
 }
