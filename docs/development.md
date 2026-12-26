@@ -48,6 +48,7 @@ an import through, so `check.sh` also builds each module without it.
 | `server/mcpserver` | MCP tools to server methods |
 | `server/agent` | the agent interface: one `Run` per turn, and a `Provider` per kind that lives as long as the server |
 | `server/agent/claude` | the Claude Code adapter |
+| `server/agentproc` | an agent CLI as one process per conversation that speaks JSON lines, and the pool that keeps it between turns |
 | `server/prompts` | system prompts and notes for agents |
 | `server/procgroup` | process groups, so a stop ends a turn's children too |
 | `tui` | the terminal UI |
@@ -57,7 +58,8 @@ Import rules, enforced by the modules and by tests:
 - `tui` requires only `api`; `server` requires no `tui`; `api` requires neither.
 - The `server` package imports no adapter, MCP or API server.
 - Only `cmd/neoharness` imports an adapter (`server/agent/<kind>`). An adapter
-  imports only `server/agent`, `server/procgroup` and `api/linediff`.
+  imports only `server/agent`, `server/agentproc`, `server/procgroup` and
+  `api/linediff`.
 - `model` and `linediff` are leaves. `workspace` and `serverapi` import only
   `model`.
 

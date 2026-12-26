@@ -120,7 +120,7 @@ func TestOnlyTheBinaryKnowsTheAdapters(t *testing.T) {
 			adapters[repo+"/server/agent/"+e.Name()] = true
 		}
 	}
-	allowed := map[string]bool{repo + "/server/agent": true, repo + "/server/procgroup": true, repo + "/api/linediff": true}
+	allowed := map[string]bool{repo + "/server/agent": true, repo + "/server/agentproc": true, repo + "/server/procgroup": true, repo + "/api/linediff": true}
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
 			return err
