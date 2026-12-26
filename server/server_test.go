@@ -2747,12 +2747,12 @@ func TestASubagentsWorkIsItsOwn(t *testing.T) {
 	}
 	<-progressed
 	stateIs(t, h, "demo", "api", model.StateBackground)
-	if v := view(t, h, "demo", "api"); v.Subagents != 1 {
-		t.Fatalf("view counts %d subagents, want 1", v.Subagents)
+	if v := view(t, h, "demo", "api"); len(v.Subagents) != 1 || v.Subagents[0] != "a1" {
+		t.Fatalf("view lists subagents %v, want a1", v.Subagents)
 	}
 	close(done)
 	stateIs(t, h, "demo", "api", model.StateIdle)
-	if v := view(t, h, "demo", "api"); v.Subagents != 0 || v.Reply != "all done" {
+	if v := view(t, h, "demo", "api"); len(v.Subagents) != 0 || v.Reply != "all done" {
 		t.Fatalf("view %+v, want no subagent and the session's reply", v)
 	}
 	evs, _ := h.Events("demo", "api", 0)
@@ -2827,8 +2827,8 @@ func TestWritingDuringASubagentKeepsItCounted(t *testing.T) {
 	_ = h.Send("demo", model.User, model.Coordinator, "how is it going?")
 	eventually(t, "the message to run", func() bool { return len(f.requests()) >= 3 })
 	stateIs(t, h, "demo", model.Coordinator, model.StateBackground)
-	if v := view(t, h, "demo", model.Coordinator); v.Subagents != 1 {
-		t.Fatalf("view counts %d subagents after the message, want 1", v.Subagents)
+	if v := view(t, h, "demo", model.Coordinator); len(v.Subagents) != 1 {
+		t.Fatalf("view lists subagents %v after the message, want one", v.Subagents)
 	}
 }
 

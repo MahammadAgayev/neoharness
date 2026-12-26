@@ -46,7 +46,7 @@ func (a *App) refreshSubagent(session, id string) {
 
 func (a *App) fillSubagent(b, chat *Buffer, id string) {
 	s, _ := chat.subagent(id)
-	b.Title = s.Name + "  " + subagentState(s, chat.subAlive())
+	b.Title = s.Name + "  " + subagentState(s, chat.subRunning(id, s))
 	b.blocks = nil
 	if s.Prompt != "" {
 		b.push(&block{kind: bMessage, from: chat.Session, text: s.Prompt, foldable: true})
@@ -59,7 +59,7 @@ func (a *App) fillSubagent(b, chat *Buffer, id string) {
 			last = e.Text
 		}
 	}
-	running := s.State == model.SubagentRunning && chat.subAlive()
+	running := chat.subRunning(id, s)
 	b.settle(running)
 	// The report is often its last message; it shows once.
 	if s.Summary != "" && s.Summary != last {
@@ -69,13 +69,13 @@ func (a *App) fillSubagent(b, chat *Buffer, id string) {
 }
 
 // subagentState is what a subagent's status line says of it.
-func subagentState(s model.Subagent, alive bool) string {
+func subagentState(s model.Subagent, running bool) string {
 	tools := fmt.Sprintf("%d tools", s.Tools)
 	if s.Tools == 1 {
 		tools = "1 tool"
 	}
 	switch {
-	case s.State == model.SubagentRunning && alive:
+	case running:
 		return "● running · " + tools
 	case s.State == model.SubagentRunning:
 		return "– ended with its session · " + tools

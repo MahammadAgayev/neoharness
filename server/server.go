@@ -1861,8 +1861,10 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 		} else {
 			delete(th.subagents, e.ID)
 		}
-		h.event(ws, th, model.Event{Kind: model.EventSubagent, ID: e.ID, Subagent: new(model.Subagent(*sa))})
+		// The view first: a client shows a subagent as running only once
+		// the view lists it.
 		h.changed(ws, th)
+		h.event(ws, th, model.Event{Kind: model.EventSubagent, ID: e.ID, Subagent: new(model.Subagent(*sa))})
 	case agent.KindError:
 		h.event(ws, th, model.Event{Kind: model.EventError, Text: e.Text})
 	}
@@ -2236,7 +2238,7 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 		State:         th.state,
 		Queued:        len(t.Queue),
 		Background:    th.background,
-		Subagents:     len(th.subagents),
+		Subagents:     slices.Sorted(maps.Keys(th.subagents)),
 		Pending:       unshown(t.Queue),
 		Reply:         t.Reply,
 		Recap:         t.Recap,

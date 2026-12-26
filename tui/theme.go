@@ -186,10 +186,10 @@ func stateLabel(s model.State) string {
 func viewLabel(v model.SessionView) string {
 	if v.State == model.StateBackground && v.Background > 0 {
 		switch {
-		case v.Subagents == 1 && v.Background == 1:
+		case len(v.Subagents) == 1 && v.Background == 1:
 			return "1 subagent"
-		case v.Subagents >= v.Background:
-			return fmt.Sprintf("%d subagents", v.Subagents)
+		case len(v.Subagents) >= v.Background:
+			return fmt.Sprintf("%d subagents", len(v.Subagents))
 		}
 		return fmt.Sprintf("%d in background", v.Background)
 	}

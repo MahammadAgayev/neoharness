@@ -17,9 +17,9 @@ func subEvent(id, name, state, doing, summary string, tools int) model.Event {
 	return model.Event{Kind: model.EventSubagent, ID: id, Subagent: s}
 }
 
-func setCoordinator(h *neoharness, state model.State, subagents int) {
+func setCoordinator(h *neoharness, state model.State, running ...string) {
 	v := h.a.sessions[model.Coordinator]
-	v.State, v.Subagents = state, subagents
+	v.State, v.Subagents = state, running
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 }
@@ -31,7 +31,7 @@ func TestSubagentsShowAsAGroupInTheChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>o")
-	setCoordinator(h, model.StateRunning, 1)
+	setCoordinator(h, model.StateRunning, "a1")
 	applyAll(h,
 		model.Event{Kind: model.EventMessage, From: model.User, Text: "map the code"},
 		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a1", Detail: "read the queue"},
@@ -72,13 +72,13 @@ func TestSubagentsShowAsAGroupInTheChat(t *testing.T) {
 	h.see("The queue drops a message.")
 }
 
-// TestASubagentLeftRunningEndsWithItsSession: when the session neither runs
-// nor counts subagents, one that never said it ended is not shown running.
+// TestASubagentLeftRunningEndsWithItsSession: a subagent the server does not
+// list as running is not shown running, even one that never said it ended.
 func TestASubagentLeftRunningEndsWithItsSession(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>o")
-	setCoordinator(h, model.StateIdle, 0)
+	setCoordinator(h, model.StateIdle)
 	applyAll(h,
 		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a1", Detail: "read the queue"},
 		subEvent("a1", "read the queue", model.SubagentRunning, "Reading queue.go", "", 3),
@@ -90,13 +90,34 @@ func TestASubagentLeftRunningEndsWithItsSession(t *testing.T) {
 	}
 }
 
+// TestOnlyTheSubagentsTheServerRunsShowRunning: a new turn runs, and a
+// subagent of an earlier turn that never said it ended stays ended.
+func TestOnlyTheSubagentsTheServerRunsShowRunning(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("<C-w>o")
+	setCoordinator(h, model.StateRunning, "a2")
+	applyAll(h,
+		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a1", Detail: "old"},
+		subEvent("a1", "old", model.SubagentRunning, "Reading old.go", "", 3),
+		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a2", Detail: "new"},
+		subEvent("a2", "new", model.SubagentRunning, "Reading new.go", "", 1),
+	)
+	h.see("▾ 2 subagents · 1 running · 1 ended")
+	h.see("Reading new.go")
+	if strings.Contains(h.screen(), "Reading old.go") {
+		t.Fatalf("the old subagent shows as running:\n%s", h.screen())
+	}
+}
+
 func TestBackgroundSubagentsAreNamed(t *testing.T) {
 	for _, c := range []struct {
-		bg, subs int
-		want     string
-	}{{2, 2, "2 subagents"}, {1, 1, "1 subagent"}, {3, 1, "3 in background"}, {2, 0, "2 in background"}} {
+		bg   int
+		subs []string
+		want string
+	}{{2, []string{"a", "b"}, "2 subagents"}, {1, []string{"a"}, "1 subagent"}, {3, []string{"a"}, "3 in background"}, {2, nil, "2 in background"}} {
 		if got := viewLabel(model.SessionView{State: model.StateBackground, Background: c.bg, Subagents: c.subs}); got != c.want {
-			t.Errorf("%d in background, %d subagents: %q, want %q", c.bg, c.subs, got, c.want)
+			t.Errorf("%d in background, subagents %v: %q, want %q", c.bg, c.subs, got, c.want)
 		}
 	}
 }
@@ -107,7 +128,7 @@ func TestEnterOnASubagentOpensItsWork(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>o")
-	setCoordinator(h, model.StateRunning, 1)
+	setCoordinator(h, model.StateRunning, "a1")
 	brief := subEvent("a1", "read the queue", model.SubagentRunning, "Reading queue.go", "", 1)
 	brief.Subagent.Prompt = "Read server/queue.go.\nSay how it drops messages.\nBe short.\nNo edits.\nOne more line."
 	applyAll(h,

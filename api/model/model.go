@@ -320,8 +320,11 @@ type SessionView struct {
 	Queued    int      `json:"queued"`
 	// Background is how many tasks the agent runs in the background.
 	Background int `json:"background,omitempty"`
-	// Subagents is how many subagents run now, in the background or not.
-	Subagents int `json:"subagents,omitempty"`
+	// Subagents are the subagents that run now, in the background or not, by
+	// the ID of the tool call that started them. A subagent of the
+	// transcript that is not here does not run, whatever its last event
+	// said: it ended with its process.
+	Subagents []string `json:"runningSubagents,omitempty"`
 	// WakeAt is when the session asked to be woken; zero is never.
 	WakeAt     time.Time   `json:"wakeAt,omitzero"`
 	Waiting    string      `json:"waiting,omitempty"`

@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -69,6 +70,8 @@ const (
 type subRow struct {
 	id string
 	s  model.Subagent
+	// live says it runs: its last event says so and the server lists it.
+	live bool
 }
 
 // toolCall is one tool call; failed holds why it failed or was denied.
@@ -95,8 +98,6 @@ type block struct {
 	art     model.Artifact
 	tools   []toolCall
 	subs    []subRow
-	// alive is the chat's subAlive as of the last render of a bAgents.
-	alive bool
 	live  bool
 	open  bool
 	// brief is a coordinator's message long enough to fold, as of the last
@@ -165,10 +166,8 @@ type Buffer struct {
 	// grew counts what the chat got, so a window knows that something came
 	// after it was last at the end, whatever the width.
 	grew int
-	// subagents is how many subagents the session says run now. A row that
-	// says running when no turn runs and none are counted ended with the
-	// session.
-	subagents int
+	// subagents are the subagents the server says run now.
+	subagents map[string]bool
 	// todoPast says a message came after the list was done, so the folded
 	// line no longer shows.
 	todoPast bool
@@ -257,9 +256,7 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 		if i > 0 && bl.kind != bRaw && !b.joins(i) {
 			out = append(out, Line{Block: i})
 		}
-		if bl.kind == bAgents && bl.alive != b.subAlive() {
-			bl.alive, bl.cache = b.subAlive(), nil
-		}
+		b.markLive(bl)
 		rendered := bl.render(w, th, spin)
 		for _, l := range rendered {
 			l.Block = i
@@ -430,21 +427,35 @@ func (b *Buffer) ToggleTodo() bool {
 	return true
 }
 
-// SetSubagents tells a chat how many subagents its session runs now.
-func (b *Buffer) SetSubagents(n int) {
-	if b.subagents != n {
-		b.subagents = n
-		b.dirty = true
-		for _, bl := range b.blocks {
-			if bl.kind == bAgents {
-				bl.cache = nil
-			}
-		}
+// SetSubagents tells a chat which subagents its session runs now.
+func (b *Buffer) SetSubagents(ids []string) {
+	running := map[string]bool{}
+	for _, id := range ids {
+		running[id] = true
+	}
+	if !maps.Equal(b.subagents, running) {
+		b.subagents, b.dirty = running, true
 	}
 }
 
-// subAlive says a subagent that says it runs can be running.
-func (b *Buffer) subAlive() bool { return b.working || b.subagents > 0 }
+// subRunning says the subagent runs: its last event says so, and the server
+// lists it.
+func (b *Buffer) subRunning(id string, s model.Subagent) bool {
+	return s.State == model.SubagentRunning && b.subagents[id]
+}
+
+// markLive brings a group's rows up to the server's list, and drops the
+// group's render when one changed.
+func (b *Buffer) markLive(bl *block) {
+	if bl.kind != bAgents {
+		return
+	}
+	for k := range bl.subs {
+		if live := b.subRunning(bl.subs[k].id, bl.subs[k].s); bl.subs[k].live != live {
+			bl.subs[k].live, bl.cache = live, nil
+		}
+	}
+}
 
 // setSubagent changes a subagent's row in place, or adds it to the group of
 // the turn that started it.
@@ -467,28 +478,28 @@ func (b *Buffer) setSubagent(id string, s model.Subagent) {
 	}
 	for _, bl := range b.blocks[turn:] {
 		if bl.kind == bAgents {
-			bl.subs, bl.cache = append(bl.subs, subRow{id, s}), nil
+			bl.subs, bl.cache = append(bl.subs, subRow{id: id, s: s}), nil
 			return
 		}
 	}
-	b.push(&block{kind: bAgents, open: true, subs: []subRow{{id, s}}})
+	b.push(&block{kind: bAgents, open: true, subs: []subRow{{id: id, s: s}}})
 }
 
 // foldAgents folds the groups whose subagents are all done: your message
 // moves the window to the end, so nothing you look at moves.
 func (b *Buffer) foldAgents() {
 	for _, bl := range b.blocks {
-		if bl.kind == bAgents && bl.open && !bl.running(true) {
+		b.markLive(bl)
+		if bl.kind == bAgents && bl.open && !bl.running() {
 			bl.open, bl.cache = false, nil
 		}
 	}
 }
 
-// running says a subagent of the group still runs; alive is whether one
-// that says so can.
-func (bl *block) running(alive bool) bool {
+// running says a subagent of the group still runs.
+func (bl *block) running() bool {
 	for _, r := range bl.subs {
-		if r.s.State == model.SubagentRunning && alive {
+		if r.live {
 			return true
 		}
 	}
@@ -530,7 +541,8 @@ func (b *Buffer) Live() bool {
 		return true
 	}
 	for _, bl := range b.blocks {
-		if bl.live || bl.kind == bAgents && bl.running(b.subAlive()) {
+		b.markLive(bl)
+		if bl.live || bl.kind == bAgents && bl.running() {
 			return true
 		}
 	}
@@ -705,7 +717,7 @@ func (bl *block) render(w int, th *Theme, spin int) []Line {
 		return bl.raw
 	}
 	// A group with a running subagent pulses, so it renders each frame.
-	if !bl.live && !(bl.kind == bAgents && bl.running(bl.alive)) && bl.cache != nil && bl.cacheW == w {
+	if !bl.live && !(bl.kind == bAgents && bl.running()) && bl.cache != nil && bl.cacheW == w {
 		return bl.cache
 	}
 	lines := bl.renderFresh(w, th, spin)
@@ -907,7 +919,7 @@ func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
 	running, done, failed, ended := 0, 0, 0, 0
 	for _, r := range bl.subs {
 		switch st := r.s.State; {
-		case st == model.SubagentRunning && bl.alive:
+		case r.live:
 			running++
 		case st == model.SubagentRunning:
 			ended++
@@ -955,7 +967,7 @@ func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
 			tail = "1 tool"
 		}
 		switch {
-		case s.State == model.SubagentRunning && bl.alive:
+		case r.live:
 			glyph, gst, name, mid = "●", th.Run, th.Fg, cmp.Or(s.Doing, "starting")
 			if spin/3%2 == 1 {
 				glyph = "◉"

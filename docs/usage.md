@@ -106,8 +106,9 @@ resolved sessions, `:resolve` the open ones.
   changes in place, so nothing moves. Their own text and tool calls stay
   out of the chat and out of the turn's count. Once all are done, your next
   message folds the group; `za` opens it. `<CR>` on a row shows the
-  subagent's own work. A subagent that never said it
-  ended, as when the server restarted, shows `ended with its session`.
+  subagent's own work. A subagent that never said it ended and that the
+  server no longer runs, as after its process or the server stopped, shows
+  `ended with its session`.
 - A message from the coordinator longer than 3 rows, such as a session's
   brief, folds to one row, `▎ from coordinator · brief ▸`. `za` on it
   opens it.

@@ -110,7 +110,9 @@ UUID.
   tool calls and context are not the session's. Its `task_*` records become
   `subagent` events: name, brief, what it does now, tool count, state and
   report. They go into the transcript, and the latest one per subagent
-  stands. While the server reads a session for its background work, only
+  stands. The session view lists the subagents that run now; one the
+  transcript says runs but the view does not list ended with its process.
+  While the server reads a session for its background work, only
   the agent's own records start a turn.
 - From each turn the adapter reads the slash commands, the model, the
   context size and the cost. The status line shows the model and the
