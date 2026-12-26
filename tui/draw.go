@@ -186,6 +186,16 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	if follow {
 		w.Top = max(n-h, 0)
 	}
+	// What came while you read above says so in the row over the prompt.
+	if w.seen == nil {
+		w.seen = map[*Buffer]int{}
+	}
+	below := false
+	if w.Top+h >= n {
+		w.seen[b] = b.grew
+	} else {
+		below = b.Prompt != nil && b.grew > w.seen[b]
+	}
 	// The recap and the todo line stay on the prompt, as one dock, when the
 	// chat is too short to fill the window.
 	w.dockFrom, w.dockGap = n, 0
@@ -281,6 +291,11 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	}
 	if rail > 0 {
 		a.drawRail(w, lines, top, h)
+	}
+	if below {
+		// The blank row under the text, so it moves nothing.
+		x := a.put(r.X+rail, top+h, right, "  ↓ ", a.th.Run)
+		a.put(x, top+h, right, "more below", a.th.Fg3)
 	}
 
 	if b.Prompt != nil {

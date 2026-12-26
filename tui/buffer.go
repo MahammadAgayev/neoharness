@@ -162,6 +162,9 @@ type Buffer struct {
 	// children are the events of each subagent, by the tool call that
 	// started it; they are its own work, not the chat's.
 	children map[string][]model.Event
+	// grew counts what the chat got, so a window knows that something came
+	// after it was last at the end, whatever the width.
+	grew int
 	// subagents is how many subagents the thread says run now. A row that
 	// says running when no turn runs and none are counted ended with the
 	// session.
@@ -377,6 +380,7 @@ func (b *Buffer) SetStream(text string) {
 	if b.stream != text {
 		b.stream = text
 		b.dirty = true
+		b.grew++
 	}
 }
 
@@ -600,6 +604,7 @@ func (b *Buffer) AddEvent(e model.Event) {
 		b.children[e.Parent] = append(b.children[e.Parent], e)
 		return
 	}
+	b.grew++
 	switch e.Kind {
 	case model.EventSubagent:
 		if e.Subagent != nil {

@@ -39,6 +39,8 @@ type Window struct {
 	chatCur, chatCol int
 	// promptW is the width the prompt's Cur and Col are for.
 	promptW int
+	// seen is the buffer's grew when the window last showed its end.
+	seen map[*Buffer]int
 	// recapShown says the chat shows its recap above the prompt.
 	recapShown bool
 }

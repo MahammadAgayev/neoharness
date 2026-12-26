@@ -111,6 +111,9 @@ resolved sessions, `:resolve` the open ones.
 - A message from the coordinator longer than 3 rows, such as a session's
   brief, folds to one row, `▎ from coordinator · brief ▸`. `za` on it
   opens it.
+- When you read above and the session writes on below, the row over the
+  prompt says `↓ more below` until the end is in view again. It moves
+  nothing.
 - Messages sent while a session is busy wait in a queue and show dim at the
   end of the chat. `<CR>` on one sends it now: the running turn stops, and
   the queue goes in the next turn at once.
