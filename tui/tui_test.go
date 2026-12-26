@@ -212,7 +212,11 @@ type neoharness struct {
 
 func start(t *testing.T) *neoharness {
 	t.Helper()
-	s := tcell.NewSimulationScreen("UTF-8")
+	return startScreen(t, tcell.NewSimulationScreen("UTF-8"))
+}
+
+func startScreen(t *testing.T, s tcell.SimulationScreen) *neoharness {
+	t.Helper()
 	if err := s.Init(); err != nil {
 		t.Fatal(err)
 	}

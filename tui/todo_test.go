@@ -15,6 +15,7 @@ func TestProgressWorksWithOrWithoutTodosAndHoldsStillWhileTyping(t *testing.T) {
 	h.openDemo()
 	h.press(":b api-tests", "<CR>")
 	v := h.a.sessions["api-tests"]
+	v.State = model.StateRunning
 	v.Todos = nil
 	v.Progress = &model.Progress{Percent: 40, Left: "write the test"}
 	update := func() {
@@ -40,7 +41,7 @@ func TestProgressWorksWithOrWithoutTodosAndHoldsStillWhileTyping(t *testing.T) {
 	update()
 	h.see("~70% · 1 of 2 · run the test")
 	b := h.a.cur.Buf
-	if lines := b.todoLines(16, h.a.th); len(lines) != 1 || width(lines[0].Text()) > 14 {
+	if lines := b.dock.todoLines(16, h.a.th); len(lines) != 1 || width(lines[0].Text()) > 14 {
 		t.Fatalf("progress wraps or overflows a narrow pane: %v", lines)
 	}
 }

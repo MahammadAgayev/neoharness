@@ -29,6 +29,8 @@ type Line struct {
 	Src, Off int
 	// Block is the index of the block the line came from, for folding.
 	Block int
+	// Dock pins this row above the prompt when the transcript is short.
+	Dock bool
 	// Item is what <CR> on this line opens: a workspace or session name.
 	Item string
 	// Tint draws the line on the cursor line's color: a board row that has

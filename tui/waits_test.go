@@ -149,9 +149,9 @@ func TestTheWaitsListMovesOnlyWhenTheHubDoes(t *testing.T) {
 // The terminal's title names the project, with a ◆ while something in it
 // waits, and is sent only when it changes.
 func TestTheTerminalTitleSaysThatTheProjectWaits(t *testing.T) {
-	h := start(t)
-	rec := &titles{Screen: h.a.s.Screen}
-	h.a.s.Screen = rec
+	rec := &titles{SimulationScreen: tcell.NewSimulationScreen("UTF-8")}
+	h := startScreen(t, rec)
+	rec.set = nil
 	h.a.title = ""
 	h.openDemo()
 	h.a.draw()
@@ -164,7 +164,7 @@ func TestTheTerminalTitleSaysThatTheProjectWaits(t *testing.T) {
 }
 
 type titles struct {
-	tcell.Screen
+	tcell.SimulationScreen
 	set []string
 }
 

@@ -2,22 +2,10 @@ package tui
 
 import (
 	"fmt"
-	"reflect"
 	"strings"
-	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
-
-const progressRow = "\x00progress"
-
-type evProgress struct {
-	workspace, session string
-	value              *model.Progress
-	err                error
-}
-
-func (evProgress) When() time.Time { return time.Now() }
 
 func (a *App) askProgress(name string) {
 	if name == "" {
@@ -31,73 +19,58 @@ func (a *App) askProgress(name string) {
 	a.notify("asking "+name+" for progress…", a.th.Fg3)
 	go func() {
 		value, err := c.RefreshProgress(ws, name)
-		a.s.PostEventWait(evProgress{workspace: ws, session: name, value: value, err: err})
+		if err != nil {
+			a.s.PostEventWait(evNotice{workspace: ws, text: err.Error()})
+		} else if value != nil {
+			text := fmt.Sprintf("%s · ~%d%% · %s", name, value.Percent, value.Left)
+			a.s.PostEventWait(evNotice{workspace: ws, text: text})
+		}
 	}()
 }
 
-func (a *App) showProgressResult(ev evProgress) {
-	if ev.workspace != a.workspace {
-		return
+type progressSummary model.Progress
+
+func progressSummaryFor(v model.SessionView) taskSummary {
+	if v.Progress == nil {
+		return nil
 	}
-	switch {
-	case ev.err != nil:
-		a.notify(ev.err.Error(), a.th.Fg3)
-	case ev.value != nil:
-		a.notify(fmt.Sprintf("%s · ~%d%% · %s", ev.session, ev.value.Percent, ev.value.Left), a.th.Fg3)
-	}
+	return (*progressSummary)(v.Progress)
 }
 
-func (a *App) displayProgress(b *Buffer) *model.Progress {
-	if a.mode != modeInsert && a.mode != modeCommand {
-		p := a.sessions[b.Session].Progress
-		if !reflect.DeepEqual(b.progress, p) {
-			b.progress, b.dirty = p, true
-		}
-	}
-	return b.progress
-}
-
-func progressSpans(p *model.Progress, w int, count string, th *Theme) []Span {
-	if p == nil || w < 4 {
+func (p *progressSummary) spans(w int, count, current string, th *Theme) []Span {
+	if w < 4 {
 		return nil
 	}
 	ink := th.Fg2
+	left := p.Left
 	if p.Stale {
 		ink = th.Fg3
+		if current != "" {
+			left = current
+		}
 	}
 	const cells = 7
-	label := fmt.Sprintf("%4s", fmt.Sprintf("~%d%%", p.Percent))
-	var spans []Span
-	countWidth := 0
+	meter := fmt.Sprintf("%4s", fmt.Sprintf("~%d%%", p.Percent))
+	room := w - width(meter)
 	if count != "" {
-		countWidth = width(count) + 3
-		if w < countWidth+4 {
+		room -= width(count) + 3
+		if room < 0 {
 			return []Span{{truncate(count, w), th.Fg3}}
 		}
 	}
-	if w-countWidth >= cells+5 {
+	var spans []Span
+	if room >= cells+1 {
 		filled := min(cells-1, (min(99, max(0, p.Percent))*cells+50)/100)
 		spans = append(spans, Span{strings.Repeat("▰", filled), ink},
 			Span{strings.Repeat("▱", cells-filled) + " ", th.Fg3})
-		w -= cells + 1
+		room -= cells + 1
 	}
-	spans = append(spans, Span{label, ink})
-	w -= width(label)
+	spans = append(spans, Span{meter, ink})
 	if count != "" {
 		spans = append(spans, Span{" · " + count, th.Fg3})
-		w -= countWidth
 	}
-	if p.Left != "" && w > 4 {
-		spans = append(spans, Span{" · " + truncate(p.Left, w-3), ink})
+	if left != "" && room > 4 {
+		spans = append(spans, Span{" · " + truncate(left, room-3), ink})
 	}
 	return spans
-}
-
-func progressDetail(p *model.Progress, todo string) *model.Progress {
-	if p == nil || !p.Stale || todo == "" {
-		return p
-	}
-	current := *p
-	current.Left = todo
-	return &current
 }

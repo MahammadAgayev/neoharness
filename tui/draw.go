@@ -121,7 +121,6 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	}
 	b := w.Buf
 	if b.Kind == KindChat {
-		a.displayProgress(b)
 		if w.linesBuf != b {
 			b.history.failed = false
 		}
@@ -142,19 +141,16 @@ func (a *App) drawWindow(w *Window, focused bool) {
 		promptTop = bottom - promptGap - len(promptLines)
 	}
 	textBottom := promptTop
-	// The recap is the top of the prompt dock, the end of the chat's lines.
-	b.SetRecap(a.recapText(w))
+	a.syncPromptDock(w)
 	// The transcript ends above the card, so the card hides none of it. A
 	// blank row parts the card from the chat above and the prompt below.
 	cardBottom := textBottom - 1
 	if title, body, _ := a.card(w); title != "" && textBottom-len(body)-2 > top {
 		textBottom -= len(body) + 2
 	} else if b.Prompt != nil {
-		// A blank row parts the prompt from the chat, or from the recap and
-		// the todo line, which bring their own blank row above them.
+		// A blank row parts the prompt from the chat or its dock.
 		textBottom--
 	}
-	w.recapShown = b.recap != ""
 	h := max(textBottom-top, 1)
 	w.textH = h
 
@@ -208,10 +204,9 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	} else {
 		below = b.Prompt != nil && b.grew > w.seen[b]
 	}
-	// The recap and the todo line stay on the prompt, as one dock, when the
-	// chat is too short to fill the window.
+	// The dock stays above the prompt when the chat is short.
 	w.dockFrom, w.dockGap = n, 0
-	for i := n - 1; i >= 0 && (lines[i].Item == recapRow || lines[i].Item == todoRow || lines[i].Item == progressRow); i-- {
+	for i := n - 1; i >= 0 && lines[i].Dock; i-- {
 		w.dockFrom = i
 	}
 	if rows := n - w.Top; rows < h && w.dockFrom < n {
@@ -343,15 +338,6 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	if focused && a.menu != nil {
 		a.drawMenu(w, top, promptTop)
 	}
-}
-
-// recapText is the recap a chat's dock shows; "" when it does not show.
-func (a *App) recapText(w *Window) string {
-	v, ok := a.sessions[w.Buf.Session]
-	if w.Buf.Kind != KindChat || !ok || !a.recapOpen[a.recapKey(v.Name)] || v.State == model.StateRunning {
-		return ""
-	}
-	return v.Recap
 }
 
 // railWidth is the left gutter of an artifact window, where the outline rail

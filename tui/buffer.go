@@ -160,11 +160,7 @@ type Buffer struct {
 	pending []model.Event
 	// working is set while the chat's session has a turn running.
 	working bool
-	// todos is the session's todo list, shown after the queue while it has
-	// open items; todoOpen unfolds it.
-	todos    []model.Todo
-	todoOpen bool
-	progress *model.Progress
+	dock    promptDock
 	// children are the events of each subagent, by the tool call that
 	// started it; they are its own work, not the chat's.
 	children map[string][]model.Event
@@ -173,14 +169,9 @@ type Buffer struct {
 	grew int
 	// subagents are the subagents the server says run now.
 	subagents map[string]bool
-	// todoPast says a message came after the list was done, so the folded
-	// line no longer shows.
-	todoPast bool
 	// turnFrom is when the running turn's first message came; zero between
 	// turns.
 	turnFrom time.Time
-	// recap is the recap the dock shows above the todo line; "" when closed.
-	recap string
 	// stream is the reply the session writes now, from the server's deltas; the
 	// finished text event replaces it.
 	stream  string
@@ -294,11 +285,7 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 			out = append(out, l)
 		}
 	}
-	dock := append(b.recapLines(w, th), b.todoLines(w, th)...)
-	if len(dock) > 0 {
-		out = append(out, Line{Block: len(b.blocks)})
-		out = append(out, dock...)
-	}
+	out = b.dock.appendTo(out, len(b.blocks), w, th)
 	b.lines, b.linesW, b.dirty = out, w, false
 	if layout != nil {
 		clear(layout.lines[min(len(out), len(layout.lines)):])
@@ -337,89 +324,12 @@ func (b *Buffer) appendStream(out []Line, c *chatLayout, w int, th *Theme, spin 
 	return out
 }
 
-// todoLines are the chat's todo list above the prompt: one line, folded,
-// with the count and the item in hand; unfolded, every item. A done list
-// shows until the next message.
-func (b *Buffer) todoLines(w int, th *Theme) []Line {
-	in := []Span{{"  ", th.Fg}}
-	if len(b.todos) == 0 || b.todoPast && !b.todoOpen {
-		if spans := progressSpans(b.progress, w-2, "", th); len(spans) > 0 {
-			return []Line{{Prefix: in, Spans: spans, Block: len(b.blocks), Item: progressRow}}
-		}
-		return nil
-	}
-	done, cur := todoSummary(b.todos)
-	count := fmt.Sprintf("%d of %d", done, len(b.todos))
-	fold, head := "▸ ", []Span{{count, th.Fg3}}
-	if b.todoOpen {
-		fold = "▾ "
-	} else if cur != "" {
-		head = append(head, Span{" · ", th.Fg3}, Span{cur, th.Fg})
-	}
-	rows := wrap(append([]Span{{fold, th.Fg3}}, head...), w, in, append(clone(in), Span{"  ", th.Fg}))
-	if spans := progressSpans(progressDetail(b.progress, cur), w-4, count, th); len(spans) > 0 {
-		rows = []Line{{Prefix: in, Spans: append([]Span{{fold, th.Fg3}}, spans...)}}
-	}
-	if b.todoOpen {
-		for _, t := range b.todos {
-			mark, ms, ts := "○ ", th.Fg2, th.Fg2
-			switch t.State {
-			case model.TodoDone:
-				mark, ms, ts = "✓ ", th.Fg3, th.Fg3.StrikeThrough(true)
-			case model.TodoActive:
-				mark, ms, ts = "● ", th.Run, th.Fg
-			}
-			pre := append(clone(in), Span{"  ", th.Fg})
-			rows = append(rows, wrap([]Span{{mark, ms}, {t.Text, ts}}, w, pre, append(clone(pre), Span{"  ", th.Fg}))...)
-		}
-	}
-	for i := range rows {
-		rows[i].Block = len(b.blocks)
-		rows[i].Item = todoRow
-	}
-	return rows
-}
-
-func todosDone(todos []model.Todo) bool {
-	for _, t := range todos {
-		if t.State != model.TodoDone {
-			return false
-		}
-	}
-	return len(todos) > 0
-}
-
-// recapLines are the recap at the top of the prompt dock: dim text that
-// stays above the prompt, as in Claude Code, cut at 4 rows.
-func (b *Buffer) recapLines(w int, th *Theme) []Line {
-	if b.recap == "" {
-		return nil
-	}
-	rows := wrap([]Span{{"※ recap: ", th.Fg3}, {b.recap, th.Fg3}}, w, nil, []Span{{"  ", th.Fg3}})
-	if len(rows) > 4 {
-		rows = rows[:4]
-		rows[3].Spans = append(clone(rows[3].Spans), Span{"…", th.Fg3})
-	}
-	for i := range rows {
-		rows[i].Block, rows[i].Item = len(b.blocks), recapRow
-	}
-	return rows
-}
-
 // SetStream shows the reply the session writes now; "" drops it.
 func (b *Buffer) SetStream(text string) {
 	if b.stream != text {
 		b.stream = text
 		b.dirty = true
 		b.grew++
-	}
-}
-
-// SetRecap shows a recap at the top of the prompt dock; "" hides it.
-func (b *Buffer) SetRecap(text string) {
-	if b.recap != text {
-		b.recap = text
-		b.dirty = true
 	}
 }
 
@@ -440,25 +350,6 @@ func (b *Buffer) SetPending(evs []model.Event) {
 		b.pending = evs
 		b.dirty = true
 	}
-}
-
-// SetTodos shows the session's todo list above the prompt.
-func (b *Buffer) SetTodos(todos []model.Todo) {
-	if !slices.Equal(b.todos, todos) {
-		b.todos, b.todoPast = todos, false
-		b.dirty = true
-	}
-}
-
-// ToggleTodo opens or closes the todo list above the prompt; false when
-// there is none.
-func (b *Buffer) ToggleTodo() bool {
-	if len(b.todos) == 0 {
-		return false
-	}
-	b.todoOpen = !b.todoOpen
-	b.dirty = true
-	return true
 }
 
 // SetSubagents tells a chat which subagents its session runs now.
@@ -676,7 +567,7 @@ func (b *Buffer) AddEvent(e model.Event) {
 		}
 		b.endLive()
 		b.push(&block{kind: bMessage, from: e.From, text: e.Text})
-		b.todoPast = b.todoPast || todosDone(b.todos)
+		b.dock.newMessage()
 		if e.From == model.User {
 			b.foldAgents()
 		}

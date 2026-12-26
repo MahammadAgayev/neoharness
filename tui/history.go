@@ -56,7 +56,7 @@ func (a *App) setHistory(e evHistory) bool {
 	h.live = nil
 	b.blocks, b.children, b.turnFrom = nil, nil, time.Time{}
 	b.resetChatLayout()
-	stream, grew, todoPast := b.stream, b.grew, b.todoPast
+	stream, grew, dock := b.stream, b.grew, b.dock
 	h.offset = 0
 	for _, ev := range e.events {
 		b.AddEvent(ev)
@@ -68,7 +68,7 @@ func (a *App) setHistory(e evHistory) bool {
 	v := a.sessions[b.Session]
 	b.settle(v.State == model.StateRunning)
 	b.SetStream(stream)
-	b.grew, b.todoPast = grew, todoPast
+	b.grew, b.dock = grew, dock
 	for id := range b.children {
 		a.refreshSubagent(b.Session, id)
 	}

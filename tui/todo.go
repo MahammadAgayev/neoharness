@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/gdamore/tcell/v2"
 )
 
 func todoName(workspace, session string) string {
@@ -43,17 +44,6 @@ func (a *App) refreshTodo(v model.SessionView) {
 	}
 }
 
-// todoProgress is a session's todo list on its row of the sessions list: the
-// count and the item in hand.
-func todoProgress(todos []model.Todo, th *Theme) []Span {
-	done, cur := todoSummary(todos)
-	count := fmt.Sprintf("%d/%d", done, len(todos))
-	if cur == "" {
-		return []Span{{count + " done", th.Fg3}}
-	}
-	return []Span{{count + " · ", th.Fg3}, {cur, th.Fg2}}
-}
-
 func todoSummary(todos []model.Todo) (done int, cur string) {
 	for _, t := range todos {
 		switch {
@@ -72,18 +62,21 @@ func (a *App) todoLines(todos []model.Todo) []Line {
 	if len(todos) == 0 {
 		return []Line{{Prefix: in, Spans: []Span{{"no todo list yet", th.Fg3}}}}
 	}
-	done := 0
 	var out []Line
 	for _, t := range todos {
-		mark, ms, ts := "○ ", th.Fg, th.Fg
-		switch t.State {
-		case model.TodoDone:
-			mark, ms, ts = "✓ ", th.Fg3, th.Fg3.StrikeThrough(true)
-			done++
-		case model.TodoActive:
-			mark, ms = "● ", th.Run
-		}
-		out = append(out, Line{Prefix: in, Spans: []Span{{mark, ms}, {t.Text, ts}}})
+		out = append(out, Line{Prefix: in, Spans: todoItem(t, th.Fg, th)})
 	}
+	done, _ := todoSummary(todos)
 	return append(out, Line{}, Line{Prefix: in, Spans: []Span{{fmt.Sprintf("%d of %d done", done, len(todos)), th.Fg2}}})
+}
+
+func todoItem(t model.Todo, idle tcell.Style, th *Theme) []Span {
+	switch t.State {
+	case model.TodoDone:
+		return []Span{{"✓ ", th.Fg3}, {t.Text, th.Fg3.StrikeThrough(true)}}
+	case model.TodoActive:
+		return []Span{{"● ", th.Run}, {t.Text, th.Fg}}
+	default:
+		return []Span{{"○ ", idle}, {t.Text, idle}}
+	}
 }

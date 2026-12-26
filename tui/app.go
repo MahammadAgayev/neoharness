@@ -88,7 +88,8 @@ type (
 		ok  bool
 	}
 	// evError is an error from work in the background.
-	evError struct{ text string }
+	evError  struct{ text string }
+	evNotice struct{ workspace, text string }
 )
 
 func (evUpdate) When() time.Time     { return time.Now() }
@@ -98,6 +99,7 @@ func (evTick) When() time.Time       { return time.Now() }
 func (evKeyTimeout) When() time.Time { return time.Now() }
 func (evComplete) When() time.Time   { return time.Now() }
 func (evError) When() time.Time      { return time.Now() }
+func (evNotice) When() time.Time     { return time.Now() }
 
 // App is the whole UI.
 type App struct {
@@ -123,6 +125,7 @@ type App struct {
 	cur         *Window
 	bufs        map[string]*Buffer
 	readHistory func(func() evHistory)
+	taskSummary func(model.SessionView) taskSummary
 
 	// dir is the project's folder, which Run opens.
 	dir        string
@@ -353,6 +356,7 @@ func newApp(s tcell.Screen, c Client) *App {
 		recapSeen:   map[string]time.Time{},
 		boardAt:     map[string]model.State{},
 		settleUntil: map[string]time.Time{},
+		taskSummary: progressSummaryFor,
 	}
 	a.after = func(d time.Duration, ev tcell.Event) {
 		time.AfterFunc(d, func() { _ = a.s.PostEvent(ev) })
@@ -446,8 +450,10 @@ func (a *App) handle(ev tcell.Event) {
 		if a.setHistory(ev) && a.picker != nil && a.picker.grep {
 			a.picker.refreshGrep()
 		}
-	case evProgress:
-		a.showProgressResult(ev)
+	case evNotice:
+		if ev.workspace == a.workspace && ev.text != "" {
+			a.notify(ev.text, a.th.Fg3)
+		}
 	case evTick:
 		if ev.at.Equal(a.wakeAt) {
 			a.wakeAt, a.dirty = time.Time{}, true
@@ -1169,15 +1175,9 @@ const resolvedRow = "\x00resolved"
 // queued: <CR> on one sends the queue now, x or dd takes it back.
 const queuedRow = "\x00queued"
 
-// todoRow is the Item of the rows of the todo list above the prompt.
-const todoRow = "\x00todo"
-
 // toolRow starts the Item of a tool call's row, then the call's ID: <CR> on
 // one opens its diff or output.
 const toolRow = "\x00tool"
-
-// recapRow is the Item of the recap's rows in the prompt dock.
-const recapRow = "\x00recap"
 
 func (a *App) renderSessions() {
 	if a.sessionsBuf == nil {
@@ -1251,20 +1251,8 @@ func (a *App) renderSessions() {
 				need = []Span{{"paused", th.Wait}, {"  write to continue", th.Fg3}}
 			}
 		}
-		if need == nil && v.State != model.StateFailed && v.State != model.StateWaiting {
-			if p := a.displayProgress(a.chat(n)); p != nil {
-				count := ""
-				cur := ""
-				if len(v.Todos) > 0 {
-					var done int
-					done, cur = todoSummary(v.Todos)
-					count = fmt.Sprintf("%d/%d", done, len(v.Todos))
-				}
-				need = progressSpans(progressDetail(p, cur), boardW-3, count, th)
-			}
-		}
-		if need == nil && len(v.Todos) > 0 {
-			need = todoProgress(v.Todos, th)
+		if need == nil {
+			need = a.sessionTaskSummary(v, boardW-3)
 		}
 		if need != nil {
 			out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: need, Item: n, Tint: tint(n)})
