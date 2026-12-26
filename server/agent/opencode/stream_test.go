@@ -26,6 +26,15 @@ func TestMCPCallsThroughExecute(t *testing.T) {
 	}
 }
 
+// A command that opencode runs only in its own screen is not offered.
+func TestCommandsLeaveOutWhatOnlyItsScreenRuns(t *testing.T) {
+	acc := newAccumulator(func(agent.Event) {})
+	acc.consume(json.RawMessage(`{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"init"},{"name":"goal"},{"name":"automation"},{"name":"review"}]}`))
+	if want := []string{"init", "review"}; !reflect.DeepEqual(acc.commands, want) {
+		t.Errorf("commands = %v, want %v", acc.commands, want)
+	}
+}
+
 // opencode sends the whole plan each time; an entry that is gone is removed.
 func TestPlanIsTheTodoList(t *testing.T) {
 	var got []agent.Event
