@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A terminal workspace for coding agents, built for people who use Neovim. Close the UI while your agents keep working.">
+  <title>neoharness — A Neovim-style workspace for coding agents</title>
+  <style>
+    :root {
+      --paper: #fdf3ec;
+      --ink: #4d3a33;
+      --accent: #e07a4f;
+      --muted: #8a746a;
+      --line: #e2cfc4;
+      color: var(--ink);
+      background: var(--paper);
+      font: 1.125rem/1.55 "Proxima Nova", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header, main, footer {
+      width: min(68rem, calc(100% - 2rem));
+      margin-inline: auto;
+    }
+    nav, .links {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.25rem;
+    }
+    nav { justify-content: space-between; padding-block: 1.2rem; }
+    a { color: inherit; text-underline-offset: 0.2em; }
+    a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+    .brand, code, pre { font-family: ui-monospace, monospace; }
+    .brand { text-decoration: none; }
+    .hero {
+      padding-block: clamp(2rem, 7vw, 6rem) 2rem;
+      border-top: 1px solid var(--line);
+    }
+    h1, h2, h3 { line-height: 1.08; }
+    h1 { max-width: 15ch; margin: 0; font-size: clamp(2.4rem, 6.5vw, 5rem); }
+    h2 { margin: 0 0 1rem; font-size: clamp(1.7rem, 4vw, 2.8rem); }
+    h3 { margin: 0; font-size: 1.3rem; }
+    p { max-width: 65ch; }
+    .intro { font-size: clamp(1.1rem, 2vw, 1.35rem); }
+    .primary {
+      background: var(--ink);
+      color: var(--paper);
+      border-radius: 0.35rem;
+      padding: 0.55rem 1rem;
+      text-decoration: none;
+      box-shadow: 0 3px var(--accent);
+    }
+    details, section, footer { margin-block: 2.5rem; }
+    details { border: 1px solid var(--line); border-radius: 0.45rem; padding: 1rem; }
+    summary { cursor: pointer; }
+    figure { margin: 1rem 0 0; }
+    img { display: block; width: 100%; height: auto; border-radius: 0.3rem; }
+    figcaption { margin-top: 0.75rem; }
+    .features {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+      gap: 1.5rem;
+    }
+    .features article { padding-top: 1rem; border-top: 2px solid var(--accent); }
+    pre {
+      overflow-x: auto;
+      padding: 1rem;
+      border-radius: 0.45rem;
+      background: var(--ink);
+      color: var(--paper);
+      font-size: 0.85rem;
+    }
+    footer { padding-top: 1rem; border-top: 1px solid var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <nav aria-label="Main">
+      <a class="brand" href="./">neoharness</a>
+      <a href="https://github.com/MahammadAgayev/neoharness">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    <div class="hero">
+      <h1>Work with coding agents like you work in Neovim.</h1>
+      <p class="intro">Start with one chat. Split a window when you need a second agent. Close the terminal and let both keep working.</p>
+      <div class="links">
+        <a class="primary" href="#start">Get started</a>
+        <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/usage.md">Read the guide</a>
+      </div>
+    </div>
+    <details>
+      <summary>Watch the demo: two agents, one terminal</summary>
+      <figure>
+        <img src="demo/demo.gif" loading="lazy" alt="Two session windows side by side, with an agent's reply above its folded tool calls.">
+        <figcaption>A scripted demo of a split, live tool output, and the reply-first chat layout. Close this section to hide the animation.</figcaption>
+      </figure>
+    </details>
+    <section aria-labelledby="workflow">
+      <h2 id="workflow">Buffers, splits, and commands</h2>
+      <div class="features">
+        <article>
+          <h3>Chat is a buffer</h3>
+          <p>Edit drafts with Vim motions. Search the transcript with <code>/</code> in Normal mode. Open tool output in the same window and go back with <code>&lt;C-o&gt;</code>.</p>
+        </article>
+        <article>
+          <h3>Open more as you need them</h3>
+          <p>Start on one task, then open another named session or put two chats side by side. Press <code>]q</code> to find the next permission request or failed turn.</p>
+        </article>
+        <article>
+          <h3>Review in the same terminal</h3>
+          <p>Edit an agent’s Markdown plan in place. Open <code>:diff</code> to stage Git changes by line or send a note on a hunk back to the agent.</p>
+        </article>
+      </div>
+    </section>
+    <section aria-labelledby="server">
+      <h2 id="server">The agents stay when you leave</h2>
+      <p>Like tmux, neoharness has a local background server. It keeps running turns and holds your session history when you close the UI. Run <code>neoharness</code> in the same project to reconnect to the existing server without starting a new agent just to reopen the chat.</p>
+    </section>
+    <section aria-labelledby="start">
+      <h2 id="start">Get started</h2>
+      <p>Install Go 1.26.2 or later and put Claude Code or OpenCode on your <code>PATH</code>.</p>
+      <pre><code>git clone https://github.com/MahammadAgayev/neoharness
+cd neoharness
+./install.sh</code></pre>
+      <p>The script installs to <code>~/.local/bin</code>. Run <code>neoharness</code> from the project you want to work in. Press <code>i</code> to write, <code>Enter</code> to send, and <code>Esc</code> to return to Normal mode.</p>
+      <p>To use OpenCode for sessions, add this to <code>~/.neoharness/init.lua</code> before starting the server:</p>
+      <pre><code>require("neoharness").setup({ sessions = "opencode" })</code></pre>
+      <p>The optional coordinator uses Claude Code. <a href="https://github.com/MahammadAgayev/neoharness#readme">See the README</a> for Windows setup and more commands.</p>
+    </section>
+  </main>
+  <footer class="links">
+    <a href="https://github.com/MahammadAgayev/neoharness">Source</a>
+    <a href="https://github.com/MahammadAgayev/neoharness/releases">Releases</a>
+    <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/architecture.md">Architecture</a>
+  </footer>
+</body>
+</html>
