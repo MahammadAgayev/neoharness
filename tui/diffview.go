@@ -75,7 +75,7 @@ func (a *App) openGitDiff(spec string) {
 	}
 	g := b.git
 	if a.cur.Buf.Kind == KindChat {
-		g.thread = a.cur.Buf.Thread
+		g.thread = a.cur.Buf.Session
 	}
 	if a.cur.Buf != b {
 		a.showBuf(a.cur, b)

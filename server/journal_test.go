@@ -20,12 +20,12 @@ func TestNewsLeftOnASessionMovesToTheJournal(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Thread{Name: "old", Role: model.RoleSession, News: &workspace.News{Recap: true, Done: []string{"Add the route"}}}
+	old := &workspace.Session{Name: "old", Role: model.RoleSession, News: &workspace.News{Recap: true, Done: []string{"Add the route"}}}
 	if err := workspace.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}
 	f := &fake{}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }})
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &fake{}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }})
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	h0.note(ws, ws.sessions["done"], model.JournalEntry{Kind: model.JournalPermission, ID: "p1", Text: "Bash: ls"})
 	h0.Close()
 	at := time.Now().Add(-time.Hour).UTC()
-	edit := func(name string, f func(*workspace.Thread)) {
+	edit := func(name string, f func(*workspace.Session)) {
 		ts, _ := workspace.Sessions("demo")
 		for _, th := range ts {
 			if th.Name == name {
@@ -196,11 +196,11 @@ func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 			}
 		}
 	}
-	edit("asks", func(th *workspace.Thread) { th.Asking, th.AskedAt = "which branch?", at })
-	edit("done", func(th *workspace.Thread) { th.Failed, th.FailedAt = "crashed", at.Add(time.Second) })
+	edit("asks", func(th *workspace.Session) { th.Asking, th.AskedAt = "which branch?", at })
+	edit("done", func(th *workspace.Session) { th.Failed, th.FailedAt = "crashed", at.Add(time.Second) })
 
 	open := func() (*Server, []string) {
-		h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return &fake{} }})
+		h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return &fake{} }})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -265,7 +265,7 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 			t.Fatalf("%s keeps state outside the journal: %+v", th.Name, th)
 		}
 	}
-	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }})
+	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,11 +332,11 @@ func TestOldNewsOfAFailureThatIsOverDoesNotWait(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Thread{Name: "old", Role: model.RoleSession, Reply: "Done.", News: &workspace.News{Reply: "Done.", Failed: true}}
+	old := &workspace.Session{Name: "old", Role: model.RoleSession, Reply: "Done.", News: &workspace.News{Reply: "Done.", Failed: true}}
 	if err := workspace.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return &fake{} }})
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return &fake{} }})
 	if err != nil {
 		t.Fatal(err)
 	}

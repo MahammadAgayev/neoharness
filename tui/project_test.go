@@ -120,7 +120,7 @@ func TestTheCoordinatorIsMadeWhenYouAskForIt(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
 	for range 2 {
 		h.press(":coordinator", "<CR>", "<Esc>")
-		if h.a.cur.Buf.Thread != model.Coordinator {
+		if h.a.cur.Buf.Session != model.Coordinator {
 			t.Fatalf(":coordinator shows %q", h.a.cur.Buf.Name)
 		}
 	}

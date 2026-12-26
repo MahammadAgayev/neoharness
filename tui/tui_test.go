@@ -368,14 +368,14 @@ func TestSessionsPaneShowsTheListThenSessions(t *testing.T) {
 	h.openDemo()
 	h.press("<Space>", "s")
 	wins := h.a.root.windows()
-	if len(wins) != 2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindSessions || wins[0].Buf.Thread != model.Coordinator {
+	if len(wins) != 2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindSessions || wins[0].Buf.Session != model.Coordinator {
 		t.Fatalf("<leader>s should focus the sessions pane on the right; got %d windows", len(wins))
 	}
 	coord, pane := wins[0], wins[1]
 	// Rows: running, auth-refactor, blank, idle, api-tests. <CR> opens the
 	// thread in the list's place; <C-o> brings the list back.
 	h.press("G", "<CR>")
-	if len(h.a.root.windows()) != 2 || h.a.cur != pane || pane.Buf.Thread != "api-tests" || coord.Buf.Thread != model.Coordinator {
+	if len(h.a.root.windows()) != 2 || h.a.cur != pane || pane.Buf.Session != "api-tests" || coord.Buf.Session != model.Coordinator {
 		t.Fatalf("<CR> should show api-tests in the list's place; got %q", pane.Buf.Name)
 	}
 	h.press("<C-o>", "<C-w>h", "<Space>", "s")
@@ -384,13 +384,13 @@ func TestSessionsPaneShowsTheListThenSessions(t *testing.T) {
 	}
 	h.press("<Space>", "<Space>", "api", "<C-v>")
 	wins = h.a.root.windows()
-	if len(wins) != 3 || wins[1] != pane || wins[2] != h.a.cur || h.a.cur.Buf.Thread != "api-tests" || pane.Buf.Kind != KindSessions {
+	if len(wins) != 3 || wins[1] != pane || wins[2] != h.a.cur || h.a.cur.Buf.Session != "api-tests" || pane.Buf.Kind != KindSessions {
 		t.Fatalf("<C-v> in a picker should split the pane on the right; got %d windows", len(wins))
 	}
 	// A second <C-v> splits again: it does not replace the thread on the right.
 	h.press("<C-w>h", "gg", "j", "<C-v>")
 	wins = h.a.root.windows()
-	if len(wins) != 4 || wins[1] != pane || wins[2].Buf.Thread != "auth-refactor" || wins[3].Buf.Thread != "api-tests" {
+	if len(wins) != 4 || wins[1] != pane || wins[2].Buf.Session != "auth-refactor" || wins[3].Buf.Session != "api-tests" {
 		t.Fatalf("<C-v> in the list should open a new split; got %d windows", len(wins))
 	}
 	h.press("<C-w>c", "<C-w>l", "<C-w>c")
@@ -398,7 +398,7 @@ func TestSessionsPaneShowsTheListThenSessions(t *testing.T) {
 		t.Fatalf("closing the splits should leave the pane; got %d windows", len(h.a.root.windows()))
 	}
 	h.press("<Space>", "c")
-	if h.a.cur != coord || coord.Buf.Thread != model.Coordinator || pane.Buf.Kind != KindSessions {
+	if h.a.cur != coord || coord.Buf.Session != model.Coordinator || pane.Buf.Kind != KindSessions {
 		t.Fatalf("<leader>c should show the coordinator on the left and leave the list; cur %q", h.a.cur.Buf.Name)
 	}
 }
@@ -408,11 +408,11 @@ func TestPickerOpensInPlaceOrSplit(t *testing.T) {
 	h.openDemo()
 	h.press("<Space>", "<Space>", "api", "<C-x>")
 	wins := h.a.root.windows()
-	if len(wins) != 3 || wins[0] != h.a.cur || h.a.cur.Buf.Thread != "api-tests" || wins[1].Buf.Thread != model.Coordinator {
+	if len(wins) != 3 || wins[0] != h.a.cur || h.a.cur.Buf.Session != "api-tests" || wins[1].Buf.Session != model.Coordinator {
 		t.Fatalf("<C-x> in a picker should split api-tests above the coordinator; got %d windows", len(wins))
 	}
 	h.press("<Space>", "<Space>", "auth", "<CR>")
-	if len(h.a.root.windows()) != 3 || h.a.cur != wins[0] || h.a.cur.Buf.Thread != "auth-refactor" {
+	if len(h.a.root.windows()) != 3 || h.a.cur != wins[0] || h.a.cur.Buf.Session != "auth-refactor" {
 		t.Fatal("<CR> in the picker should switch the current window")
 	}
 }
@@ -447,7 +447,7 @@ func TestPickerSplitsArtifactsAndBuffers(t *testing.T) {
 	coord, n := h.a.cur, len(h.a.root.windows())
 	h.press("<Space>", "<Space>", "design", "<C-v>")
 	wins := h.a.root.windows()
-	if len(wins) != n+1 || wins[0] != coord || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindArtifact || coord.Buf.Thread != model.Coordinator {
+	if len(wins) != n+1 || wins[0] != coord || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindArtifact || coord.Buf.Session != model.Coordinator {
 		t.Fatalf("<C-v> on an artifact should split it on the right; got %d windows, cur %q", len(wins), h.a.cur.Buf.Name)
 	}
 	h.press("<Space>", "<Space>", "messages", "<C-x>")
@@ -541,7 +541,7 @@ func TestCommandsAndCompletion(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":b api", "<Tab>", "<CR>")
-	if h.a.cur.Buf.Thread != "api-tests" {
+	if h.a.cur.Buf.Session != "api-tests" {
 		t.Fatalf(":b with completion opened %q", h.a.cur.Buf.Name)
 	}
 	h.press(":resolve", "<CR>")
@@ -552,7 +552,7 @@ func TestCommandsAndCompletion(t *testing.T) {
 	if len(h.srv.opened) != 1 || h.srv.opened[0] != "docs" {
 		t.Fatalf("opened = %q", h.srv.opened)
 	}
-	if h.a.cur.Buf.Thread != "docs" || h.a.mode != modeInsert {
+	if h.a.cur.Buf.Session != "docs" || h.a.mode != modeInsert {
 		t.Fatalf(":open should show the new session ready to write; buf %q mode %v", h.a.cur.Buf.Name, h.a.mode)
 	}
 	h.press("<Esc>", ":nonsense", "<CR>")
@@ -570,7 +570,7 @@ func TestOpenTakesABrief(t *testing.T) {
 		t.Fatalf("opened %q with %q; want %q with %q", h.srv.opened, h.srv.briefs, want, briefs)
 	}
 	h.press("<Esc>", ":open fresh check the logs", "<CR>")
-	if h.a.cur.Buf.Thread != "fresh" || h.a.mode != modeNormal {
+	if h.a.cur.Buf.Session != "fresh" || h.a.mode != modeNormal {
 		t.Fatalf("a session opened on a brief is busy, so it shows in Normal; buf %q mode %v", h.a.cur.Buf.Name, h.a.mode)
 	}
 }
@@ -635,7 +635,7 @@ func TestPickerFiltersAndOpens(t *testing.T) {
 		t.Fatalf("items = %+v", h.a.picker.items)
 	}
 	h.press("<CR>")
-	if h.a.cur.Buf.Thread != "api-tests" || h.a.mode != modeNormal {
+	if h.a.cur.Buf.Session != "api-tests" || h.a.mode != modeNormal {
 		t.Fatalf("picker did not open api-tests: %q", h.a.cur.Buf.Name)
 	}
 }
@@ -923,8 +923,8 @@ func TestDeleteSessionFromThePicker(t *testing.T) {
 	}
 	h.a.apply(model.Update{Kind: model.UpdateDeleted, Workspace: "demo", Session: "auth-refactor"})
 	h.a.draw()
-	if h.a.cur.Buf.Thread != model.Coordinator {
-		t.Fatalf("the window still shows %q", h.a.cur.Buf.Thread)
+	if h.a.cur.Buf.Session != model.Coordinator {
+		t.Fatalf("the window still shows %q", h.a.cur.Buf.Session)
 	}
 	if _, ok := h.a.sessions["auth-refactor"]; ok || slices.Contains(h.a.order, "auth-refactor") {
 		t.Fatal("the session is still listed")
@@ -1166,8 +1166,8 @@ func TestGoToTheCoordinator(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>", "<Space>c")
-	if h.a.cur.Buf.Thread != model.Coordinator {
-		t.Fatalf("<leader>c showed %q", h.a.cur.Buf.Thread)
+	if h.a.cur.Buf.Session != model.Coordinator {
+		t.Fatalf("<leader>c showed %q", h.a.cur.Buf.Session)
 	}
 }
 
@@ -1179,8 +1179,8 @@ func TestSessionsPicker(t *testing.T) {
 		t.Fatal("<leader>ps should open the sessions picker")
 	}
 	h.press("auth", "<CR>")
-	if h.a.cur.Buf.Thread != "auth-refactor" {
-		t.Fatalf("<CR> in the sessions picker showed %q", h.a.cur.Buf.Thread)
+	if h.a.cur.Buf.Session != "auth-refactor" {
+		t.Fatalf("<CR> in the sessions picker showed %q", h.a.cur.Buf.Session)
 	}
 
 	// A resolved session is not in the pickers; :reopen <Tab> offers it.
@@ -1289,7 +1289,7 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 		t.Fatal("<Esc> in Normal keeps the artifact")
 	}
 	h.press("<C-o>")
-	if coord.Buf.Thread != model.Coordinator || coord.Cur != chatRow {
+	if coord.Buf.Session != model.Coordinator || coord.Cur != chatRow {
 		t.Fatalf("<C-o> should go back to the chat, on its line: %q row %d, want %d", coord.Buf.Name, coord.Cur, chatRow)
 	}
 	h.press("<C-^>")
@@ -1299,7 +1299,7 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	h.press("V")
 	// A fast <Esc><C-o> reaches the app as one Alt+<C-o>.
 	h.a.handle(tcell.NewEventKey(tcell.KeyCtrlO, 0, tcell.ModAlt))
-	if h.a.mode != modeNormal || coord.Buf.Thread != model.Coordinator {
+	if h.a.mode != modeNormal || coord.Buf.Session != model.Coordinator {
 		t.Fatalf("<Esc><C-o> should leave Visual and go back: mode %v, %q", h.a.mode, coord.Buf.Name)
 	}
 	h.press("<Space>", "p", "a", "<CR>")
@@ -2772,7 +2772,7 @@ func TestHelpOpensAtTheTop(t *testing.T) {
 	h.press(":help", "<CR>")
 	h.a.draw()
 	h.see("neoharness  keys")
-	if h.a.cur == coord || coord.Buf.Thread != model.Coordinator {
+	if h.a.cur == coord || coord.Buf.Session != model.Coordinator {
 		t.Fatal(":help should open in a split, not over the coordinator")
 	}
 	h.press(":help", "<CR>")

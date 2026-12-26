@@ -112,7 +112,7 @@ func (a *App) key(ev *tcell.EventKey) {
 	// leaves Insert, as the person would not think of a second. The key
 	// that brings the person back opens it and does not close it.
 	if !back && a.recordInto == 0 && a.cur.recapShown && (idle() && (k == "q" || k == "<Esc>") || a.mode == modeInsert && k == "<Esc>") {
-		a.closeRecap(a.cur.Buf.Thread)
+		a.closeRecap(a.cur.Buf.Session)
 		if a.mode != modeInsert {
 			return
 		}
@@ -989,7 +989,7 @@ func (a *App) interrupt() {
 	}
 	switch a.cur.Buf.Kind {
 	case KindChat:
-		a.stopTurn(a.cur.Buf.Thread)
+		a.stopTurn(a.cur.Buf.Session)
 	case KindSessions:
 		a.stopTurn(a.line(a.cur).Item)
 	}
@@ -1098,7 +1098,7 @@ func (a *App) cycleSession(d int) {
 	i := 0
 	if a.cur.Buf.Kind == KindChat {
 		for j, n := range names {
-			if n == a.cur.Buf.Thread {
+			if n == a.cur.Buf.Session {
 				i = j
 			}
 		}
@@ -1151,7 +1151,7 @@ func (a *App) enter() {
 			return
 		}
 		if strings.HasPrefix(l.Item, queuedRow) {
-			if err := a.c.SendNow(a.cur.Buf.Workspace, a.cur.Buf.Thread, ""); err != nil {
+			if err := a.c.SendNow(a.cur.Buf.Workspace, a.cur.Buf.Session, ""); err != nil {
 				a.notify(err.Error(), a.th.Alert)
 			}
 			return
@@ -1195,7 +1195,7 @@ func (a *App) insert(k rune) {
 		a.notify("this buffer is read-only; i writes in a session or the coordinator", a.th.Fg3)
 		return
 	}
-	if v := a.sessions[a.cur.Buf.Thread]; v.State == model.StateResolved {
+	if v := a.sessions[a.cur.Buf.Session]; v.State == model.StateResolved {
 		a.notify(v.Name+" is resolved · :reopen to write to it", a.th.Fg3)
 		return
 	}
@@ -1316,7 +1316,7 @@ func (a *App) send() {
 	if text == "" && len(images) == 0 {
 		return
 	}
-	if err := a.c.Send(b.Workspace, b.Thread, text, images...); err != nil {
+	if err := a.c.Send(b.Workspace, b.Session, text, images...); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
@@ -1327,7 +1327,7 @@ func (a *App) send() {
 		}
 	}
 	p.Text, p.Cur, p.ed, p.Images = nil, 0, nil, nil
-	a.closeRecap(b.Thread)
+	a.closeRecap(b.Session)
 	if a.cur.inPrompt {
 		a.cur.Cur, a.cur.Col = 0, width(" › ")
 	}
@@ -1341,8 +1341,8 @@ func (a *App) send() {
 func (a *App) answer(d model.Decision, msg string) {
 	name := ""
 	for _, w := range append([]*Window{a.cur}, a.root.windows()...) {
-		if v := a.sessions[w.Buf.Thread]; w.Buf.Kind == KindChat && v.Permission != nil {
-			name = w.Buf.Thread
+		if v := a.sessions[w.Buf.Session]; w.Buf.Kind == KindChat && v.Permission != nil {
+			name = w.Buf.Session
 			break
 		}
 	}

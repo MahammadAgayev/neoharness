@@ -12,7 +12,7 @@ import (
 // diff when it changed a file, else its output.
 func (a *App) openTool(id string) {
 	chat := a.cur.Buf
-	r, err := a.c.Tool(chat.Workspace, chat.Thread, id)
+	r, err := a.c.Tool(chat.Workspace, chat.Session, id)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
@@ -22,7 +22,7 @@ func (a *App) openTool(id string) {
 	if bl != nil {
 		title = shortTool(bl.tools[k].tool) + " " + shortTools(bl.tools[k].detail)
 	}
-	b := a.toolBuf("neoharness://tool/"+chat.Thread+"/"+id, chat, title)
+	b := a.toolBuf("neoharness://tool/"+chat.Session+"/"+id, chat, title)
 	if len(r.Hunks) > 0 {
 		b.SetLines(nil)
 		a.addDiff(b, r)
@@ -71,7 +71,7 @@ func (a *App) showTurnDiff() {
 	}
 	var results []model.ToolResult
 	for _, id := range ids {
-		r, err := a.c.Tool(chat.Workspace, chat.Thread, id)
+		r, err := a.c.Tool(chat.Workspace, chat.Session, id)
 		if err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
@@ -91,7 +91,7 @@ func (a *App) showTurnDiff() {
 	slices.SortStableFunc(results, func(x, y model.ToolResult) int {
 		return slices.Index(files, x.File) - slices.Index(files, y.File)
 	})
-	b := a.toolBuf("neoharness://diff/"+chat.Thread, chat, chat.Thread+" diff")
+	b := a.toolBuf("neoharness://diff/"+chat.Session, chat, chat.Session+" diff")
 	b.SetLines(nil)
 	for _, r := range results {
 		a.addDiff(b, r)
@@ -105,7 +105,7 @@ func (a *App) toolBuf(name string, chat *Buffer, title string) *Buffer {
 		b = newBuffer(name, KindTool)
 		a.bufs[name] = b
 	}
-	b.Workspace, b.Thread, b.Title, b.changes = chat.Workspace, chat.Thread, title, nil
+	b.Workspace, b.Session, b.Title, b.changes = chat.Workspace, chat.Session, title, nil
 	return b
 }
 

@@ -59,7 +59,7 @@ func TestCostShowsTheCostAndOpensASession(t *testing.T) {
 		}
 	}
 	h.press("<CR>")
-	if h.a.cur.Buf.Kind != KindChat || h.a.cur.Buf.Thread != "api-tests" {
+	if h.a.cur.Buf.Kind != KindChat || h.a.cur.Buf.Session != "api-tests" {
 		t.Fatalf("<CR> on a turn should open api-tests; got %q", h.a.cur.Buf.Name)
 	}
 

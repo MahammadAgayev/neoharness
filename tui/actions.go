@@ -91,7 +91,7 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 func (a *App) here() map[string]any {
 	c := map[string]any{"project": a.workspace}
 	if a.cur != nil && a.cur.Buf.Kind == KindChat {
-		c["session"] = a.cur.Buf.Thread
+		c["session"] = a.cur.Buf.Session
 	}
 	return c
 }

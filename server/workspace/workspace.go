@@ -76,9 +76,9 @@ type Rule struct {
 	Scope string `json:"scope,omitempty"`
 }
 
-// Thread is the persisted part of a thread. The visible state is derived from
+// Session is the persisted part of a thread. The visible state is derived from
 // these fields by the server, not stored, so it cannot drift from them.
-type Thread struct {
+type Session struct {
 	Name     string         `json:"name"`
 	Role     model.Role     `json:"role"`
 	Location model.Location `json:"location"`
@@ -401,7 +401,7 @@ func List() ([]Workspace, error) {
 }
 
 // Threads loads every thread of a workspace.
-func Sessions(workspace string) ([]*Thread, error) {
+func Sessions(workspace string) ([]*Session, error) {
 	entries, err := os.ReadDir(filepath.Join(Dir(workspace), "threads"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -409,12 +409,12 @@ func Sessions(workspace string) ([]*Thread, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []*Thread
+	var out []*Session
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
 		}
-		var t Thread
+		var t Session
 		if err := readJSON(sessionFile(workspace, e.Name()), &t); err != nil {
 			continue
 		}
@@ -426,7 +426,7 @@ func Sessions(workspace string) ([]*Thread, error) {
 
 // SaveThread writes a thread. 0600 because the file holds the thread's MCP
 // token.
-func SaveSession(workspace string, t *Thread) error {
+func SaveSession(workspace string, t *Session) error {
 	if err := os.MkdirAll(SessionDir(workspace, t.Name), 0o755); err != nil {
 		return err
 	}

@@ -55,7 +55,7 @@ func (f *fake) requests() []agent.Request {
 func newHub(t *testing.T, f *fake) *Server {
 	t.Helper()
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }, MCPPort: 4242})
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,7 +560,7 @@ func TestRestartReportsTheLostTurn(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	factory := func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }
+	factory := func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
 	h, err := New(Config{Factory: factory})
 	if err != nil {
 		t.Fatal(err)
@@ -601,7 +601,7 @@ func TestCloseDoesNotWaitForeverOnAStuckTurn(t *testing.T) {
 		return agent.Result{}
 	}}
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }})
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -647,7 +647,7 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	lists := 0
 	h, err := New(Config{
-		Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f },
+		Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f },
 		Files: func(ctx context.Context, l model.Location, query string) ([]string, bool, error) {
 			lists++
 			return []string{"main.go", "go.mod"}, false, nil
@@ -807,7 +807,7 @@ func TestStatusUsageAddsCostAndReadsBranch(t *testing.T) {
 	}
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	h, err := New(Config{
-		Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f },
+		Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f },
 		Branch:  func(context.Context, model.Location) (string, error) { return "main", nil },
 	})
 	if err != nil {
@@ -880,7 +880,7 @@ func TestClearStartsANewSession(t *testing.T) {
 func TestModelAndEffortLastAcrossTurns(t *testing.T) {
 	h := newHub(t, &fake{})
 	f := &fake{}
-	h.cfg.Factory = func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }
+	h.cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
 	pinned(t, h, "demo")
 	if err := h.Send("demo", model.User, model.Coordinator, "/effort huge"); err == nil {
 		t.Fatal("an unknown effort should fail")
@@ -905,7 +905,7 @@ func TestModelAndEffortLastAcrossTurns(t *testing.T) {
 func TestBareModelAndEffortSayTheChoiceInsteadOfGoingToTheAgent(t *testing.T) {
 	h := newHub(t, &fake{})
 	f := &fake{}
-	h.cfg.Factory = func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }
+	h.cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
 	pinned(t, h, "demo")
 	notes := func() []string {
 		evs, _ := h.Events("demo", model.Coordinator, 50)
@@ -937,7 +937,7 @@ func TestBareModelAndEffortSayTheChoiceInsteadOfGoingToTheAgent(t *testing.T) {
 func TestChoicesListTheAgentsModelsAndWhatTheSessionHas(t *testing.T) {
 	h := newHub(t, &fake{})
 	f := &fake{}
-	h.cfg.Factory = func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }
+	h.cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
 	pinned(t, h, "demo")
 	if err := h.Send("demo", model.User, model.Coordinator, "/model big"); err != nil {
 		t.Fatal(err)
@@ -1057,7 +1057,7 @@ func TestShellCommandRunsWithoutATurnAndReachesTheNextPrompt(t *testing.T) {
 	var ran []string
 	var mu sync.Mutex
 	h, err := New(Config{
-		Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f },
+		Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f },
 		MCPPort: 4242,
 		Shell: func(ctx context.Context, l model.Location, command string) (string, int, error) {
 			mu.Lock()
@@ -1433,7 +1433,7 @@ func TestALostConversationStartsANewOne(t *testing.T) {
 func TestConfigModelUnlessTheSessionChoseOne(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }, MCPPort: 4242,
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242,
 		Agents: map[string]Defaults{"big": {Model: "opus"}, "small": {Model: "haiku"}}, Coordinator: "big", Sessions: "small"})
 	if err != nil {
 		t.Fatal(err)
@@ -1471,7 +1471,7 @@ func TestSessionsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
 	f := &fake{}
 	h, err := New(Config{MCPPort: 4242, Coordinator: "big",
 		Agents: map[string]Defaults{"big": {Model: "opus"}, "small": {Model: "haiku"}},
-		Factory: func(name string, _ workspace.Workspace, _ workspace.Thread) agent.Agent {
+		Factory: func(name string, _ workspace.Workspace, _ workspace.Session) agent.Agent {
 			mu.Lock()
 			defer mu.Unlock()
 			names = append(names, name)
@@ -1542,7 +1542,7 @@ func TestContextWindowSettingCapsTheModelsWindow(t *testing.T) {
 		f := &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
 			return agent.Result{Text: "ok", Context: 1000, ContextWindow: tc.model}
 		}}
-		h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }, MCPPort: 4242,
+		h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242,
 			Agents: map[string]Defaults{"claude": {ContextWindow: tc.setting}}, Coordinator: "claude"})
 		if err != nil {
 			t.Fatal(err)
@@ -1594,7 +1594,7 @@ func TestCompletionsSearchAFolderWithManyFiles(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	var queries []string
 	h, err := New(Config{
-		Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return &fake{} },
+		Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return &fake{} },
 		Files: func(ctx context.Context, l model.Location, query string) ([]string, bool, error) {
 			queries = append(queries, query)
 			if query == "" {
@@ -1822,7 +1822,7 @@ func TestWakeMeStartsATurn(t *testing.T) {
 func TestAWakeUpOutlivesARestart(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
-	cfg := Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }}
+	cfg := Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }}
 	h, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -1871,7 +1871,7 @@ func TestAWakeUpComesAfterTheComputerSleeps(t *testing.T) {
 func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
-	cfg := Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }}
+	cfg := Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }}
 	h, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -2362,7 +2362,7 @@ func TestAutoCompactBeforeTheNextTurn(t *testing.T) {
 
 func TestTextwidthComesFromTheConfigAndSetlocal(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return &fake{} }, TextWidth: 100})
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return &fake{} }, TextWidth: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2399,7 +2399,7 @@ func TestARecapStaysWithTheSession(t *testing.T) {
 	if v.Recap != "Cache added; tests pass." || v.RecapAt.IsZero() {
 		t.Fatalf("recap = %q at %v", v.Recap, v.RecapAt)
 	}
-	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }, MCPPort: 4242})
+	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2491,7 +2491,7 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }, NoTodos: true})
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, NoTodos: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2583,7 +2583,7 @@ func TestNewsOutlivesARestart(t *testing.T) {
 	stateIs(t, h, "demo", "rec", model.StateIdle)
 	h.Close()
 	f2 := &fake{}
-	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f2 }})
+	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f2 }})
 	if err != nil {
 		t.Fatal(err)
 	}

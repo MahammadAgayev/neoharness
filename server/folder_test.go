@@ -162,13 +162,13 @@ func TestAnOldSSHSessionDoesNotRunHere(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Thread{Name: "far", Role: model.RoleSession, Location: model.Location{Host: "gpu1", Dir: t.TempDir()},
+	old := &workspace.Session{Name: "far", Role: model.RoleSession, Location: model.Location{Host: "gpu1", Dir: t.TempDir()},
 		Queue: []workspace.Message{{From: model.User, Text: "go"}}}
 	if err := workspace.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}
 	f := &fake{}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }})
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}

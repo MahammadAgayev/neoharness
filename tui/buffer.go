@@ -132,7 +132,7 @@ type Buffer struct {
 	Name      string
 	Kind      BufKind
 	Workspace string
-	Thread    string
+	Session   string
 	Artifact  string
 	// Title names a KindTool buffer; changes are the rows where its
 	// changes start, for ]c and [c.
@@ -188,7 +188,7 @@ func newBuffer(name string, kind BufKind) *Buffer {
 
 func newChat(workspace, thread string) *Buffer {
 	b := newBuffer(chatName(workspace, thread), KindChat)
-	b.Workspace, b.Thread = workspace, thread
+	b.Workspace, b.Session = workspace, thread
 	b.Prompt = &Prompt{}
 	return b
 }

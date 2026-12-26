@@ -43,7 +43,7 @@ func (w withToken) RoundTrip(r *http.Request) (*http.Response, error) {
 func setup(t *testing.T) (*server.Server, *httptest.Server) {
 	t.Helper()
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return idle{} }})
+	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return idle{} }})
 	if err != nil {
 		t.Fatal(err)
 	}

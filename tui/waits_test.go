@@ -45,27 +45,27 @@ func TestBracketQWalksTheWaitsListOldestFirst(t *testing.T) {
 	h.openDemo()
 	h.setWaits(demoWaits()...)
 	h.press("]q")
-	if h.a.cur.Buf.Thread != "api-tests" || !h.a.cur.Follow {
-		t.Fatalf("]q should open the oldest wait at its card, got %q", h.a.cur.Buf.Thread)
+	if h.a.cur.Buf.Session != "api-tests" || !h.a.cur.Follow {
+		t.Fatalf("]q should open the oldest wait at its card, got %q", h.a.cur.Buf.Session)
 	}
 	h.press("]q")
-	if h.a.cur.Buf.Thread != "auth-refactor" {
-		t.Fatalf("]q again should go to the next, got %q", h.a.cur.Buf.Thread)
+	if h.a.cur.Buf.Session != "auth-refactor" {
+		t.Fatalf("]q again should go to the next, got %q", h.a.cur.Buf.Session)
 	}
 	h.press("]q")
-	if h.a.cur.Buf.Thread != "auth-refactor" || !strings.Contains(h.a.notice, "no more waits") {
+	if h.a.cur.Buf.Session != "auth-refactor" || !strings.Contains(h.a.notice, "no more waits") {
 		t.Fatalf("past the last, ]q stays and says so: %q", h.a.notice)
 	}
 	h.press("[q")
-	if h.a.cur.Buf.Thread != "api-tests" {
+	if h.a.cur.Buf.Session != "api-tests" {
 		t.Fatal("[q should go back")
 	}
 	h.press(":cn", "<CR>")
-	if h.a.cur.Buf.Thread != "auth-refactor" {
+	if h.a.cur.Buf.Session != "auth-refactor" {
 		t.Fatal(":cn is ]q")
 	}
 	h.press(":cp", "<CR>")
-	if h.a.cur.Buf.Thread != "api-tests" {
+	if h.a.cur.Buf.Session != "api-tests" {
 		t.Fatal(":cp is [q")
 	}
 	h.setWaits()
@@ -102,8 +102,8 @@ func TestWaitsOpensTheListWhereEnterJumpsAndCtrlDDismisses(t *testing.T) {
 		t.Fatal("a failure is in alert")
 	}
 	h.press("<Tab>", "<CR>")
-	if h.a.cur.Buf.Thread != "auth-refactor" {
-		t.Fatalf("<CR> should jump to the wait on the row, got %q", h.a.cur.Buf.Thread)
+	if h.a.cur.Buf.Session != "auth-refactor" {
+		t.Fatalf("<CR> should jump to the wait on the row, got %q", h.a.cur.Buf.Session)
 	}
 	h.press(":waits", "<CR>", "<Tab>", "<Tab>", "<C-d>")
 	if !slices.Equal(h.srv.dismissed, []string{"demo/api-tests/failed"}) {

@@ -203,7 +203,7 @@ type configured struct {
 
 // agentFactory builds a thread's agent.
 func agentFactory(agents map[string]configured) server.AgentFactory {
-	return func(name string, _ workspace.Workspace, _ workspace.Thread) agent.Agent {
+	return func(name string, _ workspace.Workspace, _ workspace.Session) agent.Agent {
 		c := agents[name]
 		return c.provider.Agent(c.settings)
 	}

@@ -35,8 +35,8 @@ type SessionInput struct {
 // Coordinator is the system prompt for a project's coordinator.
 func Coordinator(in SessionInput) string { return fill(coordinatorMD, in) }
 
-// Thread is the system prompt for a thread.
-func Thread(in SessionInput) string {
+// Session is the system prompt for a thread.
+func Session(in SessionInput) string {
 	todos, from, task, board := "", "the person or from other sessions", "", "`workspace_status()`\n  shows your state."
 	if in.Todos {
 		todos = "\n\n" + strings.TrimSpace(todosMD)

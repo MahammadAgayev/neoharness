@@ -16,7 +16,7 @@ func (a *App) showTodo(thread string) {
 	if thread == "" {
 		thread = a.lastSession()
 		if a.cur.Buf.Kind == KindChat {
-			thread = a.cur.Buf.Thread
+			thread = a.cur.Buf.Session
 		}
 	}
 	v, ok := a.sessions[thread]
@@ -28,7 +28,7 @@ func (a *App) showTodo(thread string) {
 	b, ok := a.bufs[name]
 	if !ok {
 		b = newBuffer(name, KindTodo)
-		b.Workspace, b.Thread = a.workspace, thread
+		b.Workspace, b.Session = a.workspace, thread
 		a.bufs[name] = b
 	}
 	b.SetLines(a.todoLines(v.Todos))

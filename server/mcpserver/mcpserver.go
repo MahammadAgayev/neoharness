@@ -106,7 +106,7 @@ type permissionIn struct {
 
 func newServer(h *server.Server, id server.Identity) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "neoharness", Version: "1"}, nil)
-	p, me := id.Workspace, id.Thread
+	p, me := id.Workspace, id.Session
 
 	mcp.AddTool(s, &mcp.Tool{Name: "whoami", Description: "Your name, role, workspace and location."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, any, error) {

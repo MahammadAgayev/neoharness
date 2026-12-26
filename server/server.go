@@ -46,7 +46,7 @@ const (
 
 // AgentFactory builds the agent that runs a thread's turns. name is the
 // agent the thread's role runs in its workspace.
-type AgentFactory func(name string, p workspace.Workspace, t workspace.Thread) agent.Agent
+type AgentFactory func(name string, p workspace.Workspace, t workspace.Session) agent.Agent
 
 // FileLister lists the files in a location, relative to its folder: all of
 // them, or with a query only those whose path holds it. many says there are
@@ -152,7 +152,7 @@ type space struct {
 }
 
 type thread struct {
-	t       *workspace.Thread
+	t       *workspace.Session
 	busy    bool
 	started bool // the current turn produced output, so its session exists
 	cancel  context.CancelFunc
@@ -212,7 +212,7 @@ type ident struct {
 // Identity is who an MCP token belongs to.
 type Identity struct {
 	Workspace string
-	Thread    string
+	Session   string
 	Role      model.Role
 }
 
@@ -395,7 +395,7 @@ func (h *Server) SetLocal(name, option, value string) error {
 	ws.p = p
 	if th, ok := ws.sessions[model.Coordinator]; ok {
 		co := h.agentOf(ws, th.t)
-		sessions := h.agentOf(ws, &workspace.Thread{Role: model.RoleSession})
+		sessions := h.agentOf(ws, &workspace.Session{Role: model.RoleSession})
 		text := fmt.Sprintf("%s %s from the next turn.", who, co)
 		if option == "sessions" {
 			text = fmt.Sprintf("%s %s from their next turn.", who, sessions)
@@ -597,7 +597,7 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 
 func (h *Server) addSession(ws *space, name string, role model.Role, l model.Location) (*thread, error) {
 	now := time.Now().UTC()
-	t := &workspace.Thread{
+	t := &workspace.Session{
 		Name:         name,
 		Role:         role,
 		Location:     l,
@@ -1218,7 +1218,7 @@ func (h *Server) MergeArtifact(workspaceName, name, text, baseText string, base 
 
 // editNotes tells a thread what the person changed in the artifacts it
 // wrote, one note each, and forgets the edits. Callers hold h.mu.
-func (h *Server) editNotes(ws *space, t *workspace.Thread) []string {
+func (h *Server) editNotes(ws *space, t *workspace.Session) []string {
 	var notes []string
 	for _, name := range slices.Sorted(maps.Keys(t.Edits)) {
 		a, text, err := workspace.Artifact(ws.p.Name, name)
@@ -1398,7 +1398,7 @@ func (h *Server) Identify(token string) (Identity, bool) {
 	}
 	ws := h.workspaces[id.workspace]
 	th := ws.sessions[id.thread]
-	return Identity{Workspace: id.workspace, Thread: id.thread, Role: th.t.Role}, true
+	return Identity{Workspace: id.workspace, Session: id.thread, Role: th.t.Role}, true
 }
 
 // Whoami describes a thread to itself.
@@ -1962,7 +1962,7 @@ func (h *Server) readBranch(ws *space, th *thread) {
 // agentOf names the agent of the thread's role: the workspace's choice, then
 // the config's. Threads that have none of their own run the coordinator's.
 // A name that is no longer in the config does not count.
-func (h *Server) agentOf(ws *space, t *workspace.Thread) string {
+func (h *Server) agentOf(ws *space, t *workspace.Session) string {
 	names := []string{ws.p.Coordinator, h.cfg.Coordinator}
 	if t.Role != model.RoleCoordinator {
 		names = []string{ws.p.Sessions, h.cfg.Sessions, ws.p.Coordinator, h.cfg.Coordinator}
@@ -2031,7 +2031,7 @@ func (h *Server) sayChoice(ws *space, th *thread, cmd string) {
 	}()
 }
 
-func (h *Server) defaults(ws *space, t *workspace.Thread) Defaults {
+func (h *Server) defaults(ws *space, t *workspace.Session) Defaults {
 	return h.cfg.Agents[h.agentOf(ws, t)]
 }
 
@@ -2041,7 +2041,7 @@ func (h *Server) systemPrompt(ws *space, th *thread) string {
 	if th.t.Role == model.RoleCoordinator {
 		return prompts.Coordinator(in)
 	}
-	return prompts.Thread(in)
+	return prompts.Session(in)
 }
 
 // compose turns a batch of queued messages into one prompt. Messages from
@@ -2320,8 +2320,8 @@ func (h *Server) summary(ws *space) model.WorkspaceView {
 		CreatedAt:        ws.p.CreatedAt,
 		Counts:           map[model.State]int{},
 		Activity:         make([]int, 24),
-		CoordinatorAgent: h.agentOf(ws, &workspace.Thread{Role: model.RoleCoordinator}),
-		SessionsAgent:    h.agentOf(ws, &workspace.Thread{Role: model.RoleSession}),
+		CoordinatorAgent: h.agentOf(ws, &workspace.Session{Role: model.RoleCoordinator}),
+		SessionsAgent:    h.agentOf(ws, &workspace.Session{Role: model.RoleSession}),
 		AgentNames:       slices.Sorted(maps.Keys(h.cfg.Agents)),
 		ReopenCompact:    h.reopenMode(ws),
 		AutoCompact:      h.autoCompact(ws),

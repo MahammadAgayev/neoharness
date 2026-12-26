@@ -73,7 +73,7 @@ func (a *App) jumpWait(i int) {
 	w := a.waits[i]
 	a.waitAt = waitKey(w)
 	a.goSession(w.Workspace, w.Session)
-	if a.cur.Buf.Kind != KindChat || a.cur.Buf.Thread != w.Session {
+	if a.cur.Buf.Kind != KindChat || a.cur.Buf.Session != w.Session {
 		return
 	}
 	a.leavePrompt(a.cur)

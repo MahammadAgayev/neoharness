@@ -57,7 +57,7 @@ func openDemo(t *testing.T, c *serverapi.Client) string {
 func TestClientServerRoundTrip(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("NEOHARNESS_HOME", home)
-	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return echo{} }})
+	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return echo{} }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 func TestStopRequest(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("NEOHARNESS_HOME", home)
-	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return echo{} }})
+	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return echo{} }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestStopRequest(t *testing.T) {
 func TestWaitsOverTheAPI(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("NEOHARNESS_HOME", home)
-	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return echo{} }})
+	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return echo{} }})
 	if err != nil {
 		t.Fatal(err)
 	}

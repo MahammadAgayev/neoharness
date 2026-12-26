@@ -32,7 +32,7 @@ func TestCreateListSessionsEvents(t *testing.T) {
 		t.Fatalf("List = %+v, %v", ps, err)
 	}
 
-	th := &Thread{Name: "api-tests", Role: model.RoleSession, Token: "secret", CreatedAt: time.Now()}
+	th := &Session{Name: "api-tests", Role: model.RoleSession, Token: "secret", CreatedAt: time.Now()}
 	if err := SaveSession("demo", th); err != nil {
 		t.Fatal(err)
 	}

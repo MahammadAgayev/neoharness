@@ -283,7 +283,7 @@ func (a *App) exec(line string) {
 			return n
 		}
 		if a.cur.Buf.Kind == KindChat {
-			return a.cur.Buf.Thread
+			return a.cur.Buf.Session
 		}
 		if a.cur.Buf.Kind == KindSessions {
 			return a.line(a.cur).Item

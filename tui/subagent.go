@@ -31,7 +31,7 @@ func (a *App) openSubagent(id string) {
 	if _, ok := chat.subagent(id); !ok {
 		return
 	}
-	b := a.toolBuf(subagentName(chat.Thread, id), chat, "")
+	b := a.toolBuf(subagentName(chat.Session, id), chat, "")
 	a.fillSubagent(b, chat, id)
 	a.showBuf(a.cur, b)
 }
@@ -49,7 +49,7 @@ func (a *App) fillSubagent(b, chat *Buffer, id string) {
 	b.Title = s.Name + "  " + subagentState(s, chat.subAlive())
 	b.blocks = nil
 	if s.Prompt != "" {
-		b.push(&block{kind: bMessage, from: chat.Thread, text: s.Prompt, foldable: true})
+		b.push(&block{kind: bMessage, from: chat.Session, text: s.Prompt, foldable: true})
 	}
 	last := ""
 	for _, e := range chat.children[id] {

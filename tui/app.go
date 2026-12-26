@@ -722,7 +722,7 @@ func (a *App) onView(v model.SessionView) {
 }
 
 func (a *App) focusedOn(thread string) bool {
-	return a.cur != nil && a.cur.Buf.Kind == KindChat && a.cur.Buf.Thread == thread
+	return a.cur != nil && a.cur.Buf.Kind == KindChat && a.cur.Buf.Session == thread
 }
 
 // chat returns the chat buffer of a thread in the open workspace, creating it.
@@ -788,7 +788,7 @@ func (a *App) lastBuf() *Buffer {
 
 func (a *App) windowOf(thread string) *Window {
 	for _, w := range a.root.windows() {
-		if w.Buf.Kind == KindChat && w.Buf.Thread == thread {
+		if w.Buf.Kind == KindChat && w.Buf.Session == thread {
 			return w
 		}
 	}
@@ -1176,7 +1176,7 @@ func (a *App) renderSessions() {
 	if a.root != nil {
 		for _, w := range a.root.windows() {
 			if w.Buf.Kind == KindChat {
-				shown[w.Buf.Thread] = true
+				shown[w.Buf.Session] = true
 			}
 		}
 	}
@@ -1425,14 +1425,14 @@ func (a *App) recapKey(thread string) string { return a.workspace + "/" + thread
 // openRecap shows the recap card of the chat in the window, as :recap asks.
 func (a *App) openRecap() {
 	b := a.cur.Buf
-	v, ok := a.sessions[b.Thread]
+	v, ok := a.sessions[b.Session]
 	switch {
 	case b.Kind != KindChat || !ok || v.Recap == "":
 		a.notify("no recap yet", a.th.Fg3)
 	case v.State == model.StateRunning:
 		a.notify("no recap while a turn runs", a.th.Fg3)
 	default:
-		a.recapOpen[a.recapKey(b.Thread)] = true
+		a.recapOpen[a.recapKey(b.Session)] = true
 	}
 }
 

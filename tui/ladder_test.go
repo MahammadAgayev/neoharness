@@ -256,11 +256,11 @@ func TestOpeningFromTheBoardTakesItsPlaceBesideTheCoordinator(t *testing.T) {
 			want = "fresh"
 		}
 		wins := h.a.root.windows()
-		if len(wins) != 2 || wins[0].Buf.Thread != model.Coordinator || wins[1] != h.a.cur {
+		if len(wins) != 2 || wins[0].Buf.Session != model.Coordinator || wins[1] != h.a.cur {
 			t.Fatalf("%q from the board should keep the coordinator beside it:\n%s", keys, h.screen())
 		}
-		if h.a.cur.Buf.Kind != KindChat || h.a.cur.Buf.Thread != want {
-			t.Fatalf("%q should open %s in the board's place, got %q", keys, want, h.a.cur.Buf.Thread)
+		if h.a.cur.Buf.Kind != KindChat || h.a.cur.Buf.Session != want {
+			t.Fatalf("%q should open %s in the board's place, got %q", keys, want, h.a.cur.Buf.Session)
 		}
 	}
 }
@@ -291,7 +291,7 @@ func TestEnterFromTheBoardOpensTheSessionInItsPlaceAndCtrlOBringsItBack(t *testi
 	pane := h.a.cur
 	h.press("<CR>")
 	wins := h.a.root.windows()
-	if len(wins) != 2 || wins[0] != coord || coord.Buf.Thread != model.Coordinator || wins[1] != pane || h.a.cur != pane || pane.Buf.Thread != "auth-refactor" {
+	if len(wins) != 2 || wins[0] != coord || coord.Buf.Session != model.Coordinator || wins[1] != pane || h.a.cur != pane || pane.Buf.Session != "auth-refactor" {
 		t.Fatalf("<CR> should open the session in the list's place, beside the coordinator; got %d windows:\n%s", len(wins), h.screen())
 	}
 	if d := coord.rect.W - pane.rect.W; d < -2 || d > 2 {
@@ -302,11 +302,11 @@ func TestEnterFromTheBoardOpensTheSessionInItsPlaceAndCtrlOBringsItBack(t *testi
 		t.Fatalf("<C-o> should bring the list back; got %q", pane.Buf.Name)
 	}
 	h.press("G", "<CR>")
-	if len(h.a.root.windows()) != 2 || pane.Buf.Thread != "api-tests" || coord.Buf.Thread != model.Coordinator {
+	if len(h.a.root.windows()) != 2 || pane.Buf.Session != "api-tests" || coord.Buf.Session != model.Coordinator {
 		t.Fatalf("a second <CR> should open in the same place; got %d windows", len(h.a.root.windows()))
 	}
 	h.press("<C-o>", ":b auth-refactor", "<CR>")
-	if len(h.a.root.windows()) != 2 || h.a.cur != pane || pane.Buf.Thread != "auth-refactor" {
+	if len(h.a.root.windows()) != 2 || h.a.cur != pane || pane.Buf.Session != "auth-refactor" {
 		t.Fatalf(":b from the list should follow <CR>; got %d windows", len(h.a.root.windows()))
 	}
 }

@@ -330,7 +330,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 
 // recapText is the recap a chat's dock shows; "" when it does not show.
 func (a *App) recapText(w *Window) string {
-	v, ok := a.sessions[w.Buf.Thread]
+	v, ok := a.sessions[w.Buf.Session]
 	if w.Buf.Kind != KindChat || !ok || !a.recapOpen[a.recapKey(v.Name)] || v.State == model.StateRunning {
 		return ""
 	}
@@ -490,7 +490,7 @@ func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
 	rows := a.promptRows(w)
 	if len(p.Text) == 0 {
 		// An empty prompt says who you write to.
-		rows[0].Spans = []Span{{"write to " + w.Buf.Thread, a.th.Fg3}}
+		rows[0].Spans = []Span{{"write to " + w.Buf.Session, a.th.Fg3}}
 	}
 	// The cursor's row: where you type, or the Normal cursor in the prompt.
 	row, col := -1, 0
@@ -583,7 +583,7 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	if b.Kind != KindChat {
 		return
 	}
-	v := a.sessions[b.Thread]
+	v := a.sessions[b.Session]
 	glyphSt := th.state(v.State)
 	// What needs the person keeps its color in every pane.
 	if !focused && v.State != model.StateWaiting && v.State != model.StateFailed {
@@ -660,7 +660,7 @@ func shortModel(m string) string {
 func bufTitle(b *Buffer) string {
 	switch b.Kind {
 	case KindChat:
-		return b.Thread
+		return b.Session
 	case KindSessions:
 		return "sessions"
 	case KindAllSessions:
@@ -677,7 +677,7 @@ func bufTitle(b *Buffer) string {
 	case KindArtifact:
 		return b.Artifact
 	case KindTodo:
-		return b.Thread + " todo"
+		return b.Session + " todo"
 	case KindTool:
 		return b.Title
 	case KindGit:
@@ -690,7 +690,7 @@ func bufTitle(b *Buffer) string {
 // card is the box a waiting chat shows above its prompt: its title and
 // rows, and its width. No title, no card.
 func (a *App) card(w *Window) (title string, body [][]Span, bw int) {
-	v, ok := a.sessions[w.Buf.Thread]
+	v, ok := a.sessions[w.Buf.Session]
 	if w.Buf.Kind != KindChat || !ok {
 		return
 	}

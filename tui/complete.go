@@ -21,7 +21,7 @@ type menu struct {
 func (a *App) fetchCompletions(b *Buffer, query string) {
 	a.compBusy[b.Name] = true
 	go func() {
-		c, err := a.c.Completions(b.Workspace, b.Thread, query)
+		c, err := a.c.Completions(b.Workspace, b.Session, query)
 		_ = a.s.PostEvent(evComplete{b.Name, c, err == nil})
 	}()
 }

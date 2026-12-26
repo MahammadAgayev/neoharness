@@ -95,7 +95,7 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 		}
 		return agent.Result{Text: "ok"}
 	}}
-	cfg := Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }}
+	cfg := Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }}
 	h, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)

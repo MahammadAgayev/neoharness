@@ -14,8 +14,8 @@ func TestTodoShowsTheSessionsTodoListAndFollowsIt(t *testing.T) {
 	h.press(":b auth-refactor", "<CR>")
 	chat := h.a.cur.Buf
 	h.press(":todo", "<CR>")
-	if b := h.a.cur.Buf; b.Kind != KindTodo || b.Thread != "auth-refactor" {
-		t.Fatalf("buffer %v %q", b.Kind, b.Thread)
+	if b := h.a.cur.Buf; b.Kind != KindTodo || b.Session != "auth-refactor" {
+		t.Fatalf("buffer %v %q", b.Kind, b.Session)
 	}
 	h.see("no todo list yet")
 
@@ -47,12 +47,12 @@ func TestTodoOutsideASessionNamesTheCoordinator(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":todo", "<CR>")
-	if b := h.a.cur.Buf; b.Kind != KindTodo || b.Thread != model.Coordinator {
-		t.Fatalf("buffer %v %q", b.Kind, b.Thread)
+	if b := h.a.cur.Buf; b.Kind != KindTodo || b.Session != model.Coordinator {
+		t.Fatalf("buffer %v %q", b.Kind, b.Session)
 	}
 	h.press(":todo api-tests", "<CR>")
-	if b := h.a.cur.Buf; b.Thread != "api-tests" {
-		t.Fatalf(":todo with a name shows that session's list, not %q", b.Thread)
+	if b := h.a.cur.Buf; b.Session != "api-tests" {
+		t.Fatalf(":todo with a name shows that session's list, not %q", b.Session)
 	}
 	h.press(":todo nobody", "<CR>")
 	if !strings.Contains(h.screen(), "no session nobody") {

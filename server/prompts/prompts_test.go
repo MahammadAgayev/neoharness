@@ -8,7 +8,7 @@ import (
 
 func TestSessionPromptsFillEveryPlaceholder(t *testing.T) {
 	in := SessionInput{Workspace: "demo", Name: "api-tests", Location: "/src/proj"}
-	for name, got := range map[string]string{"coordinator": Coordinator(in), "session": Thread(in)} {
+	for name, got := range map[string]string{"coordinator": Coordinator(in), "session": Session(in)} {
 		if strings.Contains(got, "{{") {
 			t.Errorf("%s prompt has an unfilled placeholder", name)
 		}
@@ -16,29 +16,29 @@ func TestSessionPromptsFillEveryPlaceholder(t *testing.T) {
 			t.Errorf("%s prompt is missing the workspace or location", name)
 		}
 	}
-	if !strings.Contains(Thread(in), `"api-tests"`) {
+	if !strings.Contains(Session(in), `"api-tests"`) {
 		t.Error("session prompt must name the session")
 	}
 }
 
 func TestSessionPromptAsksForATaskListOnlyWhenTodosAreOn(t *testing.T) {
 	in := SessionInput{Workspace: "demo", Name: "api", Location: "/src"}
-	if strings.Contains(Thread(in), "task list") {
+	if strings.Contains(Session(in), "task list") {
 		t.Error("todos off: the prompt does not ask for a task list")
 	}
 	in.Todos = true
-	if !strings.Contains(Thread(in), "task list") {
+	if !strings.Contains(Session(in), "task list") {
 		t.Error("todos on: the prompt asks for a task list")
 	}
 }
 
 func TestSessionPromptNamesACoordinatorOnlyWhenThereIsOne(t *testing.T) {
 	in := SessionInput{Workspace: "demo", Name: "api", Location: "/src"}
-	if got := Thread(in); strings.Contains(got, "coordinator") {
+	if got := Session(in); strings.Contains(got, "coordinator") {
 		t.Errorf("no coordinator: %q", got)
 	}
 	in.Coordinator = true
-	if got := Thread(in); !strings.Contains(got, "cannot message the coordinator") {
+	if got := Session(in); !strings.Contains(got, "cannot message the coordinator") {
 		t.Errorf("with a coordinator: %q", got)
 	}
 }
