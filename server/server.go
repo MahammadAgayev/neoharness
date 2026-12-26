@@ -746,7 +746,7 @@ func (h *Server) send(workspaceName, from, to, text string, images [][]byte) (*s
 		return nil, fmt.Errorf("%s ran on %s over ssh; neoharness runs sessions on this machine only, so open a new one", to, host)
 	}
 	if to == model.Coordinator && from != model.User {
-		return nil, errors.New("sessions do not message the coordinator: its board shows your state and your recap; ask the person with ask")
+		return nil, errors.New("sessions do not message the coordinator: its board shows your state and your recap; ask the person in your reply")
 	}
 	switch {
 	case th.t.Resolved && from == model.User:

@@ -340,23 +340,34 @@ func TestArtifactListShowsThePersonsEdit(t *testing.T) {
 
 // TestTheCoordinatorPromptNamesItsTools: the prompt lists every tool the
 // coordinator has, and no other.
-func TestTheCoordinatorPromptNamesItsTools(t *testing.T) {
-	_, srv := setup(t)
-	var want []string
-	for _, n := range toolNames(t, connect(t, srv, token(t, model.Coordinator))) {
-		if n != "permission_prompt" {
-			want = append(want, n)
-		}
+// TestEachPromptNamesItsTools: the coordinator's and a session's prompts name
+// exactly the tools each gets, so neither hears of a tool it lacks or lacks
+// word of one it has.
+func TestEachPromptNamesItsTools(t *testing.T) {
+	h, srv := setup(t)
+	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
+		t.Fatal(err)
 	}
-	slices.Sort(want)
 	named := regexp.MustCompile("`([a-z_]+)\\(")
-	var got []string
-	for _, m := range named.FindAllStringSubmatch(prompts.Coordinator(prompts.SessionInput{}), -1) {
-		got = append(got, m[1])
-	}
-	slices.Sort(got)
-	if got = slices.Compact(got); !slices.Equal(got, want) {
-		t.Errorf("the prompt names %v, the coordinator has %v", got, want)
+	for name, prompt := range map[string]string{
+		model.Coordinator: prompts.Coordinator(prompts.SessionInput{}),
+		"api":             prompts.Session(prompts.SessionInput{Coordinator: true}),
+	} {
+		var want []string
+		for _, n := range toolNames(t, connect(t, srv, token(t, name))) {
+			if n != "permission_prompt" {
+				want = append(want, n)
+			}
+		}
+		slices.Sort(want)
+		var got []string
+		for _, m := range named.FindAllStringSubmatch(prompt, -1) {
+			got = append(got, m[1])
+		}
+		slices.Sort(got)
+		if got = slices.Compact(got); !slices.Equal(got, want) {
+			t.Errorf("%s: the prompt names %v, the tools are %v", name, got, want)
+		}
 	}
 }
 
