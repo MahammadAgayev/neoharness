@@ -598,14 +598,14 @@ func (h *Server) OpenThread(workspaceName, by, name, brief string) error {
 func (h *Server) addThread(ws *space, name string, role model.Role, l model.Location) (*thread, error) {
 	now := time.Now().UTC()
 	t := &workspace.Thread{
-		Name:      name,
-		Role:      role,
-		Location:  l,
-		SessionID: workspace.NewID(),
-		Token:     workspace.NewToken(),
-		Queue:     []workspace.Message{},
-		Since:     now,
-		CreatedAt: now,
+		Name:         name,
+		Role:         role,
+		Location:     l,
+		Conversation: workspace.NewID(),
+		Token:        workspace.NewToken(),
+		Queue:        []workspace.Message{},
+		Since:        now,
+		CreatedAt:    now,
 	}
 	if err := workspace.SaveThread(ws.p.Name, t); err != nil {
 		return nil, err
@@ -900,7 +900,7 @@ func (h *Server) clear(ws *space, th *thread) error {
 		return errors.New("a turn is running; /clear when it ends")
 	}
 	t := th.t
-	t.SessionID, t.Started, t.Todos = workspace.NewID(), false, nil
+	t.Conversation, t.Started, t.Todos = workspace.NewID(), false, nil
 	t.Context, t.Summary = 0, ""
 	t.Queue = []workspace.Message{}
 	t.AgentTurns = 0
@@ -1602,7 +1602,7 @@ func (h *Server) kick(ws *space, th *thread) {
 		Model:        cmp.Or(t.ModelChoice, h.defaults(ws, t).Model),
 		Effort:       cmp.Or(t.Effort, h.defaults(ws, t).Effort),
 		SystemPrompt: h.systemPrompt(ws, th),
-		Conversation: t.SessionID,
+		Conversation: t.Conversation,
 		Resume:       t.Started,
 		Harness:      agent.Harness{URL: fmt.Sprintf("http://127.0.0.1:%d/mcp", h.cfg.MCPPort), Token: t.Token},
 		HarnessOnly:  t.Role == model.RoleCoordinator,
@@ -1640,7 +1640,7 @@ func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.R
 		t.Started = true
 	}
 	if res.Conversation != "" {
-		t.SessionID = res.Conversation
+		t.Conversation = res.Conversation
 	}
 	if len(res.Commands) > 0 {
 		t.Commands = res.Commands
@@ -1691,7 +1691,7 @@ func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.R
 		h.event(ws, th, model.Event{Kind: model.EventError, Text: failure})
 	case res.Lost:
 		// The agent never saw these messages.
-		t.SessionID, t.Started, t.Todos = workspace.NewID(), false, nil
+		t.Conversation, t.Started, t.Todos = workspace.NewID(), false, nil
 		t.Queue = append(batch, t.Queue...)
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: "The agent has no record of this conversation, so a new one starts."})
 	case res.ExitCode != 0:
@@ -1706,7 +1706,7 @@ func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.R
 			h.event(ws, th, model.Event{Kind: model.EventError, Text: "/compact got no summary; the conversation is unchanged"})
 		case compact:
 			t.Summary = strings.TrimSpace(res.Text)
-			t.SessionID, t.Started, t.Context, t.Todos = workspace.NewID(), false, 0, nil
+			t.Conversation, t.Started, t.Context, t.Todos = workspace.NewID(), false, 0, nil
 			th.autoTried = false
 			h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Compacted. The next message starts a new conversation from the summary above."})
 		default:
@@ -1757,7 +1757,7 @@ func (h *Server) follow(ws *space, th *thread) {
 		Model:        cmp.Or(t.ModelChoice, h.defaults(ws, t).Model),
 		Effort:       cmp.Or(t.Effort, h.defaults(ws, t).Effort),
 		SystemPrompt: h.systemPrompt(ws, th),
-		Conversation: t.SessionID,
+		Conversation: t.Conversation,
 		Resume:       t.Started,
 		Harness:      agent.Harness{URL: fmt.Sprintf("http://127.0.0.1:%d/mcp", h.cfg.MCPPort), Token: t.Token},
 		HarnessOnly:  t.Role == model.RoleCoordinator,

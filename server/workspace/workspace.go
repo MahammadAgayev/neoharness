@@ -82,10 +82,10 @@ type Thread struct {
 	Name     string         `json:"name"`
 	Role     model.Role     `json:"role"`
 	Location model.Location `json:"location"`
-	// SessionID is the Claude session this thread resumes. Started says
+	// Conversation is the agent conversation this thread resumes. Started says
 	// whether a turn has created it yet.
-	SessionID string `json:"sessionId"`
-	Started   bool   `json:"started"`
+	Conversation string `json:"sessionId"`
+	Started      bool   `json:"started"`
 	// Token identifies this thread to the MCP server.
 	Token string `json:"token"`
 
