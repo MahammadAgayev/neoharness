@@ -69,7 +69,11 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 	case "ui.discard":
 		return func() { a.gitStage(opDiscard) }, true
 	case "ui.toggle_diff":
-		return a.gitFold, true
+		return func() { a.gitFold(foldToggle) }, true
+	case "ui.open_diff":
+		return func() { a.gitFold(foldOpen) }, true
+	case "ui.close_diff":
+		return func() { a.gitFold(foldClose) }, true
 	case "ui.note":
 		return a.gitNote, true
 	case "ui.commit":

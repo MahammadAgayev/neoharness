@@ -22,16 +22,15 @@ const (
 var secNames = [...]string{"Unstaged", "Staged", "Untracked", "Files"}
 
 // gitView is the diff buffer: the project's work tree as git sees it,
-// every file's diff inline under its name, as fugitive's status with = open
-// on each file. It reads git again after each action and after each tool
+// as fugitive's status: a line per file, and = shows its diff inline. It reads git again after each action and after each tool
 // call of a session, so what the agents change shows as they change it.
 type gitView struct {
 	st  gitStatus
 	err string
 	// rows say what each line of the buffer is, by its index.
 	rows []gitRow
-	// folded are the files whose diff = closed, by section and path.
-	folded map[string]bool
+	// open are the files whose diff shows, by section and path.
+	open map[string]bool
 	// spec is the :diff argument it shows; empty for the work tree.
 	spec string
 	// loading says a source is read in the background, as gh is slow.
@@ -71,7 +70,7 @@ func (a *App) openGitDiff(spec string) {
 	b, ok := a.bufs[gitDiffName]
 	if !ok {
 		b = newBuffer(gitDiffName, KindGit)
-		b.git = &gitView{folded: map[string]bool{}}
+		b.git = &gitView{open: map[string]bool{}}
 		a.bufs[gitDiffName] = b
 	}
 	g := b.git
@@ -83,7 +82,7 @@ func (a *App) openGitDiff(spec string) {
 		a.cur.Follow = false
 	}
 	if spec != g.spec {
-		g.spec, g.folded, g.draft = spec, map[string]bool{}, nil
+		g.spec, g.open, g.draft = spec, map[string]bool{}, nil
 		a.cur.Cur, a.cur.Top = 0, 0
 	}
 	a.prefetchStack()
@@ -246,7 +245,7 @@ func (g *gitView) fileRows(sec, file int) int {
 func foldKey(sec int, path string) string { return strconv.Itoa(sec) + "\x00" + path }
 
 // renderGit lays the status out: the branch, then each section that has
-// files, each file with its diff unless folded.
+// files, each file with its diff if open.
 func (a *App) renderGit(b *Buffer) {
 	th, g := a.th, b.git
 	in := []Span{{" ", th.Fg}}
@@ -312,7 +311,7 @@ func (a *App) renderGit(b *Buffer) {
 				spans = append(spans, Span{"  conflict", th.Wait})
 			}
 			add(Line{Spans: spans, Item: f.Path, Src: firstLine(f)}, fr)
-			if g.folded[foldKey(sec, f.Path)] {
+			if !g.open[foldKey(sec, f.Path)] {
 				continue
 			}
 			gut := gutterWidth(f)
@@ -541,19 +540,41 @@ func (a *App) gitHere() (*gitView, gitRow, bool) {
 	return g, g.rows[a.cur.Cur], true
 }
 
-// gitFold is fugitive's =: show or hide a file's diff.
-func (a *App) gitFold() {
+// Fold ops are fugitive's = > and <: toggle, show or hide a file's diff.
+const (
+	foldToggle = iota
+	foldOpen
+	foldClose
+)
+
+// gitFold shows or hides the diff of the file under the cursor; on a
+// section's heading, of each file in it.
+func (a *App) gitFold(op int) {
 	g, r, ok := a.gitHere()
 	if !ok {
 		return
 	}
-	f := g.file(r)
-	if f == nil {
-		return
+	fs, at := g.section(r.sec), g.fileRow(r.sec, r.file)
+	if r.file >= 0 {
+		fs = fs[r.file : r.file+1]
+	} else {
+		at = a.cur.Cur
 	}
-	k := foldKey(r.sec, f.Path)
-	g.folded[k] = !g.folded[k]
-	at := g.fileRow(r.sec, r.file)
+	show := op == foldOpen
+	if op == foldToggle {
+		show = false
+		for _, f := range fs {
+			show = show || !g.open[foldKey(r.sec, f.Path)]
+		}
+	}
+	for _, f := range fs {
+		k := foldKey(r.sec, f.Path)
+		if show {
+			g.open[k] = true
+		} else {
+			delete(g.open, k)
+		}
+	}
 	a.renderGit(a.cur.Buf)
 	a.cur.Cur = at
 	a.clampCol(a.cur)

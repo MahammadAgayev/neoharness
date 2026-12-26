@@ -67,7 +67,7 @@ bind("<leader>r", "i")
 bind("<leader>e", "za")
 bind("<leader>T", "ui.todo") -- the todo list above the prompt
 
--- :diff, the work tree with its diffs inline. The keys are fugitive's,
+-- :diff, the work tree, a line per file; = shows its diff inline. The keys are fugitive's,
 -- and ft = "diff" keeps them to that buffer. s u - X take a file, a hunk
 -- or the lines of a Visual selection.
 bind("<leader>g", "ui.diff")
@@ -76,6 +76,8 @@ bind("u", "ui.unstage", { ft = "diff", mode = { "n", "x" } })
 bind("-", "ui.toggle_stage", { ft = "diff", mode = { "n", "x" } })
 bind("X", "ui.discard", { ft = "diff", mode = { "n", "x" } })
 bind("=", "ui.toggle_diff", { ft = "diff" })
+bind(">", "ui.open_diff", { ft = "diff" })
+bind("<", "ui.close_diff", { ft = "diff" })
 bind("ga", "ui.note", { ft = "diff", mode = { "n", "x" } }) -- a review note; :send gives them to a session
 bind("]p", "ui.stack_next", { ft = "diff" }) -- the next branch or pull request up the stack
 bind("[p", "ui.stack_prev", { ft = "diff" })

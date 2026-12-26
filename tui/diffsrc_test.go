@@ -35,6 +35,7 @@ func TestDiffACommitIsReadOnly(t *testing.T) {
 	dir := stackRepo(t)
 	h := startStack(t, dir, noGh)
 	h.press(":diff HEAD", "<CR>")
+	h.openDiffs()
 	h.see(" top")
 	h.see("1 file  +1  −1")
 	h.see("+top change")
@@ -55,6 +56,7 @@ func TestDiffARange(t *testing.T) {
 	dir := stackRepo(t)
 	h := startStack(t, dir, noGh)
 	h.press(":diff main..feat/top", "<CR>")
+	h.openDiffs()
 	h.see("main ← feat/top")
 	h.see("+base change")
 	h.see("+top change")
@@ -64,6 +66,7 @@ func TestDiffABranchOfTheStack(t *testing.T) {
 	dir := stackRepo(t)
 	h := startStack(t, dir, noGh)
 	h.press(":diff @", "<CR>")
+	h.openDiffs()
 	h.see("feat/base ← feat/top")
 	h.see("base guessed")
 	h.see("+top change")
@@ -73,6 +76,7 @@ func TestDiffABranchOfTheStack(t *testing.T) {
 	// [p goes down the stack, ]p up.
 	h.press("[p")
 	h.see("main ← feat/base")
+	h.openDiffs()
 	h.see("+base change")
 	h.press("]p")
 	h.see("feat/base ← feat/top")
@@ -93,6 +97,7 @@ func TestOpenAFileOfABranchNotCheckedOut(t *testing.T) {
 	dir := stackRepo(t)
 	h := startStack(t, dir, noGh)
 	h.press(":diff feat/base", "<CR>")
+	h.openDiffs()
 	h.cursorTo("+base change")
 	h.press("<CR>")
 	if h.a.cur.Buf.Kind != KindTool || h.a.cur.Buf.Title != "a.go @ "+short(gitOut(t, dir, "rev-parse", "feat/base")) {
@@ -161,6 +166,7 @@ func TestDiffAPullRequest(t *testing.T) {
 	h.a.gh = fakeGh(stackPRs(t, dir)...)
 	h.press(":diff #8", "<CR>")
 	h.settleGit()
+	h.openDiffs()
 	h.see("#8 add retry")
 	h.see("feat/base ← feat/top")
 	h.see("ci fail (lint)")
@@ -241,6 +247,7 @@ func TestOpenADirtyFileOfTheCheckoutReadOnly(t *testing.T) {
 	edit(t, dir, map[int]string{1: "a new first line"})
 	h := startStack(t, dir, noGh)
 	h.press(":diff @", "<CR>")
+	h.openDiffs()
 	h.cursorTo("+top change")
 	ran := ""
 	h.a.runTTY = func(_ string, c ...string) error { ran = strings.Join(c, " "); return nil }

@@ -98,6 +98,14 @@ func TestDiffShowsTheWorkTreeInline(t *testing.T) {
 	h.see("head main")
 	h.see("Unstaged (1)")
 	h.see("M a.go  +1  −1")
+	if strings.Contains(h.screen(), "@@") {
+		t.Fatalf("a diff shows before = opens it:\n%s", h.screen())
+	}
+	// > on a section's heading opens each file in it.
+	h.cursorTo("Unstaged (1)")
+	h.press(">")
+	h.cursorTo("Untracked (1)")
+	h.press(">")
 	h.see("@@ -1,6 +1,6 @@")
 	h.see("3 +line changed here")
 	h.see("Untracked (1)")
@@ -111,6 +119,26 @@ func TestDiffShowsTheWorkTreeInline(t *testing.T) {
 	}
 	h.press("=")
 	h.see("+line changed here")
+	// < closes it from a line of its diff, and the cursor goes to the file.
+	h.cursorTo("+line changed here")
+	h.press("<")
+	if strings.Contains(h.screen(), "line changed here") {
+		t.Fatalf("< did not close:\n%s", h.screen())
+	}
+	if l := h.a.line(h.a.cur); l.Item != "a.go" {
+		t.Fatalf("cursor on %+v", l)
+	}
+}
+
+// openDiffs opens each file's diff with >, as :diff starts with them closed.
+func (h *neoharness) openDiffs() {
+	h.t.Helper()
+	for i := 0; i < len(h.a.cur.Buf.git.rows); i++ {
+		if r := h.a.cur.Buf.git.rows[i]; r.file >= 0 && r.hunk < 0 {
+			h.a.cur.Cur = i
+			h.press(">")
+		}
+	}
 }
 
 func TestStageAndUnstageAFile(t *testing.T) {
@@ -142,6 +170,7 @@ func TestStageOneHunk(t *testing.T) {
 	dir := repo(t)
 	edit(t, dir, map[int]string{2: "top change", 28: "bottom change"})
 	h := startIn(t, dir)
+	h.openDiffs()
 	h.cursorTo("+bottom change")
 	h.press("s")
 	staged := gitOut(t, dir, "diff", "--cached")
@@ -160,6 +189,7 @@ func TestStageSelectedLines(t *testing.T) {
 	dir := repo(t)
 	edit(t, dir, map[int]string{4: "first new", 5: "second new"})
 	h := startIn(t, dir)
+	h.openDiffs()
 	h.cursorTo("+first new")
 	h.press("V", "s")
 	if h.a.mode != modeNormal {
@@ -174,6 +204,7 @@ func TestStageSelectedLines(t *testing.T) {
 		t.Fatalf("staged a removal:\n%s", staged)
 	}
 	// And unstage the line again from the staged section.
+	h.openDiffs()
 	h.cursorTo("Staged")
 	h.cursorTo("+first new")
 	h.press("V", "u")
@@ -260,6 +291,7 @@ func TestNotesGoToASessionAsOneMessage(t *testing.T) {
 	dir := repo(t)
 	edit(t, dir, map[int]string{3: "changed", 25: "later"})
 	h := startIn(t, dir)
+	h.openDiffs()
 	h.cursorTo("+changed")
 	h.press("ga")
 	if h.a.mode != modeCommand || string(h.a.cmd.text) != "note " {
@@ -293,6 +325,7 @@ func TestAnAgentsEditShowsWithoutMovingTheCursor(t *testing.T) {
 	gitOut(t, dir, "commit", "-q", "-m", "z")
 	write(t, dir, "z.go", "zz\n"+strings.Repeat("more\n", 60))
 	h := startIn(t, dir)
+	h.openDiffs()
 	h.cursorTo("+zz")
 	// Past scrolloff, so the window can keep the line where it is.
 	h.press("1", "2", "j")
@@ -304,7 +337,7 @@ func TestAnAgentsEditShowsWithoutMovingTheCursor(t *testing.T) {
 		Event: &model.Event{Kind: model.EventToolDone, ID: "t1", Added: 1, Removed: 1}})
 	has := func() bool {
 		for _, l := range h.a.rows(h.a.cur) {
-			if l.Text() == "+agent edit" {
+			if strings.HasPrefix(l.Text(), "M a.go") {
 				return true
 			}
 		}
@@ -333,6 +366,7 @@ func TestDiscardSomeLinesOfAHunk(t *testing.T) {
 	dir := repo(t)
 	edit(t, dir, map[int]string{4: "first new", 5: "second new"})
 	h := startIn(t, dir)
+	h.openDiffs()
 	h.cursorTo("+second new")
 	h.press("V", "X")
 	b, _ := os.ReadFile(filepath.Join(dir, "a.go"))
@@ -378,6 +412,7 @@ func TestUnstageSomeLinesOfANewFile(t *testing.T) {
 	write(t, dir, "n.txt", "p\nq\nr\n")
 	gitOut(t, dir, "add", "n.txt")
 	h := startIn(t, dir)
+	h.openDiffs()
 	h.cursorTo("+q")
 	h.press("V", "u")
 	if out := gitOut(t, dir, "show", ":n.txt"); out != "p\nr\n" {
@@ -392,6 +427,7 @@ func TestALiveRefreshKeepsTheSelection(t *testing.T) {
 	gitOut(t, dir, "commit", "-q", "-m", "z")
 	write(t, dir, "z.go", "zz\nyy\n")
 	h := startIn(t, dir)
+	h.openDiffs()
 	h.cursorTo("+yy")
 	h.press("V")
 	edit(t, dir, map[int]string{3: "agent edit"})

@@ -56,6 +56,8 @@ The actions that run in the TUI:
 | `ui.diff` | `<leader>g` |
 | `ui.stage` `ui.unstage` `ui.toggle_stage` `ui.discard` | `s` `u` `-` `X` in `:diff` |
 | `ui.toggle_diff` | `=` in `:diff` |
+| `ui.open_diff` | `>` in `:diff` |
+| `ui.close_diff` | `<` in `:diff` |
 | `ui.commit` (`amend`) | `cc`, `ca` in `:diff` |
 | `ui.note` | `ga` in `:diff` |
 | `ui.stack` `ui.stack_next` `ui.stack_prev` | `]p` `[p` in `:diff` |

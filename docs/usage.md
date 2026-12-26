@@ -228,9 +228,10 @@ reports. They belong to the project, and every session can read them.
 | `<CR>` on a tool call | its diff, or what it printed, read-only; `<C-o>` goes back. The fold counts the lines a turn changed, `+12 −3` |
 | `:diff turn` | what the turn under the cursor changed, by file. A `sed -i` or other command that edits a file does not show here |
 | `]c` `[c` `gf` | in a diff: next/previous change; the file in `$VISUAL` or `$EDITOR` at that line |
-| `:diff` `<leader>g` | the project's work tree as git sees it: unstaged, staged and new files, each with its diff inline. Changed words in a changed line are marked. It reads git again after each tool call of a session, and your cursor stays on its line |
+| `:diff` `<leader>g` | the project's work tree as git sees it: unstaged, staged and new files, a line each, as in fugitive. `=` shows a file's diff inline. Changed words in a changed line are marked. It reads git again after each tool call of a session, and your cursor stays on its line |
 | `s` `u` `-` `X` | in `:diff`: stage, unstage, toggle or discard the file, hunk or Visual lines under the cursor, as in fugitive. `X` keeps a copy in the repository's `.git/neoharness/` and says the `git apply` that brings it back; it does not delete new files |
-| `=` `cc` `ca` | in `:diff`: show or hide a file's diff; `git commit`, `git commit --amend` with your editor |
+| `=` `>` `<` | in `:diff`: toggle, show or hide a file's diff inline; on a section's heading, of each file in it |
+| `cc` `ca` | in `:diff`: `git commit`, `git commit --amend` with your editor |
 | `:diff <rev>` `:diff a..b` `:diff a...b` | one commit, or a range; `...` from the merge base. Read-only: `s u - X cc` say so |
 | `:diff @` `:diff <branch>` | a branch against its parent in the stack, from the merge base, as its pull request shows it. The parent is `git config branch.<name>.neoharness-base` when set, else the branch's upstream when it is local; else the header says `base guessed`: the nearest local branch it contains, then `main` or `master` |
 | `:diff #123` | pull request 123, with `gh`: its title, base and head, checks and review. It fetches the commits this clone does not have, into `FETCH_HEAD` only. `:diff!` reads it again |
