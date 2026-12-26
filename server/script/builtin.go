@@ -33,20 +33,6 @@ type builtin struct {
 	fn func(Ctx, map[string]any) (any, error)
 }
 
-// UIActions are the built-in actions that run in the TUI that calls them.
-// The server only lists them.
-var UIActions = []model.Action{
-	{Name: "ui.sessions", Title: "the sessions pane", Where: "tui"},
-	{Name: "ui.sessions_all", Title: "every project and its sessions", Where: "tui"},
-	{Name: "ui.pick_session", Title: "pick an open session", Where: "tui"},
-	{Name: "ui.waits", Title: "what waits for you", Where: "tui"},
-	{Name: "ui.grep", Title: "search every transcript", Where: "tui"},
-	{Name: "ui.coordinator", Title: "go to the coordinator", Where: "tui"},
-	{Name: "ui.todo", Title: "the todo list above the prompt", Where: "tui"},
-	{Name: "ui.yank", Title: "copy the line or selection to the system clipboard", Where: "tui"},
-	{Name: "ui.notify", Title: "say text on the command line", Args: map[string]string{"text": "string"}, Where: "tui"},
-}
-
 func str(args map[string]any, k string) string {
 	s, _ := args[k].(string)
 	return s

@@ -137,7 +137,7 @@ func (e *Engine) Actions() []model.Action {
 	for _, b := range e.builtins {
 		out = append(out, b.Action)
 	}
-	out = append(out, UIActions...)
+	out = append(out, model.UIActions...)
 	e.mu.Lock()
 	for _, a := range e.actions {
 		out = append(out, a.Action)

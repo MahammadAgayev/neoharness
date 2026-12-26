@@ -149,3 +149,20 @@ func TestABindForAFiletypeWorksOnlyThere(t *testing.T) {
 		t.Fatal("a chat's bind ran in the sessions list")
 	}
 }
+
+// The TUI runs exactly the ui actions the server lists, so `neoharness
+// actions` and :do see every one.
+func TestTheTUIRunsExactlyTheListedUIActions(t *testing.T) {
+	listed := map[string]bool{}
+	for _, a := range model.UIActions {
+		listed[a.Name] = true
+		if _, ok := uiActions()[a.Name]; !ok {
+			t.Errorf("%s is listed but the TUI does not run it", a.Name)
+		}
+	}
+	for name := range uiActions() {
+		if !listed[name] {
+			t.Errorf("the TUI runs %s but model.UIActions does not list it", name)
+		}
+	}
+}

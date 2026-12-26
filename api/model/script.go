@@ -132,6 +132,34 @@ type Action struct {
 	Where string            `json:"where"`
 }
 
+// UIActions are the built-in actions that run in the TUI that calls them.
+// The server lists them; the TUI runs exactly these, and a test holds the two
+// to this one list.
+var UIActions = []Action{
+	{Name: "ui.sessions", Title: "the sessions pane", Where: "tui"},
+	{Name: "ui.sessions_all", Title: "every project and its sessions", Where: "tui"},
+	{Name: "ui.pick_session", Title: "pick an open session", Where: "tui"},
+	{Name: "ui.waits", Title: "what waits for you", Where: "tui"},
+	{Name: "ui.grep", Title: "search every transcript", Where: "tui"},
+	{Name: "ui.coordinator", Title: "go to the coordinator", Where: "tui"},
+	{Name: "ui.todo", Title: "the todo list above the prompt", Where: "tui"},
+	{Name: "ui.yank", Title: "copy the line or selection to the system clipboard", Where: "tui"},
+	{Name: "ui.notify", Title: "say text on the command line", Args: map[string]string{"text": "string"}, Where: "tui"},
+	{Name: "ui.diff", Title: "the changes in the folder, as :diff", Where: "tui"},
+	{Name: "ui.stack", Title: "pick a branch or pull request of the stack", Where: "tui"},
+	{Name: "ui.stack_next", Title: "the next branch or pull request up the stack", Where: "tui"},
+	{Name: "ui.stack_prev", Title: "the one down the stack", Where: "tui"},
+	{Name: "ui.stage", Title: "stage the file, hunk or lines under the cursor", Where: "tui"},
+	{Name: "ui.unstage", Title: "unstage the file, hunk or lines under the cursor", Where: "tui"},
+	{Name: "ui.toggle_stage", Title: "stage or unstage what is under the cursor", Where: "tui"},
+	{Name: "ui.discard", Title: "discard the change under the cursor", Where: "tui"},
+	{Name: "ui.toggle_diff", Title: "show or hide a file's diff", Where: "tui"},
+	{Name: "ui.open_diff", Title: "show a file's diff", Where: "tui"},
+	{Name: "ui.close_diff", Title: "hide a file's diff", Where: "tui"},
+	{Name: "ui.note", Title: "a review note on the line or selection", Where: "tui"},
+	{Name: "ui.commit", Title: "commit what is staged", Args: map[string]string{"amend": "boolean?"}, Where: "tui"},
+}
+
 // ParseArgs reads KEY=VALUE words, as `neoharness do` and :do take them,
 // typed by the action's Args.
 func ParseArgs(words []string, types map[string]string) (map[string]any, error) {

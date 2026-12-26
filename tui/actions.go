@@ -24,66 +24,60 @@ type tuiAction struct {
 	fn *lua.LFunction
 }
 
+// uiActions are the built-in actions that run in this TUI, by name. They are
+// exactly model.UIActions, which the server lists; a test holds them to it.
+// A function, not a var: the actions reach back into the key loop.
+func uiActions() map[string]func(a *App, args map[string]any) {
+	return map[string]func(a *App, args map[string]any){
+		"ui.sessions":     needProject((*App).showList),
+		"ui.sessions_all": func(a *App, _ map[string]any) { a.showAllSessions() },
+		"ui.pick_session": needProject((*App).pickSessions),
+		"ui.waits":        func(a *App, _ map[string]any) { a.openWaits() },
+		"ui.grep":         needProject((*App).pickGrep),
+		"ui.coordinator":  needProject((*App).goCoordinator),
+		"ui.todo":         needProject((*App).toggleTodo),
+		"ui.yank":         func(a *App, _ map[string]any) { a.yank() },
+		"ui.diff":         needProject(func(a *App) { a.openGitDiff("") }),
+		"ui.stack":        needProject((*App).pickStack),
+		"ui.stack_next":   func(a *App, _ map[string]any) { a.stackMove(1) },
+		"ui.stack_prev":   func(a *App, _ map[string]any) { a.stackMove(-1) },
+		"ui.stage":        func(a *App, _ map[string]any) { a.gitStage(opStage) },
+		"ui.unstage":      func(a *App, _ map[string]any) { a.gitStage(opUnstage) },
+		"ui.toggle_stage": func(a *App, _ map[string]any) { a.gitToggle() },
+		"ui.discard":      func(a *App, _ map[string]any) { a.gitStage(opDiscard) },
+		"ui.toggle_diff":  func(a *App, _ map[string]any) { a.gitFold(foldToggle) },
+		"ui.open_diff":    func(a *App, _ map[string]any) { a.gitFold(foldOpen) },
+		"ui.close_diff":   func(a *App, _ map[string]any) { a.gitFold(foldClose) },
+		"ui.note":         func(a *App, _ map[string]any) { a.gitNote() },
+		"ui.commit": func(a *App, args map[string]any) {
+			amend, _ := args["amend"].(bool)
+			a.gitCommit(amend)
+		},
+		"ui.notify": func(a *App, args map[string]any) {
+			text, _ := args["text"].(string)
+			a.notify(text, a.th.Fg)
+		},
+	}
+}
+
+// needProject runs fn only when a project is open.
+func needProject(fn func(*App)) func(*App, map[string]any) {
+	return func(a *App, _ map[string]any) {
+		if a.workspace == "" {
+			a.notify(noProject, a.th.Fg3)
+			return
+		}
+		fn(a)
+	}
+}
+
 // uiAction is a built-in action that runs in this TUI.
 func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
-	need := func(fn func()) func() {
-		return func() {
-			if a.workspace == "" {
-				a.notify(noProject, a.th.Fg3)
-				return
-			}
-			fn()
-		}
+	fn, ok := uiActions()[name]
+	if !ok {
+		return nil, false
 	}
-	switch name {
-	case "ui.sessions":
-		return need(a.showList), true
-	case "ui.sessions_all":
-		return a.showAllSessions, true
-	case "ui.pick_session":
-		return need(a.pickSessions), true
-	case "ui.waits":
-		return a.openWaits, true
-	case "ui.grep":
-		return need(a.pickGrep), true
-	case "ui.coordinator":
-		return need(a.goCoordinator), true
-	case "ui.todo":
-		return need(a.toggleTodo), true
-	case "ui.yank":
-		return a.yank, true
-	case "ui.diff":
-		return need(func() { a.openGitDiff("") }), true
-	case "ui.stack":
-		return need(a.pickStack), true
-	case "ui.stack_next":
-		return func() { a.stackMove(1) }, true
-	case "ui.stack_prev":
-		return func() { a.stackMove(-1) }, true
-	case "ui.stage":
-		return func() { a.gitStage(opStage) }, true
-	case "ui.unstage":
-		return func() { a.gitStage(opUnstage) }, true
-	case "ui.toggle_stage":
-		return a.gitToggle, true
-	case "ui.discard":
-		return func() { a.gitStage(opDiscard) }, true
-	case "ui.toggle_diff":
-		return func() { a.gitFold(foldToggle) }, true
-	case "ui.open_diff":
-		return func() { a.gitFold(foldOpen) }, true
-	case "ui.close_diff":
-		return func() { a.gitFold(foldClose) }, true
-	case "ui.note":
-		return a.gitNote, true
-	case "ui.commit":
-		amend, _ := args["amend"].(bool)
-		return func() { a.gitCommit(amend) }, true
-	case "ui.notify":
-		text, _ := args["text"].(string)
-		return func() { a.notify(text, a.th.Fg) }, true
-	}
-	return nil, false
+	return func() { fn(a, args) }, true
 }
 
 // here is where an action runs from: this project, and the session in the
