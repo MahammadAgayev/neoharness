@@ -1179,3 +1179,32 @@ func TestASubagentEndsInALaterTurn(t *testing.T) {
 		t.Fatalf("last subagent event %+v, want it done in the later turn", last)
 	}
 }
+
+// TestASubagentsHandbackIsItsReport: the report comes as the subagent's
+// SubagentHandback call, and the notification then only points to it.
+func TestASubagentsHandbackIsItsReport(t *testing.T) {
+	_, got := feed(t, []string{
+		`{"type":"system","subtype":"task_started","task_id":"t1","tool_use_id":"a1","description":"Read go.mod","subagent_type":"general-purpose","is_backgrounded":true,"spawn_depth":1}`,
+		`{"type":"assistant","parent_tool_use_id":"a1","message":{"content":[{"type":"tool_use","id":"h1","name":"SubagentHandback","input":{"report":"go.mod declares module demo.\nNo dependencies."}}]}}`,
+		`{"type":"system","subtype":"task_notification","task_id":"t1","tool_use_id":"a1","status":"completed","summary":"This agent's report was delivered to you as a message.","summary_is_report":false}`,
+	})
+	var texts []string
+	var last *agent.Subagent
+	for _, e := range got {
+		switch {
+		case e.Kind == agent.KindToolStart && e.Tool == "SubagentHandback":
+			t.Error("the handback shows as a tool call")
+		case e.Kind == agent.KindAssistantText && e.Parent == "a1":
+			texts = append(texts, e.Text)
+		case e.Kind == agent.KindSubagent:
+			last = e.Subagent
+		}
+	}
+	const report = "go.mod declares module demo.\nNo dependencies."
+	if len(texts) != 1 || texts[0] != report {
+		t.Errorf("the subagent's texts = %q, want its report", texts)
+	}
+	if last == nil || last.State != agent.SubagentDone || last.Summary != report {
+		t.Fatalf("end = %+v, want done with the report", last)
+	}
+}

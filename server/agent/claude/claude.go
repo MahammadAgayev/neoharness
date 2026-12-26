@@ -404,17 +404,20 @@ type wire struct {
 	Tasks []json.RawMessage `json:"tasks"`
 	// A subagent's task records: task_started, task_progress, task_updated
 	// and task_notification. Only task_updated lacks tool_use_id.
-	TaskID       string    `json:"task_id"`
-	ToolUseID    string    `json:"tool_use_id"`
-	Description  string    `json:"description"`
-	SubagentType string    `json:"subagent_type"`
-	Prompt       string    `json:"prompt"`
-	Backgrounded bool      `json:"is_backgrounded"`
-	SpawnDepth   int       `json:"spawn_depth"`
-	Status       string    `json:"status"`
-	Summary      string    `json:"summary"`
-	WrittenAt    time.Time `json:"written_at"`
-	Patch        *struct {
+	TaskID       string `json:"task_id"`
+	ToolUseID    string `json:"tool_use_id"`
+	Description  string `json:"description"`
+	SubagentType string `json:"subagent_type"`
+	Prompt       string `json:"prompt"`
+	Backgrounded bool   `json:"is_backgrounded"`
+	SpawnDepth   int    `json:"spawn_depth"`
+	Status       string `json:"status"`
+	Summary      string `json:"summary"`
+	// SummaryIsReport says Summary is the report, not a note that it came
+	// as the subagent's handback.
+	SummaryIsReport bool      `json:"summary_is_report"`
+	WrittenAt       time.Time `json:"written_at"`
+	Patch           *struct {
 		Status  string `json:"status"`
 		EndTime int64  `json:"end_time"`
 	} `json:"patch"`
@@ -692,6 +695,17 @@ func (a *accumulator) child(parent string, content []content) {
 				a.emit(agent.Event{Kind: agent.KindAssistantText, Parent: parent, Text: t, Tokens: a.tokens})
 			}
 		case "tool_use":
+			if c.Name == "SubagentHandback" {
+				// The subagent's report to its session: its last words,
+				// not a tool call.
+				if r := firstString(c.Input); r != "" {
+					a.emit(agent.Event{Kind: agent.KindAssistantText, Parent: parent, Text: r, Tokens: a.tokens})
+					if a.book != nil && a.book.subagents[parent] != nil {
+						a.book.subagents[parent].Summary = r
+					}
+				}
+				continue
+			}
 			a.emit(agent.Event{Kind: agent.KindToolStart, Parent: parent, Tool: c.Name, ID: c.ID, Detail: detailOf(c.Input), Tokens: a.tokens})
 			if c.Name == "Edit" || c.Name == "Write" {
 				if a.edits == nil {
@@ -756,7 +770,9 @@ func (a *accumulator) subagent(e wire) {
 		} else if e.Status != "" {
 			sub.State = agent.SubagentFailed
 		}
-		sub.Summary = strings.TrimSpace(e.Summary)
+		if e.SummaryIsReport {
+			sub.Summary = strings.TrimSpace(e.Summary)
+		}
 		if sub.Ended.IsZero() {
 			sub.Ended = e.WrittenAt
 		}
@@ -776,6 +792,27 @@ func (a *accumulator) subagent(e wire) {
 		delete(bk.tasks, e.TaskID)
 	}
 	a.emit(agent.Event{Kind: agent.KindSubagent, ID: id, Subagent: &snap, Tokens: a.tokens})
+}
+
+// firstString is the first string of a tool input object, as it is.
+func firstString(raw json.RawMessage) string {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return ""
+	}
+	for _, k := range []string{"report", "message", "text", "summary"} {
+		var s string
+		if json.Unmarshal(m[k], &s) == nil && strings.TrimSpace(s) != "" {
+			return strings.TrimSpace(s)
+		}
+	}
+	for _, v := range m {
+		var s string
+		if json.Unmarshal(v, &s) == nil && strings.TrimSpace(s) != "" {
+			return strings.TrimSpace(s)
+		}
+	}
+	return ""
 }
 
 // detail is what a tool row shows of the call's input.
