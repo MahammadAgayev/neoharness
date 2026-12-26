@@ -25,7 +25,7 @@ func (s *costHub) Cost(workspace string) (model.CostReport, error) {
 		Total: 24.75, Today: 1.5, Since: time.Now().AddDate(0, 0, -13), Days: days,
 		Sessions: []model.CostPart{{Workspace: "demo", Name: "api-tests", Cost: 12.5}, {Workspace: "demo", Name: model.Coordinator, Cost: 9.25}},
 		Models:   []model.CostPart{{Name: "claude-opus-5-5", Cost: 19.5}},
-		Top:      []model.TurnCost{{At: time.Now(), Workspace: "demo", Thread: "api-tests", Model: "claude-opus-5-5", Cost: 1.42}},
+		Top:      []model.TurnCost{{At: time.Now(), Workspace: "demo", Session: "api-tests", Model: "claude-opus-5-5", Cost: 1.42}},
 	}
 	if workspace == "" {
 		sp.Workspaces = []model.CostPart{{Name: "demo", Cost: 24.75}}

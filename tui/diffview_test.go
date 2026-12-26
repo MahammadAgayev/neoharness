@@ -333,7 +333,7 @@ func TestAnAgentsEditShowsWithoutMovingTheCursor(t *testing.T) {
 	row := h.a.cur.Cur - h.a.cur.Top
 	// An agent edits a.go, which sorts above z.go.
 	edit(t, dir, map[int]string{3: "agent edit"})
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator,
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator,
 		Event: &model.Event{Kind: model.EventToolDone, ID: "t1", Added: 1, Removed: 1}})
 	has := func() bool {
 		for _, l := range h.a.rows(h.a.cur) {

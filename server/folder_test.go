@@ -113,8 +113,8 @@ func TestADocStartedWithNoCoordinatorGoesToTheLastSession(t *testing.T) {
 	}
 	stateIs(t, h, name, "fix", model.StateIdle)
 	a, _, err := h.EditArtifact(name, "plan", "# Plan\n", "", 0, false)
-	if err != nil || a.Thread != "fix" {
-		t.Errorf("held by %q, %v; want fix", a.Thread, err)
+	if err != nil || a.Session != "fix" {
+		t.Errorf("held by %q, %v; want fix", a.Session, err)
 	}
 }
 

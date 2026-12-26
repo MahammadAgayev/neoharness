@@ -975,12 +975,12 @@ func (h *Server) Delete(workspaceName, name string) error {
 	delete(ws.sessions, name)
 	delete(h.tokens, th.t.Token)
 	// A new thread may take the name; it must not take what waited.
-	ws.journal = slices.DeleteFunc(ws.journal, func(e model.JournalEntry) bool { return e.Thread == name })
+	ws.journal = slices.DeleteFunc(ws.journal, func(e model.JournalEntry) bool { return e.Session == name })
 	_ = workspace.SaveJournal(workspaceName, ws.journal)
 	if err := workspace.DeleteSession(workspaceName, name); err != nil {
 		return err
 	}
-	h.publish(model.Update{Kind: model.UpdateDeleted, Workspace: workspaceName, Thread: name})
+	h.publish(model.Update{Kind: model.UpdateDeleted, Workspace: workspaceName, Session: name})
 	h.publishWaits()
 	h.publishWorkspace(ws)
 	return nil
@@ -1111,20 +1111,20 @@ func (h *Server) WriteArtifact(workspaceName, by, name, text string) (model.Arti
 	}
 	// Writing over an edit the writer has not seen would drop it without
 	// anyone knowing. The refusal carries the edit instead.
-	if wt, ok := ws.sessions[a.Thread]; ok {
+	if wt, ok := ws.sessions[a.Session]; ok {
 		if e, unseen := wt.t.Edits[name]; unseen {
 			delete(wt.t.Edits, name)
 			h.changed(ws, wt)
 			return model.Artifact{}, errors.New(editNote(name, e, old, a.Version) + "\n\nNothing was saved. Write the whole document again with their changes in it.")
 		}
 	}
-	a.Title, a.Thread, a.UpdatedAt, a.UserEdit = title(text, name), by, now, false
+	a.Title, a.Session, a.UpdatedAt, a.UserEdit = title(text, name), by, now, false
 	a.Version++
 	if err := workspace.SaveArtifact(workspaceName, a, text); err != nil {
 		return model.Artifact{}, err
 	}
 	h.event(ws, th, model.Event{Kind: model.EventArtifact, Detail: name, Text: a.Title, Version: a.Version})
-	h.publish(model.Update{Kind: model.UpdateArtifact, Workspace: workspaceName, Thread: by, Artifact: &a})
+	h.publish(model.Update{Kind: model.UpdateArtifact, Workspace: workspaceName, Session: by, Artifact: &a})
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalArtifact, Text: name})
 	h.changed(ws, th)
 	return a, nil
@@ -1152,7 +1152,7 @@ func (h *Server) EditArtifact(workspaceName, name, text, baseText string, base i
 		if err := model.ValidName(name); err != nil {
 			return a, "", err
 		}
-		a = model.Artifact{Name: name, Thread: holder(ws), CreatedAt: time.Now().UTC()}
+		a = model.Artifact{Name: name, Session: holder(ws), CreatedAt: time.Now().UTC()}
 	} else if err != nil {
 		return a, "", err
 	}
@@ -1172,7 +1172,7 @@ func (h *Server) EditArtifact(workspaceName, name, text, baseText string, base i
 	if text == old {
 		return a, text, nil
 	}
-	th, ok := ws.sessions[a.Thread]
+	th, ok := ws.sessions[a.Session]
 	if ok {
 		if _, unseen := th.t.Edits[name]; !unseen {
 			if th.t.Edits == nil {
@@ -1190,7 +1190,7 @@ func (h *Server) EditArtifact(workspaceName, name, text, baseText string, base i
 		h.event(ws, th, model.Event{Kind: model.EventArtifact, From: model.User, Detail: name, Text: a.Title, Version: a.Version})
 		h.changed(ws, th)
 	}
-	h.publish(model.Update{Kind: model.UpdateArtifact, Workspace: workspaceName, Thread: a.Thread, Artifact: &a})
+	h.publish(model.Update{Kind: model.UpdateArtifact, Workspace: workspaceName, Session: a.Session, Artifact: &a})
 	return a, text, nil
 }
 
@@ -1276,7 +1276,7 @@ func (h *Server) ReadArtifactAs(workspaceName, by, name string) (string, error) 
 	} else if err != nil {
 		return "", err
 	}
-	if th, ok := ws.sessions[by]; ok && a.Thread == by {
+	if th, ok := ws.sessions[by]; ok && a.Session == by {
 		if e, unseen := th.t.Edits[name]; unseen {
 			delete(th.t.Edits, name)
 			h.changed(ws, th)
@@ -1657,7 +1657,7 @@ func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.R
 	// A failed turn was still paid for.
 	t.Cost += res.Cost
 	if res.Cost > 0 {
-		_ = workspace.AppendCost(ws.p.Name, model.TurnCost{At: time.Now().UTC(), Thread: t.Name, Model: t.Model, Cost: res.Cost, Tools: res.Tools})
+		_ = workspace.AppendCost(ws.p.Name, model.TurnCost{At: time.Now().UTC(), Session: t.Name, Model: t.Model, Cost: res.Cost, Tools: res.Tools})
 	}
 	h.readBranch(ws, th)
 	// failure is why the turn failed; ended says it ended well.
@@ -2196,7 +2196,7 @@ func (h *Server) changed(ws *space, th *thread) {
 	th.clock.hold(len(th.perms) > 0)
 	_ = workspace.SaveSession(ws.p.Name, th.t)
 	v := h.view(ws, th)
-	h.publish(model.Update{Kind: model.UpdateSession, Workspace: ws.p.Name, Thread: th.t.Name, View: &v})
+	h.publish(model.Update{Kind: model.UpdateSession, Workspace: ws.p.Name, Session: th.t.Name, View: &v})
 	h.publishWorkspace(ws)
 	h.publishWaits()
 }
@@ -2215,7 +2215,7 @@ func (h *Server) event(ws *space, th *thread, e model.Event) {
 		e.At = time.Now().UTC()
 	}
 	_ = workspace.AppendEvent(ws.p.Name, th.t.Name, e)
-	h.publish(model.Update{Kind: model.UpdateEvent, Workspace: ws.p.Name, Thread: th.t.Name, Event: &e})
+	h.publish(model.Update{Kind: model.UpdateEvent, Workspace: ws.p.Name, Session: th.t.Name, Event: &e})
 }
 
 // Subscribe returns a channel of every update from now on. A subscriber that

@@ -14,7 +14,7 @@ import (
 // permissions and failures of this project, oldest first. ]q and
 // [q, :cn and :cp walk it; :waits, :copen and <leader>pq show it.
 
-func waitKey(w model.Wait) string { return w.Workspace + "\x00" + w.Thread + "\x00" + w.ID }
+func waitKey(w model.Wait) string { return w.Workspace + "\x00" + w.Session + "\x00" + w.ID }
 
 func (a *App) loadWaits() {
 	ws, err := a.c.Waits()
@@ -36,7 +36,7 @@ func (a *App) setWaits(ws []model.Wait) {
 		a.waits = append(a.waits, w)
 		if !slices.ContainsFunc(old, func(o model.Wait) bool { return waitKey(o) == waitKey(w) }) {
 			_, ink := waitGlyph(a.th, w.Kind)
-			a.logMessage(w.Thread+": "+string(w.Kind)+" · "+flatten(w.Text), ink)
+			a.logMessage(w.Session+": "+string(w.Kind)+" · "+flatten(w.Text), ink)
 		}
 	}
 	a.followWaits()
@@ -72,8 +72,8 @@ func (a *App) nextWait(n int) {
 func (a *App) jumpWait(i int) {
 	w := a.waits[i]
 	a.waitAt = waitKey(w)
-	a.goSession(w.Workspace, w.Thread)
-	if a.cur.Buf.Kind != KindChat || a.cur.Buf.Thread != w.Thread {
+	a.goSession(w.Workspace, w.Session)
+	if a.cur.Buf.Kind != KindChat || a.cur.Buf.Thread != w.Session {
 		return
 	}
 	a.leavePrompt(a.cur)
@@ -93,7 +93,7 @@ func (a *App) dismissWait(key string) {
 		a.notify("answer it in its session: <CR> goes there", a.th.Fg3)
 		return
 	}
-	if err := a.c.Dismiss(w.Workspace, w.Thread, w.ID); err != nil {
+	if err := a.c.Dismiss(w.Workspace, w.Session, w.ID); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 	}
 }
@@ -125,14 +125,14 @@ func (a *App) waitItems() []pickItem {
 		key := waitKey(w)
 		items = append(items, pickItem{
 			glyph:  glyph,
-			label:  w.Thread,
+			label:  w.Session,
 			detail: ago(a.now().Sub(w.Since)) + "  " + string(w.Kind) + " · " + flatten(w.Text),
 			wait:   key,
 			run: func() {
 				if i := a.waitIndex(key); i >= 0 {
 					a.jumpWait(i)
 				} else {
-					a.goSession(w.Workspace, w.Thread)
+					a.goSession(w.Workspace, w.Session)
 				}
 			},
 		})

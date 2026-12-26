@@ -54,7 +54,7 @@ func TestTheWaitsListHoldsWhatNeedsYouAcrossWorkspaces(t *testing.T) {
 	if ws[0].Workspace != "alpha" || ws[0].Kind != model.WaitPermission || ws[0].Text != "Bash: rm -rf build" || ws[0].ID == "" {
 		t.Fatalf("first wait = %+v", ws[0])
 	}
-	if ws[1].Workspace != "beta" || ws[1].Thread != model.Coordinator || ws[1].Kind != model.WaitFailed {
+	if ws[1].Workspace != "beta" || ws[1].Session != model.Coordinator || ws[1].Kind != model.WaitFailed {
 		t.Fatalf("second wait = %+v", ws[1])
 	}
 	if got := h.Waits(); len(got) != 2 || got[0].ID != ws[0].ID {
@@ -113,7 +113,7 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 	}
 	t.Cleanup(h2.Close)
 	ws := h2.Waits()
-	if len(ws) != 1 || ws[0].Kind != model.WaitFailed || ws[0].Thread != "flaky" || !strings.Contains(ws[0].Text, "crashed on purpose") {
+	if len(ws) != 1 || ws[0].Kind != model.WaitFailed || ws[0].Session != "flaky" || !strings.Contains(ws[0].Text, "crashed on purpose") {
 		t.Fatalf("waits after the restart = %+v", ws)
 	}
 	if err := h2.Dismiss("demo", "flaky", ws[0].ID); err != nil {

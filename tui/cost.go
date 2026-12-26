@@ -150,9 +150,9 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 		nameW := 0
 		name := func(t model.TurnCost) string {
 			if all {
-				return t.Workspace + " · " + t.Thread
+				return t.Workspace + " · " + t.Session
 			}
-			return t.Thread
+			return t.Session
 		}
 		for _, t := range sp.Top {
 			nameW = max(nameW, width(name(t)))
@@ -164,7 +164,7 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 				Span{pad(shortModel(t.Model), 12), th.Fg3},
 				Span{money(t.Cost), th.Fg2},
 			)
-			l.Item = costRow + t.Workspace + "\x00" + t.Thread
+			l.Item = costRow + t.Workspace + "\x00" + t.Session
 			out = append(out, l)
 		}
 	}

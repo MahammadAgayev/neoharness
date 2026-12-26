@@ -30,7 +30,7 @@ func (h *Server) note(ws *space, th *thread, e model.JournalEntry) {
 		return
 	}
 	h.journalSeq++
-	e.Seq, e.Thread = h.journalSeq, th.t.Name
+	e.Seq, e.Session = h.journalSeq, th.t.Name
 	if e.At.IsZero() {
 		e.At = time.Now().UTC()
 	}
@@ -121,7 +121,7 @@ func (h *Server) fold(ws *space) {
 		th.f = facts{}
 	}
 	for _, e := range ws.journal {
-		if th, ok := ws.sessions[e.Thread]; ok {
+		if th, ok := ws.sessions[e.Session]; ok {
 			th.f.apply(e)
 		}
 	}
@@ -191,7 +191,7 @@ func (h *Server) migrate(ws *space) {
 func newsOf(ws *space, thread string) (out prompts.News) {
 	recapped := false
 	for _, e := range ws.journal {
-		if e.Thread != thread {
+		if e.Session != thread {
 			continue
 		}
 		if e.Kind == model.JournalStarted {

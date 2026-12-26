@@ -14,7 +14,7 @@ import (
 func waitsOf(ws *space, th *thread) []model.Wait {
 	var out []model.Wait
 	add := func(kind model.WaitKind, id string, e model.JournalEntry) {
-		out = append(out, model.Wait{Workspace: ws.p.Name, Thread: th.t.Name, Kind: kind, ID: id, Text: e.Text, Since: e.At})
+		out = append(out, model.Wait{Workspace: ws.p.Name, Session: th.t.Name, Kind: kind, ID: id, Text: e.Text, Since: e.At})
 	}
 	for _, p := range th.f.perms {
 		add(model.WaitPermission, p.ID, p)
@@ -63,7 +63,7 @@ func (h *Server) waits() []model.Wait {
 		if c := a.Since.Compare(b.Since); c != 0 {
 			return c
 		}
-		return strings.Compare(a.Workspace+"\x00"+a.Thread+"\x00"+a.ID, b.Workspace+"\x00"+b.Thread+"\x00"+b.ID)
+		return strings.Compare(a.Workspace+"\x00"+a.Session+"\x00"+a.ID, b.Workspace+"\x00"+b.Session+"\x00"+b.ID)
 	})
 	return out
 }
@@ -72,7 +72,7 @@ func (h *Server) waits() []model.Wait {
 func (h *Server) publishWaits() {
 	ws := h.waits()
 	if slices.EqualFunc(ws, h.lastWaits, func(a, b model.Wait) bool {
-		return a.Workspace == b.Workspace && a.Thread == b.Thread && a.Kind == b.Kind && a.ID == b.ID && a.Text == b.Text && a.Since.Equal(b.Since)
+		return a.Workspace == b.Workspace && a.Session == b.Session && a.Kind == b.Kind && a.ID == b.ID && a.Text == b.Text && a.Since.Equal(b.Since)
 	}) {
 		return
 	}

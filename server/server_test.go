@@ -789,7 +789,7 @@ func TestDeleteStopsTheTurnAndRemovesTheSession(t *testing.T) {
 	}
 	deleted := false
 	for len(ch) > 0 {
-		if u := <-ch; u.Kind == model.UpdateDeleted && u.Thread == "api" {
+		if u := <-ch; u.Kind == model.UpdateDeleted && u.Session == "api" {
 			deleted = true
 		}
 	}
@@ -1203,7 +1203,7 @@ func TestPersonStartsADocTheCoordinatorWorksFrom(t *testing.T) {
 	pinned(t, h, "demo")
 	doc := "# Launch\n\n- [ ] write the API\n- [ ] ship it\n"
 	a, text, err := h.EditArtifact("demo", "launch", doc, "", 0, false)
-	if err != nil || a.Version != 1 || a.Thread != model.Coordinator || !a.UserEdit || text != doc {
+	if err != nil || a.Version != 1 || a.Session != model.Coordinator || !a.UserEdit || text != doc {
 		t.Fatalf("start = %+v, %q, %v", a, text, err)
 	}
 	if _, _, err := h.EditArtifact("demo", "other", doc, "", 3, false); err == nil {

@@ -215,7 +215,7 @@ const (
 // any workspace. ID names it to Answer or Dismiss. The list is oldest first.
 type Wait struct {
 	Workspace string    `json:"workspace"`
-	Thread    string    `json:"thread"`
+	Session   string    `json:"thread"`
 	Kind      WaitKind  `json:"kind"`
 	ID        string    `json:"id"`
 	Text      string    `json:"text"`
@@ -231,7 +231,7 @@ type JournalEntry struct {
 	Seq       int64     `json:"seq"`
 	At        time.Time `json:"at"`
 	Workspace string    `json:"workspace,omitempty"`
-	Thread    string    `json:"thread"`
+	Session   string    `json:"thread"`
 	Kind      string    `json:"kind"`
 	ID        string    `json:"id,omitempty"`
 	Text      string    `json:"text,omitempty"`
@@ -265,7 +265,7 @@ const (
 type Artifact struct {
 	Name    string `json:"name"`
 	Title   string `json:"title"`
-	Thread  string `json:"thread"`
+	Session string `json:"thread"`
 	Version int    `json:"version"`
 	// UserEdit says the newest version is the person's edit.
 	UserEdit  bool      `json:"userEdit,omitempty"`
@@ -381,7 +381,7 @@ type Completions struct {
 type TurnCost struct {
 	At        time.Time `json:"at"`
 	Workspace string    `json:"workspace,omitempty"`
-	Thread    string    `json:"thread"`
+	Session   string    `json:"thread"`
 	Model     string    `json:"model,omitempty"`
 	Cost      float64   `json:"cost"`
 	Tools     int       `json:"tools,omitempty"`
@@ -488,7 +488,7 @@ const (
 type Update struct {
 	Kind      UpdateKind     `json:"kind"`
 	Workspace string         `json:"workspace"`
-	Thread    string         `json:"thread,omitempty"`
+	Session   string         `json:"thread,omitempty"`
 	Event     *Event         `json:"event,omitempty"`
 	View      *SessionView   `json:"view,omitempty"`
 	Summary   *WorkspaceView `json:"summary,omitempty"`

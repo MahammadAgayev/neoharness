@@ -221,7 +221,7 @@ func (a *App) artifactItems() []pickItem {
 		items = append(items, pickItem{
 			glyph:  Span{"◇", a.th.Run},
 			label:  art.Name,
-			detail: fmt.Sprintf("%s · %s · v%d", art.Title, art.Thread, art.Version),
+			detail: fmt.Sprintf("%s · %s · v%d", art.Title, art.Session, art.Version),
 			run:    func() { a.openArtifact(art.Name) },
 			split: func(vert bool) {
 				a.splitCur(vert, nil)

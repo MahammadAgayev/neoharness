@@ -274,7 +274,7 @@ func Artifacts(as []model.Artifact) string {
 	var b strings.Builder
 	b.WriteString("\nArtifacts:\n")
 	for _, a := range as {
-		fmt.Fprintf(&b, "- %s: %q by %s, version %d", a.Name, a.Title, a.Thread, a.Version)
+		fmt.Fprintf(&b, "- %s: %q by %s, version %d", a.Name, a.Title, a.Session, a.Version)
 		if a.UserEdit {
 			b.WriteString(", edited by the person")
 		}

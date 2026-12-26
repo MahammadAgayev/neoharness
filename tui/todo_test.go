@@ -25,7 +25,7 @@ func TestTodoShowsTheSessionsTodoListAndFollowsIt(t *testing.T) {
 		{ID: "2", Text: "Move the tests", State: model.TodoActive},
 		{ID: "3", Text: "Update the docs", State: model.TodoPending},
 	}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	for _, want := range []string{"✓ Split the session store", "● Move the tests", "○ Update the docs", "1 of 3 done"} {
 		h.see(want)
@@ -70,7 +70,7 @@ func TestTodoLineShowsAboveThePromptAndUnfolds(t *testing.T) {
 		{ID: "2", Text: "Move the tests", State: model.TodoActive},
 		{ID: "3", Text: "Update the docs", State: model.TodoPending},
 	}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	h.see("▸ 1 of 3 · Move the tests")
 	if strings.Contains(h.screen(), "Update the docs") {
@@ -97,13 +97,13 @@ func TestTodoLineShowsAboveThePromptAndUnfolds(t *testing.T) {
 	for i := range v.Todos {
 		v.Todos[i].State = model.TodoDone
 	}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	h.see("▸ 3 of 3")
 
 	// The next message leaves the done list behind; <leader>T still shows it.
 	e := model.Event{Kind: model.EventMessage, From: model.User, Text: "what is 2+2?"}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: v.Name, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: v.Name, Event: &e})
 	h.a.draw()
 	if strings.Contains(h.screen(), "3 of 3") {
 		t.Fatalf("a done list stays after the next message:\n%s", h.screen())
@@ -122,14 +122,14 @@ func TestSessionsListShowsEachSessionsTodoProgress(t *testing.T) {
 		{ID: "2", Text: "Move the tests", State: model.TodoActive},
 		{ID: "3", Text: "Update the docs", State: model.TodoPending},
 	}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	h.see("1/3 · Move the tests")
 
 	for i := range v.Todos {
 		v.Todos[i].State = model.TodoDone
 	}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	h.see("3/3 done")
 }
@@ -153,7 +153,7 @@ func TestDoneTasksAreStruckThroughInChatsAndArtifacts(t *testing.T) {
 	src := "- [x] ship the `fix`\n- [ ] write the docs\n"
 	for name, lines := range map[string][]Line{
 		"chat":     renderMarkdown(src, 80, th, nil),
-		"artifact": docRows(model.Artifact{Name: "doc", Thread: "api", Version: 1}, src, 80, th),
+		"artifact": docRows(model.Artifact{Name: "doc", Session: "api", Version: 1}, src, 80, th),
 	} {
 		struck := map[string]bool{}
 		for _, l := range lines {

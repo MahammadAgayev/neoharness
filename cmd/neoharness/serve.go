@@ -219,7 +219,7 @@ func logUpdates(h *server.Server) {
 		if u.View == nil {
 			continue
 		}
-		key := u.Workspace + "/" + u.Thread
+		key := u.Workspace + "/" + u.Session
 		s := string(u.View.State)
 		if last[key] != s {
 			last[key] = s

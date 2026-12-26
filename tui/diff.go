@@ -132,7 +132,7 @@ func (a *App) openDiff(w *Window, refused error) {
 	tb.diffOf = e
 	tw := newWindow(tb)
 	tw.Follow = false
-	e.diff = &diffMode{theirs: strings.Split(text, "\n"), version: art.Version, thread: art.Thread, buf: tb, win: tw}
+	e.diff = &diffMode{theirs: strings.Split(text, "\n"), version: art.Version, thread: art.Session, buf: tb, win: tw}
 	e.art, e.Base, e.saved = art, art.Version, text
 	e.cacheW = 0
 	a.root.splitWindow(w, tw, true)

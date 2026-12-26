@@ -59,7 +59,7 @@ func TestStartSkipsACoordinatorNobodyWroteTo(t *testing.T) {
 func TestDeletedSessionFallsBackWithNoCoordinator(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
 	for _, n := range []string{"fix", "main", "done"} {
-		h.a.apply(model.Update{Kind: model.UpdateDeleted, Workspace: "demo", Thread: n})
+		h.a.apply(model.Update{Kind: model.UpdateDeleted, Workspace: "demo", Session: n})
 		h.a.draw()
 		if h.a.focusedOn(n) || h.a.focusedOn(model.Coordinator) {
 			t.Fatalf("after %s went, the window shows %s", n, h.a.cur.Buf.Name)
@@ -91,11 +91,11 @@ func TestAnotherProjectChangesNothingOnScreen(t *testing.T) {
 	v := model.SessionView{Workspace: "ops", Name: "deploy", Role: model.RoleSession, State: model.StateWaiting, Waiting: "which one?"}
 	for _, u := range []model.Update{
 		{Kind: model.UpdateWorkspace, Workspace: "ops", Summary: &model.WorkspaceView{Name: "ops", Counts: map[model.State]int{model.StateWaiting: 1}}},
-		{Kind: model.UpdateSession, Workspace: "ops", Thread: "deploy", View: &v},
-		{Kind: model.UpdateEvent, Workspace: "ops", Thread: "deploy", Event: &model.Event{Kind: model.EventError, Text: "it broke"}},
-		{Kind: model.UpdateEvent, Workspace: "ops", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventNotice, Text: "look", NeedsYou: true}},
-		{Kind: model.UpdateWaits, Waits: []model.Wait{{Workspace: "ops", Thread: "deploy", Kind: model.WaitPermission, ID: "p", Text: "Bash: make deploy"}}},
-		{Kind: model.UpdateDeleted, Workspace: "ops", Thread: "fix"},
+		{Kind: model.UpdateSession, Workspace: "ops", Session: "deploy", View: &v},
+		{Kind: model.UpdateEvent, Workspace: "ops", Session: "deploy", Event: &model.Event{Kind: model.EventError, Text: "it broke"}},
+		{Kind: model.UpdateEvent, Workspace: "ops", Session: model.Coordinator, Event: &model.Event{Kind: model.EventNotice, Text: "look", NeedsYou: true}},
+		{Kind: model.UpdateWaits, Waits: []model.Wait{{Workspace: "ops", Session: "deploy", Kind: model.WaitPermission, ID: "p", Text: "Bash: make deploy"}}},
+		{Kind: model.UpdateDeleted, Workspace: "ops", Session: "fix"},
 	} {
 		h.a.apply(u)
 		h.a.draw()

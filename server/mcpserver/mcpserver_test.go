@@ -305,7 +305,7 @@ func TestArtifactsBelongToTheWorkspace(t *testing.T) {
 		t.Fatalf("an update by another session = %q", out)
 	}
 	a, _, err := h.ReadArtifact("demo", "test-plan")
-	if err != nil || a.Thread != model.Coordinator || a.Version != 2 {
+	if err != nil || a.Session != model.Coordinator || a.Version != 2 {
 		t.Fatalf("artifact = %+v, %v", a, err)
 	}
 }
@@ -332,7 +332,7 @@ func TestTranscriptNamesTheFailedTool(t *testing.T) {
 }
 
 func TestArtifactListShowsThePersonsEdit(t *testing.T) {
-	got := Artifacts([]model.Artifact{{Name: "plan", Title: "Plan", Thread: "api", Version: 3, UserEdit: true}})
+	got := Artifacts([]model.Artifact{{Name: "plan", Title: "Plan", Session: "api", Version: 3, UserEdit: true}})
 	if !strings.Contains(got, `- plan: "Plan" by api, version 3, edited by the person`) {
 		t.Fatalf("artifacts = %q", got)
 	}

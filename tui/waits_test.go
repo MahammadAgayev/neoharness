@@ -21,8 +21,8 @@ func (h *neoharness) setWaits(ws ...model.Wait) {
 func demoWaits() []model.Wait {
 	at := time.Now().Add(-time.Minute)
 	return []model.Wait{
-		{Workspace: "demo", Thread: "api-tests", Kind: model.WaitPermission, ID: "p1", Text: "Bash: go test ./...", Since: at},
-		{Workspace: "demo", Thread: "auth-refactor", Kind: model.WaitPermission, ID: "p2", Text: "Edit: auth.go", Since: at.Add(time.Second)},
+		{Workspace: "demo", Session: "api-tests", Kind: model.WaitPermission, ID: "p1", Text: "Bash: go test ./...", Since: at},
+		{Workspace: "demo", Session: "auth-refactor", Kind: model.WaitPermission, ID: "p2", Text: "Edit: auth.go", Since: at.Add(time.Second)},
 	}
 }
 
@@ -30,7 +30,7 @@ func TestTheCommandLineCountsTheProjectsWaits(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	_, H := h.s.Size()
-	h.setWaits(append(demoWaits(), model.Wait{Workspace: "ops", Thread: "deploy", Kind: model.WaitFailed, ID: "failed", Text: "exit 1"})...)
+	h.setWaits(append(demoWaits(), model.Wait{Workspace: "ops", Session: "deploy", Kind: model.WaitFailed, ID: "failed", Text: "exit 1"})...)
 	if !strings.Contains(h.line(H-1), "◆ 2 waiting") || h.fgAt("◆ 2 waiting") != fgOf(h.a.th.Wait) {
 		t.Fatalf("the command line should count this project's waits, in wait ink:\n%s", h.line(H-1))
 	}
@@ -85,7 +85,7 @@ func TestBracketQWalksTheWaitsListOldestFirst(t *testing.T) {
 func TestWaitsOpensTheListWhereEnterJumpsAndCtrlDDismisses(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.setWaits(append(demoWaits(), model.Wait{Workspace: "demo", Thread: "api-tests", Kind: model.WaitFailed, ID: "failed", Text: "exit status 1", Since: time.Now()})...)
+	h.setWaits(append(demoWaits(), model.Wait{Workspace: "demo", Session: "api-tests", Kind: model.WaitFailed, ID: "failed", Text: "exit status 1", Since: time.Now()})...)
 	for _, keys := range [][]string{{":copen", "<CR>"}, {":waits", "<CR>"}, {" pq"}} {
 		h.press(keys...)
 		if h.a.picker == nil || !h.a.picker.waits {
@@ -124,7 +124,7 @@ func TestTheWaitsListMovesOnlyWhenTheHubDoes(t *testing.T) {
 	ws := demoWaits()
 	h.setWaits(ws...)
 	h.press(":waits", "<CR>", "<Tab>")
-	failed := model.Wait{Workspace: "demo", Thread: "deploy", Kind: model.WaitFailed, ID: "failed", Text: "exit 1", Since: time.Now()}
+	failed := model.Wait{Workspace: "demo", Session: "deploy", Kind: model.WaitFailed, ID: "failed", Text: "exit 1", Since: time.Now()}
 	h.setWaits(failed, ws[1])
 	p := h.a.picker
 	var got []string
@@ -157,7 +157,7 @@ func TestTheTerminalTitleSaysThatTheProjectWaits(t *testing.T) {
 	h.a.draw()
 	h.setWaits(demoWaits()...)
 	h.setWaits(demoWaits()[:1]...)
-	h.setWaits(model.Wait{Workspace: "ops", Thread: "deploy", Kind: model.WaitFailed, ID: "failed"})
+	h.setWaits(model.Wait{Workspace: "ops", Session: "deploy", Kind: model.WaitFailed, ID: "failed"})
 	if got := strings.Join(rec.set, ", "); got != "demo, ◆ demo, demo" {
 		t.Fatalf("titles = %q", got)
 	}

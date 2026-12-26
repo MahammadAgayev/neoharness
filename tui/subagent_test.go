@@ -20,7 +20,7 @@ func subEvent(id, name, state, doing, summary string, tools int) model.Event {
 func setCoordinator(h *neoharness, state model.State, subagents int) {
 	v := h.a.sessions[model.Coordinator]
 	v.State, v.Subagents = state, subagents
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 }
 
@@ -152,7 +152,7 @@ func TestThePermissionCardNamesTheSubagent(t *testing.T) {
 	v := h.a.sessions[model.Coordinator]
 	v.State = model.StateWaiting
 	v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "go test ./...", From: "run the tests"}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	h.see("Bash · from run the tests")
 }

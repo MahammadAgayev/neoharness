@@ -32,7 +32,7 @@ func (h *Server) streamText(ws *space, th *thread, text string) {
 			return
 		}
 		th.streamed = true
-		h.publish(model.Update{Kind: model.UpdateDelta, Workspace: ws.p.Name, Thread: th.t.Name, Text: th.stream})
+		h.publish(model.Update{Kind: model.UpdateDelta, Workspace: ws.p.Name, Session: th.t.Name, Text: th.stream})
 	})
 	th.streamTimer = tm
 }
@@ -46,7 +46,7 @@ func (h *Server) endStream(ws *space, th *thread, clear bool) {
 	}
 	th.stream = ""
 	if clear && th.streamed {
-		h.publish(model.Update{Kind: model.UpdateDelta, Workspace: ws.p.Name, Thread: th.t.Name})
+		h.publish(model.Update{Kind: model.UpdateDelta, Workspace: ws.p.Name, Session: th.t.Name})
 	}
 	th.streamed = false
 }

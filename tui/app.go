@@ -572,8 +572,8 @@ func (a *App) apply(u model.Update) {
 	case model.UpdateDelta:
 		// The text lands in the buffer now and shows on the next frame, so a
 		// fast stream costs at most the frame budget.
-		if u.Workspace == a.workspace && u.Thread != "" {
-			a.chat(u.Thread).SetStream(u.Text)
+		if u.Workspace == a.workspace && u.Session != "" {
+			a.chat(u.Session).SetStream(u.Text)
 		}
 	case model.UpdateSession:
 		if u.View != nil && u.Workspace == a.workspace {
@@ -583,12 +583,12 @@ func (a *App) apply(u model.Update) {
 		if u.Event == nil || u.Workspace != a.workspace {
 			return
 		}
-		a.chat(u.Thread).AddEvent(*u.Event)
+		a.chat(u.Session).AddEvent(*u.Event)
 		switch {
 		case u.Event.Parent != "":
-			a.refreshSubagent(u.Thread, u.Event.Parent)
+			a.refreshSubagent(u.Session, u.Event.Parent)
 		case u.Event.Kind == model.EventSubagent:
-			a.refreshSubagent(u.Thread, u.Event.ID)
+			a.refreshSubagent(u.Session, u.Event.ID)
 		}
 		if k := u.Event.Kind; k == model.EventToolDone || k == model.EventTurnEnd {
 			a.liveRefresh()
@@ -602,12 +602,12 @@ func (a *App) apply(u model.Update) {
 		if b, ok := a.bufs[artifactName(a.workspace, u.Artifact.Name)]; ok {
 			a.loadArtifact(b)
 			if e := b.Edit; e != nil && e.Dirty && u.Artifact.Version != e.Base {
-				a.notify(fmt.Sprintf("%s wrote v%d while you edit · :w merges it, :e! takes it", u.Artifact.Thread, u.Artifact.Version), a.th.Wait)
+				a.notify(fmt.Sprintf("%s wrote v%d while you edit · :w merges it, :e! takes it", u.Artifact.Session, u.Artifact.Version), a.th.Wait)
 			}
 		}
 	case model.UpdateDeleted:
 		if u.Workspace == a.workspace {
-			a.dropSession(u.Thread)
+			a.dropSession(u.Session)
 		}
 	}
 }

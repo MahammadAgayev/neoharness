@@ -79,7 +79,7 @@ func TestALiveTurnDrawsAtMostEightFramesASecond(t *testing.T) {
 	var events []timer
 	for i := 0; i < 300; i++ {
 		e := model.Event{Kind: model.EventText, Text: "more"}
-		events = append(events, timer{c.now.Add(time.Duration(i) * time.Second / 30), evUpdate{model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: "auth-refactor", Event: &e}}, i + 1})
+		events = append(events, timer{c.now.Add(time.Duration(i) * time.Second / 30), evUpdate{model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "auth-refactor", Event: &e}}, i + 1})
 	}
 	c.h.a.frames = 0
 	c.run(10*time.Second, events)
@@ -105,7 +105,7 @@ func TestAnIdleWorkspaceSchedulesOnlyTheBoardsTimes(t *testing.T) {
 	c.h.openDemo()
 	v := c.h.a.sessions["auth-refactor"]
 	v.State = model.StateIdle
-	c.h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	c.h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	b := c.h.a.chat("auth-refactor")
 	for _, bl := range b.blocks {
 		bl.live = false
@@ -134,7 +134,7 @@ func TestTheRunningGlyphPulsesSlowlyAndTimesTickByTheMinute(t *testing.T) {
 	c.h.openDemo()
 	v := c.h.a.sessions["auth-refactor"]
 	v.Since = c.now
-	c.h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	c.h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	c.h.a.step(evUpdate{})
 	c.h.see("● auth-refactor")
 	c.h.see("now")

@@ -9,7 +9,7 @@ import (
 )
 
 func delta(thread, text string) model.Update {
-	return model.Update{Kind: model.UpdateDelta, Workspace: "demo", Thread: thread, Text: text}
+	return model.Update{Kind: model.UpdateDelta, Workspace: "demo", Session: thread, Text: text}
 }
 
 func TestAReplyStreamsInAndTheFinishedTextReplacesIt(t *testing.T) {
@@ -27,7 +27,7 @@ func TestAReplyStreamsInAndTheFinishedTextReplacesIt(t *testing.T) {
 	h.a.draw()
 	h.see("Hello world, the plan")
 	e := model.Event{Kind: model.EventText, Text: "Hello world, the **plan** is done."}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
 	h.a.draw()
 	if n := strings.Count(h.screen(), "Hello world"); n != 1 {
 		t.Fatalf("the finished text should replace the stream, shown %d times:\n%s", n, h.screen())
@@ -40,7 +40,7 @@ func TestAnEmptyDeltaDropsTheStream(t *testing.T) {
 	h.openDemo()
 	h.a.apply(delta(model.Coordinator, "half a thou"))
 	h.a.apply(delta("", ""))
-	h.a.apply(model.Update{Kind: model.UpdateDelta, Workspace: "other", Thread: model.Coordinator, Text: "elsewhere"})
+	h.a.apply(model.Update{Kind: model.UpdateDelta, Workspace: "other", Session: model.Coordinator, Text: "elsewhere"})
 	h.a.draw()
 	h.see("half a thou")
 	h.a.apply(delta(model.Coordinator, ""))

@@ -30,7 +30,7 @@ func TestSignalTrackerNamesWhatHappened(t *testing.T) {
 	if got := tr.Next(thread(StateWaiting)); got != nil {
 		t.Fatalf("the same state again made %v", got)
 	}
-	art := tr.Next(Update{Kind: UpdateArtifact, Workspace: "demo", Artifact: &Artifact{Name: "plan", Thread: "api"}})
+	art := tr.Next(Update{Kind: UpdateArtifact, Workspace: "demo", Artifact: &Artifact{Name: "plan", Session: "api"}})
 	if len(art) != 1 || art[0].Name != SignalArtifact || art[0].Artifact != "plan" || art[0].Session != "api" {
 		t.Fatalf("artifact update made %+v", art)
 	}

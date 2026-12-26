@@ -121,7 +121,7 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 	}
 	var got []string
 	for _, e := range es {
-		got = append(got, e.Thread+" "+e.Kind)
+		got = append(got, e.Session+" "+e.Kind)
 	}
 	want := []string{"api opened", "api started", "api permission", "api decided", "api turn", "api resolved"}
 	if strings.Join(got, ", ") != strings.Join(want, ", ") {
@@ -206,7 +206,7 @@ func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 		}
 		var got []string
 		for _, w := range h.Waits() {
-			got = append(got, w.Thread+" "+string(w.Kind)+" "+w.Text)
+			got = append(got, w.Session+" "+string(w.Kind)+" "+w.Text)
 		}
 		return h, got
 	}
@@ -273,7 +273,7 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	if v := view(t, h2, "demo", "asks"); v.State != model.StateIdle || v.Waiting != "" {
 		t.Fatalf("asks = %s %q, want idle: an old question waits for nobody", v.State, v.Waiting)
 	}
-	if slices.ContainsFunc(h2.Waits(), func(w model.Wait) bool { return w.Thread == "asks" }) {
+	if slices.ContainsFunc(h2.Waits(), func(w model.Wait) bool { return w.Session == "asks" }) {
 		t.Fatalf("waits = %+v, want none for asks", h2.Waits())
 	}
 	if v := view(t, h2, "demo", "loop"); v.State != model.StateWaiting || v.Waiting != "paused" || v.Queued != 1 {

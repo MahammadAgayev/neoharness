@@ -95,7 +95,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 	for got := false; !got; {
 		select {
 		case u := <-updates:
-			got = u.Kind == model.UpdateEvent && u.Thread == "api-tests" && u.Event.Kind == model.EventText && u.Event.Text == "echo: hello"
+			got = u.Kind == model.UpdateEvent && u.Session == "api-tests" && u.Event.Kind == model.EventText && u.Event.Text == "echo: hello"
 		case <-timeout:
 			t.Fatal("no echo over the update stream")
 		}
@@ -151,7 +151,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 	for got := false; !got; {
 		select {
 		case u := <-updates:
-			got = u.Kind == model.UpdateEvent && u.Thread == "api-tests" && u.Event.Kind == model.EventText && u.Event.Text == "echo: now"
+			got = u.Kind == model.UpdateEvent && u.Session == "api-tests" && u.Event.Kind == model.EventText && u.Event.Text == "echo: now"
 		case <-timeout:
 			t.Fatal("no echo for a message sent now")
 		}

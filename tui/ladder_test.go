@@ -22,7 +22,7 @@ func (h *neoharness) board() *Window {
 func (h *neoharness) setSession(name string, f func(v *model.SessionView)) {
 	v := h.a.sessions[name]
 	f(&v)
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 }
 

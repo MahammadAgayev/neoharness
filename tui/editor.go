@@ -765,8 +765,8 @@ func (e *Editor) render(w int, th *Theme) []Line {
 // meta is the line about the artifact above its text.
 func (e *Editor) meta() string {
 	m := fmt.Sprintf("◇ %s", e.Name)
-	if e.art.Thread != "" {
-		m += " · by " + e.art.Thread
+	if e.art.Session != "" {
+		m += " · by " + e.art.Session
 	}
 	m += fmt.Sprintf(" · v%d", e.Base)
 	if e.art.UserEdit && e.art.Version == e.Base {
@@ -1134,8 +1134,8 @@ func (a *App) saveEdit(force bool) bool {
 		what = "merged and saved"
 	}
 	msg := fmt.Sprintf("%s %s v%d", what, b.Artifact, art.Version)
-	if art.Thread != "" {
-		msg += fmt.Sprintf(" · %s sees it with your next message", art.Thread)
+	if art.Session != "" {
+		msg += fmt.Sprintf(" · %s sees it with your next message", art.Session)
 	}
 	a.notify(msg, a.th.Fg2)
 	return true

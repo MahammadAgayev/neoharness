@@ -77,9 +77,9 @@ func (t *SignalTracker) Next(u Update) []Signal {
 		if u.Artifact == nil {
 			return nil
 		}
-		return []Signal{{Name: SignalArtifact, Project: u.Workspace, Session: u.Artifact.Thread, Artifact: u.Artifact.Name}}
+		return []Signal{{Name: SignalArtifact, Project: u.Workspace, Session: u.Artifact.Session, Artifact: u.Artifact.Name}}
 	case UpdateDeleted:
-		delete(t.last, u.Workspace+"/"+u.Thread)
+		delete(t.last, u.Workspace+"/"+u.Session)
 		return nil
 	case UpdateSession:
 	default:

@@ -441,7 +441,7 @@ func TestPickerBoxFitsItsRows(t *testing.T) {
 
 func TestPickerSplitsArtifactsAndBuffers(t *testing.T) {
 	h := start(t)
-	h.srv.arts = []model.Artifact{{Name: "design", Title: "Session store design", Thread: "auth-refactor", Version: 1}}
+	h.srv.arts = []model.Artifact{{Name: "design", Title: "Session store design", Session: "auth-refactor", Version: 1}}
 	h.srv.docs = map[string]string{"design": "# Session store design\n\nFirst draft."}
 	h.openDemo()
 	coord, n := h.a.cur, len(h.a.root.windows())
@@ -461,12 +461,12 @@ func TestEventsAppendLiveAndFold(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>")
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: "auth-refactor",
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "auth-refactor",
 		Event: &model.Event{Kind: model.EventTool, Tool: "Edit", Detail: "session.go"}})
 	h.a.draw()
 	h.see("Edit  session.go")
 	h.see("3 tool calls")
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: "auth-refactor",
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "auth-refactor",
 		Event: &model.Event{Kind: model.EventTurnEnd}})
 	h.a.draw()
 	h.see("▸ 3 tool calls")
@@ -490,7 +490,7 @@ func TestPermissionCardAndAnswer(t *testing.T) {
 	v.State = model.StateWaiting
 	v.Waiting = "permission"
 	v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "rm -rf ./tmp/cache"}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	h.see("permission · Bash  rm -rf ./tmp/cache")
 
@@ -524,12 +524,12 @@ func TestPermissionCardShowsTheScopeOfAlways(t *testing.T) {
 	v.State = model.StateWaiting
 	v.Waiting = "permission"
 	v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "git push origin main", Scope: "git push"}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.press(":b auth-refactor", "<CR>")
 	h.see("always: git push")
 
 	v.Permission = &model.Permission{ID: "p2", Tool: "Bash", Detail: "git push --force origin main"}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	h.see("git push --force")
 	if strings.Contains(h.screen(), "always") {
@@ -580,7 +580,7 @@ func TestSessionCommandsCompleteTheSessionsTheyFit(t *testing.T) {
 	h.openDemo()
 	v := h.a.sessions["api-tests"]
 	v.State = model.StateResolved
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: "api-tests", View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: "api-tests", View: &v})
 	h.press(":reopen ", "<Tab>")
 	if got := string(h.a.cmd.text); got != "reopen api-tests" {
 		t.Fatalf(":reopen should complete only a resolved session; got %q", got)
@@ -921,7 +921,7 @@ func TestDeleteSessionFromThePicker(t *testing.T) {
 	if strings.Join(h.srv.deleted, " ") != "auth-refactor" {
 		t.Fatalf("deleted = %q", h.srv.deleted)
 	}
-	h.a.apply(model.Update{Kind: model.UpdateDeleted, Workspace: "demo", Thread: "auth-refactor"})
+	h.a.apply(model.Update{Kind: model.UpdateDeleted, Workspace: "demo", Session: "auth-refactor"})
 	h.a.draw()
 	if h.a.cur.Buf.Thread != model.Coordinator {
 		t.Fatalf("the window still shows %q", h.a.cur.Buf.Thread)
@@ -980,7 +980,7 @@ func TestCompletionsReloadWhenTheTurnEnds(t *testing.T) {
 	delete(h.a.comps, h.a.cur.Buf.Name)
 	v := h.a.sessions["auth-refactor"]
 	v.State = model.StateIdle
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.settle()
 	h.press("/rev")
 	h.see("/code-review")
@@ -992,7 +992,7 @@ func TestStatusLineShowsUsage(t *testing.T) {
 	h.press("<C-w>", "o")
 	v := h.a.sessions[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 81000, 1000000, "neoharness-hub-tui"
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	h.see("neoharness-hub-tui · opus-5 1m · ctx 8%")
 
@@ -1009,7 +1009,7 @@ func TestClearEmptiesTheChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.see("split the session store out")
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator,
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator,
 		Event: &model.Event{Kind: model.EventClear, Text: "Cleared. The next message starts a new conversation."}})
 	h.a.draw()
 	if strings.Contains(h.screen(), "split the session store out") {
@@ -1037,17 +1037,17 @@ func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 	h.openDemo()
 	v := h.a.sessions[model.Coordinator]
 	v.State = model.StateRunning
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	h.see("working")
 	e := model.Event{Kind: model.EventTool, Tool: "Read", Detail: "a.go", ID: "t1"}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: v.Name, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: v.Name, Event: &e})
 	h.a.draw()
 	if strings.Contains(h.screen(), "working") {
 		t.Fatal("a spinning tool call should replace the working line")
 	}
 	v.State = model.StateIdle
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	if strings.Contains(h.screen(), "working") {
 		t.Fatal("an idle session should not show working")
@@ -1059,7 +1059,7 @@ func TestStatusColorsAndPromptHeight(t *testing.T) {
 	h.openDemo()
 	v := h.a.sessions[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 100, 1000, "trunk"
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.s.SetSize(160, 36)
 	h.a.draw()
 	// Meta has its colors in the pane with focus; wait and alert keep their
@@ -1070,7 +1070,7 @@ func TestStatusColorsAndPromptHeight(t *testing.T) {
 		}
 	}
 	v.Context = 850
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	if got := h.fgAt("ctx 85%"); got != rpLove.in(false) {
 		t.Errorf("a nearly full context should be red, got %v", got)
@@ -1122,7 +1122,7 @@ func TestSessionsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 	for name, st := range states {
 		v := h.a.sessions[name]
 		v.State = st
-		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: name, View: &v})
+		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: name, View: &v})
 	}
 	h.press("<Space>", "s")
 	rows := func() []string {
@@ -1186,7 +1186,7 @@ func TestSessionsPicker(t *testing.T) {
 	// A resolved session is not in the pickers; :reopen <Tab> offers it.
 	v := h.a.sessions["api-tests"]
 	v.State = model.StateResolved
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	for _, keys := range []string{"<Space>ps", "<Space><Space>"} {
 		h.press(keys)
 		for _, it := range h.a.picker.source("") {
@@ -1203,17 +1203,17 @@ func TestStoppedTurnStopsSpinning(t *testing.T) {
 	h.openDemo()
 	v := h.a.sessions[model.Coordinator]
 	v.State = model.StateWaiting
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	for _, e := range []model.Event{
 		{Kind: model.EventTool, Tool: "Write", Detail: "note.txt"},
 		{Kind: model.EventPermission, Tool: "Write", Detail: "note.txt"},
 		{Kind: model.EventMessage, From: model.User, Text: "forget it"},
 		{Kind: model.EventNote, Text: "Interrupted."},
 	} {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: v.Name, Event: &e})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: v.Name, Event: &e})
 	}
 	v.State = model.StateIdle
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	for _, bl := range h.a.chat(model.Coordinator).blocks {
 		if bl.live {
 			t.Fatal("a tool block of a stopped turn is still live")
@@ -1232,7 +1232,7 @@ func TestShellCommandShowsAndFolds(t *testing.T) {
 		{Kind: model.EventShell, ID: "x", Detail: "ls -la"},
 		{Kind: model.EventShell, ID: "x", Detail: "ls -la", Text: strings.Join(out, "\n"), Exit: 1},
 	} {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
 	}
 	h.a.draw()
 	h.see("! ls -la")
@@ -1256,12 +1256,12 @@ func TestShellCommandShowsAndFolds(t *testing.T) {
 
 func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	h := start(t)
-	h.srv.arts = []model.Artifact{{Name: "design", Title: "Session store design", Thread: "auth-refactor", Version: 1}}
+	h.srv.arts = []model.Artifact{{Name: "design", Title: "Session store design", Session: "auth-refactor", Version: 1}}
 	h.srv.docs = map[string]string{"design": "# Session store design\n\nFirst draft."}
 	h.openDemo()
 	layout, coord := h.a.root, h.a.cur
 	e := model.Event{Kind: model.EventArtifact, Detail: "design", Text: "Session store design", Version: 1}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
 	h.a.draw()
 	h.see("◇ Session store design  · artifact")
 
@@ -1280,7 +1280,7 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	h.srv.arts[0].Version = 2
 	h.srv.docs["design"] = "# Session store design\n\nSecond draft."
 	a := h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
+	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
 	h.a.draw()
 	h.see("Second draft.")
 
@@ -1321,7 +1321,7 @@ func TestDocumentRendering(t *testing.T) {
 	src := "# Title\n\nSee [the docs](https://x.dev).\n\n## Steps\n\n- [x] done\n- [ ] todo\n  - nested\n\n" +
 		"1. a\n2. b\n3. c\n4. d\n5. e\n6. f\n7. g\n8. h\n9. i\n10. j\n\n> [!WARNING]\n> Careful here.\n\n```go\nfmt.Println(1)\n```\n\n" +
 		"| Option | Cost |\n|---|---|\n| shared cache | one more service to run, and a network hop on every read of the hot path |\n"
-	lines := docRows(model.Artifact{Name: "doc", Thread: "api", Version: 3}, src, 80, th)
+	lines := docRows(model.Artifact{Name: "doc", Session: "api", Version: 3}, src, 80, th)
 	var text []string
 	var heads []string
 	for _, l := range lines {
@@ -1449,11 +1449,11 @@ func TestOnlyTheNewestToolBlockSpins(t *testing.T) {
 
 func TestArtifactNamesInAChatAreLinks(t *testing.T) {
 	h := start(t)
-	h.srv.arts = []model.Artifact{{Name: "cache-design", Title: "Cache", Thread: "auth-refactor", Version: 1}}
+	h.srv.arts = []model.Artifact{{Name: "cache-design", Title: "Cache", Session: "auth-refactor", Version: 1}}
 	h.srv.docs = map[string]string{"cache-design": "# Cache\n\nLRU."}
 	h.openDemo()
 	e := model.Event{Kind: model.EventText, Text: "auth-refactor wrote `cache-design`; see the cache-designer note too."}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
 	h.a.draw()
 	cells, w, _ := h.s.GetContents()
 	screen := h.screen()
@@ -1500,7 +1500,7 @@ func TestTurnEndStopsEverySpinner(t *testing.T) {
 func TestArtifactRailFollowsTheCursor(t *testing.T) {
 	h := start(t)
 	body := "# Design\n\nIntro.\n\n## Store\n\n" + strings.Repeat("Text.\n\n", 30) + "## Tunnel\n\nEnd."
-	h.srv.arts = []model.Artifact{{Name: "design", Title: "Design", Thread: "auth-refactor", Version: 1}}
+	h.srv.arts = []model.Artifact{{Name: "design", Title: "Design", Session: "auth-refactor", Version: 1}}
 	h.srv.docs = map[string]string{"design": body}
 	h.openDemo()
 	h.a.openArtifact("design")
@@ -1524,7 +1524,7 @@ func TestArtifactRailFollowsTheCursor(t *testing.T) {
 
 func editDemo(t *testing.T, body string) *neoharness {
 	h := start(t)
-	h.srv.arts = []model.Artifact{{Name: "design", Title: "Design", Thread: "auth-refactor", Version: 1}}
+	h.srv.arts = []model.Artifact{{Name: "design", Title: "Design", Session: "auth-refactor", Version: 1}}
 	h.srv.docs = map[string]string{"design": body}
 	h.openDemo()
 	h.a.openArtifact("design")
@@ -1553,7 +1553,7 @@ func TestOutlineNamesASessionsMessageByItsText(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	e := model.Event{Kind: model.EventMessage, From: "lint", Text: "count.py is clean."}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
 	h.a.draw()
 	h.press("G", "g", "O")
 	items := h.a.picker.items
@@ -1565,8 +1565,8 @@ func TestOutlineNamesASessionsMessageByItsText(t *testing.T) {
 func TestGfOpensTheArtifactUnderTheCursor(t *testing.T) {
 	h := start(t)
 	h.srv.arts = []model.Artifact{
-		{Name: "design", Title: "Design", Thread: "auth-refactor", Version: 1},
-		{Name: "doc-notes", Title: "Notes", Thread: "auth-refactor", Version: 1},
+		{Name: "design", Title: "Design", Session: "auth-refactor", Version: 1},
+		{Name: "doc-notes", Title: "Notes", Session: "auth-refactor", Version: 1},
 	}
 	h.srv.docs = map[string]string{"design": "# D\n\nSee doc-notes here.\n", "doc-notes": "# Notes\n"}
 	h.openDemo()
@@ -1957,7 +1957,7 @@ func TestArtifactEditRefusesToSaveOverANewerVersion(t *testing.T) {
 	h.srv.arts[0].Version = 2
 	h.srv.docs["design"] = "# D\n\ntheirs\n"
 	a := h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
+	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
 	h.a.draw()
 	h.see("auth-refactor wrote v2 while you edit")
 	h.press(":w", "<CR>")
@@ -1977,7 +1977,7 @@ func TestAConflictOpensADiff(t *testing.T) {
 	h.srv.arts[0].Version = 2
 	h.srv.docs["design"] = "# D\n\nkeep\ntheirs\nend\nadded\n"
 	a := h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
+	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
 	mine := h.a.cur
 	h.press(":w", "<CR>")
 	if e.diff == nil || h.a.cur != mine || h.a.root.find(e.diff.win) == nil || e.diff.win.Buf.Kind != KindDiff {
@@ -2011,7 +2011,7 @@ func TestAConflictOpensADiff(t *testing.T) {
 	h.srv.arts[0].Version = 4
 	h.srv.docs["design"] = "# D v4\n"
 	a = h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
+	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
 	h.press(":w", "<CR>", "<C-w>", "l", ":q", "<CR>")
 	if e.diff != nil || h.a.cur.Buf.Edit != e || len(h.a.root.windows()) != 2 {
 		t.Fatal(":q in the newer version's window should end the diff")
@@ -2023,7 +2023,7 @@ func TestANewVersionReloadsAnUnchangedBuffer(t *testing.T) {
 	h.srv.arts[0].Version = 2
 	h.srv.docs["design"] = "# D\n\nnew\n"
 	a := h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
+	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
 	e := h.a.cur.Buf.Edit
 	if e.Text() != "# D\n\nnew\n" || e.Base != 2 || e.Dirty {
 		t.Fatalf("an unchanged buffer should show the new version: %q v%d", e.Text(), e.Base)
@@ -2132,7 +2132,7 @@ func TestEditedArtifactShowsInTheWritersChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	e := model.Event{Kind: model.EventArtifact, From: model.User, Detail: "design", Text: "Design", Version: 2}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
 	h.a.draw()
 	h.see("◇ Design  · artifact v2 · edited by you")
 }
@@ -2144,7 +2144,7 @@ func TestArtifactEditMergesANewerVersion(t *testing.T) {
 	h.srv.arts[0].Version = 2
 	h.srv.docs["design"] = "# D\n\n## Aye\none\n"
 	a := h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Thread: "auth-refactor", Artifact: &a})
+	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
 	h.a.draw()
 	h.see("auth-refactor wrote v2 while you edit · :w merges it")
 	h.srv.merged = "# D\n\n## Aye\none!\n"
@@ -2239,7 +2239,7 @@ func TestACutRowEndsWithAnEllipsis(t *testing.T) {
 	h.openDemo()
 	v := h.a.sessions["auth-refactor"]
 	v.State, v.Permission = model.StateWaiting, &model.Permission{Tool: strings.Repeat("longtool ", 20) + "END"}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	for _, l := range strings.Split(h.screen(), "\n") {
 		if strings.Contains(l, "auth-refactor") && strings.Contains(l, "longtool") {
@@ -2268,7 +2268,7 @@ func TestGxInAChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	e := model.Event{Kind: model.EventText, Text: "See [the guide](https://guide.dev) and [other](https://other.dev)."}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
 	var opened string
 	h.a.openURL = func(c ...string) error { opened = c[len(c)-1]; return nil }
 	h.press("<Esc>", "/other", "<CR>", "gx")
@@ -2572,7 +2572,7 @@ func TestVisualSelectionStaysAsNewLinesArrive(t *testing.T) {
 	}
 	cur, top := w.Cur, w.Top
 	for i := range 60 {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator,
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator,
 			Event: &model.Event{Kind: model.EventText, Text: fmt.Sprintf("line %d", i)}})
 		h.a.draw()
 	}
@@ -2851,7 +2851,7 @@ func TestTranscriptSearchShowsTheMatch(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	e := model.Event{Kind: model.EventText, Text: "Some opening words that come first, then the needle word."}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
 	h.press("<Esc>", "<Space>", "p", "g", "needle")
 	items := h.a.picker.items
 	if len(items) != 1 || !strings.HasPrefix(items[0].detail, "…") || !strings.Contains(items[0].detail, "needle") || strings.Contains(items[0].detail, "Some") {
@@ -2871,7 +2871,7 @@ func TestFailedToolCallsShowOnTheFold(t *testing.T) {
 		{Kind: model.EventTool, ID: "tu1", Exit: 1, Text: "Permission to use Bash was denied by a built-in safety check, because it rewrites the remote history and only you can approve that."},
 		{Kind: model.EventTurnEnd},
 	} {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
 	}
 	h.a.draw()
 	h.see("2 tool calls · 1 failed")
@@ -2945,7 +2945,7 @@ func TestOneRegisterForEveryWindow(t *testing.T) {
 	h.press("<C-o>")
 	coord := h.a.cur
 	e := model.Event{Kind: model.EventText, Text: "count.py is 70 bytes"}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
 	h.a.draw()
 	h.press("G")
 	for !strings.Contains(h.a.line(coord).Text(), "70 bytes") {
@@ -3033,7 +3033,7 @@ func TestSessionsListShowsHowLongASessionRuns(t *testing.T) {
 	h.openDemo()
 	v := h.a.sessions["auth-refactor"]
 	v.State, v.Since = model.StateRunning, time.Now().Add(-95*time.Second)
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	if row := strings.TrimSpace(h.line(h.rowOf("auth-refactor"))); !strings.HasSuffix(row, "1m") {
 		t.Fatalf("the row should end with its time: %q", row)
@@ -3087,7 +3087,7 @@ func TestAnOldQuestionShowsInTheChatMuted(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	q := "The roadmap has two phases. Which phase first?"
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: q}})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: q}})
 	h.press("<Esc>")
 	h.a.draw()
 	if n := strings.Count(h.screen(), "Which phase first?"); n != 1 {
@@ -3102,7 +3102,7 @@ func TestCtrlWHFromAChatWithManyLines(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	for i := 0; i < 80; i++ {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventText, Text: fmt.Sprintf("line %d", i)}})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventText, Text: fmt.Sprintf("line %d", i)}})
 	}
 	h.press("<Esc>", "<C-w>", "v")
 	h.a.draw()
@@ -3201,22 +3201,22 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 
 	chat.Prompt.Text, chat.Prompt.Cur, chat.Prompt.ed = nil, 0, nil
 	chat.SetPending(nil)
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventMessage, From: model.User, Text: "fix it"}})
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: model.Coordinator,
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventMessage, From: model.User, Text: "fix it"}})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: model.Coordinator,
 		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning}})
 	h.press("u")
 	if got := string(chat.Prompt.Text); got != "fix it" || h.srv.sent[len(h.srv.sent)-1] != "takeback coordinator" {
 		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
 	}
 	// The server says it is taken back: it leaves the transcript.
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventTakeBack, Text: "fix it"}})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventTakeBack, Text: "fix it"}})
 	if chat.lastMessage() >= 0 && chat.blocks[chat.lastMessage()].text == "fix it" {
 		t.Fatal("the taken-back message still shows")
 	}
 
 	// Answered: nothing to take back.
 	chat.Prompt.Text, chat.Prompt.Cur, chat.Prompt.ed = nil, 0, nil
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: model.Coordinator,
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: model.Coordinator,
 		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}})
 	n := len(h.srv.sent)
 	h.press("u")
@@ -3236,7 +3236,7 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	if len(h.srv.sent) != 0 || h.a.notice != "api-tests has no turn running" {
 		t.Fatalf("sent %q, notice %q: nothing runs", h.srv.sent, h.a.notice)
 	}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: model.Coordinator,
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: model.Coordinator,
 		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning}})
 	h.press("i", "<C-c>", "<C-c>", "<Esc>", "v", "<C-c>")
 	if len(h.srv.sent) != 0 || h.a.mode != modeNormal {
@@ -3253,7 +3253,7 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	}
 	// Stopped with a message queued, it waits paused: its tool calls stop
 	// spinning, as after any stop.
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: "auth-refactor",
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: "auth-refactor",
 		View: &model.SessionView{Workspace: "demo", Name: "auth-refactor", Role: model.RoleSession, State: model.StateWaiting, Waiting: "paused"}})
 	for _, bl := range h.a.chat("auth-refactor").blocks {
 		if bl.live {
@@ -3279,7 +3279,7 @@ func TestMouseWheelMovesTheWindowUnderIt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	for i := 0; i < 80; i++ {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventText, Text: fmt.Sprintf("line %d", i)}})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventText, Text: fmt.Sprintf("line %d", i)}})
 	}
 	h.press("<Esc>", "<C-w>", "l")
 	h.press("<C-w>", "h", "G", "k")
@@ -3366,7 +3366,7 @@ func TestSessionPickerShowsState(t *testing.T) {
 	h.openDemo()
 	v := h.a.sessions["api-tests"]
 	v.State, v.Waiting = model.StateWaiting, "Which branch?"
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	details := map[string]string{}
 	for _, it := range h.a.sessionItems() {
 		details[it.label] = it.detail
@@ -3388,7 +3388,7 @@ func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	v := h.a.sessions["api-tests"]
 	v.WakeAt = time.Now().Add(time.Hour)
 	at := v.WakeAt.Format("15:04")
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	h.see("wakes at " + at)
 	h.press("<Esc>", ":b api-tests", "<CR>")
@@ -3404,7 +3404,7 @@ func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 
 	// A passed time is not a future one, even before the server says so.
 	v.WakeAt = time.Now().Add(-time.Hour)
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
 	if strings.Contains(h.screen(), "wakes at") {
 		t.Errorf("a passed wake-up shows:\n%s", h.screen())
@@ -3415,7 +3415,7 @@ func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 func TestNoticeShowsInTheCoordinatorChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator,
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator,
 		Event: &model.Event{Kind: model.EventNotice, Text: "tests are done"}})
 	h.a.draw()
 	h.see("notified you: tests are done")
@@ -3428,7 +3428,7 @@ func TestCompactWarning(t *testing.T) {
 	set := func(ctx int) {
 		v := h.a.sessions[model.Coordinator]
 		v.Context, v.ContextWindow = ctx, 1000
-		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 		h.a.draw()
 	}
 	set(700)
@@ -3464,7 +3464,7 @@ func TestTheRecapCardShowsAboveThePromptAfterAway(t *testing.T) {
 	recap := func(text string) {
 		clock = clock.Add(time.Second)
 		v.Recap, v.RecapAt = text, clock
-		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	}
 	row := func(text string) int {
 		h.a.draw()
@@ -3529,7 +3529,7 @@ func TestTheRecapCardShowsAboveThePromptAfterAway(t *testing.T) {
 	recap("Tests pass.")
 	away(model.RecapAway)
 	v.State = model.StateRunning
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	if row("Tests pass.") >= 0 {
 		t.Fatal("the card shows while a turn runs")
 	}
@@ -3544,7 +3544,7 @@ func TestRecapCommandOpensTheCard(t *testing.T) {
 	h.see("no recap yet")
 	v := h.a.sessions[model.Coordinator]
 	v.Recap, v.RecapAt = "Cache added; review next.", time.Now()
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	for range 2 {
 		h.press(":recap", "<CR>")
 		h.see("Cache added; review next.")
@@ -3561,7 +3561,7 @@ func TestAnOldQuestionShowsItsOptionsNumbered(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	opts := []string{"suggest only: no one is notified", "assign"}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: "May I assign reviewers?", Options: opts}})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: "May I assign reviewers?", Options: opts}})
 	h.press("<Esc>")
 	h.a.draw()
 	for _, want := range []string{"1 suggest only: no one is notified", "2 assign"} {

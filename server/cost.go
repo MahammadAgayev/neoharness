@@ -82,7 +82,7 @@ func (h *Server) Cost(workspaceName string) (model.CostReport, error) {
 			}
 			models[m].Cost += c.Cost
 			models[m].Turns++
-			turns[[2]string{name, c.Thread}]++
+			turns[[2]string{name, c.Session}]++
 			out.Top = append(out.Top, c)
 		}
 	}

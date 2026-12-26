@@ -39,7 +39,7 @@ func TestTheReplyStreamsButOnlyTheTextIsKept(t *testing.T) {
 		select {
 		case u := <-ch:
 			switch {
-			case u.Kind == model.UpdateDelta && u.Thread == model.Coordinator:
+			case u.Kind == model.UpdateDelta && u.Session == model.Coordinator:
 				deltas = append(deltas, u.Text)
 			case u.Kind == model.UpdateEvent && u.Event.Kind == model.EventText:
 				done = true
