@@ -84,6 +84,7 @@ func TestASubagentLeftRunningEndsWithItsSession(t *testing.T) {
 		subEvent("a1", "read the queue", model.SubagentRunning, "Reading queue.go", "", 3),
 	)
 	h.see("ended with its session")
+	h.see("▾ 1 subagent · 1 ended")
 	if strings.Contains(h.screen(), "Reading queue.go") || strings.Contains(h.screen(), "· 1 running") {
 		t.Fatalf("a subagent of a session that ended shows as running:\n%s", h.screen())
 	}

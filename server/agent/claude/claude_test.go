@@ -1150,3 +1150,32 @@ func TestASubagentsRecordsAreNotTheSessions(t *testing.T) {
 		t.Errorf("times: started %v, ended %v", last.Started, last.Ended)
 	}
 }
+
+// TestASubagentEndsInALaterTurn: a background subagent outlives the turn
+// that started it, so its end comes in the next turn of the same session.
+func TestASubagentEndsInALaterTurn(t *testing.T) {
+	f, err := os.Open(filepath.Join("testdata", "tools-run.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var last *agent.Subagent
+	on := func(e agent.Event) {
+		if e.Kind == agent.KindSubagent {
+			last = e.Subagent
+		}
+	}
+	s := &session{}
+	acc := &accumulator{onEvent: on, book: s.subagentBook()}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for sc.Scan() {
+		acc.consume(sc.Bytes())
+		if strings.Contains(sc.Text(), `"subtype":"task_started"`) {
+			acc = &accumulator{onEvent: on, book: s.subagentBook()}
+		}
+	}
+	if last == nil || last.State != agent.SubagentDone || last.Name != "Create and edit notes.md" {
+		t.Fatalf("last subagent event %+v, want it done in the later turn", last)
+	}
+}

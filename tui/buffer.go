@@ -899,11 +899,13 @@ const agentRow = "\x00agent:"
 // renderAgents is the group's head, its counts, and a row per subagent in
 // fixed columns, so a row that changes moves nothing.
 func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
-	running, done, failed := 0, 0, 0
+	running, done, failed, ended := 0, 0, 0, 0
 	for _, r := range bl.subs {
 		switch st := r.s.State; {
 		case st == model.SubagentRunning && bl.alive:
 			running++
+		case st == model.SubagentRunning:
+			ended++
 		case st == model.SubagentDone:
 			done++
 		case st == model.SubagentFailed:
@@ -923,6 +925,9 @@ func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
 	}
 	if failed > 0 {
 		head = append(head, Span{fmt.Sprintf(" · %d failed", failed), th.Alert})
+	}
+	if ended > 0 {
+		head = append(head, Span{fmt.Sprintf(" · %d ended", ended), th.Fg3})
 	}
 	fold := "  ▸ "
 	if bl.open {

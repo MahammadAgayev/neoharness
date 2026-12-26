@@ -130,7 +130,7 @@ func (a *Agent) turn(ctx context.Context, s *session, req agent.Request, reused 
 		// What the session wrote between turns is not this turn's.
 		s.stderr.take()
 	}
-	acc := &accumulator{onEvent: req.OnEvent, background: s.background}
+	acc := &accumulator{onEvent: req.OnEvent, background: s.background, book: s.subagentBook()}
 	// A failed write means the process is gone; the read below sees it.
 	_ = s.prompt(req.Prompt, req.Images)
 	read, exited := 0, false
@@ -209,7 +209,7 @@ func (a *Agent) follow(ctx context.Context, req agent.Request) agent.Result {
 		return agent.Result{}
 	}
 	s.stderr.take()
-	acc := &accumulator{onEvent: req.OnEvent, background: s.background}
+	acc := &accumulator{onEvent: req.OnEvent, background: s.background, book: s.subagentBook()}
 	exited := false
 	stopped, kill := ctx.Done(), (<-chan time.Time)(nil)
 	grace := time.NewTimer(followGrace)
@@ -349,10 +349,9 @@ type accumulator struct {
 	// subjects are the todo items' names by id, for the tool row of a
 	// TaskUpdate, whose input names the item only by its id.
 	subjects map[string]string
-	// subagents are the subagents of this turn by the tool call that
-	// started them, and tasks the same calls by Claude's task id.
-	subagents map[string]*agent.Subagent
-	tasks     map[string]string
+	// book is the session's subagents, which outlive the turn that
+	// started them.
+	book *book
 	// edits holds the input of Edit and Write calls until their result:
 	// a subagent's result has no patch, so the change comes from the input.
 	edits map[string]edit
@@ -704,6 +703,13 @@ func (a *accumulator) child(parent string, content []content) {
 	}
 }
 
+// book holds a session's subagents by the tool call that started them, and
+// the same calls by Claude's task id.
+type book struct {
+	subagents map[string]*agent.Subagent
+	tasks     map[string]string
+}
+
 // subagentStates are Claude's task states in the server's terms.
 var subagentStates = map[string]string{
 	"running":   agent.SubagentRunning,
@@ -716,19 +722,23 @@ var subagentStates = map[string]string{
 // subagent follows a subagent's task records. Only the first level shows:
 // a subagent's own subagents are part of its work.
 func (a *accumulator) subagent(e wire) {
+	if a.book == nil {
+		a.book = &book{}
+	}
+	bk := a.book
 	id := e.ToolUseID
 	if id == "" {
-		id = a.tasks[e.TaskID]
+		id = bk.tasks[e.TaskID]
 	}
-	sub := a.subagents[id]
+	sub := bk.subagents[id]
 	switch {
 	case e.Subtype == "task_started" && e.SubagentType != "" && e.SpawnDepth <= 1 && id != "":
-		if a.subagents == nil {
-			a.subagents, a.tasks = map[string]*agent.Subagent{}, map[string]string{}
+		if bk.subagents == nil {
+			bk.subagents, bk.tasks = map[string]*agent.Subagent{}, map[string]string{}
 		}
 		sub = &agent.Subagent{Name: e.Description, Type: e.SubagentType, Prompt: e.Prompt,
 			State: agent.SubagentRunning, Background: e.Backgrounded, Started: e.WrittenAt}
-		a.subagents[id], a.tasks[e.TaskID] = sub, id
+		bk.subagents[id], bk.tasks[e.TaskID] = sub, id
 	case sub == nil:
 		return
 	case e.Subtype == "task_progress":
@@ -760,6 +770,11 @@ func (a *accumulator) subagent(e wire) {
 		sub.Doing = ""
 	}
 	snap := *sub
+	// The notification is its last record.
+	if e.Subtype == "task_notification" {
+		delete(bk.subagents, id)
+		delete(bk.tasks, e.TaskID)
+	}
 	a.emit(agent.Event{Kind: agent.KindSubagent, ID: id, Subagent: &snap, Tokens: a.tokens})
 }
 

@@ -40,6 +40,15 @@ type session struct {
 	// background is how many background tasks claude ran when its last
 	// turn ended.
 	background int
+	// subagents are those the conversation started that have not ended.
+	subagents *book
+}
+
+func (s *session) subagentBook() *book {
+	if s.subagents == nil {
+		s.subagents = &book{}
+	}
+	return s.subagents
 }
 
 // start starts a session. It outlives the turn that started it, so no
