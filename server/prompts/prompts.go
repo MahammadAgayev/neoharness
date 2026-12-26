@@ -142,6 +142,7 @@ type BoardSession struct {
 	Recap       string
 	Done, Total int
 	Now         string
+	Progress    string
 	Failed      string
 	News        News
 }
@@ -168,6 +169,7 @@ func BoardLine(t BoardSession) string {
 	}
 	part("Last turn failed", t.Failed)
 	part("Recap", t.Recap)
+	part("Estimated progress", t.Progress)
 	if t.Total > 0 {
 		tasks := fmt.Sprintf("%d/%d done", t.Done, t.Total)
 		if t.Now != "" {

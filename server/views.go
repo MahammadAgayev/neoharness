@@ -129,6 +129,7 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 		Recap:         t.Recap,
 		RecapAt:       t.RecapAt,
 		Todos:         t.Todos,
+		Progress:      t.Progress,
 		WakeAt:        t.WakeAt,
 		Model:         t.Model,
 		Context:       t.Context,

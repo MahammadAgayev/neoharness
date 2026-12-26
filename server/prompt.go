@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -132,6 +133,12 @@ func (h *Server) board(ws *space) string {
 func boardSession(th *session) prompts.BoardSession {
 	t := th.t
 	b := prompts.BoardSession{Name: t.Name, State: string(th.state), Wait: boardWait(th), Recap: t.Recap, Failed: failure(th), Total: len(t.Todos)}
+	if p := t.Progress; p != nil {
+		b.Progress = fmt.Sprintf("~%d%%", p.Percent)
+		if p.Stale {
+			b.Progress += " (stale)"
+		}
+	}
 	for _, td := range t.Todos {
 		switch td.State {
 		case model.TodoDone:

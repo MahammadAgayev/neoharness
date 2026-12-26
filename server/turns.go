@@ -61,6 +61,7 @@ func (h *Server) kick(ws *space, th *session) {
 		}
 	}
 	t.InFlight = batch
+	th.staleProgress()
 	th.recapped, th.todoTurn = false, false
 	now := time.Now().UTC()
 	t.Turns = append(slices.DeleteFunc(t.Turns, func(at time.Time) bool { return now.Sub(at) > 24*time.Hour }), now)
@@ -113,7 +114,14 @@ func (h *Server) kick(ws *space, th *session) {
 	req.Permit = func(ctx context.Context, q agent.Permission) (bool, string) {
 		return h.Permission(ctx, wsName, name, q)
 	}
-	ag := h.cfg.Factory(h.agentOf(ws, t), ws.p, *t)
+	agentName := h.agentOf(ws, t)
+	ag := h.cfg.Factory(agentName, ws.p, *t)
+	if estimator, ok := ag.(agent.ProgressEstimator); ok && h.cfg.Progress != "off" && !batch[0].Compact {
+		req.WatchProgress = func(active context.Context, conversation, modelName string) {
+			side := agent.ProgressRequest{Conversation: conversation, Dir: req.Cwd, SystemPrompt: req.SystemPrompt}
+			h.watchProgress(active, ws, th, estimator, side, agentName, modelName)
+		}
+	}
 
 	h.wg.Add(1)
 	go func() {
@@ -140,6 +148,9 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 		t.Started = true
 	}
 	if res.Conversation != "" {
+		if t.Conversation != res.Conversation && t.Progress != nil && t.Progress.Stale {
+			t.Progress = nil
+		}
 		t.Conversation = res.Conversation
 	}
 	if len(res.Commands) > 0 {
@@ -192,6 +203,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 	case res.Lost:
 		// The agent never saw these messages.
 		t.Conversation, t.Started, t.Todos = workspace.NewID(), false, nil
+		t.Progress = nil
 		t.Queue = append(batch, t.Queue...)
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: "The agent has no record of this conversation, so a new one starts."})
 	case res.ExitCode != 0:
@@ -207,6 +219,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 		case compact:
 			t.Summary = strings.TrimSpace(res.Text)
 			t.Conversation, t.Started, t.Context, t.Todos = workspace.NewID(), false, 0, nil
+			t.Progress = nil
 			th.autoTried = false
 			h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Compacted. The next message starts a new conversation from the summary above."})
 		default:

@@ -97,7 +97,8 @@ type Config struct {
 	// its next turn; 0 never. A workspace can choose another with SetLocal.
 	AutoCompact int
 	// NoTodos keeps no todo lists, and the session prompt does not ask for one.
-	NoTodos bool
+	NoTodos  bool
+	Progress string
 	// TextWidth is the widest column of reading text in the clients; 0 is
 	// the full width. A workspace can choose another with SetLocal.
 	TextWidth int
@@ -189,9 +190,11 @@ type session struct {
 	f facts
 	// stream is the reply so far, which streamTimer sends; streamed says
 	// clients show some of it.
-	stream      string
-	streamTimer *time.Timer
-	streamed    bool
+	stream              string
+	streamTimer         *time.Timer
+	streamed            bool
+	progress            *progressRun
+	progressUnsupported progressScope
 }
 
 type pending struct {

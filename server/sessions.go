@@ -274,6 +274,7 @@ func (h *Server) Resolve(workspaceName, by, name string) error {
 	}
 	t := th.t
 	t.Resolved = true
+	th.staleProgress()
 	t.Queue = []workspace.Message{}
 	t.WakeAt, t.WakeNote = time.Time{}, ""
 	h.armWake(ws, th)
@@ -297,6 +298,7 @@ func (h *Server) Delete(workspaceName, name string) error {
 		return err
 	}
 	th.deleted = true
+	th.staleProgress()
 	th.t.Queue = nil
 	if th.wake != nil {
 		th.wake.Stop()

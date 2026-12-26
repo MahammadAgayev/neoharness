@@ -265,6 +265,11 @@ func (c *Client) Choices(workspace, session string) (model.Choices, error) {
 	return out, c.do(RouteChoices.Method, RouteChoices.Path(workspace, session), nil, &out)
 }
 
+func (c *Client) RefreshProgress(workspace, session string) (*model.Progress, error) {
+	var out *model.Progress
+	return out, c.do(RouteProgress.Method, RouteProgress.Path(workspace, session), nil, &out)
+}
+
 func (c *Client) Completions(workspace, session, query string) (model.Completions, error) {
 	var out model.Completions
 	return out, c.do(RouteCompletions.Method, RouteCompletions.Path(workspace, session)+"?q="+url.QueryEscape(query), nil, &out)

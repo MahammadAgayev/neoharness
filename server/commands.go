@@ -122,6 +122,8 @@ func (h *Server) clear(ws *space, th *session) error {
 	}
 	t := th.t
 	t.Conversation, t.Started, t.Todos = workspace.NewID(), false, nil
+	th.staleProgress()
+	t.Progress = nil
 	t.Context, t.Summary = 0, ""
 	t.Queue = []workspace.Message{}
 	t.AgentTurns = 0

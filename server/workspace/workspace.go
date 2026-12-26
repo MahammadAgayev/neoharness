@@ -144,7 +144,8 @@ type Session struct {
 	Recap   string    `json:"recap,omitempty"`
 	RecapAt time.Time `json:"recapAt,omitzero"`
 	// Todos is the todo list of the current conversation.
-	Todos []model.Todo `json:"todos,omitempty"`
+	Todos    []model.Todo    `json:"todos,omitempty"`
+	Progress *model.Progress `json:"progress,omitempty"`
 
 	Since     time.Time `json:"since"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -401,6 +402,11 @@ func SaveSession(workspace string, t *Session) error {
 		return err
 	}
 	t.UpdatedAt = time.Now().UTC()
+	return SaveSessionSnapshot(workspace, t)
+}
+
+// SaveSessionSnapshot keeps a side update from changing the last-used time.
+func SaveSessionSnapshot(workspace string, t *Session) error {
 	return writeJSON(sessionFile(workspace, t.Name), t, 0o600)
 }
 

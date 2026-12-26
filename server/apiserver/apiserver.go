@@ -135,6 +135,10 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 		c, err := h.Choices(r.PathValue("p"), r.PathValue("s"))
 		reply(w, c, err)
 	})
+	handle(serverapi.RouteProgress, func(w http.ResponseWriter, r *http.Request) {
+		p, err := h.RefreshProgress(r.Context(), r.PathValue("p"), r.PathValue("s"))
+		reply(w, p, err)
+	})
 	handle(serverapi.RouteSend, func(w http.ResponseWriter, r *http.Request) {
 		var in serverapi.Message
 		if !decode(w, r, &in) {

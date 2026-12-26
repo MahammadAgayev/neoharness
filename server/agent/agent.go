@@ -16,8 +16,29 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 )
+
+// ErrProgressUnavailable means the provider has no isolated side question.
+var ErrProgressUnavailable = errors.New("this agent does not support progress estimates")
+
+// ProgressEstimator asks about the current conversation without adding a turn.
+type ProgressEstimator interface {
+	EstimateProgress(ctx context.Context, req ProgressRequest) (ProgressEstimate, error)
+}
+
+type ProgressRequest struct {
+	Conversation string
+	Dir          string
+	SystemPrompt string
+}
+
+type ProgressEstimate struct {
+	Percent *int
+	Left    string
+	Cost    float64
+}
 
 // Kind classifies an Event. Small and closed on purpose: these are the things
 // worth showing a human watching a session, and every adapter can produce all
@@ -201,6 +222,9 @@ type Request struct {
 	// OnEvent receives events as they arrive. Called from the adapter's read
 	// goroutine, one at a time, never concurrently. May be nil.
 	OnEvent func(Event)
+	// WatchProgress starts a progress watch once the adapter sends the prompt.
+	// The adapter cancels ctx when the prompt ends. May be nil.
+	WatchProgress func(ctx context.Context, conversation, model string)
 }
 
 // Image is a picture with its media type, such as image/png.
