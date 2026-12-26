@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -48,33 +49,6 @@ type AgentSettings struct {
 	ContextWindow int
 }
 
-// setupModules gives a Lua state the modules: require("neoharness") is the
-// global neoharness table nh, and require("neoharness.agents") the agents'.
-// require("neoharness.claude").setup(t) is agents.setup({ claude = t }), as
-// it was before there were agents. Each setup call sets only the keys it
-// names, so init.lua changes what defaults.lua set.
-func setupModules(L *lua.LState, nh *lua.LTable, set func(module, key string, v lua.LValue)) {
-	setup := func(name string) *lua.LFunction {
-		return L.NewFunction(func(l *lua.LState) int {
-			l.CheckTable(1).ForEach(func(k, v lua.LValue) { set(name, k.String(), v) })
-			return 0
-		})
-	}
-	L.SetField(nh, "setup", setup("neoharness"))
-	L.PreloadModule("neoharness", func(l *lua.LState) int {
-		l.Push(nh)
-		return 1
-	})
-	for _, name := range []string{"neoharness.agents", "neoharness.claude"} {
-		L.PreloadModule(name, func(l *lua.LState) int {
-			mod := l.NewTable()
-			l.SetField(mod, "setup", setup(name))
-			l.Push(mod)
-			return 1
-		})
-	}
-}
-
 // ReadServerSettings runs defaults.lua, then the init.lua at path if there is
 // one, for their setup calls. Maps, colors and commands do nothing here; the
 // TUI runs the same files again for those.
@@ -112,8 +86,7 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 		}
 		s.Agents[name] = a
 	}
-	nh := L.NewTable()
-	setupModules(L, nh, func(module, key string, v lua.LValue) {
+	set := func(module, key string, v lua.LValue) {
 		switch module {
 		case "neoharness.claude":
 			agentKey("claude", key, v)
@@ -141,28 +114,11 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 				s.AutoCompact = int(n)
 			}
 		}
-	})
-	noop := L.NewFunction(func(*lua.LState) int { return 0 })
-	keymap := L.NewTable()
-	L.SetField(keymap, "set", noop)
-	L.SetField(keymap, "del", noop)
-	L.SetField(nh, "keymap", keymap)
-	o := L.NewTable()
-	L.SetField(nh, "o", o)
+	}
 	// Only the setup calls count here; the server's scripts and the TUI run
 	// the rest.
-	for _, k := range []string{"hl", "cmd", "bind", "unbind", "action", "call", "on", "system", "defer", "notify"} {
-		L.SetField(nh, k, noop)
-	}
-	ui := L.NewTable()
-	L.SetField(ui, "select", noop)
-	L.SetField(ui, "notify", noop)
-	L.SetField(nh, "ui", ui)
-	js := L.NewTable()
-	L.SetField(js, "encode", noop)
-	L.SetField(js, "decode", noop)
-	L.SetField(nh, "json", js)
-	L.SetGlobal("neoharness", nh)
+	nh := luaapi.Table(L, nil, func(string) lua.LGFunction { return luaapi.Noop }, set)
+	o, _ := L.GetField(nh, "o").(*lua.LTable)
 
 	if err := L.DoString(defaultsLua); err != nil {
 		return ServerSettings{}, fmt.Errorf("defaults.lua: %w", err)

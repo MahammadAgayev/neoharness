@@ -2,8 +2,10 @@ package script
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -11,45 +13,24 @@ import (
 // api makes the neoharness table init.lua sees in the server. The TUI's maps,
 // colors and options do nothing here; the TUI runs the same file for them.
 func (e *Engine) api() {
-	L := e.L
-	nh := L.NewTable()
-	noop := L.NewFunction(func(*lua.LState) int { return 0 })
-	for _, k := range []string{"setup", "bind", "unbind", "hl", "cmd"} {
-		L.SetField(nh, k, noop)
+	run := map[string]lua.LGFunction{
+		"action": e.luaAction,
+		"call":   e.luaCall,
+		"notify": func(l *lua.LState) int {
+			e.log("init.lua: %s", l.CheckString(1))
+			return 0
+		},
 	}
-	keymap := L.NewTable()
-	L.SetField(keymap, "set", noop)
-	L.SetField(keymap, "del", noop)
-	L.SetField(nh, "keymap", keymap)
-	L.SetField(nh, "o", L.NewTable())
-	ui := L.NewTable()
-	inTUI := L.NewFunction(func(l *lua.LState) int {
-		l.RaiseError("neoharness.ui runs in a TUI; make the action with where = \"tui\"")
-		return 0
-	})
-	for _, k := range []string{"select", "input", "notify"} {
-		L.SetField(ui, k, inTUI)
-	}
-	L.SetField(nh, "ui", ui)
-
-	L.SetField(nh, "action", L.NewFunction(e.luaAction))
-	L.SetField(nh, "call", L.NewFunction(e.luaCall))
-	L.SetField(nh, "notify", L.NewFunction(func(l *lua.LState) int {
-		e.log("init.lua: %s", l.CheckString(1))
-		return 0
-	}))
-	e.helpers(nh)
-
-	L.SetGlobal("neoharness", nh)
-	L.PreloadModule("neoharness", func(l *lua.LState) int { l.Push(nh); return 1 })
-	for _, name := range []string{"neoharness.agents", "neoharness.claude"} {
-		L.PreloadModule(name, func(l *lua.LState) int {
-			mod := l.NewTable()
-			l.SetField(mod, "setup", noop)
-			l.Push(mod)
-			return 1
-		})
-	}
+	maps.Copy(run, e.helpers())
+	luaapi.Table(e.L, run, func(name string) lua.LGFunction {
+		if !strings.HasPrefix(name, "ui.") {
+			return luaapi.Noop
+		}
+		return func(l *lua.LState) int {
+			l.RaiseError("neoharness.%s runs in a TUI; make the action with where = \"tui\"", name)
+			return 0
+		}
+	}, nil)
 }
 
 // luaAction is neoharness.action{ name, title, args, where, run }.
@@ -92,7 +73,7 @@ func (e *Engine) luaAction(l *lua.LState) int {
 // action runs at once, inside this call's time limit.
 func (e *Engine) luaCall(l *lua.LState) int {
 	name := l.CheckString(1)
-	args, _ := toGo(l.OptTable(2, l.NewTable())).(map[string]any)
+	args, _ := luaapi.ToGo(l.OptTable(2, l.NewTable())).(map[string]any)
 	if args == nil {
 		args = map[string]any{}
 	}
@@ -112,6 +93,6 @@ func (e *Engine) luaCall(l *lua.LState) int {
 	if err != nil {
 		l.RaiseError("%s: %v", name, err)
 	}
-	l.Push(toLua(l, out))
+	l.Push(luaapi.ViaJSON(l, out))
 	return 1
 }

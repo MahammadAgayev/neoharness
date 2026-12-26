@@ -1,7 +1,6 @@
 package script
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -9,55 +8,39 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	lua "github.com/yuin/gopher-lua"
 )
 
-// helpers adds what a script waits and hooks with: on, system, defer, json.
-func (e *Engine) helpers(nh *lua.LTable) {
-	L := e.L
-	L.SetField(nh, "on", L.NewFunction(e.luaOn))
-	L.SetField(nh, "system", L.NewFunction(func(l *lua.LState) int {
-		t := l.CheckTable(1)
-		var argv []string
-		for i := 1; i <= t.Len(); i++ {
-			argv = append(argv, t.RawGetInt(i).String())
-		}
-		if len(argv) == 0 {
-			l.ArgError(1, "a command: { \"say\", \"done\" }")
-		}
-		e.system(argv, l.OptFunction(2, nil))
-		return 0
-	}))
-	L.SetField(nh, "defer", L.NewFunction(func(l *lua.LState) int {
-		ms, fn := l.CheckInt(1), l.CheckFunction(2)
-		time.AfterFunc(time.Duration(ms)*time.Millisecond, func() {
-			e.later(func() {
-				if err := e.run(func() error { return e.L.CallByParam(lua.P{Fn: fn, Protect: true}) }); err != nil {
-					e.log("init.lua: defer: %v", err)
-				}
+// helpers are what a script waits and hooks with: on, system and defer.
+func (e *Engine) helpers() map[string]lua.LGFunction {
+	return map[string]lua.LGFunction{
+		"on": e.luaOn,
+		"system": func(l *lua.LState) int {
+			t := l.CheckTable(1)
+			var argv []string
+			for i := 1; i <= t.Len(); i++ {
+				argv = append(argv, t.RawGetInt(i).String())
+			}
+			if len(argv) == 0 {
+				l.ArgError(1, "a command: { \"say\", \"done\" }")
+			}
+			e.system(argv, l.OptFunction(2, nil))
+			return 0
+		},
+		"defer": func(l *lua.LState) int {
+			ms, fn := l.CheckInt(1), l.CheckFunction(2)
+			time.AfterFunc(time.Duration(ms)*time.Millisecond, func() {
+				e.later(func() {
+					if err := e.run(func() error { return e.L.CallByParam(lua.P{Fn: fn, Protect: true}) }); err != nil {
+						e.log("init.lua: defer: %v", err)
+					}
+				})
 			})
-		})
-		return 0
-	}))
-	js := L.NewTable()
-	L.SetField(js, "encode", L.NewFunction(func(l *lua.LState) int {
-		b, err := json.Marshal(toGo(l.Get(1)))
-		if err != nil {
-			l.RaiseError("%v", err)
-		}
-		l.Push(lua.LString(b))
-		return 1
-	}))
-	L.SetField(js, "decode", L.NewFunction(func(l *lua.LState) int {
-		var x any
-		if err := json.Unmarshal([]byte(l.CheckString(1)), &x); err != nil {
-			l.RaiseError("%v", err)
-		}
-		l.Push(plain(l, x))
-		return 1
-	}))
-	L.SetField(nh, "json", js)
+			return 0
+		},
+	}
 }
 
 // luaOn is neoharness.on(signal, fn).
@@ -112,7 +95,7 @@ func (e *Engine) watch() {
 func (e *Engine) fire(s model.Signal) {
 	for _, fn := range e.handlers[s.Name] {
 		err := e.run(func() error {
-			return e.L.CallByParam(lua.P{Fn: fn, NRet: 0, Protect: true}, toLua(e.L, s))
+			return e.L.CallByParam(lua.P{Fn: fn, NRet: 0, Protect: true}, luaapi.ViaJSON(e.L, s))
 		})
 		if err != nil {
 			e.log("init.lua: on %s: %v", s.Name, err)
@@ -146,7 +129,7 @@ func (e *Engine) system(argv []string, cb *lua.LFunction) {
 		res := map[string]any{"code": code, "stdout": out.String(), "stderr": errOut.String()}
 		e.later(func() {
 			if err := e.run(func() error {
-				return e.L.CallByParam(lua.P{Fn: cb, NRet: 0, Protect: true}, toLua(e.L, res))
+				return e.L.CallByParam(lua.P{Fn: cb, NRet: 0, Protect: true}, luaapi.ViaJSON(e.L, res))
 			}); err != nil {
 				e.log("init.lua: system %s: %v", argv[0], err)
 			}

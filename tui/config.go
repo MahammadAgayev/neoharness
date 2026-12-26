@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/gdamore/tcell/v2"
 	lua "github.com/yuin/gopher-lua"
@@ -86,24 +87,21 @@ var goneSettings = []string{"attention", "focus_edit", "mcp_port", "notify", "re
 func (a *App) luaAPI() {
 	L := lua.NewState()
 	a.lua = L
-	nh, o, keymap := L.NewTable(), L.NewTable(), L.NewTable()
-	L.SetField(nh, "o", o)
-	L.SetField(nh, "keymap", keymap)
-	L.SetGlobal("neoharness", nh)
+	run := map[string]lua.LGFunction{}
 	// The server read the setup calls before the TUI started.
 	gone := func(key string) {
 		if slices.Contains(goneSettings, key) && !slices.Contains(a.cfgGone, key) {
 			a.cfgGone = append(a.cfgGone, key)
 		}
 	}
-	setupModules(L, nh, func(module, key string, v lua.LValue) {
+	set := func(module, key string, v lua.LValue) {
 		// The keys of agents are names the person chose.
 		if module != "neoharness.agents" {
 			gone(key)
 		} else if t, ok := v.(*lua.LTable); ok {
 			t.ForEach(func(k, _ lua.LValue) { gone(k.String()) })
 		}
-	})
+	}
 	// modes says which of Normal (with Visual) and Insert a map is for.
 	modeOf := func(v lua.LValue) (normal, insert bool) {
 		check := func(m string) {
@@ -143,7 +141,7 @@ func (a *App) luaAPI() {
 			}
 		}
 	}
-	L.SetField(keymap, "set", L.NewFunction(func(l *lua.LState) int {
+	run["keymap.set"] = func(l *lua.LState) int {
 		normal, insert := modes(l)
 		if !normal && !insert {
 			return 0
@@ -166,12 +164,12 @@ func (a *App) luaAPI() {
 		}
 		add(op, normal, insert)
 		return 0
-	}))
-	L.SetField(keymap, "del", L.NewFunction(func(l *lua.LState) int {
+	}
+	run["keymap.del"] = func(l *lua.LState) int {
 		normal, insert := modes(l)
 		add(mapOp{lhs: l.CheckString(2), del: true}, normal, insert)
 		return 0
-	}))
+	}
 	// bindOpts is bind's and unbind's { mode, args, remap }; mode is "n" when
 	// left out.
 	bindOpts := func(l *lua.LState, n int) (*lua.LTable, bool, bool) {
@@ -183,7 +181,7 @@ func (a *App) luaAPI() {
 		normal, insert := modeOf(mode)
 		return opts, normal, insert
 	}
-	L.SetField(nh, "bind", L.NewFunction(func(l *lua.LState) int {
+	run["bind"] = func(l *lua.LState) int {
 		opts, normal, insert := bindOpts(l, 3)
 		if !normal && !insert {
 			return 0
@@ -204,7 +202,7 @@ func (a *App) luaAPI() {
 				op.rhs = name
 				break
 			}
-			args, _ := goValue(opts.RawGetString("args")).(map[string]any)
+			args, _ := luaapi.ToGo(opts.RawGetString("args")).(map[string]any)
 			op.fn = func(int) {
 				if out, err := a.runAction(name, args); err != nil {
 					a.notify(err.Error(), a.th.Alert)
@@ -218,13 +216,13 @@ func (a *App) luaAPI() {
 		}
 		add(op, normal, insert)
 		return 0
-	}))
-	L.SetField(nh, "unbind", L.NewFunction(func(l *lua.LState) int {
+	}
+	run["unbind"] = func(l *lua.LState) int {
 		opts, normal, insert := bindOpts(l, 2)
 		add(mapOp{lhs: l.CheckString(1), del: true, ft: lua.LVAsString(opts.RawGetString("ft"))}, normal, insert)
 		return 0
-	}))
-	L.SetField(nh, "action", L.NewFunction(func(l *lua.LState) int {
+	}
+	run["action"] = func(l *lua.LState) int {
 		t := l.CheckTable(1)
 		// The server runs the others, as it read the same file; the TUI keeps
 		// their names, so a bind knows them.
@@ -252,61 +250,29 @@ func (a *App) luaAPI() {
 		}
 		a.tuiActions[act.Name] = act
 		return 0
-	}))
-	L.SetField(nh, "call", L.NewFunction(func(l *lua.LState) int {
+	}
+	run["call"] = func(l *lua.LState) int {
 		name := l.CheckString(1)
-		args, _ := goValue(l.OptTable(2, l.NewTable())).(map[string]any)
+		args, _ := luaapi.ToGo(l.OptTable(2, l.NewTable())).(map[string]any)
 		out, err := a.runAction(name, args)
 		if err != nil {
 			l.RaiseError("%s: %v", name, err)
 		}
-		l.Push(luaValue(l, out))
+		l.Push(luaapi.ToLua(l, out))
 		return 1
-	}))
-	notify := L.NewFunction(func(l *lua.LState) int {
+	}
+	notify := func(l *lua.LState) int {
 		a.notify(l.CheckString(1), a.th.Fg)
 		return 0
-	})
-	L.SetField(nh, "notify", notify)
-	ui := L.NewTable()
-	L.SetField(ui, "notify", notify)
-	L.SetField(ui, "select", L.NewFunction(a.luaSelect))
-	L.SetField(nh, "ui", ui)
-	// The server runs these: while init.lua loads they do nothing here, and a
-	// TUI action that calls one fails.
-	for _, k := range []string{"on", "system", "defer"} {
-		L.SetField(nh, k, L.NewFunction(func(l *lua.LState) int {
-			if !a.cfgLoading {
-				l.RaiseError("neoharness.%s runs in the server; make the action without where = \"tui\"", k)
-			}
-			return 0
-		}))
 	}
-	js := L.NewTable()
-	L.SetField(js, "encode", L.NewFunction(func(l *lua.LState) int {
-		b, err := json.Marshal(goValue(l.Get(1)))
-		if err != nil {
-			l.RaiseError("%v", err)
-		}
-		l.Push(lua.LString(b))
-		return 1
-	}))
-	L.SetField(js, "decode", L.NewFunction(func(l *lua.LState) int {
-		var x any
-		if err := json.Unmarshal([]byte(l.CheckString(1)), &x); err != nil {
-			l.RaiseError("%v", err)
-		}
-		l.Push(luaValue(l, x))
-		return 1
-	}))
-	L.SetField(nh, "json", js)
-	L.SetField(nh, "hl", L.NewFunction(func(l *lua.LState) int {
+	run["notify"], run["ui.notify"], run["ui.select"] = notify, notify, a.luaSelect
+	run["hl"] = func(l *lua.LState) int {
 		if err := a.setHighlight(l.CheckString(1), l.CheckTable(2)); err != nil {
 			a.notify(fmt.Sprintf("%s: %v", a.cfgName, err), a.th.Wait)
 		}
 		return 0
-	}))
-	L.SetField(nh, "cmd", L.NewFunction(func(l *lua.LState) int {
+	}
+	run["cmd"] = func(l *lua.LState) int {
 		line := strings.TrimPrefix(strings.TrimSpace(l.CheckString(1)), ":")
 		if line == "" {
 			return 0
@@ -317,7 +283,17 @@ func (a *App) luaAPI() {
 			a.exec(line)
 		}
 		return 0
-	}))
+	}
+	// The server runs the others: while init.lua loads they do nothing here,
+	// and a TUI action that calls one fails.
+	luaapi.Table(L, run, func(name string) lua.LGFunction {
+		return func(l *lua.LState) int {
+			if !a.cfgLoading {
+				l.RaiseError("neoharness.%s runs in the server; make the action without where = \"tui\"", name)
+			}
+			return 0
+		}
+	}, set)
 }
 
 // bufFT is a buffer's filetype, for bind's ft.

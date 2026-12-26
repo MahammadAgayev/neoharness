@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
 	lua "github.com/yuin/gopher-lua"
@@ -105,13 +106,13 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 			return nil, err
 		}
 		L := a.lua
-		if err := L.CallByParam(lua.P{Fn: t.fn, NRet: 1, Protect: true}, luaValue(L, a.here()), luaValue(L, args)); err != nil {
+		if err := L.CallByParam(lua.P{Fn: t.fn, NRet: 1, Protect: true}, luaapi.ToLua(L, a.here()), luaapi.ToLua(L, args)); err != nil {
 			first, _, _ := strings.Cut(err.Error(), "\n")
 			return nil, errors.New(first)
 		}
 		ret := L.Get(-1)
 		L.Pop(1)
-		return goValue(ret), nil
+		return luaapi.ToGo(ret), nil
 	}
 	if strings.HasPrefix(name, "ui.") {
 		return nil, fmt.Errorf("no action %q", name)
@@ -195,51 +196,4 @@ func (a *App) luaSelect(l *lua.LState) int {
 	}
 	a.openPicker(title, func(q string) []pickItem { return fuzzy(rows, q) })
 	return 0
-}
-
-func goValue(v lua.LValue) any {
-	switch v := v.(type) {
-	case lua.LBool:
-		return bool(v)
-	case lua.LNumber:
-		return float64(v)
-	case lua.LString:
-		return string(v)
-	case *lua.LTable:
-		if n := v.Len(); n > 0 {
-			list := make([]any, 0, n)
-			for i := 1; i <= n; i++ {
-				list = append(list, goValue(v.RawGetInt(i)))
-			}
-			return list
-		}
-		m := map[string]any{}
-		v.ForEach(func(k, x lua.LValue) { m[k.String()] = goValue(x) })
-		return m
-	}
-	return nil
-}
-
-func luaValue(L *lua.LState, x any) lua.LValue {
-	switch x := x.(type) {
-	case bool:
-		return lua.LBool(x)
-	case float64:
-		return lua.LNumber(x)
-	case string:
-		return lua.LString(x)
-	case []any:
-		t := L.NewTable()
-		for _, e := range x {
-			t.Append(luaValue(L, e))
-		}
-		return t
-	case map[string]any:
-		t := L.NewTable()
-		for k, e := range x {
-			t.RawSetString(k, luaValue(L, e))
-		}
-		return t
-	}
-	return lua.LNil
 }

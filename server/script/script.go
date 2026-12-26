@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -187,10 +188,10 @@ func (e *Engine) Call(c Ctx, name string, args map[string]any) (any, error) {
 // result. It runs on the Lua goroutine.
 func (e *Engine) callLua(fn *lua.LFunction, c Ctx, args map[string]any) (any, error) {
 	L := e.L
-	if err := L.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, toLua(L, c), toLua(L, args)); err != nil {
+	if err := L.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, luaapi.ViaJSON(L, c), luaapi.ViaJSON(L, args)); err != nil {
 		return nil, err
 	}
 	ret := L.Get(-1)
 	L.Pop(1)
-	return toGo(ret), nil
+	return luaapi.ToGo(ret), nil
 }
