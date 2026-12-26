@@ -20,7 +20,7 @@ require("neoharness").setup({
   textwidth = 0,                 -- the widest column of chats and artifacts; 0: the full width. :setlocal textwidth=<n> in a workspace
   todos = true,                  -- sessions keep a task list, shown above the prompt and in the sessions list; false: none
   coordinator = "claude",        -- the agent below that coordinators run
-  -- sessions = "claude",        -- the sessions' agent; left out: the coordinator's
+  sessions = "opencode",         -- the sessions' agent; left out: the coordinator's
 })
 
 -- Agents, by a name you choose. kind is the adapter that runs one; leave it
