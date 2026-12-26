@@ -1,4 +1,4 @@
-// Package script runs init.lua in the hub: the actions it makes, the
+// Package script runs init.lua in the server: the actions it makes, the
 // signals it hooks and the built-in actions, so they work with no TUI open
 // and from the shell. One goroutine owns the Lua state; gopher-lua is not
 // safe to share.
@@ -31,7 +31,7 @@ type luaAction struct {
 
 // Engine runs actions and signal handlers.
 type Engine struct {
-	h        Hub
+	h        Server
 	log      func(format string, args ...any)
 	builtins map[string]builtin
 	jobs     chan func()
@@ -52,7 +52,7 @@ type Engine struct {
 
 // New runs the sources and starts the Lua goroutine. A Lua error in a
 // source is returned and the engine still runs, with what loaded before it.
-func New(h Hub, log func(string, ...any), srcs ...Source) (*Engine, error) {
+func New(h Server, log func(string, ...any), srcs ...Source) (*Engine, error) {
 	e := &Engine{h: h, log: log, limit: Limit, jobs: make(chan func(), 64), done: make(chan struct{}),
 		actions: map[string]luaAction{}, handlers: map[string][]*lua.LFunction{}}
 	e.ctx, e.cancel = context.WithCancel(context.Background())

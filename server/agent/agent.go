@@ -1,10 +1,10 @@
-// Package agent is the boundary between the hub and whichever coding CLI
+// Package agent is the boundary between the server and whichever coding CLI
 // actually does the work.
 //
-// The hub must be testable without spawning a model, and adding a second CLI
-// must not touch the hub at all. Both fall out of one rule: nothing in this
+// The server must be testable without spawning a model, and adding a second CLI
+// must not touch the server at all. Both fall out of one rule: nothing in this
 // package knows what a "claude" is. Adapters live in subpackages and are
-// handed to the hub as an Agent.
+// handed to the server as an Agent.
 //
 // The Event set is deliberately the intersection of what the supported CLIs can
 // report, not the union. A field that only one of them can fill would grow a
@@ -169,7 +169,7 @@ type Harness struct {
 	Token string
 }
 
-// Permission is a question an agent asks before a tool call, in terms the hub
+// Permission is a question an agent asks before a tool call, in terms the server
 // can show and remember. The adapter fills it from its own tool schema.
 type Permission struct {
 	Tool string
@@ -181,7 +181,7 @@ type Permission struct {
 	Scope string
 }
 
-// Efforter is an Agent that names the effort levels it takes. The hub checks
+// Efforter is an Agent that names the effort levels it takes. The server checks
 // /effort against them; without it, or with no levels, any level goes to the
 // agent.
 type Efforter interface {
@@ -263,13 +263,13 @@ type Settings struct {
 }
 
 // Provider makes the agents of one kind, such as claude. It lives as long as
-// the hub, so it can keep things between turns that an Agent, made again for
+// the server, so it can keep things between turns that an Agent, made again for
 // each turn, cannot: a running process, for example. All agents of the kind
 // share it, so a session that changes agent finds what the old one kept.
 type Provider interface {
 	// Agent returns the agent with settings s.
 	Agent(s Settings) Agent
-	// Close ends what the provider keeps. The hub calls it after its turns
+	// Close ends what the provider keeps. The server calls it after its turns
 	// ended.
 	Close()
 }

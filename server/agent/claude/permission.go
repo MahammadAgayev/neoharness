@@ -10,11 +10,11 @@ import (
 )
 
 // HarnessTool reports whether a tool Claude asks about is one of the
-// neoharness tools. They only reach the hub, and a session that had to ask
+// neoharness tools. They only reach the server, and a session that had to ask
 // before reporting progress would wait on the person for nothing.
 func HarnessTool(name string) bool { return strings.HasPrefix(name, harnessTools) }
 
-// Ask turns Claude's permission prompt for a tool call into the hub's terms.
+// Ask turns Claude's permission prompt for a tool call into the server's terms.
 // dir is the thread's folder: an "always" for a file edit covers only that
 // folder.
 func Ask(tool string, input json.RawMessage, dir string) agent.Permission {

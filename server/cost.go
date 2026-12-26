@@ -16,7 +16,7 @@ const costDays = 14
 const costTop = 10
 
 // Cost is what a workspace cost, or every workspace when the name is empty.
-func (h *Hub) Cost(workspaceName string) (model.CostReport, error) {
+func (h *Server) Cost(workspaceName string) (model.CostReport, error) {
 	h.mu.Lock()
 	var spaces []*space
 	if workspaceName == "" {

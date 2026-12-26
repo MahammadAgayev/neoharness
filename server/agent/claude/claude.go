@@ -304,7 +304,7 @@ func (a *Agent) args(req agent.Request) []string {
 		if req.Resume {
 			args = append(args, "--resume", req.Conversation)
 		} else {
-			// Only ever a fresh UUID the hub made for the thread: Claude
+			// Only ever a fresh UUID the server made for the thread: Claude
 			// refuses a --session-id that already exists.
 			args = append(args, "--session-id", req.Conversation)
 		}
@@ -618,7 +618,7 @@ func prefixed(mark, text string) []string {
 	return lines
 }
 
-// todoStates are Claude's task states in the hub's terms.
+// todoStates are Claude's task states in the server's terms.
 var todoStates = map[string]string{
 	"pending":     agent.TodoPending,
 	"in_progress": agent.TodoActive,

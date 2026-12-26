@@ -1,4 +1,4 @@
-// Package linediff matches the lines of two texts, for the hub's notes to
+// Package linediff matches the lines of two texts, for the server's notes to
 // an agent and the TUI's diff mode.
 package linediff
 

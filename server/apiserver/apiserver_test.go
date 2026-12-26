@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 	"github.com/MahammadAgayev/neoharness/server"
 	"github.com/MahammadAgayev/neoharness/server/agent"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
@@ -37,7 +37,7 @@ func (echo) Run(ctx context.Context, req agent.Request) (agent.Result, error) {
 }
 
 // openDemo opens a project named demo, with a coordinator.
-func openDemo(t *testing.T, c *hubapi.Client) string {
+func openDemo(t *testing.T, c *serverapi.Client) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "demo")
 	if err := os.Mkdir(dir, 0o755); err != nil {
@@ -68,11 +68,11 @@ func TestClientServerRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: Handler(h, hubapi.Info{}, func() {}, nil)}
+	srv := &http.Server{Handler: Handler(h, serverapi.Info{}, func() {}, nil)}
 	go srv.Serve(ln)
 	defer srv.Close()
 
-	c := hubapi.New(sock)
+	c := serverapi.New(sock)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	updates, err := c.Updates(ctx)
@@ -176,8 +176,8 @@ func TestClientServerRoundTrip(t *testing.T) {
 	}
 }
 
-// TestStopRequest checks what `neoharness hub stop` relies on: the request
-// reaches the process, and listeners get a last update that says the hub
+// TestStopRequest checks what `neoharness server stop` relies on: the request
+// reaches the process, and listeners get a last update that says the server
 // stopped on purpose, so they do not start a new one.
 func TestStopRequest(t *testing.T) {
 	home := t.TempDir()
@@ -193,11 +193,11 @@ func TestStopRequest(t *testing.T) {
 	}
 	asked := make(chan struct{}, 1)
 	started := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
-	srv := &http.Server{Handler: Handler(h, hubapi.Info{Version: "abc", PID: 42, Started: started}, func() { asked <- struct{}{} }, nil)}
+	srv := &http.Server{Handler: Handler(h, serverapi.Info{Version: "abc", PID: 42, Started: started}, func() { asked <- struct{}{} }, nil)}
 	go srv.Serve(ln)
 	defer srv.Close()
 
-	c := hubapi.New(sock)
+	c := serverapi.New(sock)
 	info, err := c.Info()
 	if err != nil || info.Version != "abc" || info.PID != 42 || !info.Started.Equal(started) {
 		t.Fatalf("info = %+v, %v", info, err)
@@ -206,7 +206,7 @@ func TestStopRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.StopHub(); err != nil {
+	if err := c.StopServer(); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -235,7 +235,7 @@ func TestStopRequest(t *testing.T) {
 	}
 }
 
-// TestWaitsOverTheAPI: the waits list, seen and dismiss reach the hub, and
+// TestWaitsOverTheAPI: the waits list, seen and dismiss reach the server, and
 // the list comes on the update stream when it changes.
 func TestWaitsOverTheAPI(t *testing.T) {
 	home := t.TempDir()
@@ -250,10 +250,10 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: Handler(h, hubapi.Info{}, func() {}, nil)}
+	srv := &http.Server{Handler: Handler(h, serverapi.Info{}, func() {}, nil)}
 	go srv.Serve(ln)
 	defer srv.Close()
-	c := hubapi.New(sock)
+	c := serverapi.New(sock)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	updates, err := c.Updates(ctx)

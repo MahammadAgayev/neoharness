@@ -7,7 +7,7 @@ import (
 )
 
 // Signal is a named thing that happened, for scripts: init.lua's
-// neoharness.on and `neoharness events`. Hub updates are many and low-level;
+// neoharness.on and `neoharness events`. Server updates are many and low-level;
 // a signal is one of a few names a person can hook.
 type Signal struct {
 	Name    string `json:"name"`
@@ -31,7 +31,7 @@ const (
 // Signals lists the signal names, for help and checks.
 var Signals = []string{SignalState, SignalWaiting, SignalTurnDone, SignalArtifact}
 
-// SignalTracker turns hub updates into signals. It keeps each session's last
+// SignalTracker turns server updates into signals. It keeps each session's last
 // view, as an update holds only the new one.
 type SignalTracker struct {
 	last map[string]seen
@@ -123,7 +123,7 @@ func withName(s Signal, name string) Signal {
 
 // Action is a thing a key, :do, `neoharness do` or a script can run. Args
 // names each argument's type: string, number or boolean, with ? when it may
-// be left out. Where is "hub", or "tui" for one that runs in the TUI that
+// be left out. Where is "hub" (the server, by its old name on the wire), or "tui" for one that runs in the TUI that
 // calls it.
 type Action struct {
 	Name  string            `json:"name"`

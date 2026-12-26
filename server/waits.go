@@ -44,13 +44,13 @@ func failure(th *thread) string {
 }
 
 // Waits is what needs the person in every workspace, oldest first.
-func (h *Hub) Waits() []model.Wait {
+func (h *Server) Waits() []model.Wait {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.waits()
 }
 
-func (h *Hub) waits() []model.Wait {
+func (h *Server) waits() []model.Wait {
 	out := []model.Wait{}
 	for _, ws := range h.workspaces {
 		for _, th := range ws.threads {
@@ -69,7 +69,7 @@ func (h *Hub) waits() []model.Wait {
 }
 
 // publishWaits sends the waits list when it changed. Callers hold h.mu.
-func (h *Hub) publishWaits() {
+func (h *Server) publishWaits() {
 	ws := h.waits()
 	if slices.EqualFunc(ws, h.lastWaits, func(a, b model.Wait) bool {
 		return a.Workspace == b.Workspace && a.Thread == b.Thread && a.Kind == b.Kind && a.ID == b.ID && a.Text == b.Text && a.Since.Equal(b.Since)
@@ -82,7 +82,7 @@ func (h *Hub) publishWaits() {
 
 // Dismiss takes a failure off the waits list. A permission or a question is
 // answered instead.
-func (h *Hub) Dismiss(workspaceName, name, id string) error {
+func (h *Server) Dismiss(workspaceName, name, id string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)

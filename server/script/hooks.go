@@ -70,7 +70,7 @@ func (e *Engine) luaOn(l *lua.LState) int {
 	return 0
 }
 
-// watch turns hub updates into signals for the handlers.
+// watch turns server updates into signals for the handlers.
 func (e *Engine) watch() {
 	var tr model.SignalTracker
 	ch, stop := e.h.Subscribe()

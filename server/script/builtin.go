@@ -6,8 +6,8 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-// Hub is what the built-in actions and signals need of the hub.
-type Hub interface {
+// Server is what the built-in actions and signals need of the server.
+type Server interface {
 	Workspaces() []model.WorkspaceView
 	Threads(workspace string) ([]model.ThreadView, error)
 	OpenThread(workspace, by, name, brief string) error
@@ -34,7 +34,7 @@ type builtin struct {
 }
 
 // UIActions are the built-in actions that run in the TUI that calls them.
-// The hub only lists them.
+// The server only lists them.
 var UIActions = []model.Action{
 	{Name: "ui.sessions", Title: "the sessions pane", Where: "tui"},
 	{Name: "ui.sessions_all", Title: "every project and its sessions", Where: "tui"},
@@ -68,7 +68,7 @@ func where(c Ctx, args map[string]any) (string, string, error) {
 	return p, s, nil
 }
 
-func builtins(h Hub) map[string]builtin {
+func builtins(h Server) map[string]builtin {
 	in := map[string]string{"project": "string?"}
 	on := map[string]string{"project": "string?", "session": "string?"}
 	with := func(base map[string]string, more ...string) map[string]string {

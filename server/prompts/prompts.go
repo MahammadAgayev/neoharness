@@ -1,4 +1,4 @@
-// Package prompts holds the system prompts of hub sessions: the coordinator
+// Package prompts holds the system prompts of server sessions: the coordinator
 // of a workspace and its threads.
 package prompts
 
@@ -21,7 +21,7 @@ var todosMD string
 //go:embed compact.md
 var compactMD string
 
-// SessionInput is what a hub session's system prompt depends on.
+// SessionInput is what a server session's system prompt depends on.
 type SessionInput struct {
 	Workspace string
 	Name      string

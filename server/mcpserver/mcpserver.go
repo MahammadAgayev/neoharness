@@ -1,4 +1,4 @@
-// Package mcpserver exposes the hub to agent sessions as the `neoharness` MCP
+// Package mcpserver exposes the server to agent sessions as the `neoharness` MCP
 // server: status, messaging, progress, permission prompts, and the
 // coordinator's thread tools.
 //
@@ -25,7 +25,7 @@ import (
 )
 
 // Handler serves MCP over streamable HTTP.
-func Handler(h *server.Hub) http.Handler {
+func Handler(h *server.Server) http.Handler {
 	var mu sync.Mutex
 	servers := map[string]*mcp.Server{}
 
@@ -104,7 +104,7 @@ type permissionIn struct {
 	ToolUseID string         `json:"tool_use_id,omitempty"`
 }
 
-func newServer(h *server.Hub, id server.Identity) *mcp.Server {
+func newServer(h *server.Server, id server.Identity) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "neoharness", Version: "1"}, nil)
 	p, me := id.Workspace, id.Thread
 

@@ -40,7 +40,7 @@ func (w withToken) RoundTrip(r *http.Request) (*http.Response, error) {
 	return w.next.RoundTrip(r)
 }
 
-func setup(t *testing.T) (*server.Hub, *httptest.Server) {
+func setup(t *testing.T) (*server.Server, *httptest.Server) {
 	t.Helper()
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return idle{} }})
@@ -218,7 +218,7 @@ func TestHarnessToolsNeverAsk(t *testing.T) {
 		"input":     map[string]any{},
 	})
 	if !strings.Contains(out, `"behavior":"allow"`) {
-		t.Fatalf("the hub's own tools must be allowed without asking: %s", out)
+		t.Fatalf("the server's own tools must be allowed without asking: %s", out)
 	}
 	if vs, _ := h.Threads("demo"); vs[0].Permission != nil {
 		t.Fatal("no permission request should be left pending")

@@ -1,6 +1,6 @@
-// Package hubserver serves the hub's local API over a unix socket. It is the
-// server half of hubapi and holds no logic of its own: every route is one hub
-// call, or one call to the process that runs the hub.
+// Package hubserver serves the server's local API over a unix socket. It is the
+// server half of serverapi and holds no logic of its own: every route is one server
+// call, or one call to the process that runs the server.
 package apiserver
 
 import (
@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/api/hubapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 	"github.com/MahammadAgayev/neoharness/server"
 	"github.com/MahammadAgayev/neoharness/server/script"
 )
@@ -22,16 +22,16 @@ type Actions interface {
 	Call(c script.Ctx, name string, args map[string]any) (any, error)
 }
 
-// Handler routes the API. stop asks the process that runs the hub to stop
+// Handler routes the API. stop asks the process that runs the server to stop
 // it; it must not wait for that, because the stop waits for this request.
-func Handler(h *server.Hub, info hubapi.Info, stop func(), acts Actions) http.Handler {
+func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /actions", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, acts.Actions(), nil)
 	})
 	mux.HandleFunc("POST /actions/do", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.Call
+		var in serverapi.Call
 		if !decode(w, r, &in) {
 			return
 		}
@@ -54,7 +54,7 @@ func Handler(h *server.Hub, info hubapi.Info, stop func(), acts Actions) http.Ha
 		reply(w, h.Workspaces(), nil)
 	})
 	mux.HandleFunc("POST /open", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.Folder
+		var in serverapi.Folder
 		if !decode(w, r, &in) {
 			return
 		}
@@ -65,7 +65,7 @@ func Handler(h *server.Hub, info hubapi.Info, stop func(), acts Actions) http.Ha
 		reply(w, nil, h.OpenCoordinator(r.PathValue("p")))
 	})
 	mux.HandleFunc("PUT /workspaces/{p}/local", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.Local
+		var in serverapi.Local
 		if !decode(w, r, &in) {
 			return
 		}
@@ -77,18 +77,18 @@ func Handler(h *server.Hub, info hubapi.Info, stop func(), acts Actions) http.Ha
 	})
 	mux.HandleFunc("GET /workspaces/{p}/artifacts/{a}", func(w http.ResponseWriter, r *http.Request) {
 		a, text, err := h.ReadArtifact(r.PathValue("p"), r.PathValue("a"))
-		reply(w, hubapi.ArtifactText{Artifact: a, Text: text}, err)
+		reply(w, serverapi.ArtifactText{Artifact: a, Text: text}, err)
 	})
 	mux.HandleFunc("PUT /workspaces/{p}/artifacts/{a}", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.ArtifactEdit
+		var in serverapi.ArtifactEdit
 		if !decode(w, r, &in) {
 			return
 		}
 		a, text, err := h.EditArtifact(r.PathValue("p"), r.PathValue("a"), in.Text, in.BaseText, in.Base, in.Force)
-		reply(w, hubapi.ArtifactText{Artifact: a, Text: text}, err)
+		reply(w, serverapi.ArtifactText{Artifact: a, Text: text}, err)
 	})
 	mux.HandleFunc("POST /workspaces/{p}/artifacts/{a}/merge", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.ArtifactEdit
+		var in serverapi.ArtifactEdit
 		if !decode(w, r, &in) {
 			return
 		}
@@ -100,7 +100,7 @@ func Handler(h *server.Hub, info hubapi.Info, stop func(), acts Actions) http.Ha
 		reply(w, vs, err)
 	})
 	mux.HandleFunc("POST /workspaces/{p}/threads", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.NewThread
+		var in serverapi.NewThread
 		if !decode(w, r, &in) {
 			return
 		}
@@ -131,7 +131,7 @@ func Handler(h *server.Hub, info hubapi.Info, stop func(), acts Actions) http.Ha
 		reply(w, c, err)
 	})
 	mux.HandleFunc("POST /workspaces/{p}/threads/{t}/messages", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.Message
+		var in serverapi.Message
 		if !decode(w, r, &in) {
 			return
 		}
@@ -165,7 +165,7 @@ func Handler(h *server.Hub, info hubapi.Info, stop func(), acts Actions) http.Ha
 		reply(w, nil, h.Reopen(r.PathValue("p"), r.PathValue("t")))
 	})
 	mux.HandleFunc("POST /workspaces/{p}/threads/{t}/answer", func(w http.ResponseWriter, r *http.Request) {
-		var in hubapi.Answer
+		var in serverapi.Answer
 		if !decode(w, r, &in) {
 			return
 		}
@@ -221,7 +221,7 @@ func reply(w http.ResponseWriter, v any, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(hubapi.Error{Error: err.Error()})
+		_ = json.NewEncoder(w).Encode(serverapi.Error{Error: err.Error()})
 		return
 	}
 	if v == nil {

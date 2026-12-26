@@ -46,7 +46,7 @@ func waitFor(t *testing.T, f *fakeHub, want string) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("the hub saw %q, want %q", f.saw(), want)
+	t.Fatalf("the server saw %q, want %q", f.saw(), want)
 }
 
 func TestSignalsReachHandlersInOrder(t *testing.T) {

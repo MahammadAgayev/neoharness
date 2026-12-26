@@ -137,7 +137,7 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 	}
 }
 
-// TestTheNewsLogBecomesTheJournal: a hub that kept a news log moves it
+// TestTheNewsLogBecomesTheJournal: a server that kept a news log moves it
 // into the journal once, and its board still shows what was not read.
 func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 	h0 := newHub(t, &fake{})
@@ -174,7 +174,7 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 
 // TestWhatThreadsKeptBeforeTheJournalStillWaits: a question and a
 // failure a thread kept from before the journal still wait after the
-// upgrade, once, and a permission does not outlive the hub.
+// upgrade, once, and a permission does not outlive the server.
 func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
@@ -199,7 +199,7 @@ func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	edit("asks", func(th *workspace.Thread) { th.Asking, th.AskedAt = "which branch?", at })
 	edit("done", func(th *workspace.Thread) { th.Failed, th.FailedAt = "crashed", at.Add(time.Second) })
 
-	open := func() (*Hub, []string) {
+	open := func() (*Server, []string) {
 		h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return &fake{} }})
 		if err != nil {
 			t.Fatal(err)

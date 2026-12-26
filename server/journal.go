@@ -25,7 +25,7 @@ const (
 )
 
 // note adds an entry to the journal of a session's workspace. Callers hold h.mu.
-func (h *Hub) note(ws *space, th *thread, e model.JournalEntry) {
+func (h *Server) note(ws *space, th *thread, e model.JournalEntry) {
 	if th.deleted {
 		return
 	}
@@ -44,7 +44,7 @@ func (h *Hub) note(ws *space, th *thread, e model.JournalEntry) {
 
 // loadJournal reads a workspace's journal, moves into it what came before
 // it, and makes it agree with what the threads kept. Callers hold h.mu.
-func (h *Hub) loadJournal(ws *space) {
+func (h *Server) loadJournal(ws *space) {
 	ws.journal, _ = workspace.Journal(ws.p.Name)
 	h.journalSeq = max(h.journalSeq, ws.p.BoardSeq)
 	h.migrate(ws)
@@ -116,7 +116,7 @@ func (f *facts) live() []int64 {
 }
 
 // fold builds every session's facts from the journal. Callers hold h.mu.
-func (h *Hub) fold(ws *space) {
+func (h *Server) fold(ws *space) {
 	for _, th := range ws.threads {
 		th.f = facts{}
 	}
@@ -129,9 +129,9 @@ func (h *Hub) fold(ws *space) {
 
 // reconcile makes a thread's journal agree with the world at start, and
 // moves into it what the thread kept in its own file before the journal.
-// A permission never outlives the hub, as its turn died with it. Callers
+// A permission never outlives the server, as its turn died with it. Callers
 // hold h.mu.
-func (h *Hub) reconcile(ws *space, th *thread) {
+func (h *Server) reconcile(ws *space, th *thread) {
 	t, f := th.t, &th.f
 	for _, p := range slices.Clone(f.perms) {
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalDecided, ID: p.ID, Text: "lost: neoharness stopped"})
@@ -153,7 +153,7 @@ func (h *Hub) reconcile(ws *space, th *thread) {
 // and the news each thread kept in its thread.json. A failure in that news
 // may be over; reconcile moves in the one that still stands. Callers hold
 // h.mu.
-func (h *Hub) migrate(ws *space) {
+func (h *Server) migrate(ws *space) {
 	if old, _ := workspace.OldNews(ws.p.Name); len(old) > 0 {
 		ws.journal = append(old, ws.journal...)
 		_ = workspace.SaveJournal(ws.p.Name, ws.journal)
@@ -223,7 +223,7 @@ func newsOf(ws *space, thread string) (out prompts.News) {
 
 // boardRead moves the coordinator's place in the journal to its end.
 // Callers hold h.mu.
-func (h *Hub) boardRead(ws *space) {
+func (h *Server) boardRead(ws *space) {
 	if len(ws.journal) == 0 || ws.p.BoardSeq >= ws.journal[len(ws.journal)-1].Seq {
 		return
 	}
@@ -234,7 +234,7 @@ func (h *Hub) boardRead(ws *space) {
 
 // rotateJournal drops the entries that are old and read, and writes the
 // journal when it changed. Callers hold h.mu.
-func (h *Hub) rotateJournal(ws *space) {
+func (h *Server) rotateJournal(ws *space) {
 	live := map[int64]bool{}
 	for _, th := range ws.threads {
 		for _, seq := range th.f.live() {

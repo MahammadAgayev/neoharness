@@ -1,9 +1,9 @@
-// Package hubapi is the client side of the hub's local API: HTTP over a unix
+// Package serverapi is the client side of the server's local API: HTTP over a unix
 // socket, with server-sent events for live updates.
 //
-// The TUI talks to the hub only through this package. It holds no hub state of
+// The TUI talks to the server only through this package. It holds no server state of
 // its own, so closing and reopening the TUI loses nothing.
-package hubapi
+package serverapi
 
 import (
 	"bufio"
@@ -41,7 +41,7 @@ func Home() string {
 func SocketPath() string { return filepath.Join(Home(), "server.sock") }
 
 // LegacySocketPath is where the server of a neoharness from before the
-// server had its name, the hub, listens.
+// server had its name, the server, listens.
 func LegacySocketPath() string { return filepath.Join(Home(), "hub.sock") }
 
 // Find is a client of the running server. Each connection tries
@@ -117,7 +117,7 @@ type (
 	Error struct {
 		Error string `json:"error"`
 	}
-	// Info is the hub process itself. Version is empty for a build without
+	// Info is the server process itself. Version is empty for a build without
 	// version control data.
 	Info struct {
 		Version string    `json:"version,omitempty"`
@@ -153,7 +153,7 @@ func New(socket string) *Client {
 	}}}
 }
 
-// Ping reports whether a hub answers.
+// Ping reports whether a server answers.
 func (c *Client) Ping() error {
 	_, err := c.Workspaces()
 	return err
@@ -164,9 +164,9 @@ func (c *Client) Info() (Info, error) {
 	return out, c.do("GET", "/hub", nil, &out)
 }
 
-// StopHub asks the hub to stop its turns and exit. It returns before the hub
+// StopServer asks the server to stop its turns and exit. It returns before the server
 // is gone.
-func (c *Client) StopHub() error {
+func (c *Client) StopServer() error {
 	return c.do("POST", "/hub/stop", nil, nil)
 }
 
@@ -182,7 +182,7 @@ func (c *Client) Actions() ([]model.Action, error) {
 	return out, c.do("GET", "/actions", nil, &out)
 }
 
-// Do runs an action in the hub and returns its result as JSON.
+// Do runs an action in the server and returns its result as JSON.
 func (c *Client) Do(call Call) (json.RawMessage, error) {
 	var out json.RawMessage
 	return out, c.do("POST", "/actions/do", call, &out)
@@ -193,7 +193,7 @@ func (c *Client) Workspaces() ([]model.WorkspaceView, error) {
 	return out, c.do("GET", "/workspaces", nil, &out)
 }
 
-// OpenFolder is the project of a folder, which the hub makes the first time.
+// OpenFolder is the project of a folder, which the server makes the first time.
 func (c *Client) OpenFolder(dir string) (model.WorkspaceView, error) {
 	var out model.WorkspaceView
 	return out, c.do("POST", "/open", Folder{Dir: dir}, &out)
@@ -313,10 +313,10 @@ func (c *Client) Dismiss(workspace, thread, id string) error {
 	return c.do("DELETE", threadPath(workspace, thread)+"/waits/"+esc(id), nil, nil)
 }
 
-// Updates streams hub updates until ctx ends or the connection drops. The
+// Updates streams server updates until ctx ends or the connection drops. The
 // channel is closed when the stream ends; the caller reconnects and reloads.
 func (c *Client) Updates(ctx context.Context) (<-chan model.Update, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", "http://hub/updates", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", "http://server/updates", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +362,7 @@ func (c *Client) do(method, path string, body, out any) error {
 		}
 		rd = bytes.NewReader(data)
 	}
-	req, err := http.NewRequest(method, "http://hub"+path, rd)
+	req, err := http.NewRequest(method, "http://server"+path, rd)
 	if err != nil {
 		return err
 	}
@@ -377,7 +377,7 @@ func (c *Client) do(method, path string, body, out any) error {
 			return errors.New(e.Error)
 		}
 		if resp.StatusCode == http.StatusNotFound {
-			return fmt.Errorf("%s %s: %w", method, path, ErrOldHub)
+			return fmt.Errorf("%s %s: %w", method, path, ErrOldServer)
 		}
 		return fmt.Errorf("%s %s: %s", method, path, resp.Status)
 	}
@@ -387,8 +387,8 @@ func (c *Client) do(method, path string, body, out any) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// ErrOldHub is a call the hub does not know, as one of an older build.
-var ErrOldHub = errors.New("the server is older and does not know this")
+// ErrOldServer is a call the server does not know, as one of an older build.
+var ErrOldServer = errors.New("the server is older and does not know this")
 
 func threadPath(workspace, thread string) string {
 	return "/workspaces/" + esc(workspace) + "/threads/" + esc(thread)

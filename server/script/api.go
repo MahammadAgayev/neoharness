@@ -8,7 +8,7 @@ import (
 	lua "github.com/yuin/gopher-lua"
 )
 
-// api makes the neoharness table init.lua sees in the hub. The TUI's maps,
+// api makes the neoharness table init.lua sees in the server. The TUI's maps,
 // colors and options do nothing here; the TUI runs the same file for them.
 func (e *Engine) api() {
 	L := e.L
@@ -77,7 +77,7 @@ func (e *Engine) luaAction(l *lua.LState) int {
 	if !ok {
 		l.ArgError(1, "an action needs run = function(ctx, args) ... end")
 	}
-	// A TUI action runs in the TUI; the hub only lists it.
+	// A TUI action runs in the TUI; the server only lists it.
 	if a.Where == "hub" {
 		a.fn = fn
 	}

@@ -1,9 +1,9 @@
-// Package model holds the plain types shared by the hub, its HTTP API, and
+// Package model holds the plain types shared by the server, its HTTP API, and
 // the TUI: what a workspace, a thread, and a transcript event look like on the
 // wire.
 //
 // It is a leaf with no behaviour beyond parsing and formatting. The TUI depends
-// on it instead of on the hub or the storage package, so the UI cannot reach
+// on it instead of on the server or the storage package, so the UI cannot reach
 // past the API into state it does not own.
 package model
 
@@ -94,7 +94,7 @@ const (
 	EventAsk EventKind = "ask"
 	// EventProgress is a progress report.
 	EventProgress EventKind = "progress"
-	// EventNote is something the hub did to the thread: opened, resolved.
+	// EventNote is something the server did to the thread: opened, resolved.
 	EventNote EventKind = "note"
 	// EventClear starts the conversation again: what came before it is no
 	// longer on screen or in Claude's context.
@@ -191,7 +191,7 @@ type Wait struct {
 // session that matters outside its chat. Kind says what; ID names the
 // permission or question it is about; Tools counts a turn's tool
 // calls. Seq
-// rises across the hub. Workspace is set when it leaves the hub.
+// rises across the server. Workspace is set when it leaves the server.
 type JournalEntry struct {
 	Seq       int64     `json:"seq"`
 	At        time.Time `json:"at"`
@@ -399,7 +399,7 @@ type WorkspaceView struct {
 	Counts    map[State]int `json:"counts"`
 	// Coordinator is the coordinator's state; Counts are the threads'.
 	Coordinator State `json:"coordinator,omitempty"`
-	// Live counts the turns a hub restart would cut, also one that waits
+	// Live counts the turns a server restart would cut, also one that waits
 	// for a permission.
 	Live int `json:"live,omitempty"`
 	// LastUsed is when a thread of the workspace last changed.
@@ -422,7 +422,7 @@ type WorkspaceView struct {
 	TextWidth int `json:"textWidth"`
 }
 
-// UpdateKind classifies a hub update.
+// UpdateKind classifies a server update.
 type UpdateKind string
 
 const (
@@ -434,8 +434,8 @@ const (
 	UpdateDeleted UpdateKind = "deleted"
 	// UpdateArtifact says an artifact was written.
 	UpdateArtifact UpdateKind = "artifact"
-	// UpdateStopped is the last update of a hub that was asked to stop. A
-	// client must not start a new hub for it.
+	// UpdateStopped is the last update of a server that was asked to stop. A
+	// client must not start a new server for it.
 	UpdateStopped UpdateKind = "stopped"
 	// UpdateWaits is the whole waits list, after it changed.
 	UpdateWaits UpdateKind = "waits"

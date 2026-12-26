@@ -17,7 +17,7 @@ const firstThread = "main"
 
 // OpenFolder is the project of a folder: the workspace pinned to it, the one
 // used last when there are more, or a new one with one session.
-func (h *Hub) OpenFolder(dir string) (model.WorkspaceView, error) {
+func (h *Server) OpenFolder(dir string) (model.WorkspaceView, error) {
 	dir, err := realFolder(dir)
 	if err != nil {
 		return model.WorkspaceView{}, err
@@ -68,7 +68,7 @@ var notName = regexp.MustCompile(`[^a-z0-9]+`)
 
 // freeName makes a workspace name from a folder's that no workspace has, a
 // deleted one included: its data is still on disk. Callers hold h.mu.
-func (h *Hub) freeName(base string) string {
+func (h *Server) freeName(base string) string {
 	base = strings.Trim(notName.ReplaceAllString(strings.ToLower(base), "-"), "-")
 	// A name holds 40 characters; the rest is for the number.
 	base = strings.Trim(base[:min(len(base), 36)], "-")
@@ -88,7 +88,7 @@ func (h *Hub) freeName(base string) string {
 }
 
 // lastMoved is when a session of the workspace last changed its state.
-// UpdatedAt does not say it: a hub start saves every thread.
+// UpdatedAt does not say it: a server start saves every thread.
 func lastMoved(ws *space) time.Time {
 	var at time.Time
 	for _, th := range ws.threads {
@@ -120,7 +120,7 @@ func holder(ws *space) string {
 
 // OpenCoordinator gives a project its coordinator, which it makes the first
 // time.
-func (h *Hub) OpenCoordinator(workspaceName string) error {
+func (h *Server) OpenCoordinator(workspaceName string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, err := h.workspace(workspaceName)

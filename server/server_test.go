@@ -17,7 +17,7 @@ import (
 )
 
 // fake is a scripted agent. Each turn calls script, which may block, emit
-// events, or call back into the hub the way an MCP tool call would.
+// events, or call back into the server the way an MCP tool call would.
 type fake struct {
 	mu     sync.Mutex
 	reqs   []agent.Request
@@ -52,7 +52,7 @@ func (f *fake) requests() []agent.Request {
 	return append([]agent.Request(nil), f.reqs...)
 }
 
-func newHub(t *testing.T, f *fake) *Hub {
+func newHub(t *testing.T, f *fake) *Server {
 	t.Helper()
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }, MCPPort: 4242})
@@ -65,7 +65,7 @@ func newHub(t *testing.T, f *fake) *Hub {
 
 // CreateWorkspace makes a workspace that has only a coordinator, as most
 // tests of the turns use. pin is a folder.
-func (h *Hub) CreateWorkspace(name, pin string) error {
+func (h *Server) CreateWorkspace(name, pin string) error {
 	h.mu.Lock()
 	_, err := h.create(name, pin)
 	h.mu.Unlock()
@@ -75,14 +75,14 @@ func (h *Hub) CreateWorkspace(name, pin string) error {
 	return h.OpenCoordinator(name)
 }
 
-func pinned(t *testing.T, h *Hub, name string) {
+func pinned(t *testing.T, h *Server, name string) {
 	t.Helper()
 	if err := h.CreateWorkspace(name, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func view(t *testing.T, h *Hub, p, name string) model.ThreadView {
+func view(t *testing.T, h *Server, p, name string) model.ThreadView {
 	t.Helper()
 	vs, err := h.Threads(p)
 	if err != nil {
@@ -109,7 +109,7 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-func stateIs(t *testing.T, h *Hub, p, name string, s model.State) {
+func stateIs(t *testing.T, h *Server, p, name string, s model.State) {
 	t.Helper()
 	eventually(t, name+" to be "+string(s), func() bool { return view(t, h, p, name).State == s })
 }
@@ -1610,7 +1610,7 @@ func TestUnqueueAndStop(t *testing.T) {
 // A stop means stop: what you queued behind the turn waits for you.
 // takeBackRun starts a turn on "long task" that runs until stopped; started
 // says whether the agent gets to work on it first.
-func takeBackRun(t *testing.T, started bool) (*Hub, *fake) {
+func takeBackRun(t *testing.T, started bool) (*Server, *fake) {
 	t.Helper()
 	f := &fake{}
 	h := newHub(t, f)
@@ -1884,7 +1884,7 @@ func TestYourMessageReopensAResolvedThread(t *testing.T) {
 
 // fullThread opens docs in demo, fills its context to 90% and resolves it.
 // The fake answers a summary request with a summary.
-func fullThread(t *testing.T, mode string) (*Hub, *fake) {
+func fullThread(t *testing.T, mode string) (*Server, *fake) {
 	t.Helper()
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
@@ -2139,7 +2139,7 @@ func TestTheThreadsPaneShowsTheStartOfTheLastReply(t *testing.T) {
 	}
 }
 
-func workspaceView(t *testing.T, h *Hub, name string) model.WorkspaceView {
+func workspaceView(t *testing.T, h *Server, name string) model.WorkspaceView {
 	t.Helper()
 	for _, v := range h.Workspaces() {
 		if v.Name == name {
@@ -2150,9 +2150,9 @@ func workspaceView(t *testing.T, h *Hub, name string) model.WorkspaceView {
 	return model.WorkspaceView{}
 }
 
-// hubMessage queues a message from the hub itself for the coordinator of
+// hubMessage queues a message from the server itself for the coordinator of
 // "demo", as a wake-up does.
-func hubMessage(h *Hub, from, text string) {
+func hubMessage(h *Server, from, text string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws := h.workspaces["demo"]
@@ -2454,7 +2454,7 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 
 // newsScript is a thread that does what its message asks: talk, recap,
 // finish a todo item, write an artifact, fail, or run tools without a recap.
-func newsScript(h **Hub) func(ctx context.Context, req agent.Request) agent.Result {
+func newsScript(h **Server) func(ctx context.Context, req agent.Request) agent.Result {
 	return func(ctx context.Context, req agent.Request) agent.Result {
 		name := ""
 		if _, rest, ok := strings.Cut(req.Prompt, "as "); ok {
@@ -2483,7 +2483,7 @@ func newsScript(h **Hub) func(ctx context.Context, req agent.Request) agent.Resu
 // of its reply, and one with a recap does not.
 func TestNewsShowsOnceAndARunWithoutARecapShowsItsReply(t *testing.T) {
 	f := &fake{}
-	var h *Hub
+	var h *Server
 	f.script = newsScript(&h)
 	h = newHub(t, f)
 	pinned(t, h, "demo")
@@ -2516,10 +2516,10 @@ func TestNewsShowsOnceAndARunWithoutARecapShowsItsReply(t *testing.T) {
 }
 
 // TestNewsOutlivesARestart: news the coordinator has not seen is saved with
-// the journal, and on its board after the hub starts again.
+// the journal, and on its board after the server starts again.
 func TestNewsOutlivesARestart(t *testing.T) {
 	f := &fake{}
-	var h *Hub
+	var h *Server
 	f.script = newsScript(&h)
 	h = newHub(t, f)
 	pinned(t, h, "demo")

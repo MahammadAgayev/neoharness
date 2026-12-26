@@ -1,7 +1,7 @@
 // Package workspace stores workspaces, their threads, and thread transcripts on
 // disk under ~/.neoharness/workspaces/.
 //
-// The hub is the only writer. Files are written whole through a temp file and
+// The server is the only writer. Files are written whole through a temp file and
 // a rename, so a crash leaves either the old version or the new one, never a
 // torn file. Transcripts are append-only JSON lines.
 package workspace
@@ -77,7 +77,7 @@ type Rule struct {
 }
 
 // Thread is the persisted part of a thread. The visible state is derived from
-// these fields by the hub, not stored, so it cannot drift from them.
+// these fields by the server, not stored, so it cannot drift from them.
 type Thread struct {
 	Name     string         `json:"name"`
 	Role     model.Role     `json:"role"`
@@ -91,7 +91,7 @@ type Thread struct {
 
 	Resolved bool `json:"resolved,omitempty"`
 	// Asking, AskedAt, Paused, Failed and FailedAt are what a thread kept before the journal held it; the
-	// hub only reads them, to move them to the journal.
+	// server only reads them, to move them to the journal.
 	Asking  string    `json:"asking,omitempty"`
 	AskedAt time.Time `json:"askedAt,omitzero"`
 	Paused  bool      `json:"paused,omitempty"`
@@ -103,7 +103,7 @@ type Thread struct {
 
 	Queue []Message `json:"queue"`
 	// InFlight is the batch the current turn is working on. Non-empty on load
-	// means the hub died mid-turn.
+	// means the server died mid-turn.
 	InFlight []Message `json:"inFlight,omitempty"`
 
 	Rules []Rule `json:"rules,omitempty"`
@@ -149,7 +149,7 @@ type Thread struct {
 }
 
 // News is what a thread kept for the coordinator's next board before the
-// journal. The hub only reads it, to move it to the journal.
+// journal. The server only reads it, to move it to the journal.
 type News struct {
 	Recap     bool     `json:"recap,omitempty"`
 	Done      []string `json:"done,omitempty"`

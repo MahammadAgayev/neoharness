@@ -80,7 +80,7 @@ nh.action{ name = "review", title = "Review a PR", args = { pr = "number" },
 		t.Fatal(err)
 	}
 	if got := f.saw(); got != `open demo/review-42 "Review PR #42"` {
-		t.Fatalf("the hub saw %s", got)
+		t.Fatalf("the server saw %s", got)
 	}
 	if m, _ := out.(map[string]any); m["opened"] != "review-42" {
 		t.Fatalf("result %v", out)
@@ -119,13 +119,13 @@ func TestBuiltInsTakeTheProjectAndSessionTheyRunFrom(t *testing.T) {
 	}
 	want := `send demo/api "go on"; stop demo/api; answer demo/api p1 allow; write demo/plan v0`
 	if got := f.saw(); got != want {
-		t.Fatalf("the hub saw\n%s\nwant\n%s", got, want)
+		t.Fatalf("the server saw\n%s\nwant\n%s", got, want)
 	}
 	if _, err := e.Call(Ctx{}, "session.stop", nil); err == nil {
 		t.Fatal("an action with no project should fail")
 	}
 	if _, err := e.Call(c, "ui.sessions", nil); err == nil || !strings.Contains(err.Error(), "runs in a TUI") {
-		t.Fatalf("a ui action in the hub gave %v", err)
+		t.Fatalf("a ui action in the server gave %v", err)
 	}
 }
 

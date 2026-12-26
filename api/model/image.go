@@ -7,7 +7,7 @@ import (
 )
 
 // Images go to the agent with a message. Their bytes come from a clipboard
-// or a file the person chose, so the hub trusts nothing about them but what
+// or a file the person chose, so the server trusts nothing about them but what
 // it reads from the bytes.
 const (
 	// MaxImageSize keeps an image under 5 MB once it is base64, the most a

@@ -1,9 +1,9 @@
-// Package hub owns every workspace and thread while neoharness runs: it queues
+// Package server owns every workspace and thread while neoharness runs: it queues
 // messages, runs one turn at a time per thread, routes messages between
 // threads, holds permission requests until the user answers, and pushes every
 // change to subscribers.
 //
-// The hub is the only writer of workspace state. It knows agents only through
+// The server is the only writer of workspace state. It knows agents only through
 // agent.Agent and a factory, and knows nothing of MCP, HTTP, or the TUI;
 // those are thin adapters around the methods here. That is what lets its tests
 // drive it with a scripted fake in milliseconds.
@@ -72,7 +72,7 @@ type Defaults struct {
 	ContextWindow int
 }
 
-// Config is how the hub is wired.
+// Config is how the server is wired.
 type Config struct {
 	Factory AgentFactory
 	// MCPPort is where the MCP server listens, on 127.0.0.1.
@@ -115,8 +115,8 @@ const (
 	ReopenOff     = "off"
 )
 
-// Hub is the running state of every workspace.
-type Hub struct {
+// Server is the running state of every workspace.
+type Server struct {
 	cfg Config
 
 	ctx    context.Context
@@ -156,7 +156,7 @@ type thread struct {
 	busy    bool
 	started bool // the current turn produced output, so its session exists
 	cancel  context.CancelFunc
-	// following says the hub waits on the agent's background work, of
+	// following says the server waits on the agent's background work, of
 	// which background counts the tasks. cancel stops the wait.
 	following  bool
 	background int
@@ -210,7 +210,7 @@ type Identity struct {
 }
 
 // New loads every workspace from disk and resumes any queued work.
-func New(cfg Config) (*Hub, error) {
+func New(cfg Config) (*Server, error) {
 	if cfg.MaxAgentTurns == 0 {
 		cfg.MaxAgentTurns = MaxAgentTurns
 	}
@@ -218,7 +218,7 @@ func New(cfg Config) (*Hub, error) {
 		cfg.TurnTimeout = TurnTimeout
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Hub{
+	h := &Server{
 		cfg:        cfg,
 		ctx:        ctx,
 		cancel:     cancel,
@@ -247,8 +247,8 @@ func New(cfg Config) (*Hub, error) {
 	return h, nil
 }
 
-// load reads a workspace and its threads into the hub. Callers hold h.mu.
-func (h *Hub) load(p workspace.Workspace) (*space, error) {
+// load reads a workspace and its threads into the server. Callers hold h.mu.
+func (h *Server) load(p workspace.Workspace) (*space, error) {
 	ts, err := workspace.Threads(p.Name)
 	if err != nil {
 		return nil, err
@@ -260,7 +260,7 @@ func (h *Hub) load(p workspace.Workspace) (*space, error) {
 		ws.threads[t.Name] = th
 		h.tokens[t.Token] = ident{p.Name, t.Name}
 		if len(t.InFlight) > 0 {
-			// The hub died with this turn running, and its claude process
+			// The server died with this turn running, and its claude process
 			// died with it. Say so instead of pretending it finished.
 			t.InFlight = nil
 			h.event(ws, th, model.Event{Kind: model.EventError,
@@ -277,7 +277,7 @@ func (h *Hub) load(p workspace.Workspace) (*space, error) {
 
 // start runs a loaded workspace's queued messages and reads its branches.
 // Callers hold h.mu.
-func (h *Hub) start(ws *space) {
+func (h *Server) start(ws *space) {
 	for _, th := range ws.threads {
 		h.armWake(ws, th)
 		h.kick(ws, th)
@@ -291,7 +291,7 @@ var closeWait = 5 * time.Second
 
 // Close cancels every running turn and waits for them to unwind, for
 // closeWait at most.
-func (h *Hub) Close() {
+func (h *Server) Close() {
 	h.cancel()
 	done := make(chan struct{})
 	go func() { h.wg.Wait(); close(done) }()
@@ -307,7 +307,7 @@ func (h *Hub) Close() {
 // --- workspaces ---
 
 // create makes an empty workspace. Callers hold h.mu.
-func (h *Hub) create(name, pin string) (*space, error) {
+func (h *Server) create(name, pin string) (*space, error) {
 	if _, ok := h.workspaces[name]; ok {
 		return nil, fmt.Errorf("workspace %q already exists", name)
 	}
@@ -325,7 +325,7 @@ func (h *Hub) create(name, pin string) (*space, error) {
 
 // SetLocal sets which agent the coordinator or the threads of a workspace
 // run, from their next turn. An empty agent goes back to the config's.
-func (h *Hub) SetLocal(name, option, value string) error {
+func (h *Server) SetLocal(name, option, value string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, err := h.workspace(name)
@@ -401,7 +401,7 @@ func (h *Hub) SetLocal(name, option, value string) error {
 }
 
 // Workspaces lists every workspace with a summary.
-func (h *Hub) Workspaces() []model.WorkspaceView {
+func (h *Server) Workspaces() []model.WorkspaceView {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := make([]model.WorkspaceView, 0, len(h.workspaces))
@@ -413,7 +413,7 @@ func (h *Hub) Workspaces() []model.WorkspaceView {
 }
 
 // Threads lists a workspace's threads: the coordinator first, then by age.
-func (h *Hub) Threads(workspaceName string) ([]model.ThreadView, error) {
+func (h *Server) Threads(workspaceName string) ([]model.ThreadView, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, err := h.workspace(workspaceName)
@@ -424,7 +424,7 @@ func (h *Hub) Threads(workspaceName string) ([]model.ThreadView, error) {
 }
 
 // Events returns the last n transcript events of a thread.
-func (h *Hub) Events(workspaceName, threadName string, n int) ([]model.Event, error) {
+func (h *Server) Events(workspaceName, threadName string, n int) ([]model.Event, error) {
 	h.mu.Lock()
 	_, _, err := h.lookup(workspaceName, threadName)
 	h.mu.Unlock()
@@ -435,7 +435,7 @@ func (h *Hub) Events(workspaceName, threadName string, n int) ([]model.Event, er
 }
 
 // Tool reads what one tool call of a thread returned.
-func (h *Hub) Tool(workspaceName, threadName, id string) (model.ToolResult, error) {
+func (h *Server) Tool(workspaceName, threadName, id string) (model.ToolResult, error) {
 	h.mu.Lock()
 	_, _, err := h.lookup(workspaceName, threadName)
 	h.mu.Unlock()
@@ -453,7 +453,7 @@ func (h *Hub) Tool(workspaceName, threadName, id string) (model.ToolResult, erro
 // are the ones the thread's last turn reported; before its first turn, those
 // of another thread. In a folder with too many
 // files to send, Files are only those whose path holds query.
-func (h *Hub) Completions(workspaceName, threadName, query string) (model.Completions, error) {
+func (h *Server) Completions(workspaceName, threadName, query string) (model.Completions, error) {
 	h.mu.Lock()
 	ws, th, err := h.lookup(workspaceName, threadName)
 	if err != nil {
@@ -480,7 +480,7 @@ func (h *Hub) Completions(workspaceName, threadName, query string) (model.Comple
 	return c, nil
 }
 
-func (h *Hub) commandsNear(loc model.Location) []string {
+func (h *Server) commandsNear(loc model.Location) []string {
 	var other []string
 	for _, ws := range h.workspaces {
 		for _, th := range ws.threads {
@@ -500,7 +500,7 @@ func (h *Hub) commandsNear(loc model.Location) []string {
 // listFiles returns a location's files, cached for filesTTL. A failure is
 // cached too and shows as no files: a folder that is slow to list must not
 // cost its timeout on every Insert.
-func (h *Hub) listFiles(loc model.Location) ([]string, bool) {
+func (h *Server) listFiles(loc model.Location) ([]string, bool) {
 	if h.cfg.Files == nil {
 		return []string{}, false
 	}
@@ -520,7 +520,7 @@ func (h *Hub) listFiles(loc model.Location) ([]string, bool) {
 }
 
 // searchFiles returns the files of a location whose path holds query.
-func (h *Hub) searchFiles(loc model.Location, query string) []string {
+func (h *Server) searchFiles(loc model.Location, query string) []string {
 	if query == "" {
 		return []string{}
 	}
@@ -536,7 +536,7 @@ func (h *Hub) searchFiles(loc model.Location, query string) []string {
 // ReadThread returns the last tail events of a thread, only those that
 // contain query when it is not empty. The caller must say how much it wants:
 // a whole transcript can be larger than its context.
-func (h *Hub) ReadThread(workspaceName, name string, tail int, query string) ([]model.Event, error) {
+func (h *Server) ReadThread(workspaceName, name string, tail int, query string) ([]model.Event, error) {
 	if tail < 1 || tail > MaxReadTail {
 		return nil, fmt.Errorf("tail must be from 1 to %d", MaxReadTail)
 	}
@@ -556,7 +556,7 @@ func (h *Hub) ReadThread(workspaceName, name string, tail int, query string) ([]
 
 // OpenThread creates a thread in the project's folder and, if brief is not
 // empty, sends it as the first message. by is the user or the coordinator.
-func (h *Hub) OpenThread(workspaceName, by, name, brief string) error {
+func (h *Server) OpenThread(workspaceName, by, name, brief string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, err := h.workspace(workspaceName)
@@ -588,7 +588,7 @@ func (h *Hub) OpenThread(workspaceName, by, name, brief string) error {
 	return nil
 }
 
-func (h *Hub) addThread(ws *space, name string, role model.Role, l model.Location) (*thread, error) {
+func (h *Server) addThread(ws *space, name string, role model.Role, l model.Location) (*thread, error) {
 	now := time.Now().UTC()
 	t := &workspace.Thread{
 		Name:      name,
@@ -614,7 +614,7 @@ func (h *Hub) addThread(ws *space, name string, role model.Role, l model.Locatio
 // Send queues a message for a thread. from is model.User, the coordinator, or
 // another thread's name. A message from the user also answers any question the
 // thread asked and lifts a loop-guard pause. Only the user sends images.
-func (h *Hub) Send(workspaceName, from, to, text string, images ...[]byte) error {
+func (h *Server) Send(workspaceName, from, to, text string, images ...[]byte) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	_, err := h.send(workspaceName, from, to, text, images)
@@ -624,7 +624,7 @@ func (h *Hub) Send(workspaceName, from, to, text string, images ...[]byte) error
 // SendNow sends a message from the user and stops the running turn, so the
 // message starts the next turn at once. With no text, the messages already
 // queued go now. Claude keeps the work of the stopped turn in its session.
-func (h *Hub) SendNow(workspaceName, to, text string, images ...[]byte) error {
+func (h *Server) SendNow(workspaceName, to, text string, images ...[]byte) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	var th *thread
@@ -657,7 +657,7 @@ func (h *Hub) SendNow(workspaceName, to, text string, images ...[]byte) error {
 
 // Stop stops a thread's running turn. Messages Claude did not see yet are
 // dropped, not sent again, and those queued behind it wait for the person.
-func (h *Hub) Stop(workspaceName, name string) error {
+func (h *Server) Stop(workspaceName, name string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	_, th, err := h.lookup(workspaceName, name)
@@ -675,7 +675,7 @@ func (h *Hub) Stop(workspaceName, name string) error {
 // TakeBack stops the running turn and takes back the person's message it
 // read, as Esc in Claude Code: the transcript drops it. An agent that began
 // on it hears with the next message that it was taken back.
-func (h *Hub) TakeBack(workspaceName, name string) error {
+func (h *Server) TakeBack(workspaceName, name string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
@@ -702,7 +702,7 @@ func (h *Hub) TakeBack(workspaceName, name string) error {
 
 // Unqueue takes back a queued message that no turn has read yet. at is when
 // it was queued.
-func (h *Hub) Unqueue(workspaceName, name string, at time.Time) error {
+func (h *Server) Unqueue(workspaceName, name string, at time.Time) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
@@ -721,7 +721,7 @@ func (h *Hub) Unqueue(workspaceName, name string, at time.Time) error {
 	return nil
 }
 
-func (h *Hub) send(workspaceName, from, to, text string, images [][]byte) (*thread, error) {
+func (h *Server) send(workspaceName, from, to, text string, images [][]byte) (*thread, error) {
 	if strings.TrimSpace(text) == "" && len(images) == 0 {
 		return nil, errors.New("empty message")
 	}
@@ -791,7 +791,7 @@ func checkImages(from, text string, images [][]byte) error {
 // command runs the slash commands that do not work under --print: each turn
 // is a new process, so /model and /effort last one turn, and /clear and
 // /compact do nothing. It reports whether text was one of them.
-func (h *Hub) command(ws *space, th *thread, text string) (bool, error) {
+func (h *Server) command(ws *space, th *thread, text string) (bool, error) {
 	f := strings.Fields(text)
 	if len(f) == 0 {
 		return false, nil
@@ -852,7 +852,7 @@ const shellLimit = 30000
 // shell runs a `!` command, like Claude Code's shell mode: the output shows
 // in the transcript and goes to Claude with the next message. It starts no
 // turn. Claude's own `!` does not work under --print.
-func (h *Hub) shell(ws *space, th *thread, command string) error {
+func (h *Server) shell(ws *space, th *thread, command string) error {
 	if command == "" {
 		return errors.New("write a command after !")
 	}
@@ -887,8 +887,8 @@ func (h *Hub) shell(ws *space, th *thread, command string) error {
 }
 
 // clear gives a thread a new Claude session. Claude's own /clear does nothing
-// under --print: the next turn resumes the same session, so the hub does it.
-func (h *Hub) clear(ws *space, th *thread) error {
+// under --print: the next turn resumes the same session, so the server does it.
+func (h *Server) clear(ws *space, th *thread) error {
 	if th.busy {
 		return errors.New("a turn is running; /clear when it ends")
 	}
@@ -903,7 +903,7 @@ func (h *Hub) clear(ws *space, th *thread) error {
 	return nil
 }
 
-func (h *Hub) enqueue(ws *space, th *thread, from, text string, images ...string) {
+func (h *Server) enqueue(ws *space, th *thread, from, text string, images ...string) {
 	t := th.t
 	m := workspace.Message{From: from, Text: text, At: time.Now().UTC(), Images: images}
 	// The message goes into the transcript when its turn starts (kick), so
@@ -919,7 +919,7 @@ func (h *Hub) enqueue(ws *space, th *thread, from, text string, images ...string
 
 // Resolve closes a thread. A running turn is cancelled and queued messages
 // are dropped. The coordinator cannot be resolved.
-func (h *Hub) Resolve(workspaceName, by, name string) error {
+func (h *Server) Resolve(workspaceName, by, name string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
@@ -949,7 +949,7 @@ func (h *Hub) Resolve(workspaceName, by, name string) error {
 
 // Delete removes a thread and its transcript for good. A running turn is
 // stopped.
-func (h *Hub) Delete(workspaceName, name string) error {
+func (h *Server) Delete(workspaceName, name string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
@@ -981,7 +981,7 @@ func (h *Hub) Delete(workspaceName, name string) error {
 
 // Reopen brings a resolved thread back. It keeps its Claude session, so it
 // remembers everything before it was resolved.
-func (h *Hub) Reopen(workspaceName, name string) error {
+func (h *Server) Reopen(workspaceName, name string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
@@ -996,7 +996,7 @@ func (h *Hub) Reopen(workspaceName, name string) error {
 
 // reopen brings a resolved thread back; by names who did, empty for the
 // person.
-func (h *Hub) reopen(ws *space, th *thread, by string) {
+func (h *Server) reopen(ws *space, th *thread, by string) {
 	th.t.Resolved = false
 	th.t.AgentTurns = 0
 	text := "Reopened"
@@ -1009,7 +1009,7 @@ func (h *Hub) reopen(ws *space, th *thread, by string) {
 }
 
 // reopenMode is the workspace's ReopenCompact, else the config's.
-func (h *Hub) reopenMode(ws *space) string {
+func (h *Server) reopenMode(ws *space) string {
 	for _, m := range []string{ws.p.ReopenCompact, h.cfg.ReopenCompact} {
 		if m != "" {
 			return m
@@ -1019,7 +1019,7 @@ func (h *Hub) reopenMode(ws *space) string {
 }
 
 // autoCompact is the workspace's AutoCompact, else the config's.
-func (h *Hub) autoCompact(ws *space) int {
+func (h *Server) autoCompact(ws *space) int {
 	if n, err := strconv.Atoi(ws.p.AutoCompact); err == nil {
 		return n
 	}
@@ -1027,7 +1027,7 @@ func (h *Hub) autoCompact(ws *space) int {
 }
 
 // textWidth is the workspace's TextWidth, else the config's.
-func (h *Hub) textWidth(ws *space) int {
+func (h *Server) textWidth(ws *space) int {
 	if n, err := strconv.Atoi(ws.p.TextWidth); err == nil {
 		return n
 	}
@@ -1037,7 +1037,7 @@ func (h *Hub) textWidth(ws *space) int {
 // autoCompactDue says whether a thread's next turn is to be a /compact
 // first, and how full its context is. kick asks it, so it runs only
 // between turns, with no card or question waiting.
-func (h *Hub) autoCompactDue(ws *space, th *thread) (int, bool) {
+func (h *Server) autoCompactDue(ws *space, th *thread) (int, bool) {
 	t := th.t
 	limit := h.autoCompact(ws)
 	if limit <= 0 || th.autoTried || !t.Started || t.ContextWindow <= 0 || slices.ContainsFunc(t.Queue, func(m workspace.Message) bool { return m.Compact }) {
@@ -1051,7 +1051,7 @@ func (h *Hub) autoCompactDue(ws *space, th *thread) (int, bool) {
 // message is queued. Every turn sends the whole context again, so a session
 // past CompactWarn is costly to go on with: it compacts first, or the
 // message waits for the person to choose.
-func (h *Hub) compactReopened(ws *space, th *thread) {
+func (h *Server) compactReopened(ws *space, th *thread) {
 	t := th.t
 	if h.cfg.CompactWarn <= 0 || t.ContextWindow <= 0 || !t.Started || th.busy {
 		return
@@ -1079,7 +1079,7 @@ const artifactLimit = 1 << 20
 
 // WriteArtifact creates or replaces a workspace's artifact. Its title is the
 // first heading, else the name.
-func (h *Hub) WriteArtifact(workspaceName, by, name, text string) (model.Artifact, error) {
+func (h *Server) WriteArtifact(workspaceName, by, name, text string) (model.Artifact, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, by)
@@ -1128,7 +1128,7 @@ func (h *Hub) WriteArtifact(workspaceName, by, name, text string) (model.Artifac
 // from: if the artifact moved on since, the edit is merged into it, or
 // refused when both changed the same lines, unless force. The writer gets
 // the diff with its next message; edits until then add up to one diff.
-func (h *Hub) EditArtifact(workspaceName, name, text, baseText string, base int, force bool) (model.Artifact, string, error) {
+func (h *Server) EditArtifact(workspaceName, name, text, baseText string, base int, force bool) (model.Artifact, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, err := h.workspace(workspaceName)
@@ -1189,7 +1189,7 @@ func (h *Hub) EditArtifact(workspaceName, name, text, baseText string, base int,
 
 // MergeArtifact is the merge an edit from version base would get on save,
 // without the save, so a client can show the newer version inside an edit.
-func (h *Hub) MergeArtifact(workspaceName, name, text, baseText string, base int) (model.Merge, error) {
+func (h *Server) MergeArtifact(workspaceName, name, text, baseText string, base int) (model.Merge, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if _, err := h.workspace(workspaceName); err != nil {
@@ -1211,7 +1211,7 @@ func (h *Hub) MergeArtifact(workspaceName, name, text, baseText string, base int
 
 // editNotes tells a thread what the person changed in the artifacts it
 // wrote, one note each, and forgets the edits. Callers hold h.mu.
-func (h *Hub) editNotes(ws *space, t *workspace.Thread) []string {
+func (h *Server) editNotes(ws *space, t *workspace.Thread) []string {
 	var notes []string
 	for _, name := range slices.Sorted(maps.Keys(t.Edits)) {
 		a, text, err := workspace.Artifact(ws.p.Name, name)
@@ -1240,7 +1240,7 @@ func editNote(name string, seen workspace.Edit, now string, version int) string 
 }
 
 // ReadArtifact returns an artifact and its text.
-func (h *Hub) ReadArtifact(workspaceName, name string) (model.Artifact, string, error) {
+func (h *Server) ReadArtifact(workspaceName, name string) (model.Artifact, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if _, err := h.workspace(workspaceName); err != nil {
@@ -1256,7 +1256,7 @@ func (h *Hub) ReadArtifact(workspaceName, name string) (model.Artifact, string, 
 // ReadArtifactAs is read_artifact for a session. When the session wrote the
 // artifact and the person edited it since, the text comes after the edit's
 // diff, and the edit counts as seen: no note next turn, no refused write.
-func (h *Hub) ReadArtifactAs(workspaceName, by, name string) (string, error) {
+func (h *Server) ReadArtifactAs(workspaceName, by, name string) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, err := h.workspace(workspaceName)
@@ -1280,7 +1280,7 @@ func (h *Hub) ReadArtifactAs(workspaceName, by, name string) (string, error) {
 }
 
 // Artifacts lists a workspace's artifacts, newest first.
-func (h *Hub) Artifacts(workspaceName string) ([]model.Artifact, error) {
+func (h *Server) Artifacts(workspaceName string) ([]model.Artifact, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if _, err := h.workspace(workspaceName); err != nil {
@@ -1318,7 +1318,7 @@ var wallClock = time.Now
 // WakeMe wakes a thread after d with a message that holds note, so it comes
 // back to work that outlives its turn: nothing else wakes it. A new call
 // replaces the old one; 0 cancels it.
-func (h *Hub) WakeMe(workspaceName, name string, d time.Duration, note string) error {
+func (h *Server) WakeMe(workspaceName, name string, d time.Duration, note string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
@@ -1339,8 +1339,8 @@ func (h *Hub) WakeMe(workspaceName, name string, d time.Duration, note string) e
 }
 
 // armWake sets the timer of a thread's wake-up, or stops it when there is
-// none. A wake-up whose time passed while the hub was down fires at once.
-func (h *Hub) armWake(ws *space, th *thread) {
+// none. A wake-up whose time passed while the server was down fires at once.
+func (h *Server) armWake(ws *space, th *thread) {
 	if th.wake != nil {
 		th.wake.Stop()
 		th.wake = nil
@@ -1367,7 +1367,7 @@ func (h *Hub) armWake(ws *space, th *thread) {
 
 // Recap keeps where a session's work stands, for the person to read when
 // they come back, and for the coordinator's board.
-func (h *Hub) Recap(workspaceName, name, text string) error {
+func (h *Server) Recap(workspaceName, name, text string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
@@ -1382,7 +1382,7 @@ func (h *Hub) Recap(workspaceName, name, text string) error {
 }
 
 // Identify maps an MCP token to the thread it belongs to.
-func (h *Hub) Identify(token string) (Identity, bool) {
+func (h *Server) Identify(token string) (Identity, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	id, ok := h.tokens[token]
@@ -1395,7 +1395,7 @@ func (h *Hub) Identify(token string) (Identity, bool) {
 }
 
 // Whoami describes a thread to itself.
-func (h *Hub) Whoami(workspaceName, name string) (model.ThreadView, error) {
+func (h *Server) Whoami(workspaceName, name string) (model.ThreadView, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
@@ -1410,7 +1410,7 @@ func (h *Hub) Whoami(workspaceName, name string) (model.ThreadView, error) {
 // Permission blocks until the user answers a permission request, or a rule
 // answers it, or the turn ends. It returns whether the call may go ahead and,
 // for a denial, the user's reason.
-func (h *Hub) Permission(ctx context.Context, workspaceName, name string, q agent.Permission) (bool, string) {
+func (h *Server) Permission(ctx context.Context, workspaceName, name string, q agent.Permission) (bool, string) {
 	h.mu.Lock()
 	ws, th, err := h.lookup(workspaceName, name)
 	if err != nil {
@@ -1450,7 +1450,7 @@ func (h *Hub) Permission(ctx context.Context, workspaceName, name string, q agen
 }
 
 // Answer resolves a pending permission request.
-func (h *Hub) Answer(workspaceName, name, id string, d model.Decision, msg string) error {
+func (h *Server) Answer(workspaceName, name, id string, d model.Decision, msg string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
@@ -1487,7 +1487,7 @@ func (h *Hub) Answer(workspaceName, name, id string, d model.Decision, msg strin
 
 // dropPerm takes a permission off the thread, answered or not: text says
 // how it ended.
-func (h *Hub) dropPerm(ws *space, th *thread, id, text string) {
+func (h *Server) dropPerm(ws *space, th *thread, id, text string) {
 	if !slices.ContainsFunc(th.perms, func(p *pending) bool { return p.ID == id }) {
 		return
 	}
@@ -1496,7 +1496,7 @@ func (h *Hub) dropPerm(ws *space, th *thread, id, text string) {
 	h.changed(ws, th)
 }
 
-func (h *Hub) denyAll(ws *space, th *thread, why string) {
+func (h *Server) denyAll(ws *space, th *thread, why string) {
 	for _, p := range th.perms {
 		p.msg = why
 		p.done <- model.Deny
@@ -1508,7 +1508,7 @@ func (h *Hub) denyAll(ws *space, th *thread, why string) {
 // --- turns ---
 
 // kick starts a turn if the thread has work and nothing stops it.
-func (h *Hub) kick(ws *space, th *thread) {
+func (h *Server) kick(ws *space, th *thread) {
 	t := th.t
 	if t.Location.Host != "" {
 		return
@@ -1612,7 +1612,7 @@ func (h *Hub) kick(ws *space, th *thread) {
 	}()
 }
 
-func (h *Hub) endTurn(ws *space, th *thread, ctx context.Context, res agent.Result, err error) {
+func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.Result, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	t := th.t
@@ -1725,9 +1725,9 @@ func (h *Hub) endTurn(ws *space, th *thread, ctx context.Context, res agent.Resu
 
 // follow waits on the background work a turn left. When the work ends, the
 // agent starts a turn by itself, and that is a turn of the thread as one the
-// hub starts: it shows and ends the same way. A queued message stops
+// server starts: it shows and ends the same way. A queued message stops
 // the wait in kick. Callers hold h.mu and send the change.
-func (h *Hub) follow(ws *space, th *thread) {
+func (h *Server) follow(ws *space, th *thread) {
 	t := th.t
 	ctx, cancelCause := context.WithCancelCause(h.ctx)
 	cancel := func() { cancelCause(context.Canceled) }
@@ -1781,7 +1781,7 @@ func (h *Hub) follow(ws *space, th *thread) {
 	}()
 }
 
-func (h *Hub) onAgentEvent(ws *space, th *thread, e agent.Event) {
+func (h *Server) onAgentEvent(ws *space, th *thread, e agent.Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	th.started = true
@@ -1879,7 +1879,7 @@ func changeTodo(todos []model.Todo, e agent.Event, newTurn bool) []model.Todo {
 
 // readBranch reads a thread's git branch in the background, as callers hold
 // h.mu.
-func (h *Hub) readBranch(ws *space, th *thread) {
+func (h *Server) readBranch(ws *space, th *thread) {
 	if h.cfg.Branch == nil {
 		return
 	}
@@ -1905,7 +1905,7 @@ func (h *Hub) readBranch(ws *space, th *thread) {
 // agentOf names the agent of the thread's role: the workspace's choice, then
 // the config's. Threads that have none of their own run the coordinator's.
 // A name that is no longer in the config does not count.
-func (h *Hub) agentOf(ws *space, t *workspace.Thread) string {
+func (h *Server) agentOf(ws *space, t *workspace.Thread) string {
 	names := []string{ws.p.Coordinator, h.cfg.Coordinator}
 	if t.Role != model.RoleCoordinator {
 		names = []string{ws.p.Threads, h.cfg.Threads, ws.p.Coordinator, h.cfg.Coordinator}
@@ -1920,7 +1920,7 @@ func (h *Hub) agentOf(ws *space, t *workspace.Thread) string {
 
 // Choices are what /model and /effort of a thread take. The agent may ask
 // its CLI for the models, so this runs outside the lock.
-func (h *Hub) Choices(workspaceName, threadName string) (model.Choices, error) {
+func (h *Server) Choices(workspaceName, threadName string) (model.Choices, error) {
 	h.mu.Lock()
 	ws, th, err := h.lookup(workspaceName, threadName)
 	if err != nil {
@@ -1947,7 +1947,7 @@ func (h *Hub) Choices(workspaceName, threadName string) (model.Choices, error) {
 
 // sayChoice is what a bare /model or /effort says: the value now, and how
 // to change it. The models can take a while, so the note comes after.
-func (h *Hub) sayChoice(ws *space, th *thread, cmd string) {
+func (h *Server) sayChoice(ws *space, th *thread, cmd string) {
 	go func() {
 		c, err := h.Choices(ws.p.Name, th.t.Name)
 		if err != nil {
@@ -1974,11 +1974,11 @@ func (h *Hub) sayChoice(ws *space, th *thread, cmd string) {
 	}()
 }
 
-func (h *Hub) defaults(ws *space, t *workspace.Thread) Defaults {
+func (h *Server) defaults(ws *space, t *workspace.Thread) Defaults {
 	return h.cfg.Agents[h.agentOf(ws, t)]
 }
 
-func (h *Hub) systemPrompt(ws *space, th *thread) string {
+func (h *Server) systemPrompt(ws *space, th *thread) string {
 	in := prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String(), Todos: !h.cfg.NoTodos}
 	_, in.Coordinator = ws.threads[model.Coordinator]
 	if th.t.Role == model.RoleCoordinator {
@@ -2036,7 +2036,7 @@ func renumber(text string, n, offset int) string {
 
 // images reads the batch's images for the agent, in order. One that cannot
 // be read is left out; its token still says the person sent it.
-func (h *Hub) images(ws *space, th *thread, batch []workspace.Message) []agent.Image {
+func (h *Server) images(ws *space, th *thread, batch []workspace.Message) []agent.Image {
 	var out []agent.Image
 	for _, m := range batch {
 		for _, name := range m.Images {
@@ -2056,7 +2056,7 @@ func (h *Hub) images(ws *space, th *thread, batch []workspace.Message) []agent.I
 // coordinator manages without asking for the status. Each piece of news
 // shows on one board: the board moves the coordinator's place in the news
 // log past it. Callers hold h.mu.
-func (h *Hub) board(ws *space) string {
+func (h *Server) board(ws *space) string {
 	var lines []string
 	for _, n := range slices.Sorted(maps.Keys(ws.threads)) {
 		th := ws.threads[n]
@@ -2128,7 +2128,7 @@ func (th *thread) derive() model.State {
 }
 
 // changed saves a thread and tells subscribers. Callers hold h.mu.
-func (h *Hub) changed(ws *space, th *thread) {
+func (h *Server) changed(ws *space, th *thread) {
 	if th.deleted {
 		return
 	}
@@ -2144,13 +2144,13 @@ func (h *Hub) changed(ws *space, th *thread) {
 	h.publishWaits()
 }
 
-func (h *Hub) publishWorkspace(ws *space) {
+func (h *Server) publishWorkspace(ws *space) {
 	s := h.summary(ws)
 	h.publish(model.Update{Kind: model.UpdateWorkspace, Workspace: ws.p.Name, Summary: &s})
 }
 
 // event appends to a transcript and tells subscribers. Callers hold h.mu.
-func (h *Hub) event(ws *space, th *thread, e model.Event) {
+func (h *Server) event(ws *space, th *thread, e model.Event) {
 	if th.deleted {
 		return
 	}
@@ -2164,7 +2164,7 @@ func (h *Hub) event(ws *space, th *thread, e model.Event) {
 // Subscribe returns a channel of every update from now on. A subscriber that
 // falls too far behind has its channel closed, so it can reconnect and read
 // state afresh instead of showing a transcript with holes in it.
-func (h *Hub) Subscribe() (<-chan model.Update, func()) {
+func (h *Server) Subscribe() (<-chan model.Update, func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	id := h.nextSub
@@ -2181,7 +2181,7 @@ func (h *Hub) Subscribe() (<-chan model.Update, func()) {
 	}
 }
 
-func (h *Hub) publish(u model.Update) {
+func (h *Server) publish(u model.Update) {
 	for id, ch := range h.subs {
 		select {
 		case ch <- u:
@@ -2203,7 +2203,7 @@ func unshown(q []workspace.Message) []model.Event {
 	return out
 }
 
-func (h *Hub) view(ws *space, th *thread) model.ThreadView {
+func (h *Server) view(ws *space, th *thread) model.ThreadView {
 	t := th.t
 	v := model.ThreadView{
 		Workspace:     ws.p.Name,
@@ -2238,7 +2238,7 @@ func (h *Hub) view(ws *space, th *thread) model.ThreadView {
 	return v
 }
 
-func (h *Hub) views(ws *space) []model.ThreadView {
+func (h *Server) views(ws *space) []model.ThreadView {
 	out := make([]model.ThreadView, 0, len(ws.threads))
 	for _, th := range ws.threads {
 		out = append(out, h.view(ws, th))
@@ -2255,7 +2255,7 @@ func (h *Hub) views(ws *space) []model.ThreadView {
 	return out
 }
 
-func (h *Hub) summary(ws *space) model.WorkspaceView {
+func (h *Server) summary(ws *space) model.WorkspaceView {
 	v := model.WorkspaceView{
 		Name:             ws.p.Name,
 		Pin:              ws.p.Pin,
@@ -2291,7 +2291,7 @@ func (h *Hub) summary(ws *space) model.WorkspaceView {
 	return v
 }
 
-func (h *Hub) workspace(name string) (*space, error) {
+func (h *Server) workspace(name string) (*space, error) {
 	ws, ok := h.workspaces[name]
 	if !ok {
 		return nil, fmt.Errorf("no workspace %q", name)
@@ -2299,7 +2299,7 @@ func (h *Hub) workspace(name string) (*space, error) {
 	return ws, nil
 }
 
-func (h *Hub) lookup(workspaceName, name string) (*space, *thread, error) {
+func (h *Server) lookup(workspaceName, name string) (*space, *thread, error) {
 	ws, err := h.workspace(workspaceName)
 	if err != nil {
 		return nil, nil, err
@@ -2325,7 +2325,7 @@ func lastLine(texts ...string) string {
 	return "no output"
 }
 
-// replyLimit is how much of a reply the hub keeps for the board and the
+// replyLimit is how much of a reply the server keeps for the board and the
 // threads pane: its start says what the turn came to.
 const replyLimit = 300
 
