@@ -247,7 +247,7 @@ func permissionReply(ok bool, msg string, input json.RawMessage) string {
 }
 
 // Status renders workspace_status as plain text, one thread per line.
-func Status(vs []model.ThreadView, me string, now time.Time) string {
+func Status(vs []model.SessionView, me string, now time.Time) string {
 	var b strings.Builder
 	for _, v := range vs {
 		name := v.Name

@@ -184,7 +184,7 @@ func (a *App) goThread(workspace, thread string) {
 	}
 }
 
-func (a *App) threadItem(v model.ThreadView) pickItem {
+func (a *App) threadItem(v model.SessionView) pickItem {
 	name := v.Name
 	return pickItem{
 		glyph:  Span{stateGlyph(v.State), a.th.state(v.State)},
@@ -195,7 +195,7 @@ func (a *App) threadItem(v model.ThreadView) pickItem {
 	}
 }
 
-func (a *App) threadDetail(v model.ThreadView) string {
+func (a *App) threadDetail(v model.SessionView) string {
 	detail := viewLabel(v)
 	switch {
 	case v.Permission != nil:

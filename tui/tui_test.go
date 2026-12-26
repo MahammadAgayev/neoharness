@@ -19,7 +19,7 @@ type fakeClient struct {
 	// version is the commit the server says it runs.
 	version    string
 	workspaces []model.WorkspaceView
-	threads    map[string][]model.ThreadView
+	threads    map[string][]model.SessionView
 	events     map[string][]model.Event
 	sent       []string
 	answers    []string
@@ -64,8 +64,8 @@ func (f *fakeClient) SetLocal(name, option, agent string) error {
 	f.locals = append(f.locals, name+":"+option+"="+agent)
 	return nil
 }
-func (f *fakeClient) Threads(p string) ([]model.ThreadView, error) { return f.threads[p], nil }
-func (f *fakeClient) Artifacts(p string) ([]model.Artifact, error) { return slices.Clone(f.arts), nil }
+func (f *fakeClient) Threads(p string) ([]model.SessionView, error) { return f.threads[p], nil }
+func (f *fakeClient) Artifacts(p string) ([]model.Artifact, error)  { return slices.Clone(f.arts), nil }
 func (f *fakeClient) Artifact(p, name string) (model.Artifact, string, error) {
 	for _, a := range f.arts {
 		if a.Name == name {
@@ -171,10 +171,10 @@ func newFake() *fakeClient {
 	now := time.Now()
 	return &fakeClient{
 		workspaces: []model.WorkspaceView{{Name: "demo", Pin: "/src/demo", Counts: map[model.State]int{model.StateRunning: 1}, Activity: []int{0, 1, 3}}},
-		threads: map[string][]model.ThreadView{"demo": {
+		threads: map[string][]model.SessionView{"demo": {
 			{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle, CreatedAt: now},
-			{Workspace: "demo", Name: "auth-refactor", Role: model.RoleThread, State: model.StateRunning, CreatedAt: now, Since: now},
-			{Workspace: "demo", Name: "api-tests", Role: model.RoleThread, State: model.StateIdle, CreatedAt: now},
+			{Workspace: "demo", Name: "auth-refactor", Role: model.RoleSession, State: model.StateRunning, CreatedAt: now, Since: now},
+			{Workspace: "demo", Name: "api-tests", Role: model.RoleSession, State: model.StateIdle, CreatedAt: now},
 		}},
 		events: map[string][]model.Event{
 			model.Coordinator: {
@@ -335,7 +335,7 @@ func TestInsertSendsToTheFocusedThread(t *testing.T) {
 	}
 	// Read-only buffers refuse Insert.
 	h.press(":sessions", "<CR>", "i")
-	if h.a.mode != modeNormal || h.a.cur.Buf.Kind != KindThreads {
+	if h.a.mode != modeNormal || h.a.cur.Buf.Kind != KindSessions {
 		t.Fatalf("Insert in the sessions list: mode %v buf %v", h.a.mode, h.a.cur.Buf.Kind)
 	}
 }
@@ -346,7 +346,7 @@ func TestThreadsPaneGoesBackToTheRight(t *testing.T) {
 	onRight := func(what string) {
 		t.Helper()
 		r := h.a.root
-		if !r.vert || r.kids[len(r.kids)-1].win != h.a.pane || h.a.cur != h.a.pane || h.a.pane.Buf.Kind != KindThreads {
+		if !r.vert || r.kids[len(r.kids)-1].win != h.a.pane || h.a.cur != h.a.pane || h.a.pane.Buf.Kind != KindSessions {
 			t.Fatalf("%s: <leader>s should put the pane at full height on the right", what)
 		}
 	}
@@ -355,7 +355,7 @@ func TestThreadsPaneGoesBackToTheRight(t *testing.T) {
 	onRight("after the pane was closed")
 	h.press("<C-w>s")
 	for i, w := range h.a.root.windows() {
-		if w.Buf.Kind == KindThreads {
+		if w.Buf.Kind == KindSessions {
 			w.show(h.a.chat([]string{"auth-refactor", "api-tests"}[i%2]))
 		}
 	}
@@ -368,7 +368,7 @@ func TestThreadsPaneShowsTheListThenThreads(t *testing.T) {
 	h.openDemo()
 	h.press("<Space>", "s")
 	wins := h.a.root.windows()
-	if len(wins) != 2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindThreads || wins[0].Buf.Thread != model.Coordinator {
+	if len(wins) != 2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindSessions || wins[0].Buf.Thread != model.Coordinator {
 		t.Fatalf("<leader>s should focus the sessions pane on the right; got %d windows", len(wins))
 	}
 	coord, pane := wins[0], wins[1]
@@ -384,7 +384,7 @@ func TestThreadsPaneShowsTheListThenThreads(t *testing.T) {
 	}
 	h.press("<Space>", "<Space>", "api", "<C-v>")
 	wins = h.a.root.windows()
-	if len(wins) != 3 || wins[1] != pane || wins[2] != h.a.cur || h.a.cur.Buf.Thread != "api-tests" || pane.Buf.Kind != KindThreads {
+	if len(wins) != 3 || wins[1] != pane || wins[2] != h.a.cur || h.a.cur.Buf.Thread != "api-tests" || pane.Buf.Kind != KindSessions {
 		t.Fatalf("<C-v> in a picker should split the pane on the right; got %d windows", len(wins))
 	}
 	// A second <C-v> splits again: it does not replace the thread on the right.
@@ -398,7 +398,7 @@ func TestThreadsPaneShowsTheListThenThreads(t *testing.T) {
 		t.Fatalf("closing the splits should leave the pane; got %d windows", len(h.a.root.windows()))
 	}
 	h.press("<Space>", "c")
-	if h.a.cur != coord || coord.Buf.Thread != model.Coordinator || pane.Buf.Kind != KindThreads {
+	if h.a.cur != coord || coord.Buf.Thread != model.Coordinator || pane.Buf.Kind != KindSessions {
 		t.Fatalf("<leader>c should show the coordinator on the left and leave the list; cur %q", h.a.cur.Buf.Name)
 	}
 }
@@ -490,7 +490,7 @@ func TestPermissionCardAndAnswer(t *testing.T) {
 	v.State = model.StateWaiting
 	v.Waiting = "permission"
 	v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "rm -rf ./tmp/cache"}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("permission · Bash  rm -rf ./tmp/cache")
 
@@ -524,12 +524,12 @@ func TestPermissionCardShowsTheScopeOfAlways(t *testing.T) {
 	v.State = model.StateWaiting
 	v.Waiting = "permission"
 	v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "git push origin main", Scope: "git push"}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.press(":b auth-refactor", "<CR>")
 	h.see("always: git push")
 
 	v.Permission = &model.Permission{ID: "p2", Tool: "Bash", Detail: "git push --force origin main"}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("git push --force")
 	if strings.Contains(h.screen(), "always") {
@@ -580,7 +580,7 @@ func TestThreadCommandsCompleteTheThreadsTheyFit(t *testing.T) {
 	h.openDemo()
 	v := h.a.threads["api-tests"]
 	v.State = model.StateResolved
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: "api-tests", View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: "api-tests", View: &v})
 	h.press(":reopen ", "<Tab>")
 	if got := string(h.a.cmd.text); got != "reopen api-tests" {
 		t.Fatalf(":reopen should complete only a resolved session; got %q", got)
@@ -980,7 +980,7 @@ func TestCompletionsReloadWhenTheTurnEnds(t *testing.T) {
 	delete(h.a.comps, h.a.cur.Buf.Name)
 	v := h.a.threads["auth-refactor"]
 	v.State = model.StateIdle
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.settle()
 	h.press("/rev")
 	h.see("/code-review")
@@ -992,7 +992,7 @@ func TestStatusLineShowsUsage(t *testing.T) {
 	h.press("<C-w>", "o")
 	v := h.a.threads[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 81000, 1000000, "neoharness-hub-tui"
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("neoharness-hub-tui · opus-5 1m · ctx 8%")
 
@@ -1037,7 +1037,7 @@ func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 	h.openDemo()
 	v := h.a.threads[model.Coordinator]
 	v.State = model.StateRunning
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("working")
 	e := model.Event{Kind: model.EventTool, Tool: "Read", Detail: "a.go", ID: "t1"}
@@ -1047,7 +1047,7 @@ func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 		t.Fatal("a spinning tool call should replace the working line")
 	}
 	v.State = model.StateIdle
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	if strings.Contains(h.screen(), "working") {
 		t.Fatal("an idle session should not show working")
@@ -1059,7 +1059,7 @@ func TestStatusColorsAndPromptHeight(t *testing.T) {
 	h.openDemo()
 	v := h.a.threads[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 100, 1000, "trunk"
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.s.SetSize(160, 36)
 	h.a.draw()
 	// Meta has its colors in the pane with focus; wait and alert keep their
@@ -1070,7 +1070,7 @@ func TestStatusColorsAndPromptHeight(t *testing.T) {
 		}
 	}
 	v.Context = 850
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	if got := h.fgAt("ctx 85%"); got != rpLove.in(false) {
 		t.Errorf("a nearly full context should be red, got %v", got)
@@ -1122,7 +1122,7 @@ func TestThreadsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 	for name, st := range states {
 		v := h.a.threads[name]
 		v.State = st
-		h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: name, View: &v})
+		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: name, View: &v})
 	}
 	h.press("<Space>", "s")
 	rows := func() []string {
@@ -1143,7 +1143,7 @@ func TestThreadsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 	if got := strings.Join(rows(), " | "); !strings.HasSuffix(got, "▾ 1 resolved | ✓ api-tests") {
 		t.Fatalf("<CR> on the fold should unfold it: %q", got)
 	}
-	if h.a.cur.Buf.Kind != KindThreads {
+	if h.a.cur.Buf.Kind != KindSessions {
 		t.Fatal("unfolding should not leave the list")
 	}
 }
@@ -1186,7 +1186,7 @@ func TestThreadsPicker(t *testing.T) {
 	// A resolved session is not in the pickers; :reopen <Tab> offers it.
 	v := h.a.threads["api-tests"]
 	v.State = model.StateResolved
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	for _, keys := range []string{"<Space>ps", "<Space><Space>"} {
 		h.press(keys)
 		for _, it := range h.a.picker.source("") {
@@ -1203,7 +1203,7 @@ func TestStoppedTurnStopsSpinning(t *testing.T) {
 	h.openDemo()
 	v := h.a.threads[model.Coordinator]
 	v.State = model.StateWaiting
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	for _, e := range []model.Event{
 		{Kind: model.EventTool, Tool: "Write", Detail: "note.txt"},
 		{Kind: model.EventPermission, Tool: "Write", Detail: "note.txt"},
@@ -1213,7 +1213,7 @@ func TestStoppedTurnStopsSpinning(t *testing.T) {
 		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: v.Name, Event: &e})
 	}
 	v.State = model.StateIdle
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	for _, bl := range h.a.chat(model.Coordinator).blocks {
 		if bl.live {
 			t.Fatal("a tool block of a stopped turn is still live")
@@ -2239,7 +2239,7 @@ func TestACutRowEndsWithAnEllipsis(t *testing.T) {
 	h.openDemo()
 	v := h.a.threads["auth-refactor"]
 	v.State, v.Permission = model.StateWaiting, &model.Permission{Tool: strings.Repeat("longtool ", 20) + "END"}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	for _, l := range strings.Split(h.screen(), "\n") {
 		if strings.Contains(l, "auth-refactor") && strings.Contains(l, "longtool") {
@@ -2745,13 +2745,13 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 	h.press(":q", "<CR>")
 	h.a.cur = coord
 	h.press("R")
-	if h.a.cur.Buf.Kind != KindThreads {
+	if h.a.cur.Buf.Kind != KindSessions {
 		t.Fatalf("a map that is not remap should reach the default ,s (sessions), got %v", h.a.cur.Buf.Kind)
 	}
 	h.a.pane.show(h.a.chat(model.Coordinator))
 	h.a.cur = coord
 	h.press("g", "z")
-	if h.a.cur.Buf.Kind != KindThreads {
+	if h.a.cur.Buf.Kind != KindSessions {
 		t.Fatal("a Lua function map should run neoharness.cmd")
 	}
 
@@ -3033,7 +3033,7 @@ func TestThreadsListShowsHowLongAThreadRuns(t *testing.T) {
 	h.openDemo()
 	v := h.a.threads["auth-refactor"]
 	v.State, v.Since = model.StateRunning, time.Now().Add(-95*time.Second)
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	if row := strings.TrimSpace(h.line(h.rowOf("auth-refactor"))); !strings.HasSuffix(row, "1m") {
 		t.Fatalf("the row should end with its time: %q", row)
@@ -3155,7 +3155,7 @@ func TestMouseClickFocusesAWindow(t *testing.T) {
 	h.press("<Esc>")
 	chat := h.a.cur
 	h.click(h.at("○ api-tests"))
-	if h.a.cur.Buf.Kind != KindThreads {
+	if h.a.cur.Buf.Kind != KindSessions {
 		t.Fatal("a click on the sessions pane should focus it")
 	}
 	if h.a.line(h.a.cur).Item != "api-tests" {
@@ -3202,8 +3202,8 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 	chat.Prompt.Text, chat.Prompt.Cur, chat.Prompt.ed = nil, 0, nil
 	chat.SetPending(nil)
 	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventMessage, From: model.User, Text: "fix it"}})
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: model.Coordinator,
-		View: &model.ThreadView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning}})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: model.Coordinator,
+		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning}})
 	h.press("u")
 	if got := string(chat.Prompt.Text); got != "fix it" || h.srv.sent[len(h.srv.sent)-1] != "takeback coordinator" {
 		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
@@ -3216,8 +3216,8 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 
 	// Answered: nothing to take back.
 	chat.Prompt.Text, chat.Prompt.Cur, chat.Prompt.ed = nil, 0, nil
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: model.Coordinator,
-		View: &model.ThreadView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: model.Coordinator,
+		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}})
 	n := len(h.srv.sent)
 	h.press("u")
 	if len(chat.Prompt.Text) != 0 || len(h.srv.sent) != n {
@@ -3236,8 +3236,8 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	if len(h.srv.sent) != 0 || h.a.notice != "api-tests has no turn running" {
 		t.Fatalf("sent %q, notice %q: nothing runs", h.srv.sent, h.a.notice)
 	}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: model.Coordinator,
-		View: &model.ThreadView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning}})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: model.Coordinator,
+		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning}})
 	h.press("i", "<C-c>", "<C-c>", "<Esc>", "v", "<C-c>")
 	if len(h.srv.sent) != 0 || h.a.mode != modeNormal {
 		t.Fatalf("sent %q, mode %v: <C-c> in Insert and Visual must not stop", h.srv.sent, h.a.mode)
@@ -3253,8 +3253,8 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	}
 	// Stopped with a message queued, it waits paused: its tool calls stop
 	// spinning, as after any stop.
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: "auth-refactor",
-		View: &model.ThreadView{Workspace: "demo", Name: "auth-refactor", Role: model.RoleThread, State: model.StateWaiting, Waiting: "paused"}})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: "auth-refactor",
+		View: &model.SessionView{Workspace: "demo", Name: "auth-refactor", Role: model.RoleSession, State: model.StateWaiting, Waiting: "paused"}})
 	for _, bl := range h.a.chat("auth-refactor").blocks {
 		if bl.live {
 			t.Fatalf("%+v still spins", bl)
@@ -3366,7 +3366,7 @@ func TestThreadPickerShowsState(t *testing.T) {
 	h.openDemo()
 	v := h.a.threads["api-tests"]
 	v.State, v.Waiting = model.StateWaiting, "Which branch?"
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	details := map[string]string{}
 	for _, it := range h.a.threadItems() {
 		details[it.label] = it.detail
@@ -3388,7 +3388,7 @@ func TestAnIdleThreadSaysWhenItWakes(t *testing.T) {
 	v := h.a.threads["api-tests"]
 	v.WakeAt = time.Now().Add(time.Hour)
 	at := v.WakeAt.Format("15:04")
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("wakes at " + at)
 	h.press("<Esc>", ":b api-tests", "<CR>")
@@ -3404,7 +3404,7 @@ func TestAnIdleThreadSaysWhenItWakes(t *testing.T) {
 
 	// A passed time is not a future one, even before the server says so.
 	v.WakeAt = time.Now().Add(-time.Hour)
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	if strings.Contains(h.screen(), "wakes at") {
 		t.Errorf("a passed wake-up shows:\n%s", h.screen())
@@ -3428,7 +3428,7 @@ func TestCompactWarning(t *testing.T) {
 	set := func(ctx int) {
 		v := h.a.threads[model.Coordinator]
 		v.Context, v.ContextWindow = ctx, 1000
-		h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 		h.a.draw()
 	}
 	set(700)
@@ -3464,7 +3464,7 @@ func TestTheRecapCardShowsAboveThePromptAfterAway(t *testing.T) {
 	recap := func(text string) {
 		clock = clock.Add(time.Second)
 		v.Recap, v.RecapAt = text, clock
-		h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	}
 	row := func(text string) int {
 		h.a.draw()
@@ -3529,7 +3529,7 @@ func TestTheRecapCardShowsAboveThePromptAfterAway(t *testing.T) {
 	recap("Tests pass.")
 	away(model.RecapAway)
 	v.State = model.StateRunning
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	if row("Tests pass.") >= 0 {
 		t.Fatal("the card shows while a turn runs")
 	}
@@ -3544,7 +3544,7 @@ func TestRecapCommandOpensTheCard(t *testing.T) {
 	h.see("no recap yet")
 	v := h.a.threads[model.Coordinator]
 	v.Recap, v.RecapAt = "Cache added; review next.", time.Now()
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	for range 2 {
 		h.press(":recap", "<CR>")
 		h.see("Cache added; review next.")

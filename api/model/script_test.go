@@ -7,7 +7,7 @@ import (
 
 func TestSignalTrackerNamesWhatHappened(t *testing.T) {
 	var tr SignalTracker
-	tr.Seed("demo", []ThreadView{{Name: "api", State: StateIdle}})
+	tr.Seed("demo", []SessionView{{Name: "api", State: StateIdle}})
 	names := func(u Update) []string {
 		var out []string
 		for _, s := range tr.Next(u) {
@@ -16,7 +16,7 @@ func TestSignalTrackerNamesWhatHappened(t *testing.T) {
 		return out
 	}
 	thread := func(s State) Update {
-		return Update{Kind: UpdateThread, Workspace: "demo", View: &ThreadView{Name: "api", State: s, Waiting: "a review"}}
+		return Update{Kind: UpdateSession, Workspace: "demo", View: &SessionView{Name: "api", State: s, Waiting: "a review"}}
 	}
 	if got := names(thread(StateIdle)); got != nil {
 		t.Fatalf("a seeded state that did not change made %v", got)
@@ -38,14 +38,14 @@ func TestSignalTrackerNamesWhatHappened(t *testing.T) {
 
 func TestAPermissionIsNotTheEndOfATurn(t *testing.T) {
 	var tr SignalTracker
-	tr.Seed("demo", []ThreadView{{Name: "api", State: StateRunning}})
+	tr.Seed("demo", []SessionView{{Name: "api", State: StateRunning}})
 	names := func(s State, perm string) []string {
-		v := &ThreadView{Name: "api", State: s}
+		v := &SessionView{Name: "api", State: s}
 		if perm != "" {
 			v.Permission = &Permission{ID: perm, Tool: "Bash"}
 		}
 		var out []string
-		for _, x := range tr.Next(Update{Kind: UpdateThread, Workspace: "demo", View: v}) {
+		for _, x := range tr.Next(Update{Kind: UpdateSession, Workspace: "demo", View: v}) {
 			out = append(out, x.Name)
 		}
 		return out

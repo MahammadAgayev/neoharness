@@ -395,7 +395,7 @@ func (h *Server) SetLocal(name, option, value string) error {
 	ws.p = p
 	if th, ok := ws.threads[model.Coordinator]; ok {
 		co := h.agentOf(ws, th.t)
-		threads := h.agentOf(ws, &workspace.Thread{Role: model.RoleThread})
+		threads := h.agentOf(ws, &workspace.Thread{Role: model.RoleSession})
 		text := fmt.Sprintf("%s %s from the next turn.", who, co)
 		if option == "sessions" {
 			text = fmt.Sprintf("%s %s from their next turn.", who, threads)
@@ -420,7 +420,7 @@ func (h *Server) Workspaces() []model.WorkspaceView {
 }
 
 // Threads lists a workspace's threads: the coordinator first, then by age.
-func (h *Server) Threads(workspaceName string) ([]model.ThreadView, error) {
+func (h *Server) Threads(workspaceName string) ([]model.SessionView, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, err := h.workspace(workspaceName)
@@ -583,7 +583,7 @@ func (h *Server) OpenThread(workspaceName, by, name, brief string) error {
 		return fmt.Errorf("the project folder %q is gone", ws.p.Pin)
 	}
 	l := model.Location{Dir: ws.p.Pin}
-	th, err := h.addThread(ws, name, model.RoleThread, l)
+	th, err := h.addThread(ws, name, model.RoleSession, l)
 	if err != nil {
 		return err
 	}
@@ -1402,12 +1402,12 @@ func (h *Server) Identify(token string) (Identity, bool) {
 }
 
 // Whoami describes a thread to itself.
-func (h *Server) Whoami(workspaceName, name string) (model.ThreadView, error) {
+func (h *Server) Whoami(workspaceName, name string) (model.SessionView, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
 	if err != nil {
-		return model.ThreadView{}, err
+		return model.SessionView{}, err
 	}
 	return h.view(ws, th), nil
 }
@@ -1713,7 +1713,7 @@ func (h *Server) endTurn(ws *space, th *thread, ctx context.Context, res agent.R
 			t.Summary = ""
 		}
 	}
-	if t.Role == model.RoleThread && !compact {
+	if t.Role == model.RoleSession && !compact {
 		t.Reply = ""
 		if ended {
 			t.Reply = oneLine(res.Text, replyLimit)
@@ -2196,7 +2196,7 @@ func (h *Server) changed(ws *space, th *thread) {
 	th.clock.hold(len(th.perms) > 0)
 	_ = workspace.SaveThread(ws.p.Name, th.t)
 	v := h.view(ws, th)
-	h.publish(model.Update{Kind: model.UpdateThread, Workspace: ws.p.Name, Thread: th.t.Name, View: &v})
+	h.publish(model.Update{Kind: model.UpdateSession, Workspace: ws.p.Name, Thread: th.t.Name, View: &v})
 	h.publishWorkspace(ws)
 	h.publishWaits()
 }
@@ -2260,9 +2260,9 @@ func unshown(q []workspace.Message) []model.Event {
 	return out
 }
 
-func (h *Server) view(ws *space, th *thread) model.ThreadView {
+func (h *Server) view(ws *space, th *thread) model.SessionView {
 	t := th.t
-	v := model.ThreadView{
+	v := model.SessionView{
 		Workspace:     ws.p.Name,
 		Name:          t.Name,
 		Role:          t.Role,
@@ -2296,12 +2296,12 @@ func (h *Server) view(ws *space, th *thread) model.ThreadView {
 	return v
 }
 
-func (h *Server) views(ws *space) []model.ThreadView {
-	out := make([]model.ThreadView, 0, len(ws.threads))
+func (h *Server) views(ws *space) []model.SessionView {
+	out := make([]model.SessionView, 0, len(ws.threads))
 	for _, th := range ws.threads {
 		out = append(out, h.view(ws, th))
 	}
-	slices.SortFunc(out, func(a, b model.ThreadView) int {
+	slices.SortFunc(out, func(a, b model.SessionView) int {
 		if (a.Role == model.RoleCoordinator) != (b.Role == model.RoleCoordinator) {
 			if a.Role == model.RoleCoordinator {
 				return -1
@@ -2321,7 +2321,7 @@ func (h *Server) summary(ws *space) model.WorkspaceView {
 		Counts:           map[model.State]int{},
 		Activity:         make([]int, 24),
 		CoordinatorAgent: h.agentOf(ws, &workspace.Thread{Role: model.RoleCoordinator}),
-		ThreadsAgent:     h.agentOf(ws, &workspace.Thread{Role: model.RoleThread}),
+		ThreadsAgent:     h.agentOf(ws, &workspace.Thread{Role: model.RoleSession}),
 		AgentNames:       slices.Sorted(maps.Keys(h.cfg.Agents)),
 		ReopenCompact:    h.reopenMode(ws),
 		AutoCompact:      h.autoCompact(ws),
@@ -2329,7 +2329,7 @@ func (h *Server) summary(ws *space) model.WorkspaceView {
 	}
 	now := time.Now()
 	for _, th := range ws.threads {
-		if th.t.Role == model.RoleThread {
+		if th.t.Role == model.RoleSession {
 			v.Counts[th.state]++
 		} else {
 			v.Coordinator = th.state

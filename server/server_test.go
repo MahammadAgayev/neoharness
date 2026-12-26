@@ -82,7 +82,7 @@ func pinned(t *testing.T, h *Server, name string) {
 	}
 }
 
-func view(t *testing.T, h *Server, p, name string) model.ThreadView {
+func view(t *testing.T, h *Server, p, name string) model.SessionView {
 	t.Helper()
 	vs, err := h.Threads(p)
 	if err != nil {
@@ -94,7 +94,7 @@ func view(t *testing.T, h *Server, p, name string) model.ThreadView {
 		}
 	}
 	t.Fatalf("no session %s", name)
-	return model.ThreadView{}
+	return model.SessionView{}
 }
 
 func eventually(t *testing.T, what string, cond func() bool) {
@@ -632,7 +632,7 @@ func TestSubscribersSeeUpdates(t *testing.T) {
 		select {
 		case u := <-ch:
 			sawEvent = sawEvent || (u.Kind == model.UpdateEvent && u.Event.Kind == model.EventText)
-			sawThread = sawThread || u.Kind == model.UpdateThread
+			sawThread = sawThread || u.Kind == model.UpdateSession
 		case <-timeout:
 			t.Fatal("no updates")
 		}
@@ -1384,14 +1384,14 @@ func TestContextFollowsTheTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-seen
-	coordinator := func() model.ThreadView {
+	coordinator := func() model.SessionView {
 		vs, _ := h.Threads("demo")
 		for _, v := range vs {
 			if v.Name == model.Coordinator {
 				return v
 			}
 		}
-		return model.ThreadView{}
+		return model.SessionView{}
 	}
 	if c := coordinator().Context; c != 5000 {
 		t.Fatalf("context during the turn = %d, want 5000", c)

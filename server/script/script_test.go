@@ -15,7 +15,7 @@ type fakeHub struct {
 	mu      sync.Mutex
 	calls   []string
 	updates chan model.Update
-	threads []model.ThreadView
+	threads []model.SessionView
 }
 
 func newFake() *fakeHub { return &fakeHub{updates: make(chan model.Update, 8)} }
@@ -32,7 +32,7 @@ func (f *fakeHub) saw() string {
 	return strings.Join(f.calls, "; ")
 }
 func (f *fakeHub) Workspaces() []model.WorkspaceView { return []model.WorkspaceView{{Name: "demo"}} }
-func (f *fakeHub) Threads(p string) ([]model.ThreadView, error) {
+func (f *fakeHub) Threads(p string) ([]model.SessionView, error) {
 	return f.threads, nil
 }
 func (f *fakeHub) OpenThread(p, by, name, brief string) error {
@@ -101,7 +101,7 @@ nh.action{ name = "review", title = "Review a PR", args = { pr = "number" },
 
 func TestBuiltInsTakeTheProjectAndSessionTheyRunFrom(t *testing.T) {
 	f := newFake()
-	f.threads = []model.ThreadView{{Name: "api", Permission: &model.Permission{ID: "p1"}}}
+	f.threads = []model.SessionView{{Name: "api", Permission: &model.Permission{ID: "p1"}}}
 	e := engine(t, f, "")
 	c := Ctx{Project: "demo", Session: "api"}
 	for _, call := range []struct {

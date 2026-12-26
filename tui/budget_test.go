@@ -105,7 +105,7 @@ func TestAnIdleWorkspaceSchedulesOnlyTheBoardsTimes(t *testing.T) {
 	c.h.openDemo()
 	v := c.h.a.threads["auth-refactor"]
 	v.State = model.StateIdle
-	c.h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	c.h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	b := c.h.a.chat("auth-refactor")
 	for _, bl := range b.blocks {
 		bl.live = false
@@ -134,7 +134,7 @@ func TestTheRunningGlyphPulsesSlowlyAndTimesTickByTheMinute(t *testing.T) {
 	c.h.openDemo()
 	v := c.h.a.threads["auth-refactor"]
 	v.Since = c.now
-	c.h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	c.h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	c.h.a.step(evUpdate{})
 	c.h.see("● auth-refactor")
 	c.h.see("now")

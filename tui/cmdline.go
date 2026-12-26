@@ -285,7 +285,7 @@ func (a *App) exec(line string) {
 		if a.cur.Buf.Kind == KindChat {
 			return a.cur.Buf.Thread
 		}
-		if a.cur.Buf.Kind == KindThreads {
+		if a.cur.Buf.Kind == KindSessions {
 			return a.line(a.cur).Item
 		}
 		return ""
@@ -399,7 +399,7 @@ func (a *App) exec(line string) {
 		// The view arrives over the update stream; make the thread known now
 		// so it can be shown at once.
 		if _, ok := a.threads[arg(0)]; !ok {
-			a.threads[arg(0)] = model.ThreadView{Name: arg(0), Role: model.RoleThread, State: model.StateIdle}
+			a.threads[arg(0)] = model.SessionView{Name: arg(0), Role: model.RoleSession, State: model.StateIdle}
 			a.order = append(a.order, arg(0))
 			a.renderThreads()
 		}

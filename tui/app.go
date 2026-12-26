@@ -35,7 +35,7 @@ type Client interface {
 	Workspaces() ([]model.WorkspaceView, error)
 	OpenFolder(dir string) (model.WorkspaceView, error)
 	SetLocal(name, option, agent string) error
-	Threads(workspace string) ([]model.ThreadView, error)
+	Threads(workspace string) ([]model.SessionView, error)
 	Artifacts(workspace string) ([]model.Artifact, error)
 	Artifact(workspace, name string) (model.Artifact, string, error)
 	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
@@ -127,7 +127,7 @@ type App struct {
 	dir        string
 	workspaces []model.WorkspaceView
 	workspace  string
-	threads    map[string]model.ThreadView
+	threads    map[string]model.SessionView
 	order      []string
 	artifacts  []model.Artifact
 	// stopping are the threads the person stopped here, until their turn ends.
@@ -331,7 +331,7 @@ func newApp(s tcell.Screen, c Client) *App {
 		runTTY:      runTTY,
 		gh:          runGh,
 		bufs:        map[string]*Buffer{},
-		threads:     map[string]model.ThreadView{},
+		threads:     map[string]model.SessionView{},
 		comps:       map[string]model.Completions{},
 		compBusy:    map[string]bool{},
 		menuShut:    -1,
@@ -520,7 +520,7 @@ func (a *App) resync() {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	a.threads = map[string]model.ThreadView{}
+	a.threads = map[string]model.SessionView{}
 	a.order = nil
 	for _, v := range vs {
 		a.threads[v.Name] = v
@@ -538,7 +538,7 @@ func (a *App) resync() {
 	}
 }
 
-func (a *App) loadHistory(v model.ThreadView) {
+func (a *App) loadHistory(v model.SessionView) {
 	b := a.chat(v.Name)
 	evs, err := a.c.Events(a.workspace, v.Name, historyTail)
 	if err != nil {
@@ -575,7 +575,7 @@ func (a *App) apply(u model.Update) {
 		if u.Workspace == a.workspace && u.Thread != "" {
 			a.chat(u.Thread).SetStream(u.Text)
 		}
-	case model.UpdateThread:
+	case model.UpdateSession:
 		if u.View != nil && u.Workspace == a.workspace {
 			a.onView(*u.View)
 		}
@@ -693,7 +693,7 @@ func (a *App) askDelete(name string) {
 	}
 }
 
-func (a *App) onView(v model.ThreadView) {
+func (a *App) onView(v model.SessionView) {
 	old, had := a.threads[v.Name]
 	a.threads[v.Name] = v
 	if !had {
@@ -741,7 +741,7 @@ func (a *App) chat(thread string) *Buffer {
 // enterWorkspace opens a project: one window, on the session that moved last.
 func (a *App) enterWorkspace(name string) {
 	a.workspace = name
-	a.threadsBuf = newBuffer("neoharness://"+name+"/sessions", KindThreads)
+	a.threadsBuf = newBuffer("neoharness://"+name+"/sessions", KindSessions)
 	a.bufs[a.threadsBuf.Name] = a.threadsBuf
 	a.resync()
 
@@ -755,7 +755,7 @@ func (a *App) enterWorkspace(name string) {
 // one; empty when the project has none. A coordinator nobody wrote to is
 // not what the person worked in.
 func (a *App) lastThread() string {
-	better := func(v, than model.ThreadView) bool {
+	better := func(v, than model.SessionView) bool {
 		if r, s := v.State == model.StateResolved, than.State == model.StateResolved; r != s {
 			return s
 		}
@@ -774,7 +774,7 @@ func (a *App) lastThread() string {
 }
 
 // unused says a session is a coordinator with an empty chat.
-func (a *App) unused(v model.ThreadView) bool {
+func (a *App) unused(v model.SessionView) bool {
 	return v.Role == model.RoleCoordinator && len(a.chat(v.Name).blocks) == 0
 }
 
@@ -891,7 +891,7 @@ func (a *App) showThread(name string) {
 // thread takes the list's place, beside the coordinator, and <C-o> brings
 // the list back.
 func (a *App) leaveList() bool {
-	return a.cur.Buf.Kind == KindThreads
+	return a.cur.Buf.Kind == KindSessions
 }
 
 // openArtifact shows an artifact in the current window, as gf opens a file;
@@ -1136,7 +1136,7 @@ func (a *App) loadArtifact(b *Buffer) (model.Artifact, bool) {
 
 // wakeLabel says when an idle thread wakes, if it asked to be woken. A
 // passed time says nothing: the server clears it when the wake-up comes.
-func wakeLabel(v model.ThreadView) string {
+func wakeLabel(v model.SessionView) string {
 	if v.State != model.StateIdle || !v.WakeAt.After(time.Now()) {
 		return ""
 	}
@@ -1244,7 +1244,7 @@ func (a *App) renderThreads() {
 	row := func(n string) Line { return rows(n)[0] }
 	// A row changes group only when the person is not on the board or the
 	// command line; then it settles with a tint.
-	hold := a.mode == modeCommand || a.cur != nil && a.cur.Buf.Kind == KindThreads
+	hold := a.mode == modeCommand || a.cur != nil && a.cur.Buf.Kind == KindSessions
 	group := func(s model.State) model.State {
 		if s == "" {
 			return model.StateIdle
@@ -1308,7 +1308,7 @@ func (a *App) boardWin() *Window {
 		return nil
 	}
 	for _, w := range a.root.windows() {
-		if w.Buf.Kind == KindThreads {
+		if w.Buf.Kind == KindSessions {
 			return w
 		}
 	}
@@ -1323,7 +1323,7 @@ const settle = 1500 * time.Millisecond
 func (a *App) hover() {
 	n := a.line(a.cur).Item
 	v, ok := a.threads[n]
-	if a.cur.Buf.Kind != KindThreads || !ok {
+	if a.cur.Buf.Kind != KindSessions || !ok {
 		return
 	}
 	if v.Reply == "" {

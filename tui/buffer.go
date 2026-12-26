@@ -20,7 +20,7 @@ import (
 type BufKind int
 
 const (
-	KindThreads BufKind = iota
+	KindSessions BufKind = iota
 	KindChat
 	KindMessages
 	KindHelp

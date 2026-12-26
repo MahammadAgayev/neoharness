@@ -51,7 +51,7 @@ func TestOpenFolderIsOneProjectPerFolder(t *testing.T) {
 		t.Errorf("another folder of that name opened %q, want my-api-2", got)
 	}
 	vs, _ := h.Threads(name)
-	if len(vs) != 1 || vs[0].Name != firstThread || vs[0].Role != model.RoleThread {
+	if len(vs) != 1 || vs[0].Name != firstThread || vs[0].Role != model.RoleSession {
 		t.Errorf("a new project has %+v, want one plain session", vs)
 	}
 	if _, err := h.OpenFolder(filepath.Join(root, "gone")); err == nil {
@@ -162,7 +162,7 @@ func TestAnOldSSHSessionDoesNotRunHere(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Thread{Name: "far", Role: model.RoleThread, Location: model.Location{Host: "gpu1", Dir: t.TempDir()},
+	old := &workspace.Thread{Name: "far", Role: model.RoleSession, Location: model.Location{Host: "gpu1", Dir: t.TempDir()},
 		Queue: []workspace.Message{{From: model.User, Text: "go"}}}
 	if err := workspace.SaveThread("demo", old); err != nil {
 		t.Fatal(err)

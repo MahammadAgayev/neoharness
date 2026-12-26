@@ -26,7 +26,7 @@ func cmdLs() error {
 	if err != nil {
 		return err
 	}
-	threads := map[string][]model.ThreadView{}
+	threads := map[string][]model.SessionView{}
 	for _, w := range ws {
 		if threads[w.Name], err = c.Threads(w.Name); err != nil {
 			return err
@@ -39,7 +39,7 @@ func cmdLs() error {
 
 // listSessions writes the projects, the last used first, each with its
 // sessions and their state. Resolved sessions are only counted.
-func listSessions(out io.Writer, ws []model.WorkspaceView, threads map[string][]model.ThreadView, home string, now time.Time) {
+func listSessions(out io.Writer, ws []model.WorkspaceView, threads map[string][]model.SessionView, home string, now time.Time) {
 	if len(ws) == 0 {
 		fmt.Fprintln(out, "no projects yet")
 		return
@@ -76,7 +76,7 @@ func listSessions(out io.Writer, ws []model.WorkspaceView, threads map[string][]
 }
 
 // waitingFor is what a waiting session waits for, in one short line.
-func waitingFor(v model.ThreadView) string {
+func waitingFor(v model.SessionView) string {
 	if v.State != model.StateWaiting {
 		return ""
 	}

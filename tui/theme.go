@@ -183,7 +183,7 @@ func stateLabel(s model.State) string {
 
 // viewLabel is a thread's state in words; background work says how much
 // runs.
-func viewLabel(v model.ThreadView) string {
+func viewLabel(v model.SessionView) string {
 	if v.State == model.StateBackground && v.Background > 0 {
 		switch {
 		case v.Subagents == 1 && v.Background == 1:

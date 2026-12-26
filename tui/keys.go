@@ -828,7 +828,7 @@ func (a *App) goCoordinator() {
 			return
 		}
 		// The view arrives over the update stream, as for :open.
-		a.threads[model.Coordinator] = model.ThreadView{Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}
+		a.threads[model.Coordinator] = model.SessionView{Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}
 		a.order = append(a.order, model.Coordinator)
 		a.renderThreads()
 	}
@@ -990,7 +990,7 @@ func (a *App) interrupt() {
 	switch a.cur.Buf.Kind {
 	case KindChat:
 		a.stopTurn(a.cur.Buf.Thread)
-	case KindThreads:
+	case KindSessions:
 		a.stopTurn(a.line(a.cur).Item)
 	}
 }
@@ -1128,7 +1128,7 @@ func (a *App) enter() {
 		}
 	case KindGit:
 		a.openInDiff(l)
-	case KindThreads:
+	case KindSessions:
 		switch l.Item {
 		case "":
 		case resolvedRow:
@@ -1171,7 +1171,7 @@ func (a *App) enter() {
 // splitFromList opens the thread under the cursor of the threads list in the
 // split on the right (<C-v>) or above (<C-x>), as in a picker.
 func (a *App) splitFromList(vert bool) {
-	if a.cur.Buf.Kind != KindThreads {
+	if a.cur.Buf.Kind != KindSessions {
 		return
 	}
 	l := a.line(a.cur)
@@ -1366,7 +1366,7 @@ const vBlock = '\x16'
 // ctrlV opens a split from the threads list, as in a picker; elsewhere it is
 // block Visual.
 func (a *App) ctrlV() {
-	if a.cur.Buf.Kind == KindThreads {
+	if a.cur.Buf.Kind == KindSessions {
 		a.splitFromList(true)
 		return
 	}

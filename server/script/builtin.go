@@ -9,7 +9,7 @@ import (
 // Server is what the built-in actions and signals need of the server.
 type Server interface {
 	Workspaces() []model.WorkspaceView
-	Threads(workspace string) ([]model.ThreadView, error)
+	Threads(workspace string) ([]model.SessionView, error)
 	OpenThread(workspace, by, name, brief string) error
 	Send(workspace, from, to, text string, images ...[]byte) error
 	Stop(workspace, name string) error

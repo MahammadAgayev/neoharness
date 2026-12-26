@@ -9,13 +9,13 @@ import (
 
 func TestASignalRunsItsHandler(t *testing.T) {
 	f := newFake()
-	f.threads = []model.ThreadView{{Name: "api", State: model.StateRunning}}
+	f.threads = []model.SessionView{{Name: "api", State: model.StateRunning}}
 	engine(t, f, `
 local nh = require("neoharness")
 nh.on("turn.done", function(ev)
   nh.call("session.send", { project = ev.project, session = ev.session, text = "next: " .. ev.new })
 end)`)
-	f.updates <- model.Update{Kind: model.UpdateThread, Workspace: "demo", View: &model.ThreadView{Name: "api", State: model.StateIdle}}
+	f.updates <- model.Update{Kind: model.UpdateSession, Workspace: "demo", View: &model.SessionView{Name: "api", State: model.StateIdle}}
 	waitFor(t, f, `send demo/api "next: idle"`)
 }
 
@@ -51,7 +51,7 @@ func waitFor(t *testing.T, f *fakeHub, want string) {
 
 func TestSignalsReachHandlersInOrder(t *testing.T) {
 	f := newFake()
-	f.threads = []model.ThreadView{{Name: "api", State: model.StateIdle}}
+	f.threads = []model.SessionView{{Name: "api", State: model.StateIdle}}
 	f.updates = make(chan model.Update, 64)
 	engine(t, f, `
 local nh = require("neoharness")
@@ -64,7 +64,7 @@ end)`)
 		if i%2 == 1 {
 			s = model.StateIdle
 		}
-		f.updates <- model.Update{Kind: model.UpdateThread, Workspace: "demo", View: &model.ThreadView{Name: "api", State: s}}
+		f.updates <- model.Update{Kind: model.UpdateSession, Workspace: "demo", View: &model.SessionView{Name: "api", State: s}}
 		if want != "" {
 			want += "; "
 		}

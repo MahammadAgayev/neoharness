@@ -25,7 +25,7 @@ func TestTodoShowsTheThreadsTodoListAndFollowsIt(t *testing.T) {
 		{ID: "2", Text: "Move the tests", State: model.TodoActive},
 		{ID: "3", Text: "Update the docs", State: model.TodoPending},
 	}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	for _, want := range []string{"✓ Split the session store", "● Move the tests", "○ Update the docs", "1 of 3 done"} {
 		h.see(want)
@@ -70,7 +70,7 @@ func TestTodoLineShowsAboveThePromptAndUnfolds(t *testing.T) {
 		{ID: "2", Text: "Move the tests", State: model.TodoActive},
 		{ID: "3", Text: "Update the docs", State: model.TodoPending},
 	}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("▸ 1 of 3 · Move the tests")
 	if strings.Contains(h.screen(), "Update the docs") {
@@ -97,7 +97,7 @@ func TestTodoLineShowsAboveThePromptAndUnfolds(t *testing.T) {
 	for i := range v.Todos {
 		v.Todos[i].State = model.TodoDone
 	}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("▸ 3 of 3")
 
@@ -122,14 +122,14 @@ func TestThreadsListShowsEachThreadsTodoProgress(t *testing.T) {
 		{ID: "2", Text: "Move the tests", State: model.TodoActive},
 		{ID: "3", Text: "Update the docs", State: model.TodoPending},
 	}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("1/3 · Move the tests")
 
 	for i := range v.Todos {
 		v.Todos[i].State = model.TodoDone
 	}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("3/3 done")
 }

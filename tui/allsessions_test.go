@@ -11,7 +11,7 @@ import (
 func TestSessionsAllListsEveryProject(t *testing.T) {
 	h := start(t)
 	h.srv.workspaces = append(h.srv.workspaces, model.WorkspaceView{Name: "other", Pin: "/src/other", LastUsed: time.Now()})
-	h.srv.threads["other"] = []model.ThreadView{
+	h.srv.threads["other"] = []model.SessionView{
 		{Workspace: "other", Name: "deploy", State: model.StateWaiting},
 		{Workspace: "other", Name: "old", State: model.StateResolved},
 	}

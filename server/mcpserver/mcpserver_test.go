@@ -372,7 +372,7 @@ func TestEverySessionRecaps(t *testing.T) {
 			t.Fatalf("%s cannot recap", n)
 		}
 		vs, _ := h.Threads("demo")
-		i := slices.IndexFunc(vs, func(v model.ThreadView) bool { return v.Name == n })
+		i := slices.IndexFunc(vs, func(v model.SessionView) bool { return v.Name == n })
 		if vs[i].Recap != "Done; review next." {
 			t.Fatalf("%s recap = %q", n, vs[i].Recap)
 		}

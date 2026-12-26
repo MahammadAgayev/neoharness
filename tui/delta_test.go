@@ -15,7 +15,7 @@ func delta(thread, text string) model.Update {
 func TestAReplyStreamsInAndTheFinishedTextReplacesIt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.setThread(model.Coordinator, func(v *model.ThreadView) { v.State = model.StateRunning })
+	h.setThread(model.Coordinator, func(v *model.SessionView) { v.State = model.StateRunning })
 	h.see("working")
 	h.a.apply(delta(model.Coordinator, "Hello wor"))
 	h.a.draw()

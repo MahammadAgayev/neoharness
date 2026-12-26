@@ -44,7 +44,7 @@ func (h *Server) OpenFolder(dir string) (model.WorkspaceView, error) {
 		}
 	}
 	if len(ws.threads) == 0 {
-		if _, err := h.addThread(ws, firstThread, model.RoleThread, model.Location{Dir: dir}); err != nil {
+		if _, err := h.addThread(ws, firstThread, model.RoleSession, model.Location{Dir: dir}); err != nil {
 			return model.WorkspaceView{}, err
 		}
 	}

@@ -20,7 +20,7 @@ func TestNewsLeftOnAThreadMovesToTheJournal(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Thread{Name: "old", Role: model.RoleThread, News: &workspace.News{Recap: true, Done: []string{"Add the route"}}}
+	old := &workspace.Thread{Name: "old", Role: model.RoleSession, News: &workspace.News{Recap: true, Done: []string{"Add the route"}}}
 	if err := workspace.SaveThread("demo", old); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
-	if _, err := h0.addThread(h0.workspaces["demo"], "run", model.RoleThread, model.Location{Dir: t.TempDir()}); err != nil {
+	if _, err := h0.addThread(h0.workspaces["demo"], "run", model.RoleSession, model.Location{Dir: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
 	h0.Close()
@@ -180,7 +180,7 @@ func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	pinned(t, h0, "demo")
 	ws := h0.workspaces["demo"]
 	for _, n := range []string{"asks", "done"} {
-		if _, err := h0.addThread(ws, n, model.RoleThread, model.Location{Dir: t.TempDir()}); err != nil {
+		if _, err := h0.addThread(ws, n, model.RoleSession, model.Location{Dir: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -332,7 +332,7 @@ func TestOldNewsOfAFailureThatIsOverDoesNotWait(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Thread{Name: "old", Role: model.RoleThread, Reply: "Done.", News: &workspace.News{Reply: "Done.", Failed: true}}
+	old := &workspace.Thread{Name: "old", Role: model.RoleSession, Reply: "Done.", News: &workspace.News{Reply: "Done.", Failed: true}}
 	if err := workspace.SaveThread("demo", old); err != nil {
 		t.Fatal(err)
 	}

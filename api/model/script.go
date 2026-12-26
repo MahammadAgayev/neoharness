@@ -42,7 +42,7 @@ type seen struct {
 	perm  string
 }
 
-func seenOf(v ThreadView) seen {
+func seenOf(v SessionView) seen {
 	s := seen{state: v.State}
 	if v.Permission != nil {
 		s.perm = v.Permission.ID
@@ -58,7 +58,7 @@ func (s seen) inTurn() bool {
 
 // Seed tells the tracker the states sessions have now, so the first update
 // of each does not look like a change.
-func (t *SignalTracker) Seed(project string, vs []ThreadView) {
+func (t *SignalTracker) Seed(project string, vs []SessionView) {
 	if t.last == nil {
 		t.last = map[string]seen{}
 	}
@@ -81,7 +81,7 @@ func (t *SignalTracker) Next(u Update) []Signal {
 	case UpdateDeleted:
 		delete(t.last, u.Workspace+"/"+u.Thread)
 		return nil
-	case UpdateThread:
+	case UpdateSession:
 	default:
 		return nil
 	}

@@ -27,10 +27,10 @@ func startProject(t *testing.T, f *fakeClient, dir string) *neoharness {
 
 func projectFake(now time.Time) *fakeClient {
 	f := newFake()
-	f.threads["demo"] = []model.ThreadView{
-		{Workspace: "demo", Name: "main", Role: model.RoleThread, State: model.StateIdle, Since: now.Add(-time.Hour)},
-		{Workspace: "demo", Name: "fix", Role: model.RoleThread, State: model.StateIdle, Since: now},
-		{Workspace: "demo", Name: "done", Role: model.RoleThread, State: model.StateResolved, Since: now.Add(time.Hour)},
+	f.threads["demo"] = []model.SessionView{
+		{Workspace: "demo", Name: "main", Role: model.RoleSession, State: model.StateIdle, Since: now.Add(-time.Hour)},
+		{Workspace: "demo", Name: "fix", Role: model.RoleSession, State: model.StateIdle, Since: now},
+		{Workspace: "demo", Name: "done", Role: model.RoleSession, State: model.StateResolved, Since: now.Add(time.Hour)},
 	}
 	return f
 }
@@ -49,7 +49,7 @@ func TestStartsInTheSessionThatMovedLast(t *testing.T) {
 func TestStartSkipsACoordinatorNobodyWroteTo(t *testing.T) {
 	f := projectFake(time.Now())
 	f.events = nil
-	f.threads["demo"] = append(f.threads["demo"], model.ThreadView{Workspace: "demo", Name: model.Coordinator,
+	f.threads["demo"] = append(f.threads["demo"], model.SessionView{Workspace: "demo", Name: model.Coordinator,
 		Role: model.RoleCoordinator, State: model.StateIdle, Since: time.Now().Add(time.Minute)})
 	if h := startProject(t, f, "/src/demo"); !h.a.focusedOn("fix") {
 		t.Errorf("started on %s, want fix", h.a.cur.Buf.Name)
@@ -88,10 +88,10 @@ func TestAnotherProjectChangesNothingOnScreen(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
 	h.press("<Space>s")
 	before := h.screen()
-	v := model.ThreadView{Workspace: "ops", Name: "deploy", Role: model.RoleThread, State: model.StateWaiting, Waiting: "which one?"}
+	v := model.SessionView{Workspace: "ops", Name: "deploy", Role: model.RoleSession, State: model.StateWaiting, Waiting: "which one?"}
 	for _, u := range []model.Update{
 		{Kind: model.UpdateWorkspace, Workspace: "ops", Summary: &model.WorkspaceView{Name: "ops", Counts: map[model.State]int{model.StateWaiting: 1}}},
-		{Kind: model.UpdateThread, Workspace: "ops", Thread: "deploy", View: &v},
+		{Kind: model.UpdateSession, Workspace: "ops", Thread: "deploy", View: &v},
 		{Kind: model.UpdateEvent, Workspace: "ops", Thread: "deploy", Event: &model.Event{Kind: model.EventError, Text: "it broke"}},
 		{Kind: model.UpdateEvent, Workspace: "ops", Thread: model.Coordinator, Event: &model.Event{Kind: model.EventNotice, Text: "look", NeedsYou: true}},
 		{Kind: model.UpdateWaits, Waits: []model.Wait{{Workspace: "ops", Thread: "deploy", Kind: model.WaitPermission, ID: "p", Text: "Bash: make deploy"}}},

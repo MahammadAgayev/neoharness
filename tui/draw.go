@@ -661,7 +661,7 @@ func bufTitle(b *Buffer) string {
 	switch b.Kind {
 	case KindChat:
 		return b.Thread
-	case KindThreads:
+	case KindSessions:
 		return "sessions"
 	case KindAllSessions:
 		return "every session"

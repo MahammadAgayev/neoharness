@@ -21,7 +21,7 @@ func (a *App) showAllSessions() {
 	}
 	ws = slices.Clone(ws)
 	slices.SortStableFunc(ws, func(x, y model.WorkspaceView) int { return y.LastUsed.Compare(x.LastUsed) })
-	threads := map[string][]model.ThreadView{}
+	threads := map[string][]model.SessionView{}
 	for _, w := range ws {
 		if threads[w.Name], err = a.c.Threads(w.Name); err != nil {
 			a.notify(err.Error(), a.th.Alert)
@@ -38,7 +38,7 @@ func (a *App) showAllSessions() {
 	a.cur.Follow = false
 }
 
-func (a *App) allSessionsLines(ws []model.WorkspaceView, threads map[string][]model.ThreadView) []Line {
+func (a *App) allSessionsLines(ws []model.WorkspaceView, threads map[string][]model.SessionView) []Line {
 	th := a.th
 	in := []Span{{" ", th.Fg}}
 	if len(ws) == 0 {

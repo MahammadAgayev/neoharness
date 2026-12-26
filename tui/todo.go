@@ -37,7 +37,7 @@ func (a *App) showTodo(thread string) {
 }
 
 // refreshTodo follows a thread's todo list while it is open.
-func (a *App) refreshTodo(v model.ThreadView) {
+func (a *App) refreshTodo(v model.SessionView) {
 	if b, ok := a.bufs[todoName(a.workspace, v.Name)]; ok {
 		b.SetLines(a.todoLines(v.Todos))
 	}

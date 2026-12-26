@@ -20,7 +20,7 @@ func subEvent(id, name, state, doing, summary string, tools int) model.Event {
 func setCoordinator(h *neoharness, state model.State, subagents int) {
 	v := h.a.threads[model.Coordinator]
 	v.State, v.Subagents = state, subagents
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 }
 
@@ -95,7 +95,7 @@ func TestBackgroundSubagentsAreNamed(t *testing.T) {
 		bg, subs int
 		want     string
 	}{{2, 2, "2 subagents"}, {1, 1, "1 subagent"}, {3, 1, "3 in background"}, {2, 0, "2 in background"}} {
-		if got := viewLabel(model.ThreadView{State: model.StateBackground, Background: c.bg, Subagents: c.subs}); got != c.want {
+		if got := viewLabel(model.SessionView{State: model.StateBackground, Background: c.bg, Subagents: c.subs}); got != c.want {
 			t.Errorf("%d in background, %d subagents: %q, want %q", c.bg, c.subs, got, c.want)
 		}
 	}
@@ -152,7 +152,7 @@ func TestThePermissionCardNamesTheSubagent(t *testing.T) {
 	v := h.a.threads[model.Coordinator]
 	v.State = model.StateWaiting
 	v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "go test ./...", From: "run the tests"}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	h.see("Bash · from run the tests")
 }

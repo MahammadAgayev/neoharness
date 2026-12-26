@@ -15,7 +15,7 @@ func TestLsShowsEveryProjectAndItsSessions(t *testing.T) {
 		{Name: "ops", Pin: "/srv/ops", LastUsed: now.Add(-3 * 24 * time.Hour)},
 		{Name: "neoharness", Pin: "/Users/me/src/neoharness", LastUsed: now},
 	}
-	threads := map[string][]model.ThreadView{
+	threads := map[string][]model.SessionView{
 		"neoharness": {
 			{Name: "coordinator", Role: model.RoleCoordinator, State: model.StateIdle, UpdatedAt: now.Add(-2 * time.Hour)},
 			{Name: "todov2", State: model.StateRunning, UpdatedAt: now.Add(-20 * time.Second)},

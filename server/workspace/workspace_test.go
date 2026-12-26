@@ -32,7 +32,7 @@ func TestCreateListThreadsEvents(t *testing.T) {
 		t.Fatalf("List = %+v, %v", ps, err)
 	}
 
-	th := &Thread{Name: "api-tests", Role: model.RoleThread, Token: "secret", CreatedAt: time.Now()}
+	th := &Thread{Name: "api-tests", Role: model.RoleSession, Token: "secret", CreatedAt: time.Now()}
 	if err := SaveThread("demo", th); err != nil {
 		t.Fatal(err)
 	}

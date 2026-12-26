@@ -35,7 +35,7 @@ type Role string
 
 const (
 	RoleCoordinator Role = "coordinator"
-	RoleThread      Role = "thread"
+	RoleSession     Role = "thread"
 )
 
 // Coordinator is the coordinator's name and MCP address in every workspace.
@@ -310,7 +310,7 @@ type Permission struct {
 const RecapAway = 2 * time.Minute
 
 // ThreadView is a thread as the API shows it.
-type ThreadView struct {
+type SessionView struct {
 	Workspace string   `json:"workspace"`
 	Name      string   `json:"name"`
 	Role      Role     `json:"role"`
@@ -466,7 +466,7 @@ type UpdateKind string
 
 const (
 	UpdateEvent     UpdateKind = "event"
-	UpdateThread    UpdateKind = "thread"
+	UpdateSession   UpdateKind = "thread"
 	UpdateWorkspace UpdateKind = "workspace"
 	// UpdateDeleted says Thread no longer exists, or with no Thread, that
 	// the whole workspace is gone.
@@ -490,7 +490,7 @@ type Update struct {
 	Workspace string         `json:"workspace"`
 	Thread    string         `json:"thread,omitempty"`
 	Event     *Event         `json:"event,omitempty"`
-	View      *ThreadView    `json:"view,omitempty"`
+	View      *SessionView   `json:"view,omitempty"`
 	Summary   *WorkspaceView `json:"summary,omitempty"`
 	Artifact  *Artifact      `json:"artifact,omitempty"`
 	Waits     []Wait         `json:"waits,omitempty"`

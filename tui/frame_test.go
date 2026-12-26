@@ -90,7 +90,7 @@ func TestTheCommandLineIsTheLastRowAndNamesTheWorkspaceOnce(t *testing.T) {
 	h.openDemo()
 	v := h.a.threads[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow = "claude-opus-5", 100, 1000
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.a.draw()
 	w := h.a.cur
 	if foot := h.inPane(w, w.rect.Y+w.rect.H-1); !strings.Contains(foot, "opus-5 · ctx 10%") {
@@ -144,7 +144,7 @@ func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 	v := h.a.threads[model.Coordinator]
 	v.Recap, v.RecapAt = "Cache added; review next.", h.a.now()
 	v.Todos = []model.Todo{{Text: "Write its test", State: model.TodoActive}, {Text: "Ship", State: model.TodoPending}}
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.press(":recap", "<CR>")
 	recap, todo, prompt := h.rowOf("※ recap: Cache added"), h.rowOf("0 of 2 · Write its test"), h.rowOf("› write to")
 	if recap < 0 || todo != recap+1 || prompt != todo+2 {
@@ -195,7 +195,7 @@ func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 	h.openDemo()
 	v := h.a.threads[model.Coordinator]
 	v.Branch, v.Model, v.Context, v.ContextWindow = "main", "claude-opus-5", 100, 1000
-	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Thread: v.Name, View: &v})
 	h.press("<Esc>")
 	coord, board := h.a.cur, h.board()
 	cells, sw, _ := h.s.GetContents()
