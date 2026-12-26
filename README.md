@@ -1,118 +1,45 @@
 # neoharness
 
-neoharness is an engineering tool for working with coding agents, inspired from noevim. It's simply an agent multiplexer with cherries on top.
+**A Vim-style terminal editor for working with coding agents.** Give each
+task its own chat, put two sessions side by side, and close the terminal
+without stopping their work.
 
-It runs in a project, as Claude Code does: open it in a folder, and it shows the sessions of that folder.
+![A scripted demo: two sessions, a live tool preview, and the reply-first chat layout](docs/demo/demo.gif)
 
-## Terminal UI
+## Why use it?
 
-![a coordinator opens three sessions; one writes a design note](docs/demo/demo.gif)
+- **The chat is a buffer.** Edit drafts with Vim motions, search the
+  transcript, and open tool output in the same window. The optional
+  reply-first layout puts the answer above one tool fold that shows the
+  latest call while the agent works.
+- **Start with one session.** Open more as you need them, or ask a
+  coordinator to split the work. Permission cards show what needs you;
+  `]q` takes you to the next one. The background server keeps turns running
+  when the UI closes.
+- **Review where you work.** Read and edit an agent’s Markdown plan; it sees
+  your changes as a diff. Open `:diff` to review and stage Git changes by
+  line, or send a note on a hunk back to a session.
 
-## Three concepts
+Claude Code is the default. OpenCode can run sessions, but it can’t run
+the coordinator yet. Sessions in a project share its checkout, so give
+parallel edits separate files or use separate worktrees.
 
-- **Project**: a git checkout or a folder. It can have a coordinator: a
-  Claude session that splits your request into sessions, and sends them
-  corrections and your answers.
-- **Session**: a Claude Code conversation that does one task in the
-  project's folder. The sessions list shows each one and its state (running,
-  waiting on you, idle). You can open any session and write to it directly. Sessions report progress, message each other and read
-  each other's transcripts.
-- **Artifact**: a markdown document an agent writes for you, such as a plan
-  or a report. It opens in the window and you can edit it; the agent sees
-  your edit as a diff.
+## Get started
 
-Also:
-
-- Permission requests show as cards. The command line counts
-  what waits for you, `◆ 2 waiting`, and the terminal title shows `◆`. `]q`
-  goes to the next one.
-- Normal Vim motions, operators, search, marks, macros, splits and `:`
-  commands. Configuration is in `init.lua`.
-
-neoharness is one program. The server that runs the sessions is a background
-process, as the tmux server is: the first `neoharness` starts it, and turns
-run on when you close the TUI. `neoharness server stop` stops it. Agents talk to
-it through an MCP server that it adds to each session, so you change nothing
-in your Claude setup.
-
-## Download
-
-Every [release](https://github.com/MahammadAgayev/neoharness/releases) has
-the `neoharness` binary for macOS, Linux and Windows. You need `claude` on
-your PATH.
-
-1. Put the binary on your PATH, for example:
-
-   ```sh
-   tar -xzf neoharness-*-darwin-arm64.tar.gz
-   mkdir -p ~/.local/bin && mv neoharness-*/neoharness ~/.local/bin/
-   ```
-
-   A binary you downloaded with a browser may need this command:
-   `xattr -d com.apple.quarantine ~/.local/bin/neoharness`.
-
-`checksums.txt` has the SHA-256 of each file.
-
-## Install from source
-
-You need Go 1.26 and `claude` on your PATH.
+Install Go 1.26.2 or later and put `claude` on your `PATH`:
 
 ```sh
 git clone https://github.com/MahammadAgayev/neoharness
 cd neoharness
-./install.sh            # builds to ~/.local/bin; BIN=/other/dir ./install.sh to change
+./install.sh
 ```
 
-On Windows, run `.\install.ps1` in PowerShell instead. You also need
-[Git for Windows](https://git-scm.com/download/win): its `sh` lists the files
-for `@` and runs `!` commands.
+The script installs to `~/.local/bin`; add it to your `PATH` if needed.
+On Windows, use `.\install.ps1` and install [Git for Windows](https://git-scm.com/download/win).
 
-## Start
+Run `neoharness` from a project folder. Press `i` to write, `Enter` to send,
+and `Esc` to return to Normal mode. `:open fix-auth` opens another session;
+`:help` shows the keys.
 
-```sh
-cd ~/src/demo && neoharness
-```
-
-It opens the project of the folder, in the session that moved last: the git
-root, or the folder itself without git. The first time it makes the project,
-with one session.
-
-```
-:open fix-auth          open another session
-i                       write to the session; <CR> sends, <Esc> goes to Normal
-<leader>s               show the sessions list; <CR> on a session opens it, <C-o> goes back
-<leader>ps              pick a session (<leader> is <Space>)
-<leader>pa              pick an artifact
-:help                   every key and command
-```
-
-For work you want split, `<leader>c` opens a coordinator, made the first time.
-Ask it, for example, "split this refactor into three sessions". It opens the
-sessions, and they show in the sessions list.
-
-## Configure
-
-Every default key, color and setting is in
-[`defaults.lua`](api/luaapi/defaults.lua): the model, the context
-warning, the leader and all binds. To change one, copy its line to
-`~/.neoharness/init.lua` and edit it. For example:
-
-```lua
-neoharness.o.leader = ","
-neoharness.bind("gt", "ui.sessions")
-require("neoharness.agents").setup({ claude = { model = "sonnet" } })
-```
-
-## Docs
-
-- [Usage](docs/usage.md): projects, sessions, artifacts, keys, commands
-- [Configuration](docs/configuration.md): `init.lua`, actions and signals,
-  environment variables
-- [Architecture](docs/architecture.md): the server, turns, MCP tools,
-  permissions, data on disk
-- [Development](docs/development.md): code map, tests, a scratch server for
-  end-to-end runs
-
-The GIF is recorded with [VHS](https://github.com/charmbracelet/vhs) from
-[docs/demo/demo.tape](docs/demo/demo.tape), with real agents on a toy
-repository in `/tmp`.
+[Usage](docs/usage.md) · [Lua config and agent setup](docs/configuration.md) ·
+[Architecture](docs/architecture.md) · [Development](docs/development.md)

@@ -1,13 +1,24 @@
 #!/bin/sh
-# Makes a fresh toy repo and a scratch home for demo.tape, in /tmp, so the
-# recording shows no real workspace.
-set -e
-D=/tmp/nhdemo
-rm -rf "$D"
+# Records the demo with a scratch server and a scripted agent.
+set -eu
+cd "$(dirname "$0")/../.."
+repo=$PWD
+D=$(mktemp -d /tmp/neoharness-demo.XXXXXX)
+export NEOHARNESS_HOME="$D/home"
+cleanup() {
+    if [ -S "$NEOHARNESS_HOME/server.sock" ]; then
+        "$D/neoharness" server stop
+    fi
+    rm -rf "$D"
+}
+trap cleanup EXIT
 mkdir -p "$D/home" "$D/todo"
+cp docs/demo/agent.sh "$D/agent.sh"
 cat > "$D/home/init.lua" <<'EOF'
-require("neoharness.agents").setup({ claude = { model = "haiku" } })
+neoharness.o.chat_layout = "turns"
+require("neoharness.agents").setup({ claude = { command = "sh ../agent.sh", model = "demo" } })
 EOF
+go build -o "$D/neoharness" ./cmd/neoharness
 cat > "$D/todo/todo.py" <<'EOF'
 """A tiny todo list kept in todo.txt."""
 import sys
@@ -48,3 +59,8 @@ cd "$D/todo"
 git init -q
 git add .
 git -c user.name=demo -c user.email=demo@example.com commit -qm init
+
+cd "$D"
+vhs "$repo/docs/demo/demo.tape"
+test -s demo.gif
+cp demo.gif "$repo/docs/demo/demo.gif"

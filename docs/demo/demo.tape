@@ -1,45 +1,39 @@
-# Records docs/demo/demo.gif with real agents on a toy repo in /tmp.
-# Run from the repository root: vhs docs/demo/demo.tape
-
-Output docs/demo/demo.gif
+# Record from the repository root with: sh docs/demo/setup.sh
+Output demo.gif
 
 Set Shell zsh
-Set FontSize 15
-Set Width 1440
-Set Height 820
-Set Padding 16
+Set FontSize 20
+Set Width 1100
+Set Height 540
+Set Padding 18
 Set Theme "rose-pine"
-Set TypingSpeed 40ms
+Set TypingSpeed 38ms
 
 Hide
-Type "sh docs/demo/setup.sh && export NEOHARNESS_HOME=/tmp/nhdemo/home && clear" Enter
-Sleep 2s
+Type `cd "$NEOHARNESS_HOME/../todo" && export PATH="$NEOHARNESS_HOME/..:$PATH" && clear` Enter
+Sleep 500ms
 Show
 
 Type "neoharness" Enter
+Wait+Screen@10s /write to/
+Sleep 800ms
+
+Type ":open tests Check the add and done commands" Enter
+Wait+Screen@10s /write to tests/
+Sleep 500ms
+Type ":open review" Enter
+Wait+Screen@10s /write to review/
+Type "What happens if I run done 0?" Enter
+Wait+Screen@10s /2 tool calls/
+Wait+Screen@10s /removes the last task/
 Sleep 2s
-Type ":new todo /tmp/nhdemo/todo" Sleep 700ms Enter
-Sleep 1.5s
 
-Set TypingSpeed 15ms
-Type "Improve todo.py in three sessions: tests adds pytest tests, json adds a --json flag to list, priorities writes a short design note on task priorities as an artifact."
-Sleep 800ms
-Enter
-Wait+Screen@60s /● priorities/
-Sleep 4s
-
-# Open a running session from the picker, and its artifact once written.
 Escape
-Type " pt"
-Sleep 1s
-Type "prio"
-Sleep 800ms
-Enter
-Wait+Screen@120s /◇ .*· artifact/
-Sleep 3s
-Type " pa"
-Sleep 1.5s
-Enter
-Sleep 3s
-Type "12j"
+Type "G"
+Type "?2 tool calls" Enter
+Type "za"
+Wait+Screen@5s /Grep .*1 row/
+Sleep 2s
+Type " s"
+Wait+Screen@5s /running · 1/
 Sleep 3s
