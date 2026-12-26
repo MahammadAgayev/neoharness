@@ -411,7 +411,16 @@ func ask(name, kind string, input json.RawMessage, where []string, dir string) (
 		q.Tool = shell
 		q.Scope = agent.CommandScope(in.Command)
 		readOnly = agent.ReadOnly(in.Command)
-	case kind == "edit" || kind == "delete" || kind == "move":
+	case kind == "fetch" && in.URL != "":
+		if u, err := url.Parse(in.URL); err == nil {
+			q.Scope = u.Hostname()
+		}
+	case kind == "read" || kind == "search" || kind == "think":
+		// A tool that only reads is covered as a whole.
+		q.Scope = name
+	default:
+		// Any other tool can change files, so an "always" covers only
+		// the folder, and only when every file it names is in it.
 		files := where
 		if len(files) == 0 {
 			file := in.Path + in.FilePath
@@ -420,20 +429,16 @@ func ask(name, kind string, input json.RawMessage, where []string, dir string) (
 			}
 			files = []string{file}
 		}
+		if files[0] == "" {
+			break
+		}
 		q.Detail = strings.Join(files, " ")
-		// One "always" covers the folder only if every file is in it.
 		q.Scope = agent.FolderScope(files[0], dir)
 		for _, f := range files[1:] {
 			if agent.FolderScope(f, dir) != q.Scope {
 				q.Scope = ""
 			}
 		}
-	case kind == "fetch" && in.URL != "":
-		if u, err := url.Parse(in.URL); err == nil {
-			q.Scope = u.Hostname()
-		}
-	default:
-		q.Scope = name
 	}
 	return q, readOnly
 }

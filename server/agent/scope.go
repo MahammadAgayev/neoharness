@@ -55,7 +55,7 @@ func ReadOnly(cmd string) bool {
 			return false
 		}
 		for _, p := range writesOrRuns {
-			if strings.HasPrefix(w, p) {
+			if w == p || strings.HasPrefix(w, p+"=") {
 				return false
 			}
 		}
@@ -63,20 +63,63 @@ func ReadOnly(cmd string) bool {
 	if readOnly[f[0]] {
 		return true
 	}
-	return len(f) > 1 && readOnlySub[f[0]+" "+f[1]]
+	if len(f) < 2 || !readOnlySub[f[0]+" "+f[1]] {
+		return false
+	}
+	// go vet takes the build flags too, and -toolexec runs a program.
+	if f[0] == "go" {
+		for _, w := range f[2:] {
+			if strings.HasPrefix(w, "-") {
+				return false
+			}
+		}
+	}
+	return true
 }
 
-// simple splits a command that does one thing into words. ok is false for a
-// chain, a redirect, a substitution or an assignment.
+// simple splits a command that does one thing into words, as the shell
+// would, quotes removed. ok is false for a chain, a redirect, a
+// substitution, an expansion, an escape or an assignment: the checks must see
+// the words the program gets.
 func simple(cmd string) (words []string, ok bool) {
-	if strings.ContainsAny(cmd, ";&|`<>\n") || strings.Contains(cmd, "$(") {
+	if strings.ContainsAny(cmd, ";&|`<>\n") {
 		return nil, false
 	}
-	f := strings.Fields(cmd)
-	if len(f) == 0 || strings.Contains(f[0], "=") {
+	var w strings.Builder
+	in, quote := false, rune(0)
+	for _, r := range cmd {
+		switch {
+		case quote == '\'' && r == '\'', quote == '"' && r == '"':
+			quote = 0
+		case quote == '\'':
+			w.WriteRune(r)
+		case r == '$' || r == '\\':
+			return nil, false
+		case quote == '"':
+			w.WriteRune(r)
+		case r == '\'' || r == '"':
+			quote, in = r, true
+		case r == ' ' || r == '\t':
+			if in {
+				words = append(words, w.String())
+				w.Reset()
+				in = false
+			}
+		default:
+			w.WriteRune(r)
+			in = true
+		}
+	}
+	if quote != 0 {
 		return nil, false
 	}
-	return f, true
+	if in {
+		words = append(words, w.String())
+	}
+	if len(words) == 0 || strings.Contains(words[0], "=") {
+		return nil, false
+	}
+	return words, true
 }
 
 // readOnly are commands that only read, but for the flags in writesOrRuns.
@@ -95,9 +138,9 @@ var readOnlySub = map[string]bool{
 }
 
 // writesOrRuns are flags that make a read-only command run a program or
-// write a file: rg --pre, git diff --output and --ext-diff, go vet
-// -vettool.
-var writesOrRuns = []string{"--pre", "--output", "--ext-diff", "-vettool", "--vettool"}
+// write a file: rg --pre, git diff --output and --ext-diff. Each matches
+// alone or with "=value".
+var writesOrRuns = []string{"--pre", "--output", "--ext-diff"}
 
 // subcommands are tools whose second word says what they do: `git status`
 // and `git push` are different requests.

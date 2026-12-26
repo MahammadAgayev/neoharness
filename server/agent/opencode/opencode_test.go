@@ -517,6 +517,11 @@ func TestPermissionScopes(t *testing.T) {
 		{"apply_patch", "edit", `{}`, []string{"/src/app/a.go", "/home/me/.zshrc"}, agent.Permission{Tool: "apply_patch", Detail: "/src/app/a.go /home/me/.zshrc"}, false},
 		{"webfetch", "fetch", `{"url":"https://go.dev/doc"}`, nil, agent.Permission{Tool: "webfetch", Detail: "https://go.dev/doc", Scope: "go.dev"}, false},
 		{"glob", "search", `{"pattern":"*.go"}`, nil, agent.Permission{Tool: "glob", Detail: "*.go", Scope: "glob"}, false},
+		// A tool of a kind not known to only read is scoped by its files,
+		// never as a whole.
+		{"apply_patch", "other", `{}`, []string{"/home/me/.zshrc"}, agent.Permission{Tool: "apply_patch", Detail: "/home/me/.zshrc"}, false},
+		{"apply_patch", "other", `{}`, []string{"/src/app/a.go"}, agent.Permission{Tool: "apply_patch", Detail: "/src/app/a.go", Scope: "/src/app/"}, false},
+		{"mystery", "", `{"x":"y"}`, nil, agent.Permission{Tool: "mystery"}, false},
 	} {
 		got, readOnly := ask(c.name, c.kind, json.RawMessage(c.input), c.where, "/src/app")
 		if got != c.want || readOnly != c.readOnly {

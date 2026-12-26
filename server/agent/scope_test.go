@@ -24,16 +24,50 @@ func TestReadOnly(t *testing.T) {
 		"git log --output f":   false,
 		"git diff --ext-diff":  false,
 		"go vet -vettool=./x":  false,
-		"file -C -m x":         false,
-		"git push":             false,
-		"find . -delete":       false,
-		"FOO=1 ls":             false,
-		"go test ./...":        false,
-		"tail -f log &":        false,
-		"":                     false,
+		// The shell takes the quotes away before the command sees the flag.
+		`git diff '--output=/home/me/.zshrc'`: false,
+		`rg "--pre=./x" foo`:                  false,
+		`git log "--output" f`:                false,
+		`rg 'a b' src`:                        true,
+		`git diff $X`:                         false,
+		`cat \--pre`:                          false,
+		`rg "it's`:                            false,
+		// go vet takes the build flags, and -toolexec runs a program.
+		"go vet -toolexec=rm ./...":         false,
+		"go vet -C /tmp ./...":              false,
+		"git log --pretty=oneline":          true,
+		"git diff --output-indicator-new=+": true,
+		"file -C -m x":                      false,
+		"git push":                          false,
+		"find . -delete":                    false,
+		"FOO=1 ls":                          false,
+		"go test ./...":                     false,
+		"tail -f log &":                     false,
+		"":                                  false,
 	} {
 		if got := ReadOnly(cmd); got != want {
 			t.Errorf("ReadOnly(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
+
+// An "always" remembers the command as the shell runs it, so quotes do not
+// hide a flag from the check.
+func TestCommandScope(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"git push origin main":   "git push",
+		`git push "--force"`:     "",
+		`git push '-f' origin`:   "",
+		`git commit -m "a fix"`:  "git commit",
+		`git commit -m "$(id)"`:  "",
+		`git commit -m "a \" b"`: "",
+		"git -c x=y log":         "",
+		"rm -rf build":           "",
+		`"rm" -rf build`:         "",
+		"ls":                     "ls",
+	} {
+		if got := CommandScope(cmd); got != want {
+			t.Errorf("CommandScope(%q) = %q, want %q", cmd, got, want)
 		}
 	}
 }
