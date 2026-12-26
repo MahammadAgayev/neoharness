@@ -3108,7 +3108,14 @@ func TestCtrlWHFromAChatWithManyLines(t *testing.T) {
 func (h *neoharness) mouse(x, y int, btn tcell.ButtonMask) {
 	h.t.Helper()
 	h.s.InjectMouse(x, y, btn, tcell.ModNone)
-	h.a.handle(h.s.PollEvent())
+	// A tick can be queued before the mouse event; handle it as the loop would.
+	for {
+		ev := h.s.PollEvent()
+		h.a.handle(ev)
+		if _, ok := ev.(*tcell.EventMouse); ok {
+			break
+		}
+	}
 	h.a.draw()
 }
 
