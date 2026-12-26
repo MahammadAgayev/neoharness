@@ -35,7 +35,7 @@ type Workspace struct {
 	// Coordinator and Sessions are agents :setlocal chose for the roles here;
 	// empty runs the config's.
 	Coordinator string `json:"coordinator,omitempty"`
-	Sessions    string `json:"threads,omitempty"`
+	Sessions    string `json:"sessions,omitempty"`
 	// ReopenCompact is the :setlocal reopen_compact here; empty is the
 	// config's.
 	ReopenCompact string `json:"reopenCompact,omitempty"`
@@ -84,7 +84,7 @@ type Session struct {
 	Location model.Location `json:"location"`
 	// Conversation is the agent conversation this session resumes. Started says
 	// whether a turn has created it yet.
-	Conversation string `json:"sessionId"`
+	Conversation string `json:"conversation"`
 	Started      bool   `json:"started"`
 	// Token identifies this session to the MCP server.
 	Token string `json:"token"`
@@ -171,39 +171,6 @@ func Root() string {
 	return filepath.Join(home, ".neoharness", "workspaces")
 }
 
-// Migrate moves data from before workspaces were called projects: the
-// projects folder becomes the workspaces folder and each project.json becomes
-// workspace.json. A projects symlink stays behind, because an unpinned
-// coordinator runs inside that folder and Claude finds its session by the
-// path it ran in.
-func Migrate() error {
-	root := Root()
-	old := filepath.Join(filepath.Dir(root), "projects")
-	fi, err := os.Lstat(old)
-	if err != nil || !fi.IsDir() {
-		return nil
-	}
-	if _, err := os.Stat(root); err == nil {
-		return fmt.Errorf("both %s and %s exist; move your data into one", old, root)
-	}
-	if err := os.Rename(old, root); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		from := filepath.Join(root, e.Name(), "project.json")
-		if _, err := os.Stat(from); err == nil {
-			if err := os.Rename(from, workspaceFile(e.Name())); err != nil {
-				return err
-			}
-		}
-	}
-	return linkDir(filepath.Base(root), old)
-}
-
 // Dir is a workspace's folder.
 func Dir(name string) string { return filepath.Join(Root(), name) }
 
@@ -211,7 +178,7 @@ func workspaceFile(name string) string { return filepath.Join(Dir(name), "worksp
 
 // SessionDir is a session's folder.
 func SessionDir(workspace, session string) string {
-	return filepath.Join(Dir(workspace), "threads", session)
+	return filepath.Join(Dir(workspace), "sessions", session)
 }
 
 func artifactDir(workspace string) string {
@@ -283,7 +250,7 @@ func SaveImage(workspace, session string, data []byte) (string, error) {
 
 // Image reads an image SaveImage kept.
 func Image(workspace, session, name string) ([]byte, error) {
-	// The name comes from thread.json; a path in it would read other files.
+	// The name comes from session.json; a path in it would read other files.
 	if !imageNameRE.MatchString(name) {
 		return nil, fmt.Errorf("bad image name %q", name)
 	}
@@ -349,7 +316,7 @@ func cutMiddle(s string, max int) (string, int) {
 }
 
 func sessionFile(workspace, session string) string {
-	return filepath.Join(SessionDir(workspace, session), "thread.json")
+	return filepath.Join(SessionDir(workspace, session), "session.json")
 }
 
 func eventsFile(workspace, session string) string {
@@ -364,7 +331,7 @@ func Create(p Workspace) error {
 	if _, err := os.Stat(workspaceFile(p.Name)); err == nil {
 		return fmt.Errorf("workspace %q already exists", p.Name)
 	}
-	if err := os.MkdirAll(filepath.Join(Dir(p.Name), "threads"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(Dir(p.Name), "sessions"), 0o755); err != nil {
 		return err
 	}
 	return writeJSON(workspaceFile(p.Name), p, 0o644)
@@ -402,7 +369,7 @@ func List() ([]Workspace, error) {
 
 // Sessions loads every session of a workspace.
 func Sessions(workspace string) ([]*Session, error) {
-	entries, err := os.ReadDir(filepath.Join(Dir(workspace), "threads"))
+	entries, err := os.ReadDir(filepath.Join(Dir(workspace), "sessions"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

@@ -36,9 +36,9 @@ func TestCreateListSessionsEvents(t *testing.T) {
 	if err := SaveSession("demo", th); err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(filepath.Join(SessionDir("demo", "api-tests"), "thread.json"))
+	info, err := os.Stat(filepath.Join(SessionDir("demo", "api-tests"), "session.json"))
 	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
-		t.Fatalf("thread.json must be 0600 (holds a token): %v %v", info.Mode(), err)
+		t.Fatalf("session.json must be 0600 (holds a token): %v %v", info.Mode(), err)
 	}
 	ths, err := Sessions("demo")
 	if err != nil || len(ths) != 1 || ths[0].Token != "secret" {
@@ -97,6 +97,58 @@ func TestMigrateFromProjects(t *testing.T) {
 	}
 }
 
+func TestMigrateFromThreads(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("NEOHARNESS_HOME", home)
+	dir := Dir("demo")
+	write := func(rel, data string) {
+		t.Helper()
+		path := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("workspace.json", `{"name":"demo","threads":"codex"}`)
+	write("threads/api/thread.json", `{"name":"api","role":"thread","sessionId":"c-1"}`)
+	write("threads/api/images/ab", "png")
+	write("artifacts/plan.json", `{"name":"plan","thread":"api","version":1}`)
+	write("journal.jsonl", `{"seq":1,"thread":"api","kind":"turn"}`+"\nnot json\n")
+	write("costs.jsonl", `{"thread":"api","cost":1.5}`+"\n")
+
+	for range 2 {
+		if err := Migrate(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ws, _ := List()
+	if len(ws) != 1 || ws[0].Sessions != "codex" {
+		t.Errorf("workspace = %+v", ws)
+	}
+	ss, _ := Sessions("demo")
+	if len(ss) != 1 || ss[0].Role != model.RoleSession || ss[0].Conversation != "c-1" {
+		t.Fatalf("sessions = %+v", ss)
+	}
+	if as, err := Artifacts("demo"); err != nil || len(as) != 1 || as[0].Session != "api" {
+		t.Errorf("artifacts = %+v, %v", as, err)
+	}
+	if es, err := Journal("demo"); err != nil || len(es) != 1 || es[0].Session != "api" {
+		t.Errorf("journal = %+v, %v", es, err)
+	}
+	if cs, err := Costs("demo"); err != nil || len(cs) != 1 || cs[0].Session != "api" {
+		t.Errorf("costs = %+v, %v", cs, err)
+	}
+	if fi, err := os.Stat(filepath.Join(SessionDir("demo", "api"), "session.json")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("session.json must stay 0600 (holds a token): %v, %v", fi, err)
+	}
+	// Agents were given paths of images under the old folder.
+	if _, err := os.Stat(filepath.Join(dir, "threads", "api", "images", "ab")); err != nil {
+		t.Errorf("old path: %v", err)
+	}
+}
+
 func TestImagesAreKeptByContent(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	data := []byte("\x89PNG\r\n\x1a\npicture")
@@ -112,7 +164,7 @@ func TestImagesAreKeptByContent(t *testing.T) {
 	if err != nil || string(got) != string(data) {
 		t.Fatalf("Image = %q, %v", got, err)
 	}
-	if _, err := Image("demo", "api", "../../other/thread.json"); err == nil {
+	if _, err := Image("demo", "api", "../../other/session.json"); err == nil {
 		t.Error("a path as an image name should fail")
 	}
 }

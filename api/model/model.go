@@ -36,7 +36,7 @@ type Role string
 
 const (
 	RoleCoordinator Role = "coordinator"
-	RoleSession     Role = "thread"
+	RoleSession     Role = "session"
 )
 
 // Coordinator is the coordinator's name and MCP address in every workspace.
@@ -232,7 +232,7 @@ type JournalEntry struct {
 	Seq       int64     `json:"seq"`
 	At        time.Time `json:"at"`
 	Workspace string    `json:"workspace,omitempty"`
-	Session   string    `json:"thread"`
+	Session   string    `json:"session"`
 	Kind      string    `json:"kind"`
 	ID        string    `json:"id,omitempty"`
 	Text      string    `json:"text,omitempty"`
@@ -266,7 +266,7 @@ const (
 type Artifact struct {
 	Name    string `json:"name"`
 	Title   string `json:"title"`
-	Session string `json:"thread"`
+	Session string `json:"session"`
 	Version int    `json:"version"`
 	// UserEdit says the newest version is the person's edit.
 	UserEdit  bool      `json:"userEdit,omitempty"`
@@ -385,7 +385,7 @@ type Completions struct {
 type TurnCost struct {
 	At        time.Time `json:"at"`
 	Workspace string    `json:"workspace,omitempty"`
-	Session   string    `json:"thread"`
+	Session   string    `json:"session"`
 	Model     string    `json:"model,omitempty"`
 	Cost      float64   `json:"cost"`
 	Tools     int       `json:"tools,omitempty"`

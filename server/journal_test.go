@@ -146,7 +146,7 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	h0.Close()
-	old := `{"seq":3,"at":"` + time.Now().UTC().Format(time.RFC3339) + `","thread":"run","kind":"reply","text":"Moved the store."}` + "\n"
+	old := `{"seq":3,"at":"` + time.Now().UTC().Format(time.RFC3339) + `","session":"run","kind":"reply","text":"Moved the store."}` + "\n"
 	if err := os.WriteFile(filepath.Join(workspace.Dir("demo"), "news.jsonl"), []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}

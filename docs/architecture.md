@@ -8,8 +8,9 @@
 ```
 
 In the code, a project is a `workspace` and a session is a `session`; the id
-an agent resumes is its `Conversation`. The HTTP routes, the JSON keys and the
-files on disk still say `thread`, so stored data and clients keep working.
+an agent resumes is its `Conversation`. The HTTP routes and the JSON keys still
+say `thread`. Data an older neoharness wrote with `thread` names is moved to
+`session` names when the server starts (`server/workspace/migrate.go`).
 
 ## The server
 
@@ -180,7 +181,7 @@ usage.md). Which recap the person closed stays in the client.
 The transcript is what a session said and did; the journal is what
 happened to it that matters outside its chat (`server/journal.go`). Each
 workspace has one, `journal.jsonl`, append-only. An entry is `{seq, at,
-thread, kind, id, text, tools}`, and `seq` rises across the server.
+session, kind, id, text, tools}`, and `seq` rises across the server.
 The kinds: `opened`, `started` (a turn), `turn` (it ended well: the reply's
 first line and how many tools it ran), `failed`, `recap`, `done` (a todo
 item), `artifact`, `asked`, `permission`, `decided`, `paused`
@@ -193,7 +194,7 @@ The journal is the only record of what waits on a session and why its queue
 holds. The server keeps a cache of it per
 session, built from the journal at start and changed by each new entry
 through the same function, so the session's state, its view, the board and
-the waits list cannot disagree with it. `thread.json` keeps none of it.
+the waits list cannot disagree with it. `session.json` keeps none of it.
 
 The coordinator's board reads what came after `boardSeq` (in
 `workspace.json`). An entry goes once it is 7 days old and, where the
@@ -201,7 +202,7 @@ project has a coordinator, its board has read it; a journal keeps at most
 2000 entries. An entry that something open rests on, such as a failure not
 dismissed yet, stays however old. At start the server moves what came before the
 journal into it once: the old `news.jsonl`, and the news, pause and failure a
-`thread.json` kept.
+`session.json` kept.
 
 ## What waits for the person
 
@@ -247,10 +248,10 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/server.log                                           server log
 ~/.neoharness/server.lock                                          held while a server runs, so a home has one server
 ~/.neoharness/workspaces/<workspace>/workspace.json                name, folder, deleted, the board's place in the journal
-~/.neoharness/workspaces/<workspace>/threads/<name>/thread.json    state, queue, session (0600: it holds the MCP token)
-~/.neoharness/workspaces/<workspace>/threads/<name>/events.jsonl   transcript, append-only
-~/.neoharness/workspaces/<workspace>/threads/<name>/images/        images the person sent, named by content
-~/.neoharness/workspaces/<workspace>/threads/<name>/tools/<hash>.json  a tool call's output and file change, named by a hash of the call's id; the output's start and end, 256 KB at most
+~/.neoharness/workspaces/<workspace>/sessions/<name>/session.json  state, queue, conversation (0600: it holds the MCP token)
+~/.neoharness/workspaces/<workspace>/sessions/<name>/events.jsonl  transcript, append-only
+~/.neoharness/workspaces/<workspace>/sessions/<name>/images/       images the person sent, named by content
+~/.neoharness/workspaces/<workspace>/sessions/<name>/tools/<hash>.json  a tool call's output and file change, named by a hash of the call's id; the output's start and end, 256 KB at most
 ~/.neoharness/workspaces/<workspace>/artifacts/<name>.md / .json   artifact text / metadata
 ~/.neoharness/workspaces/<workspace>/costs.jsonl                   one line per paid turn: when, session, model, cost
 ~/.neoharness/workspaces/<workspace>/journal.jsonl                 the journal: what happened to its sessions

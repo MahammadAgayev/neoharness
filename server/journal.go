@@ -150,7 +150,7 @@ func (h *Server) reconcile(ws *space, th *session) {
 }
 
 // migrate moves what came before the journal into it, once: the news log,
-// and the news each session kept in its thread.json. A failure in that news
+// and the news each session kept in its session.json. A failure in that news
 // may be over; reconcile moves in the one that still stands. Callers hold
 // h.mu.
 func (h *Server) migrate(ws *space) {
