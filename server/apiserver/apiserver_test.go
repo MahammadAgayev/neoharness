@@ -2,6 +2,7 @@ package apiserver
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -287,5 +288,47 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	}
 	if ws, _ := c.Waits(); len(ws) != 0 {
 		t.Fatalf("waits after the dismiss = %+v", ws)
+	}
+}
+
+// newAPI serves a server with the echo agent over a unix socket in a new
+// home, and returns its client.
+func newAPI(t *testing.T) (*server.Server, *serverapi.Client) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("NEOHARNESS_HOME", home)
+	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return echo{} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(h.Close)
+	sock := filepath.Join(home, "hub.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: Handler(h, serverapi.Info{}, func() {}, nil)}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	return h, serverapi.New(sock)
+}
+
+// A workspace, session or artifact that is not there is not found, apart
+// from a bad request, so a client can tell the two.
+func TestWhatIsNotThereIsNotFound(t *testing.T) {
+	_, c := newAPI(t)
+	openDemo(t, c)
+	p := "demo"
+	for name, err := range map[string]error{
+		"workspace": c.Stop("nope", "x"),
+		"session":   c.Stop(p, "nope"),
+		"artifact":  func() error { _, _, err := c.Artifact(p, "nope"); return err }(),
+	} {
+		if !errors.Is(err, model.ErrNotFound) || !strings.Contains(err.Error(), "no "+name) {
+			t.Errorf("%s: %v, want not found", name, err)
+		}
+	}
+	if err := c.SetLocal(p, "textwidth", "wide"); err == nil || errors.Is(err, model.ErrNotFound) {
+		t.Errorf("a bad value: %v", err)
 	}
 }

@@ -114,8 +114,11 @@ type (
 		Session string         `json:"session,omitempty"`
 		Args    map[string]any `json:"args,omitempty"`
 	}
+	// Error is a failed call. Code says what kind of failure it is when a
+	// client may act on it: CodeNotFound, or empty for a bad request.
 	Error struct {
 		Error string `json:"error"`
+		Code  string `json:"code,omitempty"`
 	}
 	// Info is the server process itself. Version is empty for a build without
 	// version control data.
@@ -375,6 +378,9 @@ func (c *Client) do(method, path string, body, out any) error {
 	if resp.StatusCode >= 300 {
 		var e Error
 		if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Error != "" {
+			if e.Code == CodeNotFound {
+				return model.NotFound(e.Error)
+			}
 			return errors.New(e.Error)
 		}
 		if resp.StatusCode == http.StatusNotFound {
@@ -388,6 +394,9 @@ func (c *Client) do(method, path string, body, out any) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// CodeNotFound is the Error code of a workspace, session or artifact that
+// is not there.
+const CodeNotFound = "not_found"
+
 // ErrOldServer is a call the server does not know, as one of an older build.
 var ErrOldServer = errors.New("the server is older and does not know this")
-

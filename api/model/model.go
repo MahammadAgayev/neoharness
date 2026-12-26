@@ -8,6 +8,7 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"time"
@@ -526,3 +527,15 @@ func (v SessionView) Allows(can string) bool {
 	}
 	return false
 }
+
+// ErrNotFound is the error of a workspace, session or artifact that is not
+// there. The local API answers it with 404, and the client gives it back.
+var ErrNotFound = errors.New("not found")
+
+// NotFound is an error that says msg and is ErrNotFound.
+func NotFound(msg string) error { return notFound(msg) }
+
+type notFound string
+
+func (e notFound) Error() string        { return string(e) }
+func (e notFound) Is(target error) bool { return target == ErrNotFound }

@@ -1113,7 +1113,7 @@ func (h *Server) EditArtifact(workspaceName, name, text, baseText string, base i
 	a, old, err := workspace.Artifact(workspaceName, name)
 	if errors.Is(err, os.ErrNotExist) {
 		if base != 0 {
-			return a, "", fmt.Errorf("no artifact %q in %s", name, workspaceName)
+			return a, "", model.NotFound(fmt.Sprintf("no artifact %q in %s", name, workspaceName))
 		}
 		// From version 0 the person starts a document. A session holds it,
 		// so its next turn reads it as the person's edit.
@@ -1172,7 +1172,7 @@ func (h *Server) MergeArtifact(workspaceName, name, text, baseText string, base 
 	}
 	a, old, err := workspace.Artifact(workspaceName, name)
 	if errors.Is(err, os.ErrNotExist) {
-		return model.Merge{}, fmt.Errorf("no artifact %q in %s", name, workspaceName)
+		return model.Merge{}, model.NotFound(fmt.Sprintf("no artifact %q in %s", name, workspaceName))
 	} else if err != nil {
 		return model.Merge{}, err
 	}
@@ -1223,7 +1223,7 @@ func (h *Server) ReadArtifact(workspaceName, name string) (model.Artifact, strin
 	}
 	a, text, err := workspace.Artifact(workspaceName, name)
 	if errors.Is(err, os.ErrNotExist) {
-		return a, "", fmt.Errorf("no artifact %q in %s", name, workspaceName)
+		return a, "", model.NotFound(fmt.Sprintf("no artifact %q in %s", name, workspaceName))
 	}
 	return a, text, err
 }
@@ -1240,7 +1240,7 @@ func (h *Server) ReadArtifactAs(workspaceName, by, name string) (string, error) 
 	}
 	a, text, err := workspace.Artifact(workspaceName, name)
 	if errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("no artifact %q in %s", name, workspaceName)
+		return "", model.NotFound(fmt.Sprintf("no artifact %q in %s", name, workspaceName))
 	} else if err != nil {
 		return "", err
 	}
@@ -2354,7 +2354,7 @@ func (h *Server) summary(ws *space) model.WorkspaceView {
 func (h *Server) workspace(name string) (*space, error) {
 	ws, ok := h.workspaces[name]
 	if !ok {
-		return nil, fmt.Errorf("no workspace %q", name)
+		return nil, model.NotFound(fmt.Sprintf("no workspace %q", name))
 	}
 	return ws, nil
 }
@@ -2366,7 +2366,7 @@ func (h *Server) lookup(workspaceName, name string) (*space, *session, error) {
 	}
 	th, ok := ws.sessions[name]
 	if !ok {
-		return nil, nil, fmt.Errorf("no session %q in %s", name, workspaceName)
+		return nil, nil, model.NotFound(fmt.Sprintf("no session %q in %s", name, workspaceName))
 	}
 	return ws, th, nil
 }

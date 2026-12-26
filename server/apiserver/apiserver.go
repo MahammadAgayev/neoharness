@@ -5,6 +5,7 @@ package apiserver
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -234,8 +235,12 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 func reply(w http.ResponseWriter, v any, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(serverapi.Error{Error: err.Error()})
+		e, status := serverapi.Error{Error: err.Error()}, http.StatusBadRequest
+		if errors.Is(err, model.ErrNotFound) {
+			e.Code, status = serverapi.CodeNotFound, http.StatusNotFound
+		}
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(e)
 		return
 	}
 	if v == nil {
