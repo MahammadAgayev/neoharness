@@ -1601,6 +1601,10 @@ func (h *Server) kick(ws *space, th *thread) {
 		Cwd:          t.Location.Dir,
 	}
 	req.OnEvent = func(e agent.Event) { h.onAgentEvent(ws, th, e) }
+	wsName, name := ws.p.Name, t.Name
+	req.Permit = func(ctx context.Context, q agent.Permission) (bool, string) {
+		return h.Permission(ctx, wsName, name, q)
+	}
 	ag := h.cfg.Factory(h.agentOf(ws, t), ws.p, *t)
 
 	h.wg.Add(1)

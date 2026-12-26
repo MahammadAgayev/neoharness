@@ -152,6 +152,10 @@ type Request struct {
 	// work, and no turn of its own soon, it returns an empty Result.
 	// Cancelling ctx before the CLI starts that turn only stops the wait.
 	Follow bool
+	// Permit asks the person about a tool call, for a CLI that asks over its
+	// own protocol rather than through the harness. It blocks until they
+	// answer or ctx ends; msg says why on a deny.
+	Permit func(ctx context.Context, p Permission) (allow bool, msg string)
 	// OnEvent receives events as they arrive. Called from the adapter's read
 	// goroutine, one at a time, never concurrently. May be nil.
 	OnEvent func(Event)

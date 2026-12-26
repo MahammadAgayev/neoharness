@@ -403,6 +403,36 @@ func TestPermissionWaitsForTheUser(t *testing.T) {
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
 }
 
+// A CLI that asks over its own protocol reaches the person through the
+// request's Permit, with the same card and rules as the harness tool.
+func TestRequestPermitAsksThePerson(t *testing.T) {
+	results := make(chan bool, 2)
+	f := &fake{}
+	h := newHub(t, f)
+	f.script = func(ctx context.Context, req agent.Request) agent.Result {
+		for i := 0; i < 2; i++ {
+			ok, _ := req.Permit(ctx, agent.Permission{Tool: "shell", Detail: "git push", Scope: "git push"})
+			results <- ok
+		}
+		return agent.Result{Text: "ok"}
+	}
+	pinned(t, h, "demo")
+	_ = h.Send("demo", model.User, model.Coordinator, "push")
+
+	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
+	v := view(t, h, "demo", model.Coordinator)
+	if v.Permission == nil || v.Permission.Tool != "shell" || v.Permission.Scope != "git push" {
+		t.Fatalf("permission = %+v", v.Permission)
+	}
+	if err := h.Answer("demo", model.Coordinator, v.Permission.ID, model.Always, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !<-results || !<-results {
+		t.Fatal("an allowed call, or one its rule covers, was denied")
+	}
+	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+}
+
 func TestPendingPermissionIsDeniedWhenTheTurnEnds(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
