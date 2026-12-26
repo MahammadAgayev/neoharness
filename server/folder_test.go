@@ -65,7 +65,7 @@ func TestOpenFolderFindsAnOldWorkspace(t *testing.T) {
 	if err := h.CreateWorkspace("old", dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.OpenThread("old", model.User, "fix", ""); err != nil {
+	if err := h.OpenSession("old", model.User, "fix", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openFolder(t, h, dir); got != "old" {
@@ -84,7 +84,7 @@ func TestOpenFolderOfTwoTakesTheOneUsedLast(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := h.OpenThread("one", model.User, "fix", "go"); err != nil {
+	if err := h.OpenSession("one", model.User, "fix", "go"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "one", "fix", model.StateIdle)
@@ -108,7 +108,7 @@ func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
 func TestADocStartedWithNoCoordinatorGoesToTheLastSession(t *testing.T) {
 	h := newHub(t, &fake{})
 	name := openFolder(t, h, t.TempDir())
-	if err := h.OpenThread(name, model.User, "fix", "go"); err != nil {
+	if err := h.OpenSession(name, model.User, "fix", "go"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, name, "fix", model.StateIdle)
@@ -164,7 +164,7 @@ func TestAnOldSSHSessionDoesNotRunHere(t *testing.T) {
 	h0.Close()
 	old := &workspace.Thread{Name: "far", Role: model.RoleSession, Location: model.Location{Host: "gpu1", Dir: t.TempDir()},
 		Queue: []workspace.Message{{From: model.User, Text: "go"}}}
-	if err := workspace.SaveThread("demo", old); err != nil {
+	if err := workspace.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}
 	f := &fake{}

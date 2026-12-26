@@ -210,7 +210,7 @@ func Dir(name string) string { return filepath.Join(Root(), name) }
 func workspaceFile(name string) string { return filepath.Join(Dir(name), "workspace.json") }
 
 // ThreadDir is a thread's folder.
-func ThreadDir(workspace, thread string) string {
+func SessionDir(workspace, thread string) string {
 	return filepath.Join(Dir(workspace), "threads", thread)
 }
 
@@ -264,7 +264,7 @@ func Artifacts(workspace string) ([]model.Artifact, error) {
 }
 
 func imageDir(workspace, thread string) string {
-	return filepath.Join(ThreadDir(workspace, thread), "images")
+	return filepath.Join(SessionDir(workspace, thread), "images")
 }
 
 var imageNameRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -301,7 +301,7 @@ func toolFile(workspace, thread, id string) (string, error) {
 		return "", errors.New("a tool call with no id")
 	}
 	sum := sha256.Sum256([]byte(id))
-	return filepath.Join(ThreadDir(workspace, thread), "tools", hex.EncodeToString(sum[:16])+".json"), nil
+	return filepath.Join(SessionDir(workspace, thread), "tools", hex.EncodeToString(sum[:16])+".json"), nil
 }
 
 // SaveTool keeps a tool call's result, with its output cut to MaxToolOutput.
@@ -348,12 +348,12 @@ func cutMiddle(s string, max int) (string, int) {
 	return s[:head] + s[tail:], tail - head
 }
 
-func threadFile(workspace, thread string) string {
-	return filepath.Join(ThreadDir(workspace, thread), "thread.json")
+func sessionFile(workspace, thread string) string {
+	return filepath.Join(SessionDir(workspace, thread), "thread.json")
 }
 
 func eventsFile(workspace, thread string) string {
-	return filepath.Join(ThreadDir(workspace, thread), "events.jsonl")
+	return filepath.Join(SessionDir(workspace, thread), "events.jsonl")
 }
 
 // Create writes a new workspace. It fails if one of that name exists.
@@ -415,7 +415,7 @@ func Threads(workspace string) ([]*Thread, error) {
 			continue
 		}
 		var t Thread
-		if err := readJSON(threadFile(workspace, e.Name()), &t); err != nil {
+		if err := readJSON(sessionFile(workspace, e.Name()), &t); err != nil {
 			continue
 		}
 		out = append(out, &t)
@@ -426,17 +426,17 @@ func Threads(workspace string) ([]*Thread, error) {
 
 // SaveThread writes a thread. 0600 because the file holds the thread's MCP
 // token.
-func SaveThread(workspace string, t *Thread) error {
-	if err := os.MkdirAll(ThreadDir(workspace, t.Name), 0o755); err != nil {
+func SaveSession(workspace string, t *Thread) error {
+	if err := os.MkdirAll(SessionDir(workspace, t.Name), 0o755); err != nil {
 		return err
 	}
 	t.UpdatedAt = time.Now().UTC()
-	return writeJSON(threadFile(workspace, t.Name), t, 0o600)
+	return writeJSON(sessionFile(workspace, t.Name), t, 0o600)
 }
 
 // DeleteThread removes a thread's folder: its state and transcript.
-func DeleteThread(workspace, thread string) error {
-	return os.RemoveAll(ThreadDir(workspace, thread))
+func DeleteSession(workspace, thread string) error {
+	return os.RemoveAll(SessionDir(workspace, thread))
 }
 
 // AppendEvent adds one event to a thread's transcript.

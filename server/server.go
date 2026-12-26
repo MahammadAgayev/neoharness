@@ -273,7 +273,7 @@ func (h *Server) load(p workspace.Workspace) (*space, error) {
 			h.event(ws, th, model.Event{Kind: model.EventError,
 				Text: "The server stopped during this turn, so it was lost. Send the message again to retry."})
 		}
-		_ = workspace.SaveThread(p.Name, t)
+		_ = workspace.SaveSession(p.Name, t)
 	}
 	h.loadJournal(ws)
 	for _, th := range ws.threads {
@@ -543,7 +543,7 @@ func (h *Server) searchFiles(loc model.Location, query string) []string {
 // ReadThread returns the last tail events of a thread, only those that
 // contain query when it is not empty. The caller must say how much it wants:
 // a whole transcript can be larger than its context.
-func (h *Server) ReadThread(workspaceName, name string, tail int, query string) ([]model.Event, error) {
+func (h *Server) ReadSession(workspaceName, name string, tail int, query string) ([]model.Event, error) {
 	if tail < 1 || tail > MaxReadTail {
 		return nil, fmt.Errorf("tail must be from 1 to %d", MaxReadTail)
 	}
@@ -563,7 +563,7 @@ func (h *Server) ReadThread(workspaceName, name string, tail int, query string) 
 
 // OpenThread creates a thread in the project's folder and, if brief is not
 // empty, sends it as the first message. by is the user or the coordinator.
-func (h *Server) OpenThread(workspaceName, by, name, brief string) error {
+func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, err := h.workspace(workspaceName)
@@ -607,7 +607,7 @@ func (h *Server) addThread(ws *space, name string, role model.Role, l model.Loca
 		Since:        now,
 		CreatedAt:    now,
 	}
-	if err := workspace.SaveThread(ws.p.Name, t); err != nil {
+	if err := workspace.SaveSession(ws.p.Name, t); err != nil {
 		return nil, err
 	}
 	th := &thread{t: t, state: model.StateIdle}
@@ -977,7 +977,7 @@ func (h *Server) Delete(workspaceName, name string) error {
 	// A new thread may take the name; it must not take what waited.
 	ws.journal = slices.DeleteFunc(ws.journal, func(e model.JournalEntry) bool { return e.Thread == name })
 	_ = workspace.SaveJournal(workspaceName, ws.journal)
-	if err := workspace.DeleteThread(workspaceName, name); err != nil {
+	if err := workspace.DeleteSession(workspaceName, name); err != nil {
 		return err
 	}
 	h.publish(model.Update{Kind: model.UpdateDeleted, Workspace: workspaceName, Thread: name})
@@ -2120,7 +2120,7 @@ func (h *Server) board(ws *space) string {
 		if n == model.Coordinator || th.deleted || th.t.Resolved {
 			continue
 		}
-		b := boardThread(th)
+		b := boardSession(th)
 		b.News = newsOf(ws, n)
 		lines = append(lines, prompts.BoardLine(b))
 	}
@@ -2133,9 +2133,9 @@ func (h *Server) board(ws *space) string {
 
 // boardThread is a thread as the board shows it, without its news, which
 // each reader takes from the news log.
-func boardThread(th *thread) prompts.BoardThread {
+func boardSession(th *thread) prompts.BoardSession {
 	t := th.t
-	b := prompts.BoardThread{Name: t.Name, State: string(th.state), Wait: boardWait(th), Recap: t.Recap, Failed: failure(th), Total: len(t.Todos)}
+	b := prompts.BoardSession{Name: t.Name, State: string(th.state), Wait: boardWait(th), Recap: t.Recap, Failed: failure(th), Total: len(t.Todos)}
 	for _, td := range t.Todos {
 		switch td.State {
 		case model.TodoDone:
@@ -2194,7 +2194,7 @@ func (h *Server) changed(ws *space, th *thread) {
 		th.t.Since = time.Now().UTC()
 	}
 	th.clock.hold(len(th.perms) > 0)
-	_ = workspace.SaveThread(ws.p.Name, th.t)
+	_ = workspace.SaveSession(ws.p.Name, th.t)
 	v := h.view(ws, th)
 	h.publish(model.Update{Kind: model.UpdateSession, Workspace: ws.p.Name, Thread: th.t.Name, View: &v})
 	h.publishWorkspace(ws)
@@ -2321,7 +2321,7 @@ func (h *Server) summary(ws *space) model.WorkspaceView {
 		Counts:           map[model.State]int{},
 		Activity:         make([]int, 24),
 		CoordinatorAgent: h.agentOf(ws, &workspace.Thread{Role: model.RoleCoordinator}),
-		ThreadsAgent:     h.agentOf(ws, &workspace.Thread{Role: model.RoleSession}),
+		SessionsAgent:    h.agentOf(ws, &workspace.Thread{Role: model.RoleSession}),
 		AgentNames:       slices.Sorted(maps.Keys(h.cfg.Agents)),
 		ReopenCompact:    h.reopenMode(ws),
 		AutoCompact:      h.autoCompact(ws),

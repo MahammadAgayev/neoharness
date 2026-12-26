@@ -8,7 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
-func TestTodoShowsTheThreadsTodoListAndFollowsIt(t *testing.T) {
+func TestTodoShowsTheSessionsTodoListAndFollowsIt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>")
@@ -43,7 +43,7 @@ func TestTodoShowsTheThreadsTodoListAndFollowsIt(t *testing.T) {
 	}
 }
 
-func TestTodoOutsideAThreadNamesTheCoordinator(t *testing.T) {
+func TestTodoOutsideASessionNamesTheCoordinator(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":todo", "<CR>")
@@ -113,7 +113,7 @@ func TestTodoLineShowsAboveThePromptAndUnfolds(t *testing.T) {
 	h.see("▾ 3 of 3")
 }
 
-func TestThreadsListShowsEachThreadsTodoProgress(t *testing.T) {
+func TestSessionsListShowsEachSessionsTodoProgress(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	v := h.a.threads["auth-refactor"]

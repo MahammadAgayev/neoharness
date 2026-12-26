@@ -97,7 +97,7 @@ func (f *fakeClient) EditArtifact(p, name, text, baseText string, base int, forc
 	}
 	return f.arts[i], text, nil
 }
-func (f *fakeClient) OpenThread(p, name, brief string) error {
+func (f *fakeClient) OpenSession(p, name, brief string) error {
 	f.opened = append(f.opened, name)
 	f.briefs = append(f.briefs, brief)
 	return nil
@@ -319,7 +319,7 @@ func (h *neoharness) openDemo() {
 	h.a.draw()
 }
 
-func TestInsertSendsToTheFocusedThread(t *testing.T) {
+func TestInsertSendsToTheFocusedSession(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("i", "hello there", "<C-j>", "second line", "<CR>")
@@ -340,7 +340,7 @@ func TestInsertSendsToTheFocusedThread(t *testing.T) {
 	}
 }
 
-func TestThreadsPaneGoesBackToTheRight(t *testing.T) {
+func TestSessionsPaneGoesBackToTheRight(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	onRight := func(what string) {
@@ -363,7 +363,7 @@ func TestThreadsPaneGoesBackToTheRight(t *testing.T) {
 	onRight("after the pane's windows show sessions")
 }
 
-func TestThreadsPaneShowsTheListThenThreads(t *testing.T) {
+func TestSessionsPaneShowsTheListThenSessions(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Space>", "s")
@@ -575,7 +575,7 @@ func TestOpenTakesABrief(t *testing.T) {
 	}
 }
 
-func TestThreadCommandsCompleteTheThreadsTheyFit(t *testing.T) {
+func TestSessionCommandsCompleteTheSessionsTheyFit(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	v := h.a.threads["api-tests"]
@@ -702,7 +702,7 @@ func TestQuitClosesLastWindow(t *testing.T) {
 
 // TestQuitWhileThreadsRun: the server runs on after the TUI, so quitting stops
 // no turn and needs no !.
-func TestQuitWhileThreadsRun(t *testing.T) {
+func TestQuitWhileSessionsRun(t *testing.T) {
 	for _, cmd := range []string{":q", ":qa"} {
 		h := start(t)
 		h.press(cmd, "<CR>")
@@ -902,7 +902,7 @@ func TestCompletionMenu(t *testing.T) {
 	}
 }
 
-func TestDeleteThreadFromThePicker(t *testing.T) {
+func TestDeleteSessionFromThePicker(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>")
@@ -1089,7 +1089,7 @@ func TestSetlocalChoosesTheWorkspacesAgents(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	i := slices.IndexFunc(h.a.workspaces, func(p model.WorkspaceView) bool { return p.Name == "demo" })
-	h.a.workspaces[i].CoordinatorAgent, h.a.workspaces[i].ThreadsAgent = "big", "small"
+	h.a.workspaces[i].CoordinatorAgent, h.a.workspaces[i].SessionsAgent = "big", "small"
 	h.a.workspaces[i].AgentNames = []string{"big", "small"}
 	h.a.workspaces[i].ReopenCompact = "ask"
 
@@ -1115,7 +1115,7 @@ func TestSetlocalChoosesTheWorkspacesAgents(t *testing.T) {
 	}
 }
 
-func TestThreadsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
+func TestSessionsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	states := map[string]model.State{"api-tests": model.StateResolved, "auth-refactor": model.StateWaiting, model.Coordinator: model.StateWaiting}
@@ -1171,7 +1171,7 @@ func TestGoToTheCoordinator(t *testing.T) {
 	}
 }
 
-func TestThreadsPicker(t *testing.T) {
+func TestSessionsPicker(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Space>ps")
@@ -1549,7 +1549,7 @@ func TestOutlineJumpsToAHeading(t *testing.T) {
 	}
 }
 
-func TestOutlineNamesAThreadsMessageByItsText(t *testing.T) {
+func TestOutlineNamesASessionsMessageByItsText(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	e := model.Event{Kind: model.EventMessage, From: "lint", Text: "count.py is clean."}
@@ -3028,7 +3028,7 @@ func TestLineBreaksAndImages(t *testing.T) {
 	}
 }
 
-func TestThreadsListShowsHowLongAThreadRuns(t *testing.T) {
+func TestSessionsListShowsHowLongASessionRuns(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	v := h.a.threads["auth-refactor"]
@@ -3173,7 +3173,7 @@ func TestMouseClickFocusesAWindow(t *testing.T) {
 
 // Each group says how many threads it holds, so a look tells how the work
 // stands.
-func TestThreadGroupsShowTheirCount(t *testing.T) {
+func TestSessionGroupsShowTheirCount(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<leader>s")
@@ -3361,7 +3361,7 @@ func TestPageMakesAPageAndLinksItAtTheCursor(t *testing.T) {
 	h.see("usage: :page <name>")
 }
 
-func TestThreadPickerShowsState(t *testing.T) {
+func TestSessionPickerShowsState(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	v := h.a.threads["api-tests"]
@@ -3382,7 +3382,7 @@ func TestThreadPickerShowsState(t *testing.T) {
 	}
 }
 
-func TestAnIdleThreadSaysWhenItWakes(t *testing.T) {
+func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	v := h.a.threads["api-tests"]

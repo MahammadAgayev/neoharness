@@ -33,7 +33,7 @@ func (s *costHub) Cost(workspace string) (model.CostReport, error) {
 	return sp, nil
 }
 
-func TestCostShowsTheCostAndOpensAThread(t *testing.T) {
+func TestCostShowsTheCostAndOpensASession(t *testing.T) {
 	h := start(t)
 	sh := &costHub{fakeClient: h.srv}
 	h.a.c = sh

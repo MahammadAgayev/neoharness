@@ -35,7 +35,7 @@ func (f *fakeHub) Workspaces() []model.WorkspaceView { return []model.WorkspaceV
 func (f *fakeHub) Threads(p string) ([]model.SessionView, error) {
 	return f.threads, nil
 }
-func (f *fakeHub) OpenThread(p, by, name, brief string) error {
+func (f *fakeHub) OpenSession(p, by, name, brief string) error {
 	return f.did(fmt.Sprintf("open %s/%s %q", p, name, brief))
 }
 func (f *fakeHub) Send(p, from, to, text string, _ ...[]byte) error {

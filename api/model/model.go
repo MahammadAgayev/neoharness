@@ -448,7 +448,7 @@ type WorkspaceView struct {
 	// CoordinatorAgent and ThreadsAgent are the agents the roles run here,
 	// and AgentNames every agent of the config, for :setlocal.
 	CoordinatorAgent string   `json:"coordinatorAgent,omitempty"`
-	ThreadsAgent     string   `json:"threadsAgent,omitempty"`
+	SessionsAgent    string   `json:"threadsAgent,omitempty"`
 	AgentNames       []string `json:"agentNames,omitempty"`
 	// ReopenCompact is what a resolved thread with a full context does when
 	// the coordinator reopens it: compact, ask or off.

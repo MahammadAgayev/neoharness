@@ -194,7 +194,7 @@ func newServer(h *server.Server, id server.Identity) *mcp.Server {
 	if id.Role != model.RoleCoordinator {
 		mcp.AddTool(s, &mcp.Tool{Name: "read_session", Description: "Read the transcript of a session in this workspace: messages, replies, and tool calls, oldest first. Ask for only as much as you need."},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
-				evs, err := h.ReadThread(p, in.Name, in.Tail, in.Query)
+				evs, err := h.ReadSession(p, in.Name, in.Tail, in.Query)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -205,7 +205,7 @@ func newServer(h *server.Server, id server.Identity) *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{Name: "open_session", Description: "Open a new session: a separate agent that starts on the brief at once."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in openIn) (*mcp.CallToolResult, any, error) {
-			if err := h.OpenThread(p, me, in.Name, in.Brief); err != nil {
+			if err := h.OpenSession(p, me, in.Name, in.Brief); err != nil {
 				return nil, nil, err
 			}
 			return text("Opened " + in.Name + "."), nil, nil

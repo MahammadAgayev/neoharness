@@ -16,12 +16,12 @@ import (
 
 // TestNewsLeftOnAThreadMovesToTheJournal: news a thread kept from before the
 // journal still reaches the coordinator.
-func TestNewsLeftOnAThreadMovesToTheJournal(t *testing.T) {
+func TestNewsLeftOnASessionMovesToTheJournal(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
 	old := &workspace.Thread{Name: "old", Role: model.RoleSession, News: &workspace.News{Recap: true, Done: []string{"Add the route"}}}
-	if err := workspace.SaveThread("demo", old); err != nil {
+	if err := workspace.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}
 	f := &fake{}
@@ -99,7 +99,7 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api", "run tests"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "api", "run tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateWaiting)
@@ -175,7 +175,7 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 // TestWhatThreadsKeptBeforeTheJournalStillWaits: a question and a
 // failure a thread kept from before the journal still wait after the
 // upgrade, once, and a permission does not outlive the server.
-func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
+func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	ws := h0.workspaces["demo"]
@@ -192,7 +192,7 @@ func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 		for _, th := range ts {
 			if th.Name == name {
 				f(th)
-				_ = workspace.SaveThread("demo", th)
+				_ = workspace.SaveSession("demo", th)
 			}
 		}
 	}
@@ -233,7 +233,7 @@ func TestWhatThreadsKeptBeforeTheJournalStillWaits(t *testing.T) {
 // and a failure are in the journal only, so a restart
 // brings them back from it, and the thread's own file keeps none of them.
 // A question from an old journal waits for nobody: questions are gone.
-func TestThreadStateComesBackFromTheJournalAlone(t *testing.T) {
+func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
 		if strings.Contains(req.Prompt, "break") {
@@ -245,7 +245,7 @@ func TestThreadStateComesBackFromTheJournalAlone(t *testing.T) {
 	h.cfg.MaxAgentTurns = 1
 	pinned(t, h, "demo")
 	for _, n := range []string{"asks", "loop", "fails"} {
-		_ = h.OpenThread("demo", model.User, n, "")
+		_ = h.OpenSession("demo", model.User, n, "")
 	}
 	h.mu.Lock()
 	ws := h.workspaces["demo"]
@@ -293,11 +293,11 @@ func TestThreadStateComesBackFromTheJournalAlone(t *testing.T) {
 
 // TestAReopenedThreadDoesNotShowItsOldFailure: resolving a thread closes
 // what it waited for, its failure too.
-func TestAReopenedThreadDoesNotShowItsOldFailure(t *testing.T) {
+func TestAReopenedSessionDoesNotShowItsOldFailure(t *testing.T) {
 	f := &fake{script: func(context.Context, agent.Request) agent.Result { return agent.Result{ExitCode: 1} }}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	_ = h.OpenThread("demo", model.User, "api", "go")
+	_ = h.OpenSession("demo", model.User, "api", "go")
 	stateIs(t, h, "demo", "api", model.StateFailed)
 	_ = h.Resolve("demo", model.User, "api")
 	_ = h.Reopen("demo", "api")
@@ -311,7 +311,7 @@ func TestAReopenedThreadDoesNotShowItsOldFailure(t *testing.T) {
 func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
-	_ = h.OpenThread("demo", model.User, "asks", "")
+	_ = h.OpenSession("demo", model.User, "asks", "")
 	old := time.Now().Add(-journalKeep - time.Hour).UTC()
 	h.mu.Lock()
 	ws := h.workspaces["demo"]
@@ -333,7 +333,7 @@ func TestOldNewsOfAFailureThatIsOverDoesNotWait(t *testing.T) {
 	pinned(t, h0, "demo")
 	h0.Close()
 	old := &workspace.Thread{Name: "old", Role: model.RoleSession, Reply: "Done.", News: &workspace.News{Reply: "Done.", Failed: true}}
-	if err := workspace.SaveThread("demo", old); err != nil {
+	if err := workspace.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}
 	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return &fake{} }})

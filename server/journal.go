@@ -145,7 +145,7 @@ func (h *Server) reconcile(ws *space, th *thread) {
 	if t.Asking != "" || t.Paused || t.Failed != "" || !t.FailedAt.IsZero() {
 		t.Asking, t.AskedAt, t.Paused = "", time.Time{}, false
 		t.Failed, t.FailedAt = "", time.Time{}
-		_ = workspace.SaveThread(ws.p.Name, t)
+		_ = workspace.SaveSession(ws.p.Name, t)
 	}
 }
 
@@ -180,7 +180,7 @@ func (h *Server) migrate(ws *space) {
 		if old.Reply != "" {
 			h.note(ws, th, model.JournalEntry{Kind: model.JournalTurn, Text: old.Reply, Tools: 1})
 		}
-		_ = workspace.SaveThread(ws.p.Name, th.t)
+		_ = workspace.SaveSession(ws.p.Name, th.t)
 	}
 }
 

@@ -134,7 +134,7 @@ func TestUnknownTokenIsRejected(t *testing.T) {
 // question tool.
 func TestNoSessionGetsAnAskTool(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenThread("demo", model.User, "api-tests", ""); err != nil {
+	if err := h.OpenSession("demo", model.User, "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, who := range []string{model.Coordinator, "api-tests"} {
@@ -144,7 +144,7 @@ func TestNoSessionGetsAnAskTool(t *testing.T) {
 	}
 }
 
-func TestCoordinatorOpensThreadsAndThreadsCannot(t *testing.T) {
+func TestCoordinatorOpensSessionsAndSessionsCannot(t *testing.T) {
 	h, srv := setup(t)
 	coord := connect(t, srv, token(t, model.Coordinator))
 	if names := toolNames(t, coord); !slices.Contains(names, "open_session") || !slices.Contains(names, "resolve_session") {
@@ -234,12 +234,12 @@ func TestPermissionReplyDeny(t *testing.T) {
 
 // TestOnlyThreadsReadThreads: the coordinator decides from the board, and
 // asks a thread when that is not enough, so it cannot retell a transcript.
-func TestOnlyThreadsReadThreads(t *testing.T) {
+func TestOnlySessionsReadSessions(t *testing.T) {
 	h, srv := setup(t)
 	if slices.Contains(toolNames(t, connect(t, srv, token(t, model.Coordinator))), "read_session") {
 		t.Fatal("the coordinator has read_session")
 	}
-	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
+	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(toolNames(t, connect(t, srv, token(t, "api"))), "read_session") {
@@ -251,7 +251,7 @@ func TestOnlyThreadsReadThreads(t *testing.T) {
 // writes progress lines.
 func TestNoSessionReportsProgress(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
+	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []string{model.Coordinator, "api"} {
@@ -261,9 +261,9 @@ func TestNoSessionReportsProgress(t *testing.T) {
 	}
 }
 
-func TestReadThreadNeedsATail(t *testing.T) {
+func TestReadSessionNeedsATail(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
+	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.Send("demo", model.User, model.Coordinator, "plan the token fix"); err != nil {
@@ -364,7 +364,7 @@ func TestTheCoordinatorPromptNamesItsTools(t *testing.T) {
 // the person reads above their prompt.
 func TestEverySessionRecaps(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
+	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []string{model.Coordinator, "api"} {

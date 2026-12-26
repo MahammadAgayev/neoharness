@@ -10,7 +10,7 @@ import (
 type Server interface {
 	Workspaces() []model.WorkspaceView
 	Threads(workspace string) ([]model.SessionView, error)
-	OpenThread(workspace, by, name, brief string) error
+	OpenSession(workspace, by, name, brief string) error
 	Send(workspace, from, to, text string, images ...[]byte) error
 	Stop(workspace, name string) error
 	Resolve(workspace, by, name string) error
@@ -125,7 +125,7 @@ func builtins(h Server) map[string]builtin {
 				if err != nil {
 					return nil, err
 				}
-				return nil, h.OpenThread(p, model.User, str(args, "name"), str(args, "brief"))
+				return nil, h.OpenSession(p, model.User, str(args, "name"), str(args, "brief"))
 			}},
 		{model.Action{Name: "session.send", Title: "write to a session as you", Args: with(on, "text", "string")},
 			session(func(p, s string, args map[string]any) (any, error) {

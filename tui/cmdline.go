@@ -392,7 +392,7 @@ func (a *App) exec(line string) {
 			return
 		}
 		brief := strings.Join(args[1:], " ")
-		if err := a.c.OpenThread(a.workspace, arg(0), brief); err != nil {
+		if err := a.c.OpenSession(a.workspace, arg(0), brief); err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}

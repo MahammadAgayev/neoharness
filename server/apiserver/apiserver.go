@@ -100,11 +100,11 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 		reply(w, vs, err)
 	})
 	mux.HandleFunc("POST /workspaces/{p}/threads", func(w http.ResponseWriter, r *http.Request) {
-		var in serverapi.NewThread
+		var in serverapi.NewSession
 		if !decode(w, r, &in) {
 			return
 		}
-		reply(w, nil, h.OpenThread(r.PathValue("p"), model.User, in.Name, in.Brief))
+		reply(w, nil, h.OpenSession(r.PathValue("p"), model.User, in.Name, in.Brief))
 	})
 	mux.HandleFunc("GET /workspaces/{p}/threads/{t}/events", func(w http.ResponseWriter, r *http.Request) {
 		n, _ := strconv.Atoi(r.URL.Query().Get("tail"))

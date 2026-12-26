@@ -84,7 +84,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 	if v, err := c.OpenFolder(dir); err != nil || v.Name != "demo" {
 		t.Fatalf("the same folder again = %+v, %v", v, err)
 	}
-	if err := c.OpenThread("demo", "api-tests", ""); err != nil {
+	if err := c.OpenSession("demo", "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Send("demo", "api-tests", "hello"); err != nil {

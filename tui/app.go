@@ -39,7 +39,7 @@ type Client interface {
 	Artifacts(workspace string) ([]model.Artifact, error)
 	Artifact(workspace, name string) (model.Artifact, string, error)
 	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
-	OpenThread(workspace, name, brief string) error
+	OpenSession(workspace, name, brief string) error
 	OpenCoordinator(workspace string) error
 	Events(workspace, thread string, tail int) ([]model.Event, error)
 	Tool(workspace, thread, id string) (model.ToolResult, error)
@@ -648,7 +648,7 @@ func (a *App) setLocal(args []string) {
 		return
 	}
 	v := a.workspaces[i]
-	values := map[string]string{"coordinator": v.CoordinatorAgent, "sessions": v.ThreadsAgent, "reopen_compact": v.ReopenCompact,
+	values := map[string]string{"coordinator": v.CoordinatorAgent, "sessions": v.SessionsAgent, "reopen_compact": v.ReopenCompact,
 		"auto_compact": strconv.Itoa(v.AutoCompact), "textwidth": strconv.Itoa(v.TextWidth)}
 	if len(args) == 0 {
 		args = localOptions

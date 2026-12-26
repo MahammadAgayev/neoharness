@@ -206,7 +206,7 @@ func TestMessagesQueueWhileBusyAndBatch(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api-tests", "write tests"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "api-tests", "write tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api-tests", model.StateRunning)
@@ -281,7 +281,7 @@ func TestCoordinatorTurnsStartWithTheBoard(t *testing.T) {
 	h := newHub(t, f)
 	pinned(t, h, "demo")
 	for _, n := range []string{"lint", "docs"} {
-		if err := h.OpenThread("demo", model.Coordinator, n, "work"); err != nil {
+		if err := h.OpenSession("demo", model.Coordinator, n, "work"); err != nil {
 			t.Fatal(err)
 		}
 		stateIs(t, h, "demo", n, model.StateIdle)
@@ -314,7 +314,7 @@ func TestOnlyTheCoordinatorIsHarnessOnly(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "lint", "work"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "lint", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "lint", model.StateIdle)
@@ -339,11 +339,11 @@ func TestOnlyTheCoordinatorIsHarnessOnly(t *testing.T) {
 func TestNamesAreChecked(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api-tests", ""); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"api-tests", "coordinator", "Bad Name", "user"} {
-		if err := h.OpenThread("demo", model.Coordinator, name, ""); err == nil {
+		if err := h.OpenSession("demo", model.Coordinator, name, ""); err == nil {
 			t.Errorf("OpenThread(%q) should fail", name)
 		}
 	}
@@ -490,7 +490,7 @@ func TestResolveRefusesMessagesAndReopenKeepsSession(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	_ = h.OpenThread("demo", model.Coordinator, "docs", "write docs")
+	_ = h.OpenSession("demo", model.Coordinator, "docs", "write docs")
 	stateIs(t, h, "demo", "docs", model.StateRunning)
 
 	// Resolving a running thread cancels its turn.
@@ -527,7 +527,7 @@ func TestLoopGuardPausesAgentPingPong(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	pinned(t, h, "demo")
-	_ = h.OpenThread("demo", model.User, "a", "")
+	_ = h.OpenSession("demo", model.User, "a", "")
 	for i := range 4 {
 		_ = h.Send("demo", "coordinator", "a", "ping")
 		if i < 3 {
@@ -639,7 +639,7 @@ func TestSubscribersSeeUpdates(t *testing.T) {
 	}
 }
 
-func TestCompletionsCommandsFilesAndThreads(t *testing.T) {
+func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
 		return agent.Result{Text: "ok", Commands: []string{"simplify", "review"}}
@@ -658,7 +658,7 @@ func TestCompletionsCommandsFilesAndThreads(t *testing.T) {
 	}
 	t.Cleanup(h.Close)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.User, "api", ""); err != nil {
+	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -687,7 +687,7 @@ func TestCompletionsCommandsFilesAndThreads(t *testing.T) {
 	}
 }
 
-func TestComposeNotesThreadMentions(t *testing.T) {
+func TestComposeNotesSessionMentions(t *testing.T) {
 	threads := map[string]*thread{"api": {}, model.Coordinator: {}}
 	got := compose([]workspace.Message{{From: model.User, Text: "compare @api and @coordinator, not @api.go, @nope or a@api"}}, threads, false)
 	if strings.Count(got, "read_session") != 2 || !strings.Contains(got, "@api is the session api") || !strings.Contains(got, "@coordinator is the session") {
@@ -702,7 +702,7 @@ func TestComposeNotesThreadMentions(t *testing.T) {
 	}
 }
 
-func TestReadThreadNeedsATailAndFilters(t *testing.T) {
+func TestReadSessionNeedsATailAndFilters(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	for _, m := range []string{"first", "the token bug", "third"} {
@@ -712,13 +712,13 @@ func TestReadThreadNeedsATailAndFilters(t *testing.T) {
 	}
 	// A queued message joins the transcript when its turn starts.
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if _, err := h.ReadThread("demo", model.Coordinator, 0, ""); err == nil {
+	if _, err := h.ReadSession("demo", model.Coordinator, 0, ""); err == nil {
 		t.Fatal("tail 0 should fail")
 	}
-	if _, err := h.ReadThread("demo", model.Coordinator, MaxReadTail+1, ""); err == nil {
+	if _, err := h.ReadSession("demo", model.Coordinator, MaxReadTail+1, ""); err == nil {
 		t.Fatal("a tail over the limit should fail")
 	}
-	evs, err := h.ReadThread("demo", model.Coordinator, 5, "TOKEN")
+	evs, err := h.ReadSession("demo", model.Coordinator, 5, "TOKEN")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -729,7 +729,7 @@ func TestReadThreadNeedsATailAndFilters(t *testing.T) {
 
 // A session that reads another gets the events it asked for: results are
 // counts for the TUI, not lines of the transcript.
-func TestReadThreadLeavesOutToolResults(t *testing.T) {
+func TestReadSessionLeavesOutToolResults(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
 		for _, id := range []string{"tu1", "tu2", "tu3"} {
@@ -744,7 +744,7 @@ func TestReadThreadLeavesOutToolResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	evs, err := h.ReadThread("demo", model.Coordinator, 3, "")
+	evs, err := h.ReadSession("demo", model.Coordinator, 3, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -758,7 +758,7 @@ func TestReadThreadLeavesOutToolResults(t *testing.T) {
 	}
 }
 
-func TestDeleteStopsTheTurnAndRemovesTheThread(t *testing.T) {
+func TestDeleteStopsTheTurnAndRemovesTheSession(t *testing.T) {
 	ended := make(chan struct{})
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
@@ -769,7 +769,7 @@ func TestDeleteStopsTheTurnAndRemovesTheThread(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.User, "api", "go"); err != nil {
+	if err := h.OpenSession("demo", model.User, "api", "go"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateRunning)
@@ -781,7 +781,7 @@ func TestDeleteStopsTheTurnAndRemovesTheThread(t *testing.T) {
 	}
 	<-ended
 	h.Close()
-	if _, err := os.Stat(workspace.ThreadDir("demo", "api")); !os.IsNotExist(err) {
+	if _, err := os.Stat(workspace.SessionDir("demo", "api")); !os.IsNotExist(err) {
 		t.Fatalf("the session folder is still there or came back: %v", err)
 	}
 	if vs, _ := h.Threads("demo"); len(vs) != 1 {
@@ -934,7 +934,7 @@ func TestBareModelAndEffortSayTheChoiceInsteadOfGoingToTheAgent(t *testing.T) {
 	}
 }
 
-func TestChoicesListTheAgentsModelsAndWhatTheThreadHas(t *testing.T) {
+func TestChoicesListTheAgentsModelsAndWhatTheSessionHas(t *testing.T) {
 	h := newHub(t, &fake{})
 	f := &fake{}
 	h.cfg.Factory = func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }
@@ -1430,7 +1430,7 @@ func TestALostConversationStartsANewOne(t *testing.T) {
 	}
 }
 
-func TestConfigModelUnlessTheThreadChoseOne(t *testing.T) {
+func TestConfigModelUnlessTheSessionChoseOne(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
 	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Thread) agent.Agent { return f }, MCPPort: 4242,
@@ -1453,7 +1453,7 @@ func TestConfigModelUnlessTheThreadChoseOne(t *testing.T) {
 	if !slices.Equal(got, []string{"opus", "sonnet", "opus"}) {
 		t.Fatalf("models = %q", got)
 	}
-	if err := h.OpenThread("demo", model.Coordinator, "lint", "work"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "lint", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "lint", model.StateIdle)
@@ -1464,7 +1464,7 @@ func TestConfigModelUnlessTheThreadChoseOne(t *testing.T) {
 
 // TestThreadsRunTheCoordinatorsAgentUnlessSet: an agent for the threads is
 // optional, in the config and in a workspace.
-func TestThreadsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
+func TestSessionsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	var names []string
 	var mu sync.Mutex
@@ -1487,7 +1487,7 @@ func TestThreadsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
 		defer mu.Unlock()
 		return names[len(names)-1]
 	}
-	if err := h.OpenThread("demo", model.Coordinator, "lint", "work"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "lint", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "lint", model.StateIdle)
@@ -1527,7 +1527,7 @@ func TestThreadsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
 	if err := h.SetLocal("demo", "coordinator", ""); err != nil {
 		t.Fatal(err)
 	}
-	if v := h.Workspaces()[0]; v.CoordinatorAgent != "big" || v.ThreadsAgent != "big" || !slices.Equal(v.AgentNames, []string{"big", "small"}) {
+	if v := h.Workspaces()[0]; v.CoordinatorAgent != "big" || v.SessionsAgent != "big" || !slices.Equal(v.AgentNames, []string{"big", "small"}) {
 		t.Fatalf("view = %+v", v)
 	}
 }
@@ -1877,7 +1877,7 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	pinned(t, h, "demo")
-	_ = h.OpenThread("demo", model.User, "api", "hello")
+	_ = h.OpenSession("demo", model.User, "api", "hello")
 	eventually(t, "the first turn", func() bool { return len(f.requests()) == 1 })
 	stateIs(t, h, "demo", "api", model.StateIdle)
 	h.Close()
@@ -1902,11 +1902,11 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 // TestYourMessageReopensAResolvedThread: writing to a resolved thread means
 // you want it back; the coordinator's message brings it back too, a
 // thread's does not.
-func TestYourMessageReopensAResolvedThread(t *testing.T) {
+func TestYourMessageReopensAResolvedSession(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "docs", "work"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "docs", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "docs", model.StateIdle)
@@ -1950,7 +1950,7 @@ func fullThread(t *testing.T, mode string) (*Server, *fake) {
 	h := newHub(t, f)
 	h.cfg.CompactWarn, h.cfg.ReopenCompact = 80, mode
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "docs", "work"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "docs", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "docs", model.StateIdle)
@@ -1960,7 +1960,7 @@ func fullThread(t *testing.T, mode string) (*Server, *fake) {
 	return h, f
 }
 
-func TestReopenedFullThreadCompactsFirst(t *testing.T) {
+func TestReopenedFullSessionCompactsFirst(t *testing.T) {
 	h, f := fullThread(t, ReopenCompact)
 	if err := h.Send("demo", model.Coordinator, "docs", "more work"); err != nil {
 		t.Fatal(err)
@@ -1975,7 +1975,7 @@ func TestReopenedFullThreadCompactsFirst(t *testing.T) {
 	}
 }
 
-func TestReopenedFullThreadAsksFirst(t *testing.T) {
+func TestReopenedFullSessionAsksFirst(t *testing.T) {
 	h, f := fullThread(t, "")
 	if err := h.Send("demo", model.Coordinator, "docs", "more work"); err != nil {
 		t.Fatal(err)
@@ -2036,7 +2036,7 @@ func TestReopenCompactOffAndSetlocal(t *testing.T) {
 	}
 }
 
-func TestCostAddsUpTurnsByThreadModelDayAndWorkspace(t *testing.T) {
+func TestCostAddsUpTurnsBySessionModelDayAndWorkspace(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
 		switch req.Prompt {
@@ -2142,7 +2142,7 @@ func TestAlwaysWithNoScopeStoresNoRule(t *testing.T) {
 // TestAFailedTurnShowsOnTheBoardUntilTheThreadRunsAgain: the coordinator
 // cannot read transcripts, so the board says why a thread's last turn failed
 // for as long as the thread needs someone.
-func TestAFailedTurnShowsOnTheBoardUntilTheThreadRunsAgain(t *testing.T) {
+func TestAFailedTurnShowsOnTheBoardUntilTheSessionRunsAgain(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
 		if strings.Contains(req.Prompt, "try") {
@@ -2152,7 +2152,7 @@ func TestAFailedTurnShowsOnTheBoardUntilTheThreadRunsAgain(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "flaky", "try"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "flaky", "try"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "flaky", model.StateFailed)
@@ -2177,14 +2177,14 @@ func TestAFailedTurnShowsOnTheBoardUntilTheThreadRunsAgain(t *testing.T) {
 
 // TestTheThreadsPaneShowsTheStartOfTheLastReply: with no progress lines, a
 // thread's row says what its last turn came to.
-func TestTheThreadsPaneShowsTheStartOfTheLastReply(t *testing.T) {
+func TestTheSessionsPaneShowsTheStartOfTheLastReply(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
 		return agent.Result{Text: "All tests pass.\n\nDetails below."}
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "cache", "add a cache"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "cache", "add a cache"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "cache", model.StateIdle)
@@ -2215,11 +2215,11 @@ func hubMessage(h *Server, from, text string) {
 
 // TestThreadsDoNotMessageTheCoordinator: the coordinator's chat is the
 // person's and the coordinator's; its board shows how threads stand.
-func TestThreadsDoNotMessageTheCoordinator(t *testing.T) {
+func TestSessionsDoNotMessageTheCoordinator(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	for _, n := range []string{"api", "docs"} {
-		if err := h.OpenThread("demo", model.Coordinator, n, "work"); err != nil {
+		if err := h.OpenSession("demo", model.Coordinator, n, "work"); err != nil {
 			t.Fatal(err)
 		}
 		stateIs(t, h, "demo", n, model.StateIdle)
@@ -2305,7 +2305,7 @@ func TestAutoCompactBeforeTheNextTurn(t *testing.T) {
 	h := newHub(t, f)
 	h.cfg.AutoCompact = 90
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "docs", "work"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "docs", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "docs", model.StateIdle)
@@ -2388,7 +2388,7 @@ func TestTextwidthComesFromTheConfigAndSetlocal(t *testing.T) {
 
 // TestARecapStaysWithTheThread: a session's recap shows in its view and
 // a restart keeps it, so the person reads it when they come back.
-func TestARecapStaysWithTheThread(t *testing.T) {
+func TestARecapStaysWithTheSession(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
@@ -2409,7 +2409,7 @@ func TestARecapStaysWithTheThread(t *testing.T) {
 	}
 }
 
-func TestTodoEventsKeepTheThreadsTodoList(t *testing.T) {
+func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 	turns := [][]agent.Event{
 		{
 			{Kind: agent.KindTodo, ID: "1", Text: "Write the parser", State: agent.TodoPending},
@@ -2542,7 +2542,7 @@ func TestNewsShowsOnceAndARunWithoutARecapShowsItsReply(t *testing.T) {
 	h = newHub(t, f)
 	pinned(t, h, "demo")
 	for _, c := range [][2]string{{"run", "please run as run"}, {"rec", "please recap as rec"}, {"todo", "please finish as todo"}, {"art", "please write as art"}} {
-		if err := h.OpenThread("demo", model.Coordinator, c[0], c[1]); err != nil {
+		if err := h.OpenSession("demo", model.Coordinator, c[0], c[1]); err != nil {
 			t.Fatal(err)
 		}
 		stateIs(t, h, "demo", c[0], model.StateIdle)
@@ -2577,7 +2577,7 @@ func TestNewsOutlivesARestart(t *testing.T) {
 	f.script = newsScript(&h)
 	h = newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "rec", "please recap as rec"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "rec", "please recap as rec"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "rec", model.StateIdle)
@@ -2625,7 +2625,7 @@ func TestBackgroundWorkOutlivesTheTurn(t *testing.T) {
 	f := bgFake(done)
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api", "run the tests"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "api", "run the tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateBackground)
@@ -2663,7 +2663,7 @@ func TestAMessageDuringBackgroundWorkRunsAtOnce(t *testing.T) {
 	f := bgFake(make(chan struct{}))
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api", "run the tests"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "api", "run the tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateBackground)
@@ -2698,7 +2698,7 @@ func TestTheEndOfBackgroundWorkIsNotIdle(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api", "run the tests"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "api", "run the tests"); err != nil {
 		t.Fatal(err)
 	}
 	<-ended
@@ -2742,7 +2742,7 @@ func TestASubagentsWorkIsItsOwn(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "api", "read the queue"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "api", "read the queue"); err != nil {
 		t.Fatal(err)
 	}
 	<-progressed

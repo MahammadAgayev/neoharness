@@ -13,7 +13,7 @@ import (
 var coordinatorMD string
 
 //go:embed thread.md
-var threadMD string
+var sessionMD string
 
 //go:embed todos.md
 var todosMD string
@@ -46,7 +46,7 @@ func Thread(in SessionInput) string {
 		task = " The coordinator splits the work\ninto sessions and keeps its overall status."
 		board = "the board\n  shows your state and your recap. You cannot message the coordinator."
 	}
-	return fill(strings.NewReplacer("{{todos}}", todos, "{{from}}", from, "{{task}}", task, "{{board}}", board).Replace(threadMD), in)
+	return fill(strings.NewReplacer("{{todos}}", todos, "{{from}}", from, "{{task}}", task, "{{board}}", board).Replace(sessionMD), in)
 }
 
 // Wake is the message a thread gets when the wake-up it asked for comes.
@@ -136,7 +136,7 @@ type News struct {
 
 // BoardThread is one thread on the board. Done and Total count its todo
 // items, and Now is the one it works on.
-type BoardThread struct {
+type BoardSession struct {
 	Name, State string
 	Wait        Wait
 	Recap       string
@@ -153,7 +153,7 @@ const boardDone = 10
 // its last turn failed, its recap and tasks, and then what is new since the
 // coordinator's last board. A failure shows until the thread runs again,
 // as the thread needs someone until then.
-func BoardLine(t BoardThread) string {
+func BoardLine(t BoardSession) string {
 	s := "- " + t.Name + ": " + t.State + "."
 	part := func(label, text string) {
 		if text = clip(text, replyLimit); text != "" {

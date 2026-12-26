@@ -101,7 +101,7 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "flaky", "crash"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "flaky", "crash"); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the failure to wait", func() bool { return len(h.Waits()) == 1 })
@@ -136,7 +136,7 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 // TestAFailedTurnLeavesTheThreadFailed: a thread whose last turn failed
 // shows so, the coordinator too, until the person dismisses it or the
 // thread runs again.
-func TestAFailedTurnLeavesTheThreadFailed(t *testing.T) {
+func TestAFailedTurnLeavesTheSessionFailed(t *testing.T) {
 	f := &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
 		if strings.Contains(req.Prompt, "crash") {
 			return agent.Result{ExitCode: 1, Stderr: "fake: crashed on purpose"}
@@ -145,7 +145,7 @@ func TestAFailedTurnLeavesTheThreadFailed(t *testing.T) {
 	}}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenThread("demo", model.Coordinator, "flaky", "crash"); err != nil {
+	if err := h.OpenSession("demo", model.Coordinator, "flaky", "crash"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "flaky", model.StateFailed)

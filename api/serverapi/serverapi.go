@@ -65,7 +65,7 @@ func Find() *Client {
 
 // Request bodies, shared with the server.
 type (
-	NewThread struct {
+	NewSession struct {
 		Name  string `json:"name"`
 		Brief string `json:"brief,omitempty"`
 	}
@@ -245,62 +245,62 @@ func (c *Client) Threads(workspace string) ([]model.SessionView, error) {
 	return out, c.do("GET", "/workspaces/"+esc(workspace)+"/threads", nil, &out)
 }
 
-func (c *Client) OpenThread(workspace, name, brief string) error {
-	return c.do("POST", "/workspaces/"+esc(workspace)+"/threads", NewThread{Name: name, Brief: brief}, nil)
+func (c *Client) OpenSession(workspace, name, brief string) error {
+	return c.do("POST", "/workspaces/"+esc(workspace)+"/threads", NewSession{Name: name, Brief: brief}, nil)
 }
 
 func (c *Client) Events(workspace, thread string, tail int) ([]model.Event, error) {
 	var out []model.Event
-	return out, c.do("GET", fmt.Sprintf("%s/events?tail=%d", threadPath(workspace, thread), tail), nil, &out)
+	return out, c.do("GET", fmt.Sprintf("%s/events?tail=%d", sessionPath(workspace, thread), tail), nil, &out)
 }
 
 func (c *Client) Choices(workspace, thread string) (model.Choices, error) {
 	var out model.Choices
-	return out, c.do("GET", threadPath(workspace, thread)+"/choices", nil, &out)
+	return out, c.do("GET", sessionPath(workspace, thread)+"/choices", nil, &out)
 }
 
 func (c *Client) Completions(workspace, thread, query string) (model.Completions, error) {
 	var out model.Completions
-	return out, c.do("GET", threadPath(workspace, thread)+"/completions?q="+url.QueryEscape(query), nil, &out)
+	return out, c.do("GET", sessionPath(workspace, thread)+"/completions?q="+url.QueryEscape(query), nil, &out)
 }
 
 func (c *Client) Send(workspace, thread, text string, images ...[]byte) error {
-	return c.do("POST", threadPath(workspace, thread)+"/messages", Message{Text: text, Images: images}, nil)
+	return c.do("POST", sessionPath(workspace, thread)+"/messages", Message{Text: text, Images: images}, nil)
 }
 
 func (c *Client) SendNow(workspace, thread, text string, images ...[]byte) error {
-	return c.do("POST", threadPath(workspace, thread)+"/messages", Message{Text: text, Images: images, Now: true}, nil)
+	return c.do("POST", sessionPath(workspace, thread)+"/messages", Message{Text: text, Images: images, Now: true}, nil)
 }
 
 func (c *Client) Stop(workspace, thread string) error {
-	return c.do("POST", threadPath(workspace, thread)+"/stop", nil, nil)
+	return c.do("POST", sessionPath(workspace, thread)+"/stop", nil, nil)
 }
 
 // TakeBack stops the running turn and takes the person's message in it off
 // the transcript.
 func (c *Client) TakeBack(workspace, thread string) error {
-	return c.do("POST", threadPath(workspace, thread)+"/takeback", nil, nil)
+	return c.do("POST", sessionPath(workspace, thread)+"/takeback", nil, nil)
 }
 
 // Unqueue takes back a queued message; at is when it was queued.
 func (c *Client) Unqueue(workspace, thread string, at time.Time) error {
-	return c.do("DELETE", threadPath(workspace, thread)+"/queue?at="+url.QueryEscape(at.Format(time.RFC3339Nano)), nil, nil)
+	return c.do("DELETE", sessionPath(workspace, thread)+"/queue?at="+url.QueryEscape(at.Format(time.RFC3339Nano)), nil, nil)
 }
 
 func (c *Client) Resolve(workspace, thread string) error {
-	return c.do("POST", threadPath(workspace, thread)+"/resolve", nil, nil)
+	return c.do("POST", sessionPath(workspace, thread)+"/resolve", nil, nil)
 }
 
 func (c *Client) Delete(workspace, thread string) error {
-	return c.do("DELETE", threadPath(workspace, thread), nil, nil)
+	return c.do("DELETE", sessionPath(workspace, thread), nil, nil)
 }
 
 func (c *Client) Reopen(workspace, thread string) error {
-	return c.do("POST", threadPath(workspace, thread)+"/reopen", nil, nil)
+	return c.do("POST", sessionPath(workspace, thread)+"/reopen", nil, nil)
 }
 
 func (c *Client) Answer(workspace, thread, id string, d model.Decision, msg string) error {
-	return c.do("POST", threadPath(workspace, thread)+"/answer", Answer{ID: id, Decision: d, Message: msg}, nil)
+	return c.do("POST", sessionPath(workspace, thread)+"/answer", Answer{ID: id, Decision: d, Message: msg}, nil)
 }
 
 func (c *Client) Waits() ([]model.Wait, error) {
@@ -310,7 +310,7 @@ func (c *Client) Waits() ([]model.Wait, error) {
 
 // Dismiss takes a notice or a failure off the waits list.
 func (c *Client) Dismiss(workspace, thread, id string) error {
-	return c.do("DELETE", threadPath(workspace, thread)+"/waits/"+esc(id), nil, nil)
+	return c.do("DELETE", sessionPath(workspace, thread)+"/waits/"+esc(id), nil, nil)
 }
 
 // Updates streams server updates until ctx ends or the connection drops. The
@@ -390,7 +390,7 @@ func (c *Client) do(method, path string, body, out any) error {
 // ErrOldServer is a call the server does not know, as one of an older build.
 var ErrOldServer = errors.New("the server is older and does not know this")
 
-func threadPath(workspace, thread string) string {
+func sessionPath(workspace, thread string) string {
 	return "/workspaces/" + esc(workspace) + "/threads/" + esc(thread)
 }
 

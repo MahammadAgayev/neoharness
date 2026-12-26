@@ -43,7 +43,7 @@ func TestNeedsYouRowsArePinnedOnTopWithWhatTheyNeed(t *testing.T) {
 	}
 }
 
-func TestAFailedThreadShowsFailedNotIdle(t *testing.T) {
+func TestAFailedSessionShowsFailedNotIdle(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.setThread("api-tests", func(v *model.SessionView) { v.State = model.StateFailed })
@@ -283,7 +283,7 @@ func TestAnAnsweredPermissionHasNoGlyphSinceArtifactsUseTheDiamond(t *testing.T)
 	t.Fatal("the answered permission is not in the chat")
 }
 
-func TestEnterFromTheBoardOpensTheThreadInItsPlaceAndCtrlOBringsItBack(t *testing.T) {
+func TestEnterFromTheBoardOpensTheSessionInItsPlaceAndCtrlOBringsItBack(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	coord := h.a.root.windows()[0]

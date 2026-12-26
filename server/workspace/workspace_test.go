@@ -15,7 +15,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-func TestCreateListThreadsEvents(t *testing.T) {
+func TestCreateListSessionsEvents(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 
 	if err := Create(Workspace{Name: "demo", Pin: "/tmp/x", CreatedAt: time.Now()}); err != nil {
@@ -33,10 +33,10 @@ func TestCreateListThreadsEvents(t *testing.T) {
 	}
 
 	th := &Thread{Name: "api-tests", Role: model.RoleSession, Token: "secret", CreatedAt: time.Now()}
-	if err := SaveThread("demo", th); err != nil {
+	if err := SaveSession("demo", th); err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(filepath.Join(ThreadDir("demo", "api-tests"), "thread.json"))
+	info, err := os.Stat(filepath.Join(SessionDir("demo", "api-tests"), "thread.json"))
 	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("thread.json must be 0600 (holds a token): %v %v", info.Mode(), err)
 	}
