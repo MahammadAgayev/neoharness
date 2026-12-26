@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
@@ -317,7 +316,7 @@ func TestNotesGoToASessionAsOneMessage(t *testing.T) {
 	}
 }
 
-func TestAnAgentsEditShowsWithoutMovingTheCursor(t *testing.T) {
+func TestDiffRefreshShowsAnAgentsEditWithoutMovingTheCursor(t *testing.T) {
 	dir := repo(t)
 	// z.go's diff is longer than the window, so it can scroll.
 	write(t, dir, "z.go", "z\n")
@@ -343,14 +342,10 @@ func TestAnAgentsEditShowsWithoutMovingTheCursor(t *testing.T) {
 		}
 		return false
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for !has() && time.Now().Before(deadline) {
-		for h.s.HasPendingEvent() {
-			h.a.handle(h.s.PollEvent())
-		}
-		h.a.draw()
-		time.Sleep(10 * time.Millisecond)
+	if has() {
+		t.Fatal("the diff should hold still until you refresh it")
 	}
+	h.press(":diff!", "<CR>")
 	if !has() {
 		t.Fatal("the agent's edit does not show")
 	}

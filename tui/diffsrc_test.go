@@ -181,6 +181,23 @@ func TestDiffAPullRequest(t *testing.T) {
 	if opened != "https://example.com/pr/8" {
 		t.Fatalf("gx opened %q", opened)
 	}
+	h.cursorTo("+top change")
+	prs := stackPRs(t, dir)
+	prs[0].Title = "updated title"
+	h.a.gh = fakeGh(prs...)
+	h.press(":diff!", "<CR>")
+	h.see("+top change")
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(h.screen(), "updated title") && time.Now().Before(deadline); {
+		for h.s.HasPendingEvent() {
+			h.a.handle(h.s.PollEvent())
+		}
+		h.a.draw()
+		time.Sleep(5 * time.Millisecond)
+	}
+	h.see("updated title")
+	if got := h.a.line(h.a.cur).Text(); !strings.Contains(got, "+top change") {
+		t.Fatalf("refresh moved the cursor to %q", got)
+	}
 	// ]p and [p walk the pull requests.
 	h.cursorTo("+top change")
 	h.press("[p")
@@ -188,7 +205,7 @@ func TestDiffAPullRequest(t *testing.T) {
 	h.see("#7 split client")
 	h.see("approved")
 	h.press(":stack", "<CR>")
-	h.see("#8 add retry")
+	h.see("#8 updated title")
 	h.see("feat/top ← feat/base · ci fail (lint) · changes requested")
 }
 

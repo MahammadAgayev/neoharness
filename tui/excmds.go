@@ -82,10 +82,14 @@ func exCmds() []exCmd {
 			case c.arg(0) == "turn":
 				a.showTurnDiff()
 			case a.needProject():
+				spec := c.arg(0)
 				if c.Bang {
 					a.dropStack()
+					if spec == "" && a.cur.Buf.git != nil {
+						spec = a.cur.Buf.git.spec
+					}
 				}
-				a.openGitDiff(c.arg(0))
+				a.openGitDiff(spec)
 			}
 		}},
 		{Names: []string{"note"}, Run: func(a *App, c exCall) { a.addNote(strings.Join(c.Args, " ")) }},

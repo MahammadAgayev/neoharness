@@ -610,9 +610,6 @@ func (a *App) apply(u model.Update) {
 		case u.Event.Kind == model.EventSubagent:
 			a.refreshSubagent(u.Session, u.Event.ID)
 		}
-		if k := u.Event.Kind; k == model.EventToolDone || k == model.EventTurnEnd {
-			a.liveRefresh()
-		}
 	case model.UpdateArtifact:
 		if u.Workspace != a.workspace || u.Artifact == nil {
 			return
@@ -1425,8 +1422,6 @@ func (a *App) focus(in bool) {
 	// The person is here now; their next key is not a second return.
 	a.rexDone, a.rexDoneSession = 0, ""
 	a.blurAt, a.lastKey = time.Time{}, a.now()
-	// They may have changed files in another program.
-	a.liveRefresh()
 }
 
 // cameBack opens the recap card of each chat with a recap the person has not

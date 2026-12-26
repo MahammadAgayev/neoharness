@@ -22,8 +22,7 @@ const (
 var secNames = [...]string{"Unstaged", "Staged", "Untracked", "Files"}
 
 // gitView is the diff buffer: the project's work tree as git sees it,
-// as fugitive's status: a line per file, and = shows its diff inline. It reads git again after each action and after each tool
-// call of a session, so what the agents change shows as they change it.
+// as fugitive's status: a line per file, and = shows its diff inline.
 type gitView struct {
 	st  gitStatus
 	err string
@@ -42,9 +41,7 @@ type gitView struct {
 	// took, waiting for :note's text.
 	notes []diffNote
 	draft *diffNote
-	// gen counts the refreshes asked for; a live refresh that a newer one
-	// passed is dropped.
-	gen int
+	gen   int
 }
 
 // gitRow is what a line of the diff buffer shows. hunk is -1 on the
@@ -55,7 +52,7 @@ type gitRow struct {
 
 const gitDiffName = "neoharness://diff"
 
-// evGitStatus is a status that a live refresh read in the background.
+// evGitStatus is a diff read in the background.
 type evGitStatus struct {
 	gen int
 	st  gitStatus
@@ -74,6 +71,7 @@ func (a *App) openGitDiff(spec string) {
 		a.bufs[gitDiffName] = b
 	}
 	g := b.git
+	anchor := a.cur.Buf == b && spec == g.spec
 	if a.cur.Buf.Kind == KindChat {
 		g.session = a.cur.Buf.Session
 	}
@@ -87,32 +85,20 @@ func (a *App) openGitDiff(spec string) {
 	}
 	a.prefetchStack()
 	if !strings.HasPrefix(spec, "#") {
-		a.refreshGit(false)
+		a.refreshGit(anchor)
 		return
 	}
 	// gh takes a second or more: the buffer says so, and fills in after.
 	g.gen++
-	g.loading = true
-	a.renderGit(b)
+	if !anchor || len(g.rows) == 0 {
+		g.loading = true
+		a.renderGit(b)
+	}
 	gen, dir, gh := g.gen, a.dir, a.gh
 	go func() {
 		st, err := readSource(dir, spec, gh)
-		_ = a.s.PostEvent(evGitStatus{gen: gen, st: st, err: err})
+		a.s.PostEventWait(evGitStatus{gen: gen, st: st, err: err})
 	}()
-}
-
-// gitBuf is the diff buffer if a window shows it.
-func (a *App) gitBuf() *Buffer {
-	b := a.bufs[gitDiffName]
-	if b == nil {
-		return nil
-	}
-	for _, w := range a.root.windows() {
-		if w.Buf == b {
-			return b
-		}
-	}
-	return nil
 }
 
 // refreshGit reads git now and draws the buffer again. Each window keeps its
@@ -126,24 +112,6 @@ func (a *App) refreshGit(anchor bool) {
 	st, err := readSource(a.dir, b.git.spec, a.gh)
 	b.git.gen++
 	a.setGitStatus(b, st, err, anchor)
-}
-
-// liveRefresh reads git in the background, a moment after a session's tool
-// call ends, so a burst of edits costs one read.
-func (a *App) liveRefresh() {
-	b := a.gitBuf()
-	// Commits do not change as the sessions edit files: :diff! reads them
-	// again.
-	if b == nil || b.git.spec != "" {
-		return
-	}
-	b.git.gen++
-	gen, dir, spec, gh := b.git.gen, a.dir, b.git.spec, a.gh
-	// The event loop drops the result if a newer refresh was asked for.
-	time.AfterFunc(150*time.Millisecond, func() {
-		st, err := readSource(dir, spec, gh)
-		_ = a.s.PostEvent(evGitStatus{gen: gen, st: st, err: err})
-	})
 }
 
 func (a *App) setGitStatus(b *Buffer, st gitStatus, err error, anchor bool) {

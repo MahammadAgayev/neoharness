@@ -413,7 +413,7 @@ func (a *App) helpBuf() *Buffer {
 		row("<CR>", "on a tool call: its diff, or what it printed; on a subagent: its brief, tool calls and text; <C-o> goes back"),
 		row(":diff turn", "what the turn under the cursor and its subagents changed, by file"),
 		row(":Git  :G  :Git blame <file>", "fugitive in your Neovim, on the project; :q comes back"),
-		row(":diff  <leader>g", "the project's work tree, a line per file; it follows what the sessions change"),
+		row(":diff  <leader>g", "the project's work tree, a line per file; :diff! refreshes the current diff"),
 		row("s u -  X", "in :diff: stage, unstage, toggle, discard a file, a hunk or the Visual lines"),
 		row("=  >  <", "in :diff: toggle, show, hide a file's diff inline; on a section's heading, each file's"),
 		row("cc ca", "in :diff: commit, amend"),
