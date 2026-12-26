@@ -3,8 +3,9 @@ package tui
 // turnLines renders tools after the reply without changing the transcript.
 // A footer keeps the first tool block's ID, so the usual fold and tool
 // navigation still work.
-func (b *Buffer) turnLines(w int, th *Theme, spin int) ([]Line, bool) {
-	var out []Line
+func (b *Buffer) turnLines(c *chatLayout, w int, th *Theme, spin int) ([]Line, bool) {
+	out := c.lines[:c.rows]
+	stable := true
 	first := -1
 	var tools []toolCall
 	flush := func(status string, running bool) {
@@ -26,7 +27,8 @@ func (b *Buffer) turnLines(w int, th *Theme, spin int) ([]Line, bool) {
 		}
 		first, tools = -1, nil
 	}
-	for i, bl := range b.blocks {
+	for i := c.blocks; i < len(b.blocks); i++ {
+		bl := b.blocks[i]
 		switch bl.kind {
 		case bTools:
 			if first < 0 {
@@ -42,15 +44,22 @@ func (b *Buffer) turnLines(w int, th *Theme, spin int) ([]Line, bool) {
 		case bTurnEnd:
 			if first >= 0 {
 				flush(bl.text, false)
+				if stable {
+					c.blocks, c.rows = i+1, len(out)
+				}
 				continue
 			}
 		}
+		stable = stable && !bl.animated()
 		out = b.appendBlock(out, i, w, th, spin)
 		if bl.kind == bError && first >= 0 {
 			flush("", false)
 		}
+		if stable && first < 0 {
+			c.blocks, c.rows = i+1, len(out)
+		}
 	}
-	out = b.appendStream(out, w, th, spin)
+	out = b.appendStream(out, c, w, th, spin)
 	hasFooter := first >= 0
 	if hasFooter {
 		flush("", b.working)

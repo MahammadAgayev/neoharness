@@ -182,11 +182,12 @@ type Buffer struct {
 	recap string
 	// stream is the reply the session writes now, from the server's deltas; the
 	// finished text event replaces it.
-	stream string
-	turns  bool
-	lines  []Line
-	linesW int
-	dirty  bool
+	stream  string
+	turns   bool
+	lines   []Line
+	linesW  int
+	dirty   bool
+	layouts [2]chatLayout
 }
 
 func newBuffer(name string, kind BufKind) *Buffer {
@@ -238,7 +239,7 @@ func (b *Buffer) SetDoc(a model.Artifact, text string) {
 // SetLines replaces the buffer's content with fixed lines.
 func (b *Buffer) SetLines(lines []Line) {
 	b.blocks = []*block{{kind: bRaw, raw: lines}}
-	b.dirty = true
+	b.changedBlock(0)
 }
 
 // Lines returns the buffer rendered at width w.
@@ -252,13 +253,18 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 	}
 	var out []Line
 	var hasFooter bool
-	if b.turns {
-		out, hasFooter = b.turnLines(w, th, spin)
+	var layout *chatLayout
+	if b.Kind == KindChat {
+		layout = b.chatLayout(w)
+		if b.turns {
+			out, hasFooter = b.turnLines(layout, w, th, spin)
+		} else {
+			out = b.chronologicalLines(layout, w, th, spin)
+		}
 	} else {
 		for i := range b.blocks {
 			out = b.appendBlock(out, i, w, th, spin)
 		}
-		out = b.appendStream(out, w, th, spin)
 	}
 	if !hasFooter && b.waiting() {
 		ink := th.Run
@@ -293,6 +299,10 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 		out = append(out, dock...)
 	}
 	b.lines, b.linesW, b.dirty = out, w, false
+	if layout != nil {
+		clear(layout.lines[min(len(out), len(layout.lines)):])
+		layout.lines = out
+	}
 	return out
 }
 
@@ -301,7 +311,6 @@ func (b *Buffer) appendBlock(out []Line, i, w int, th *Theme, spin int) []Line {
 	if i > 0 && bl.kind != bRaw && !b.joins(i) {
 		out = append(out, Line{Block: i})
 	}
-	b.markLive(bl)
 	for _, l := range bl.render(w, th, spin) {
 		l.Block = i
 		out = append(out, l)
@@ -309,12 +318,18 @@ func (b *Buffer) appendBlock(out []Line, i, w int, th *Theme, spin int) []Line {
 	return out
 }
 
-func (b *Buffer) appendStream(out []Line, w int, th *Theme, spin int) []Line {
+func (b *Buffer) appendStream(out []Line, c *chatLayout, w int, th *Theme, spin int) []Line {
+	if c.stream != b.stream {
+		c.stream, c.streamRows = b.stream, nil
+		if b.stream != "" {
+			c.streamRows = (&block{kind: bText, text: b.stream}).renderFresh(w, th, spin)
+		}
+	}
 	if b.stream == "" {
 		return out
 	}
 	out = append(out, Line{Block: len(b.blocks)})
-	for _, l := range (&block{kind: bText, text: b.stream}).renderFresh(w, th, spin) {
+	for _, l := range c.streamRows {
 		l.Block = len(b.blocks)
 		out = append(out, l)
 	}
@@ -454,6 +469,9 @@ func (b *Buffer) SetSubagents(ids []string) {
 	}
 	if !maps.Equal(b.subagents, running) {
 		b.subagents, b.dirty = running, true
+		for i := range b.blocks {
+			b.markLive(i)
+		}
 	}
 }
 
@@ -465,13 +483,15 @@ func (b *Buffer) subRunning(id string, s model.Subagent) bool {
 
 // markLive brings a group's rows up to the server's list, and drops the
 // group's render when one changed.
-func (b *Buffer) markLive(bl *block) {
+func (b *Buffer) markLive(i int) {
+	bl := b.blocks[i]
 	if bl.kind != bAgents {
 		return
 	}
 	for k := range bl.subs {
 		if live := b.subRunning(bl.subs[k].id, bl.subs[k].s); bl.subs[k].live != live {
 			bl.subs[k].live, bl.cache = live, nil
+			b.changedBlock(i)
 		}
 	}
 }
@@ -491,26 +511,31 @@ func (b *Buffer) setSubagent(id string, s model.Subagent) {
 		for k := range bl.subs {
 			if bl.subs[k].id == id {
 				bl.subs[k].s, bl.cache = s, nil
+				b.markLive(i)
+				b.changedBlock(i)
 				return
 			}
 		}
 	}
-	for _, bl := range b.blocks[turn:] {
+	for i := turn; i < len(b.blocks); i++ {
+		bl := b.blocks[i]
 		if bl.kind == bAgents {
 			bl.subs, bl.cache = append(bl.subs, subRow{id: id, s: s}), nil
+			b.markLive(i)
+			b.changedBlock(i)
 			return
 		}
 	}
-	b.push(&block{kind: bAgents, open: true, subs: []subRow{{id: id, s: s}}})
+	b.push(&block{kind: bAgents, open: true, subs: []subRow{{id: id, s: s, live: b.subRunning(id, s)}}})
 }
 
 // foldAgents folds the groups whose subagents are all done: your message
 // moves the window to the end, so nothing you look at moves.
 func (b *Buffer) foldAgents() {
-	for _, bl := range b.blocks {
-		b.markLive(bl)
+	for i, bl := range b.blocks {
 		if bl.kind == bAgents && bl.open && !bl.running() {
 			bl.open, bl.cache = false, nil
+			b.changedBlock(i)
 		}
 	}
 }
@@ -523,6 +548,10 @@ func (bl *block) running() bool {
 		}
 	}
 	return false
+}
+
+func (bl *block) animated() bool {
+	return bl.live || bl.kind == bAgents && bl.running()
 }
 
 // SetWorking tells a chat whether its session has a turn running.
@@ -560,8 +589,7 @@ func (b *Buffer) Live() bool {
 		return true
 	}
 	for _, bl := range b.blocks {
-		b.markLive(bl)
-		if bl.live || bl.kind == bAgents && bl.running() {
+		if bl.animated() {
 			return true
 		}
 	}
@@ -578,7 +606,7 @@ func (b *Buffer) Toggle(i int) bool {
 	}
 	b.blocks[i].open = !b.blocks[i].open
 	b.blocks[i].cache = nil
-	b.dirty = true
+	b.changedBlock(i)
 	return true
 }
 
@@ -613,6 +641,7 @@ func (b *Buffer) settle(running bool) {
 		if bl.live && !(running && i == lastTools) {
 			bl.live = false
 			bl.cache = nil
+			b.changedBlock(i)
 		}
 	}
 	b.dirty = true
@@ -622,7 +651,7 @@ func (b *Buffer) endLive() {
 	if l := b.last(); l != nil && l.live {
 		l.live = false
 		l.cache = nil
-		b.dirty = true
+		b.changedBlock(len(b.blocks) - 1)
 	}
 }
 
@@ -663,22 +692,24 @@ func (b *Buffer) AddEvent(e model.Event) {
 		if l := b.last(); l != nil && l.kind == bTools && l.live {
 			l.tools = append(l.tools, toolCall{tool: e.Tool, detail: e.Detail, id: e.ID})
 			l.cache = nil
-			b.dirty = true
+			b.changedBlock(len(b.blocks) - 1)
 			return
 		}
 		// Only the newest activity spins; a permission card between two tool
 		// calls splits them into two blocks.
-		for _, bl := range b.blocks {
+		for i, bl := range b.blocks {
 			if bl.kind == bTools && bl.live {
 				bl.live, bl.cache = false, nil
+				b.changedBlock(i)
 			}
 		}
 		b.push(&block{kind: bTools, live: true, tools: []toolCall{{tool: e.Tool, detail: e.Detail, id: e.ID}}})
 	case model.EventToolDone:
-		if bl, k := b.toolByID(e.ID); bl != nil {
+		if i, k := b.toolByID(e.ID); i >= 0 {
+			bl := b.blocks[i]
 			bl.tools[k].added, bl.tools[k].removed, bl.tools[k].rows = e.Added, e.Removed, e.Rows
 			bl.cache = nil
-			b.dirty = true
+			b.changedBlock(i)
 		}
 	case model.EventTurnEnd:
 		// A question or permission card after the tool calls is the last
@@ -697,7 +728,7 @@ func (b *Buffer) AddEvent(e model.Event) {
 			if bl := b.blocks[i]; bl.kind == bPermission && bl.text2 == "" {
 				bl.text2 = e.Text
 				bl.cache = nil
-				b.dirty = true
+				b.changedBlock(i)
 				return
 			}
 		}
@@ -711,10 +742,10 @@ func (b *Buffer) AddEvent(e model.Event) {
 	case model.EventNotice:
 		b.push(&block{kind: bNotice, text: e.Text, needsYou: e.NeedsYou})
 	case model.EventShell:
-		for _, bl := range b.blocks {
+		for i, bl := range b.blocks {
 			if bl.kind == bShell && bl.id == e.ID {
 				bl.text2, bl.exit, bl.live, bl.cache = e.Text, e.Exit, false, nil
-				b.dirty = true
+				b.changedBlock(i)
 				return
 			}
 		}
@@ -725,12 +756,13 @@ func (b *Buffer) AddEvent(e model.Event) {
 		b.push(&block{kind: bArtifact, art: model.Artifact{Name: e.Detail, Title: e.Text, Version: e.Version, UserEdit: e.From == model.User}})
 	case model.EventClear:
 		b.blocks = nil
+		b.resetChatLayout()
 		b.push(&block{kind: bNote, text: e.Text})
 	case model.EventTakeBack:
 		for i := len(b.blocks) - 1; i >= 0; i-- {
 			if bl := b.blocks[i]; bl.kind == bMessage && bl.from == model.User && bl.text == e.Text {
 				b.blocks = slices.Delete(b.blocks, i, i+1)
-				b.dirty = true
+				b.changedBlock(i)
 				break
 			}
 		}
@@ -742,7 +774,7 @@ func (bl *block) render(w int, th *Theme, spin int) []Line {
 		return bl.raw
 	}
 	// A group with a running subagent pulses, so it renders each frame.
-	if !bl.live && !(bl.kind == bAgents && bl.running()) && bl.cache != nil && bl.cacheW == w {
+	if !bl.animated() && bl.cache != nil && bl.cacheW == w {
 		return bl.cache
 	}
 	lines := bl.renderFresh(w, th, spin)
@@ -905,24 +937,25 @@ func (bl *block) renderShell(w int, th *Theme, spin int) []Line {
 
 // failTool marks the tool call with this ID as failed.
 func (b *Buffer) failTool(id, why string) {
-	if bl, k := b.toolByID(id); bl != nil {
+	if i, k := b.toolByID(id); i >= 0 {
+		bl := b.blocks[i]
 		bl.tools[k].failed = cmp.Or(why, "failed")
 		bl.cache = nil
-		b.dirty = true
+		b.changedBlock(i)
 	}
 }
 
 // toolByID finds a tool call by its ID, newest first.
-func (b *Buffer) toolByID(id string) (*block, int) {
+func (b *Buffer) toolByID(id string) (int, int) {
 	for i := len(b.blocks) - 1; i >= 0 && id != ""; i-- {
 		bl := b.blocks[i]
 		for k := range bl.tools {
 			if bl.tools[k].id == id {
-				return bl, k
+				return i, k
 			}
 		}
 	}
-	return nil, 0
+	return -1, 0
 }
 
 // changed is a tool call's lines as +12 −3, empty when it changed none.

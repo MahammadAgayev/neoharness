@@ -69,7 +69,8 @@ func (a *App) runConfig(src, name string, defaults bool) {
 	turns := a.useTurnLayout()
 	for _, b := range a.bufs {
 		if b.Kind == KindChat && b.turns != turns {
-			b.turns, b.dirty = turns, true
+			b.turns = turns
+			b.changedBlock(0)
 		}
 	}
 	// The commands run once the maps are in place, as Neovim runs init.lua

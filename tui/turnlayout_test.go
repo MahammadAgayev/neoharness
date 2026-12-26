@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +10,58 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
+
+func TestLiveChatMatchesAFreshLayoutAtBothWidths(t *testing.T) {
+	for _, turns := range []bool{false, true} {
+		t.Run(fmt.Sprintf("turns=%t", turns), func(t *testing.T) {
+			cached, fresh := newChat("demo", "main"), newChat("demo", "main")
+			cached.turns, fresh.turns = turns, turns
+			th := newTheme(256)
+			compare := func() {
+				t.Helper()
+				for _, width := range []int{84, 42, 84} {
+					for spin := range 2 {
+						fresh.resetChatLayout()
+						got, want := cached.Lines(width, th, spin), fresh.Lines(width, th, spin)
+						if !reflect.DeepEqual(got, want) {
+							t.Fatalf("width %d, spin %d:\ngot  %q\nwant %q", width, spin, texts(got), texts(want))
+						}
+					}
+				}
+			}
+			for _, ev := range []model.Event{
+				{Kind: model.EventMessage, From: model.User, Text: "first request"},
+				{Kind: model.EventTool, Tool: "Edit", Detail: "main.go", ID: "edit"},
+				{Kind: model.EventText, Text: "first reply"},
+				{Kind: model.EventTurnEnd},
+				{Kind: model.EventMessage, From: model.User, Text: "second request"},
+				{Kind: model.EventTool, Tool: "Read", ID: "read"},
+				{Kind: model.EventPermission, Tool: "Read", Detail: "main.go"},
+				{Kind: model.EventToolDone, ID: "edit", Added: 7},
+				{Kind: model.EventAnswer, Text: "allowed"},
+			} {
+				for _, b := range []*Buffer{cached, fresh} {
+					b.SetWorking(true)
+					b.AddEvent(ev)
+				}
+				compare()
+			}
+			for _, b := range []*Buffer{cached, fresh} {
+				b.SetStream("a live reply that wraps at different places in the two open splits")
+				if !b.Toggle(1) {
+					t.Fatal("could not open the old tool fold")
+				}
+			}
+			compare()
+			for _, b := range []*Buffer{cached, fresh} {
+				b.AddEvent(model.Event{Kind: model.EventClear, Text: "cleared"})
+				b.SetStream("")
+				b.SetWorking(false)
+			}
+			compare()
+		})
+	}
+}
 
 func TestTurnLayoutCombinesToolGroupsUnderTheReply(t *testing.T) {
 	h := start(t)

@@ -17,10 +17,11 @@ func (a *App) openTool(id string) {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	bl, k := chat.toolByID(id)
+	i, k := chat.toolByID(id)
 	title := "tool call"
-	if bl != nil {
-		title = shortTool(bl.tools[k].tool) + " " + shortTools(bl.tools[k].detail)
+	if i >= 0 {
+		call := chat.blocks[i].tools[k]
+		title = shortTool(call.tool) + " " + shortTools(call.detail)
 	}
 	b := a.toolBuf("neoharness://tool/"+chat.Session+"/"+id, chat, title)
 	if len(r.Hunks) > 0 {

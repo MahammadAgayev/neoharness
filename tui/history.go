@@ -55,7 +55,7 @@ func (a *App) setHistory(e evHistory) bool {
 	live := h.live
 	h.live = nil
 	b.blocks, b.children, b.turnFrom = nil, nil, time.Time{}
-	b.dirty = true
+	b.resetChatLayout()
 	stream, grew, todoPast := b.stream, b.grew, b.todoPast
 	h.offset = 0
 	for _, ev := range e.events {
