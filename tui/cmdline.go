@@ -210,14 +210,12 @@ func (a *App) complete(forward bool) {
 		} else {
 			switch fields[0] {
 			case "setlocal":
-				for _, o := range localOptions {
-					values := []string{"compact", "ask", "off"}
-					if o == "auto_compact" {
-						values = []string{"90", "0"}
-					} else if o == "textwidth" {
-						values = []string{"0", "90"}
-					} else if o != "reopen_compact" {
-						values = nil
+				for _, o := range model.LocalOptions {
+					values := o.Enum
+					if o.Hints != nil {
+						values = o.Hints
+					}
+					if o.Agent {
 						for _, v := range a.workspaces {
 							if v.Name == a.workspace {
 								values = v.AgentNames
@@ -225,9 +223,9 @@ func (a *App) complete(forward bool) {
 						}
 					}
 					for _, n := range values {
-						pool = append(pool, o+"="+n)
+						pool = append(pool, o.Name+"="+n)
 					}
-					pool = append(pool, o+"&")
+					pool = append(pool, o.Name+"&")
 				}
 			case "diff":
 				pool = a.diffArgsComplete()
@@ -720,11 +718,6 @@ func (a *App) helpBuf() *Buffer {
 		row("<leader>a A x", "allow, allow always (what the card names), deny a permission"),
 		{},
 		sec("commands"),
-		row(":setlocal coordinator=<agent>", "this project's coordinator runs that agent; sessions= for its sessions"),
-		row(":setlocal reopen_compact=ask", "when the coordinator reopens a session past compactwarn: compact first, ask you, or off"),
-		row(":setlocal auto_compact=90", "past this context %, a session compacts before its next turn; 0 never"),
-		row(":setlocal textwidth=90", "the widest column of chats and artifacts, in characters; 0 the full width"),
-		row(":setlocal sessions& / sessions?", "back to the config / show; no argument shows all"),
 		row(":open <name>", "open a session in the project folder, and write its brief in its prompt"),
 		row(":open <name> <brief>", "open a session that starts on the brief at once"),
 		row(":resolve  :reopen [name]", "close or bring back this session, the row's, or the one named; your message or the coordinator's brings it back too"),
@@ -778,6 +771,22 @@ func (a *App) helpBuf() *Buffer {
 		row("gx  gf", "open the link, or the artifact named, under the cursor"),
 		row(":page <name>", "make a page, unless it is there, and link it at the cursor"),
 	}
+	// The :setlocal rows come from the options themselves, first under
+	// commands.
+	local := []helpLine{}
+	for _, o := range model.LocalOptions {
+		v := "<agent>"
+		switch {
+		case o.Enum != nil:
+			v = strings.Join(o.Enum, "|")
+		case o.Hints != nil:
+			v = o.Hints[0]
+		}
+		local = append(local, row(":setlocal "+o.Name+"="+v, o.Help))
+	}
+	local = append(local, row(":setlocal name& / name?", "back to the setup / show; no argument shows all"))
+	at := slices.IndexFunc(lines, func(hl helpLine) bool { return hl.key == "" && hl.what == "commands" })
+	lines = slices.Insert(lines, at+1, local...)
 	b := newBuffer("neoharness://help", KindHelp)
 	for _, hl := range lines {
 		if hl.what != "" {

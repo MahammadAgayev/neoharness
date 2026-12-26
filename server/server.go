@@ -110,9 +110,9 @@ type Config struct {
 // What a reopened session with a full context does before the coordinator's
 // message: compact first, ask the person, or nothing.
 const (
-	ReopenCompact = "compact"
-	ReopenAsk     = "ask"
-	ReopenOff     = "off"
+	ReopenCompact = model.ReopenCompact
+	ReopenAsk     = model.ReopenAsk
+	ReopenOff     = model.ReopenOff
 )
 
 // Server is the running state of every workspace.
@@ -330,8 +330,8 @@ func (h *Server) create(name, pin string) (*space, error) {
 	return ws, nil
 }
 
-// SetLocal sets which agent the coordinator or the sessions of a workspace
-// run, from their next turn. An empty agent goes back to the config's.
+// SetLocal sets one of model.LocalOptions in a workspace, from the next
+// turn of its sessions. An empty value goes back to the setup.
 func (h *Server) SetLocal(name, option, value string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -339,66 +339,37 @@ func (h *Server) SetLocal(name, option, value string) error {
 	if err != nil {
 		return err
 	}
+	o, err := model.LocalOptionNamed(option)
+	if err != nil {
+		return err
+	}
+	if err := o.Check(value); err != nil {
+		return err
+	}
+	if _, ok := h.cfg.Agents[value]; o.Agent && value != "" && !ok {
+		return fmt.Errorf("no agent %q; the agents are %s", value, strings.Join(slices.Sorted(maps.Keys(h.cfg.Agents)), ", "))
+	}
 	p := ws.p
-	if option == "textwidth" {
-		if n, err := strconv.Atoi(value); value != "" && (err != nil || n < 0) {
-			return errors.New("textwidth is a column count; 0 is the full width")
-		}
-		p.TextWidth = value
-		if err := workspace.Save(p); err != nil {
-			return err
-		}
-		ws.p = p
-		h.publishWorkspace(ws)
-		return nil
-	}
-	if option == "auto_compact" {
-		if n, err := strconv.Atoi(value); value != "" && (err != nil || n < 0 || n > 100) {
-			return errors.New("auto_compact is a context percent, 0 to 100; 0 never")
-		}
-		p.AutoCompact = value
-		if err := workspace.Save(p); err != nil {
-			return err
-		}
-		ws.p = p
-		h.publishWorkspace(ws)
-		return nil
-	}
-	if option == "reopen_compact" {
-		if value != "" && value != ReopenCompact && value != ReopenAsk && value != ReopenOff {
-			return fmt.Errorf("reopen_compact is %s, %s or %s", ReopenCompact, ReopenAsk, ReopenOff)
-		}
-		p.ReopenCompact = value
-		if err := workspace.Save(p); err != nil {
-			return err
-		}
-		ws.p = p
-		h.publishWorkspace(ws)
-		return nil
-	}
-	agentName := value
-	if _, ok := h.cfg.Agents[agentName]; agentName != "" && !ok {
-		return fmt.Errorf("no agent %q; the agents are %s", agentName, strings.Join(slices.Sorted(maps.Keys(h.cfg.Agents)), ", "))
-	}
-	var who string
 	switch option {
 	case "coordinator":
-		p.Coordinator, who = agentName, "The coordinator runs"
+		p.Coordinator = value
 	case "sessions":
-		p.Sessions, who = agentName, "Sessions run"
-	default:
-		return fmt.Errorf("no option %q; the options are coordinator, sessions, reopen_compact, auto_compact and textwidth", option)
+		p.Sessions = value
+	case "reopen_compact":
+		p.ReopenCompact = value
+	case "auto_compact":
+		p.AutoCompact = value
+	case "textwidth":
+		p.TextWidth = value
 	}
 	if err := workspace.Save(p); err != nil {
 		return err
 	}
 	ws.p = p
-	if th, ok := ws.sessions[model.Coordinator]; ok {
-		co := h.agentOf(ws, th.t)
-		sessions := h.agentOf(ws, &workspace.Session{Role: model.RoleSession})
-		text := fmt.Sprintf("%s %s from the next turn.", who, co)
+	if th, ok := ws.sessions[model.Coordinator]; ok && o.Agent {
+		text := fmt.Sprintf("The coordinator runs %s from the next turn.", h.agentOf(ws, th.t))
 		if option == "sessions" {
-			text = fmt.Sprintf("%s %s from their next turn.", who, sessions)
+			text = fmt.Sprintf("Sessions run %s from their next turn.", h.agentOf(ws, &workspace.Session{Role: model.RoleSession}))
 		}
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: text})
 		h.changed(ws, th)

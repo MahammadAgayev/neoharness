@@ -18,7 +18,6 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -633,12 +632,6 @@ func (a *App) dropSession(name string) {
 	a.notify(name+" deleted", a.th.Fg3)
 }
 
-// localOptions are the options :setlocal sets in a workspace: the agents its
-// roles run, what a reopened session with a full context does, the context
-// percent at which a session compacts by itself, and the widest column of
-// reading text.
-var localOptions = []string{"coordinator", "sessions", "reopen_compact", "auto_compact", "textwidth"}
-
 // setLocal runs :setlocal in the open workspace, as Vim does: name=agent
 // sets an option, name& goes back to the config, and name or name? shows
 // it. No argument shows them all.
@@ -648,10 +641,10 @@ func (a *App) setLocal(args []string) {
 		return
 	}
 	v := a.workspaces[i]
-	values := map[string]string{"coordinator": v.CoordinatorAgent, "sessions": v.SessionsAgent, "reopen_compact": v.ReopenCompact,
-		"auto_compact": strconv.Itoa(v.AutoCompact), "textwidth": strconv.Itoa(v.TextWidth)}
 	if len(args) == 0 {
-		args = localOptions
+		for _, o := range model.LocalOptions {
+			args = append(args, o.Name)
+		}
 	}
 	var shown, set []string
 	for _, w := range args {
@@ -661,9 +654,10 @@ func (a *App) setLocal(args []string) {
 		}
 		if !assign {
 			name = strings.TrimSuffix(name, "?")
-			val, ok := values[name]
+			val, ok := v.Local(name)
 			if !ok {
-				a.notify("no option "+name+"; the options are "+strings.Join(localOptions, ", "), a.th.Alert)
+				_, err := model.LocalOptionNamed(name)
+				a.notify(err.Error(), a.th.Alert)
 				return
 			}
 			shown = append(shown, name+"="+val)

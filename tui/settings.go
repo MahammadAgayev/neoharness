@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
+	"github.com/MahammadAgayev/neoharness/api/model"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -200,16 +202,14 @@ func (s ServerSettings) Check() error {
 			return fmt.Errorf("agent %q is not in require(\"neoharness.agents\").setup", n)
 		}
 	}
-	switch s.ReopenCompact {
-	case "", "compact", "ask", "off":
-	default:
-		return fmt.Errorf("reopen_compact is compact, ask or off, not %q", s.ReopenCompact)
-	}
-	if s.TextWidth < 0 {
-		return fmt.Errorf("textwidth is a column count, 0 for the full width, not %d", s.TextWidth)
-	}
-	if s.AutoCompact < 0 || s.AutoCompact > 100 {
-		return fmt.Errorf("auto_compact is a context percent, 0 to 100, not %d", s.AutoCompact)
+	for name, v := range map[string]string{"reopen_compact": s.ReopenCompact, "textwidth": strconv.Itoa(s.TextWidth), "auto_compact": strconv.Itoa(s.AutoCompact)} {
+		o, err := model.LocalOptionNamed(name)
+		if err != nil {
+			return err
+		}
+		if err := o.Check(v); err != nil {
+			return err
+		}
 	}
 	return nil
 }
