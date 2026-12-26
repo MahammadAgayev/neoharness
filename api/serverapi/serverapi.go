@@ -213,7 +213,7 @@ func (c *Client) Artifacts(workspace string) ([]model.Artifact, error) {
 	return out, c.do("GET", "/workspaces/"+esc(workspace)+"/artifacts", nil, &out)
 }
 
-// Tool reads what one tool call of a thread returned.
+// Tool reads what one tool call of a session returned.
 func (c *Client) Tool(workspace, session, id string) (model.ToolResult, error) {
 	var out model.ToolResult
 	err := c.do("GET", "/workspaces/"+esc(workspace)+"/threads/"+esc(session)+"/tools/"+esc(id), nil, &out)

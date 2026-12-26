@@ -9,7 +9,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-// waitsOf is what waits on the person in one thread: what its journal
+// waitsOf is what waits on the person in one session: what its journal
 // opened and nothing closed since.
 func waitsOf(ws *space, th *session) []model.Wait {
 	var out []model.Wait
@@ -25,17 +25,17 @@ func waitsOf(ws *space, th *session) []model.Wait {
 	return out
 }
 
-// failedID names a thread's failure in the waits list; a thread has at
+// failedID names a session's failure in the waits list; a session has at
 // most one.
 const failedID = "failed"
 
-// failed says the thread's last turn failed and nothing came after it: while
+// failed says the session's last turn failed and nothing came after it: while
 // a turn runs or messages wait, the failure is behind it.
 func failed(th *session) bool {
 	return th.f.failure != nil && !th.t.Resolved && !th.busy && len(th.t.Queue) == 0
 }
 
-// failure is why the thread's last turn failed, while that is open.
+// failure is why the session's last turn failed, while that is open.
 func failure(th *session) string {
 	if th.f.failure == nil {
 		return ""

@@ -119,7 +119,7 @@ func TestADocStartedWithNoCoordinatorGoesToTheLastSession(t *testing.T) {
 }
 
 // A coordinator is a session you can delete; the next one starts afresh, and
-// the threads hear of a coordinator only while there is one.
+// the sessions hear of a coordinator only while there is one.
 func TestTheCoordinatorComesAndGoes(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)

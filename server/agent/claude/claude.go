@@ -304,7 +304,7 @@ func (a *Agent) args(req agent.Request) []string {
 		if req.Resume {
 			args = append(args, "--resume", req.Conversation)
 		} else {
-			// Only ever a fresh UUID the server made for the thread: Claude
+			// Only ever a fresh UUID the server made for the session: Claude
 			// refuses a --session-id that already exists.
 			args = append(args, "--session-id", req.Conversation)
 		}

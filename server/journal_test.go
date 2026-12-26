@@ -14,7 +14,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
-// TestNewsLeftOnAThreadMovesToTheJournal: news a thread kept from before the
+// TestNewsLeftOnASessionMovesToTheJournal: news a session kept from before the
 // journal still reaches the coordinator.
 func TestNewsLeftOnASessionMovesToTheJournal(t *testing.T) {
 	h0 := newHub(t, &fake{})
@@ -172,8 +172,8 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 	}
 }
 
-// TestWhatThreadsKeptBeforeTheJournalStillWaits: a question and a
-// failure a thread kept from before the journal still wait after the
+// TestWhatSessionsKeptBeforeTheJournalStillWaits: a question and a
+// failure a session kept from before the journal still wait after the
 // upgrade, once, and a permission does not outlive the server.
 func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	h0 := newHub(t, &fake{})
@@ -229,9 +229,9 @@ func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	}
 }
 
-// TestThreadStateComesBackFromTheJournalAlone: what a thread waits for
+// TestSessionStateComesBackFromTheJournalAlone: what a session waits for
 // and a failure are in the journal only, so a restart
-// brings them back from it, and the thread's own file keeps none of them.
+// brings them back from it, and the session's own file keeps none of them.
 // A question from an old journal waits for nobody: questions are gone.
 func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	f := &fake{}
@@ -291,7 +291,7 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	stateIs(t, h2, "demo", "loop", model.StateIdle)
 }
 
-// TestAReopenedThreadDoesNotShowItsOldFailure: resolving a thread closes
+// TestAReopenedSessionDoesNotShowItsOldFailure: resolving a session closes
 // what it waited for, its failure too.
 func TestAReopenedSessionDoesNotShowItsOldFailure(t *testing.T) {
 	f := &fake{script: func(context.Context, agent.Request) agent.Result { return agent.Result{ExitCode: 1} }}
@@ -326,7 +326,7 @@ func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	}
 }
 
-// TestOldNewsOfAFailureThatIsOverDoesNotWait: a thread's old news said its
+// TestOldNewsOfAFailureThatIsOverDoesNotWait: a session's old news said its
 // turn failed, but a later turn ended well; the failure does not come back.
 func TestOldNewsOfAFailureThatIsOverDoesNotWait(t *testing.T) {
 	h0 := newHub(t, &fake{})

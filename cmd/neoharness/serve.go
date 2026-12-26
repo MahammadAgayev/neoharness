@@ -201,7 +201,7 @@ type configured struct {
 	settings agent.Settings
 }
 
-// agentFactory builds a thread's agent.
+// agentFactory builds a session's agent.
 func agentFactory(agents map[string]configured) server.AgentFactory {
 	return func(name string, _ workspace.Workspace, _ workspace.Session) agent.Agent {
 		c := agents[name]
@@ -209,7 +209,7 @@ func agentFactory(agents map[string]configured) server.AgentFactory {
 	}
 }
 
-// logUpdates writes a line per thread state change, so hub.log is a readable
+// logUpdates writes a line per session state change, so hub.log is a readable
 // record of what happened.
 func logUpdates(h *server.Server) {
 	ch, stop := h.Subscribe()

@@ -1,4 +1,4 @@
-// Package workspace stores workspaces, their threads, and thread transcripts on
+// Package workspace stores workspaces, their sessions, and session transcripts on
 // disk under ~/.neoharness/workspaces/.
 //
 // The server is the only writer. Files are written whole through a temp file and
@@ -32,7 +32,7 @@ type Workspace struct {
 	// Deleted hides the workspace. Its data stays, so the delete can be
 	// undone by hand.
 	Deleted bool `json:"deleted,omitempty"`
-	// Coordinator and Threads are agents :setlocal chose for the roles here;
+	// Coordinator and Sessions are agents :setlocal chose for the roles here;
 	// empty runs the config's.
 	Coordinator string `json:"coordinator,omitempty"`
 	Sessions    string `json:"threads,omitempty"`
@@ -48,7 +48,7 @@ type Workspace struct {
 	BoardSeq int64 `json:"boardSeq,omitempty"`
 }
 
-// Message is one queued input for a thread.
+// Message is one queued input for a session.
 type Message struct {
 	From string    `json:"from"`
 	Text string    `json:"text"`
@@ -62,7 +62,7 @@ type Message struct {
 	Images []string `json:"images,omitempty"`
 }
 
-// Edit is an artifact as a thread last saw it.
+// Edit is an artifact as a session last saw it.
 type Edit struct {
 	Version int    `json:"version"`
 	Text    string `json:"text"`
@@ -76,27 +76,27 @@ type Rule struct {
 	Scope string `json:"scope,omitempty"`
 }
 
-// Session is the persisted part of a thread. The visible state is derived from
+// Session is the persisted part of a session. The visible state is derived from
 // these fields by the server, not stored, so it cannot drift from them.
 type Session struct {
 	Name     string         `json:"name"`
 	Role     model.Role     `json:"role"`
 	Location model.Location `json:"location"`
-	// Conversation is the agent conversation this thread resumes. Started says
+	// Conversation is the agent conversation this session resumes. Started says
 	// whether a turn has created it yet.
 	Conversation string `json:"sessionId"`
 	Started      bool   `json:"started"`
-	// Token identifies this thread to the MCP server.
+	// Token identifies this session to the MCP server.
 	Token string `json:"token"`
 
 	Resolved bool `json:"resolved,omitempty"`
-	// Asking, AskedAt, Paused, Failed and FailedAt are what a thread kept before the journal held it; the
+	// Asking, AskedAt, Paused, Failed and FailedAt are what a session kept before the journal held it; the
 	// server only reads them, to move them to the journal.
 	Asking  string    `json:"asking,omitempty"`
 	AskedAt time.Time `json:"askedAt,omitzero"`
 	Paused  bool      `json:"paused,omitempty"`
 
-	// WakeAt is when the thread asked to be woken, with WakeNote as the
+	// WakeAt is when the session asked to be woken, with WakeNote as the
 	// reason; zero is never.
 	WakeAt   time.Time `json:"wakeAt,omitzero"`
 	WakeNote string    `json:"wakeNote,omitempty"`
@@ -126,11 +126,11 @@ type Session struct {
 	Summary string `json:"summary,omitempty"`
 	// Shell holds `!` commands and their output for the next turn's prompt.
 	Shell []string `json:"shell,omitempty"`
-	// Edits holds, per artifact the thread wrote, the version it last saw
+	// Edits holds, per artifact the session wrote, the version it last saw
 	// before the person edited it. The next turn's prompt gets the diff.
 	Edits map[string]Edit `json:"edits,omitempty"`
 	// Reply is the start of the last turn's reply, for the coordinator's
-	// board and the threads pane.
+	// board and the sessions pane.
 	Reply    string    `json:"reply,omitempty"`
 	Failed   string    `json:"failed,omitempty"`
 	FailedAt time.Time `json:"failedAt,omitzero"`
@@ -148,7 +148,7 @@ type Session struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// News is what a thread kept for the coordinator's next board before the
+// News is what a session kept for the coordinator's next board before the
 // journal. The server only reads it, to move it to the journal.
 type News struct {
 	Recap     bool     `json:"recap,omitempty"`
@@ -209,7 +209,7 @@ func Dir(name string) string { return filepath.Join(Root(), name) }
 
 func workspaceFile(name string) string { return filepath.Join(Dir(name), "workspace.json") }
 
-// ThreadDir is a thread's folder.
+// SessionDir is a session's folder.
 func SessionDir(workspace, session string) string {
 	return filepath.Join(Dir(workspace), "threads", session)
 }
@@ -269,7 +269,7 @@ func imageDir(workspace, session string) string {
 
 var imageNameRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-// SaveImage keeps an image a thread was sent, named by its content, and
+// SaveImage keeps an image a session was sent, named by its content, and
 // returns the name. The caller checked it with model.ImageType.
 func SaveImage(workspace, session string, data []byte) (string, error) {
 	dir := imageDir(workspace, session)
@@ -400,7 +400,7 @@ func List() ([]Workspace, error) {
 	return out, nil
 }
 
-// Threads loads every thread of a workspace.
+// Sessions loads every session of a workspace.
 func Sessions(workspace string) ([]*Session, error) {
 	entries, err := os.ReadDir(filepath.Join(Dir(workspace), "threads"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -424,7 +424,7 @@ func Sessions(workspace string) ([]*Session, error) {
 	return out, nil
 }
 
-// SaveThread writes a thread. 0600 because the file holds the thread's MCP
+// SaveSession writes a session. 0600 because the file holds the session's MCP
 // token.
 func SaveSession(workspace string, t *Session) error {
 	if err := os.MkdirAll(SessionDir(workspace, t.Name), 0o755); err != nil {
@@ -434,12 +434,12 @@ func SaveSession(workspace string, t *Session) error {
 	return writeJSON(sessionFile(workspace, t.Name), t, 0o600)
 }
 
-// DeleteThread removes a thread's folder: its state and transcript.
+// DeleteSession removes a session's folder: its state and transcript.
 func DeleteSession(workspace, session string) error {
 	return os.RemoveAll(SessionDir(workspace, session))
 }
 
-// AppendEvent adds one event to a thread's transcript.
+// AppendEvent adds one event to a session's transcript.
 func AppendEvent(workspace, session string, e model.Event) error {
 	data, err := json.Marshal(e)
 	if err != nil {

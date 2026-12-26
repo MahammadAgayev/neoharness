@@ -1,10 +1,10 @@
 // Package mcpserver exposes the server to agent sessions as the `neoharness` MCP
 // server: status, messaging, progress, permission prompts, and the
-// coordinator's thread tools.
+// coordinator's session tools.
 //
-// Every session sends its thread's token as a bearer token, and the token
+// Every session sends its session's token as a bearer token, and the token
 // alone decides who is calling. Tools act on the caller's own workspace and
-// thread, so no tool takes a workspace argument and a thread cannot speak for
+// session, so no tool takes a workspace argument and a session cannot speak for
 // another one.
 package mcpserver
 
@@ -246,7 +246,7 @@ func permissionReply(ok bool, msg string, input json.RawMessage) string {
 	return string(data)
 }
 
-// Status renders workspace_status as plain text, one thread per line.
+// Status renders workspace_status as plain text, one session per line.
 func Status(vs []model.SessionView, me string, now time.Time) string {
 	var b strings.Builder
 	for _, v := range vs {

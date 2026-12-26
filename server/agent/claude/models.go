@@ -11,7 +11,7 @@ import (
 )
 
 // The models depend on the account and the version of claude, not on the
-// thread, so one answer per command and host does.
+// session, so one answer per command and host does.
 var models = struct {
 	sync.Mutex
 	got map[string][]agent.Model

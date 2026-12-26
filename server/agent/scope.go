@@ -32,7 +32,7 @@ func CommandScope(cmd string) string {
 }
 
 // FolderScope is what an "allow always" of a file change remembers: the
-// thread's folder dir, when the file p is inside it. Empty otherwise.
+// session's folder dir, when the file p is inside it. Empty otherwise.
 func FolderScope(p, dir string) string {
 	p = path.Clean(p)
 	d := strings.TrimSuffix(path.Clean(dir), "/") + "/"

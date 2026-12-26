@@ -19,7 +19,7 @@ import (
 )
 
 // Kind classifies an Event. Small and closed on purpose: these are the things
-// worth showing a human watching a thread, and every adapter can produce all
+// worth showing a human watching a session, and every adapter can produce all
 // of them from its own stream.
 type Kind int
 
@@ -156,7 +156,7 @@ type Hunk struct {
 	Lines              []string
 }
 
-// Request is one agent invocation: one turn of a thread.
+// Request is one agent invocation: one turn of a session.
 type Request struct {
 	// Prompt is the user-role instruction for this turn.
 	Prompt string
@@ -168,12 +168,12 @@ type Request struct {
 	SystemPrompt string
 	// Cwd is the directory the agent operates on.
 	Cwd string
-	// Conversation is a session the CLI owns and keys by this id. With Resume
+	// Conversation is the id the CLI keeps its conversation under. With Resume
 	// false the turn creates it; with Resume true the turn continues it, so a
-	// thread is one long conversation across turns and restarts.
+	// session is one long conversation across turns and restarts.
 	Conversation string
 	Resume       bool
-	// Harness is the neoharness MCP server for this thread. The adapter adds
+	// Harness is the neoharness MCP server for this session. The adapter adds
 	// it to the CLI's servers and asks it before a tool call the CLI may not
 	// make on its own, so a person can answer without a terminal.
 	Harness Harness

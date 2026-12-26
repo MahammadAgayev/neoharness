@@ -1,6 +1,6 @@
-// Package server owns every workspace and thread while neoharness runs: it queues
-// messages, runs one turn at a time per thread, routes messages between
-// threads, holds permission requests until the user answers, and pushes every
+// Package server owns every workspace and session while neoharness runs: it queues
+// messages, runs one turn at a time per session, routes messages between
+// sessions, holds permission requests until the user answers, and pushes every
 // change to subscribers.
 //
 // The server is the only writer of workspace state. It knows agents only through
@@ -31,8 +31,8 @@ import (
 
 // Defaults.
 const (
-	// MaxAgentTurns stops two threads from messaging each other forever. After
-	// this many turns in a row that the user did not start, a thread waits
+	// MaxAgentTurns stops two sessions from messaging each other forever. After
+	// this many turns in a row that the user did not start, a session waits
 	// for the user.
 	MaxAgentTurns = 20
 	// TurnTimeout catches a wedged turn, not a slow one.
@@ -44,8 +44,8 @@ const (
 	MaxReadTail = 200
 )
 
-// AgentFactory builds the agent that runs a thread's turns. name is the
-// agent the thread's role runs in its workspace.
+// AgentFactory builds the agent that runs a session's turns. name is the
+// agent the session's role runs in its workspace.
 type AgentFactory func(name string, p workspace.Workspace, t workspace.Session) agent.Agent
 
 // FileLister lists the files in a location, relative to its folder: all of
@@ -78,21 +78,21 @@ type Config struct {
 	// MCPPort is where the MCP server listens, on 127.0.0.1.
 	MCPPort int
 	// Agents are the agents of the config, by name. Coordinator names the
-	// coordinator's agent, and Threads the threads'; empty is the
+	// coordinator's agent, and Sessions the sessions'; empty is the
 	// coordinator's. A workspace can choose others with SetLocal.
 	Agents                map[string]Defaults
 	Coordinator, Sessions string
 	MaxAgentTurns         int
 	TurnTimeout           time.Duration
-	// Files lists a thread's folder for `@` completion. Nil lists nothing.
+	// Files lists a session's folder for `@` completion. Nil lists nothing.
 	Files FileLister
-	// Branch reads a thread's git branch for the status line. Nil reads
+	// Branch reads a session's git branch for the status line. Nil reads
 	// nothing.
 	Branch BranchReader
 	// Shell runs `!` commands. Nil refuses them.
 	Shell ShellRunner
 	// ReopenCompact is what happens when the coordinator writes to a resolved
-	// thread whose context is past CompactWarn percent: one of the Reopen
+	// session whose context is past CompactWarn percent: one of the Reopen
 	// constants; empty is ReopenAsk. A workspace can choose another with
 	// SetLocal. CompactWarn 0 never compacts.
 	ReopenCompact string
@@ -100,14 +100,14 @@ type Config struct {
 	// AutoCompact is the context percent at which a session compacts before
 	// its next turn; 0 never. A workspace can choose another with SetLocal.
 	AutoCompact int
-	// NoTodos keeps no todo lists, and the thread prompt does not ask for one.
+	// NoTodos keeps no todo lists, and the session prompt does not ask for one.
 	NoTodos bool
 	// TextWidth is the widest column of reading text in the clients; 0 is
 	// the full width. A workspace can choose another with SetLocal.
 	TextWidth int
 }
 
-// What a reopened thread with a full context does before the coordinator's
+// What a reopened session with a full context does before the coordinator's
 // message: compact first, ask the person, or nothing.
 const (
 	ReopenCompact = "compact"
@@ -170,11 +170,11 @@ type session struct {
 	// interrupted marks a turn that SendNow or Stop stopped; dropped says
 	// Stop did, so the messages of the turn do not go again.
 	interrupted, dropped bool
-	// wake is the timer of the thread's wake-up.
+	// wake is the timer of the session's wake-up.
 	wake  *time.Timer
 	perms []*pending
 	state model.State
-	// deleted stops a turn that is still unwinding from writing the thread
+	// deleted stops a turn that is still unwinding from writing the session
 	// back to disk.
 	deleted bool
 	branch  string
@@ -188,7 +188,7 @@ type session struct {
 	// clock stops a turn that runs past Config.TurnTimeout, not counting
 	// the time it waits for the person.
 	clock *turnClock
-	// f is what the journal says of the thread now.
+	// f is what the journal says of the session now.
 	f facts
 	// stream is the reply so far, which streamTimer sends; streamed says
 	// clients show some of it.
@@ -254,7 +254,7 @@ func New(cfg Config) (*Server, error) {
 	return h, nil
 }
 
-// load reads a workspace and its threads into the server. Callers hold h.mu.
+// load reads a workspace and its sessions into the server. Callers hold h.mu.
 func (h *Server) load(p workspace.Workspace) (*space, error) {
 	ts, err := workspace.Sessions(p.Name)
 	if err != nil {
@@ -330,7 +330,7 @@ func (h *Server) create(name, pin string) (*space, error) {
 	return ws, nil
 }
 
-// SetLocal sets which agent the coordinator or the threads of a workspace
+// SetLocal sets which agent the coordinator or the sessions of a workspace
 // run, from their next turn. An empty agent goes back to the config's.
 func (h *Server) SetLocal(name, option, value string) error {
 	h.mu.Lock()
@@ -419,7 +419,7 @@ func (h *Server) Workspaces() []model.WorkspaceView {
 	return out
 }
 
-// Threads lists a workspace's threads: the coordinator first, then by age.
+// Sessions lists a workspace's sessions: the coordinator first, then by age.
 func (h *Server) Sessions(workspaceName string) ([]model.SessionView, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -430,7 +430,7 @@ func (h *Server) Sessions(workspaceName string) ([]model.SessionView, error) {
 	return h.views(ws), nil
 }
 
-// Events returns the last n transcript events of a thread.
+// Events returns the last n transcript events of a session.
 func (h *Server) Events(workspaceName, sessionName string, n int) ([]model.Event, error) {
 	h.mu.Lock()
 	_, _, err := h.lookup(workspaceName, sessionName)
@@ -441,7 +441,7 @@ func (h *Server) Events(workspaceName, sessionName string, n int) ([]model.Event
 	return workspace.Events(workspaceName, sessionName, n)
 }
 
-// Tool reads what one tool call of a thread returned.
+// Tool reads what one tool call of a session returned.
 func (h *Server) Tool(workspaceName, sessionName, id string) (model.ToolResult, error) {
 	h.mu.Lock()
 	_, _, err := h.lookup(workspaceName, sessionName)
@@ -456,9 +456,9 @@ func (h *Server) Tool(workspaceName, sessionName, id string) (model.ToolResult, 
 	return r, err
 }
 
-// Completions lists what the prompt of a thread can complete. The commands
-// are the ones the thread's last turn reported; before its first turn, those
-// of another thread. In a folder with too many
+// Completions lists what the prompt of a session can complete. The commands
+// are the ones the session's last turn reported; before its first turn, those
+// of another session. In a folder with too many
 // files to send, Files are only those whose path holds query.
 func (h *Server) Completions(workspaceName, sessionName, query string) (model.Completions, error) {
 	h.mu.Lock()
@@ -540,7 +540,7 @@ func (h *Server) searchFiles(loc model.Location, query string) []string {
 	return paths
 }
 
-// ReadThread returns the last tail events of a thread, only those that
+// ReadSession returns the last tail events of a session, only those that
 // contain query when it is not empty. The caller must say how much it wants:
 // a whole transcript can be larger than its context.
 func (h *Server) ReadSession(workspaceName, name string, tail int, query string) ([]model.Event, error) {
@@ -559,9 +559,9 @@ func (h *Server) ReadSession(workspaceName, name string, tail int, query string)
 	return evs[max(len(evs)-tail, 0):], nil
 }
 
-// --- threads ---
+// --- sessions ---
 
-// OpenThread creates a thread in the project's folder and, if brief is not
+// OpenSession creates a session in the project's folder and, if brief is not
 // empty, sends it as the first message. by is the user or the coordinator.
 func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 	h.mu.Lock()
@@ -618,9 +618,9 @@ func (h *Server) addSession(ws *space, name string, role model.Role, l model.Loc
 	return th, nil
 }
 
-// Send queues a message for a thread. from is model.User, the coordinator, or
-// another thread's name. A message from the user also answers any question the
-// thread asked and lifts a loop-guard pause. Only the user sends images.
+// Send queues a message for a session. from is model.User, the coordinator, or
+// another session's name. A message from the user also answers any question the
+// session asked and lifts a loop-guard pause. Only the user sends images.
 func (h *Server) Send(workspaceName, from, to, text string, images ...[]byte) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -662,7 +662,7 @@ func (h *Server) SendNow(workspaceName, to, text string, images ...[]byte) error
 	return nil
 }
 
-// Stop stops a thread's running turn. Messages Claude did not see yet are
+// Stop stops a session's running turn. Messages Claude did not see yet are
 // dropped, not sent again, and those queued behind it wait for the person.
 func (h *Server) Stop(workspaceName, name string) error {
 	h.mu.Lock()
@@ -837,7 +837,7 @@ func (h *Server) command(ws *space, th *session, text string) (bool, error) {
 		t.AgentTurns = 0
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalWrote})
 		// Before what is queued: the agent has not read it yet, so it goes to
-		// the compacted session, as a held message of a reopened thread does.
+		// the compacted session, as a held message of a reopened session does.
 		t.Queue = append([]workspace.Message{{From: model.User, Text: focus, At: time.Now().UTC(), Compact: true, Shown: true}}, t.Queue...)
 		h.event(ws, th, model.Event{Kind: model.EventMessage, From: model.User, Text: strings.TrimSpace(text)})
 		h.changed(ws, th)
@@ -893,7 +893,7 @@ func (h *Server) shell(ws *space, th *session, command string) error {
 	return nil
 }
 
-// clear gives a thread a new Claude session. Claude's own /clear does nothing
+// clear gives a session a new Claude session. Claude's own /clear does nothing
 // under --print: the next turn resumes the same session, so the server does it.
 func (h *Server) clear(ws *space, th *session) error {
 	if th.busy {
@@ -924,7 +924,7 @@ func (h *Server) enqueue(ws *space, th *session, from, text string, images ...st
 	h.kick(ws, th)
 }
 
-// Resolve closes a thread. A running turn is cancelled and queued messages
+// Resolve closes a session. A running turn is cancelled and queued messages
 // are dropped. The coordinator cannot be resolved.
 func (h *Server) Resolve(workspaceName, by, name string) error {
 	h.mu.Lock()
@@ -954,7 +954,7 @@ func (h *Server) Resolve(workspaceName, by, name string) error {
 	return nil
 }
 
-// Delete removes a thread and its transcript for good. A running turn is
+// Delete removes a session and its transcript for good. A running turn is
 // stopped.
 func (h *Server) Delete(workspaceName, name string) error {
 	h.mu.Lock()
@@ -974,7 +974,7 @@ func (h *Server) Delete(workspaceName, name string) error {
 	h.denyAll(ws, th, "the session was deleted")
 	delete(ws.sessions, name)
 	delete(h.tokens, th.t.Token)
-	// A new thread may take the name; it must not take what waited.
+	// A new session may take the name; it must not take what waited.
 	ws.journal = slices.DeleteFunc(ws.journal, func(e model.JournalEntry) bool { return e.Session == name })
 	_ = workspace.SaveJournal(workspaceName, ws.journal)
 	if err := workspace.DeleteSession(workspaceName, name); err != nil {
@@ -986,7 +986,7 @@ func (h *Server) Delete(workspaceName, name string) error {
 	return nil
 }
 
-// Reopen brings a resolved thread back. It keeps its Claude session, so it
+// Reopen brings a resolved session back. It keeps its Claude session, so it
 // remembers everything before it was resolved.
 func (h *Server) Reopen(workspaceName, name string) error {
 	h.mu.Lock()
@@ -1001,7 +1001,7 @@ func (h *Server) Reopen(workspaceName, name string) error {
 	return nil
 }
 
-// reopen brings a resolved thread back; by names who did, empty for the
+// reopen brings a resolved session back; by names who did, empty for the
 // person.
 func (h *Server) reopen(ws *space, th *session, by string) {
 	th.t.Resolved = false
@@ -1041,7 +1041,7 @@ func (h *Server) textWidth(ws *space) int {
 	return h.cfg.TextWidth
 }
 
-// autoCompactDue says whether a thread's next turn is to be a /compact
+// autoCompactDue says whether a session's next turn is to be a /compact
 // first, and how full its context is. kick asks it, so it runs only
 // between turns, with no card or question waiting.
 func (h *Server) autoCompactDue(ws *space, th *session) (int, bool) {
@@ -1054,7 +1054,7 @@ func (h *Server) autoCompactDue(ws *space, th *session) (int, bool) {
 	return pct, pct >= limit
 }
 
-// compactReopened readies a thread the coordinator reopened, before its
+// compactReopened readies a session the coordinator reopened, before its
 // message is queued. Every turn sends the whole context again, so a session
 // past CompactWarn is costly to go on with: it compacts first, or the
 // message waits for the person to choose.
@@ -1216,7 +1216,7 @@ func (h *Server) MergeArtifact(workspaceName, name, text, baseText string, base 
 	return m, nil
 }
 
-// editNotes tells a thread what the person changed in the artifacts it
+// editNotes tells a session what the person changed in the artifacts it
 // wrote, one note each, and forgets the edits. Callers hold h.mu.
 func (h *Server) editNotes(ws *space, t *workspace.Session) []string {
 	var notes []string
@@ -1231,7 +1231,7 @@ func (h *Server) editNotes(ws *space, t *workspace.Session) []string {
 	return notes
 }
 
-// editNote is the diff from what a thread saw to the artifact now.
+// editNote is the diff from what a session saw to the artifact now.
 func editNote(name string, seen workspace.Edit, now string, version int) string {
 	if seen.Version == 0 {
 		if len(now) > diffLimit {
@@ -1308,7 +1308,7 @@ func title(text, fallback string) string {
 	return fallback
 }
 
-// MaxWake is the furthest ahead a thread can ask to be woken.
+// MaxWake is the furthest ahead a session can ask to be woken.
 const MaxWake = 24 * time.Hour
 
 // wakeFrom is the sender of a wake-up message.
@@ -1322,7 +1322,7 @@ var wakeCheck = time.Minute
 // wallClock is the time a wake-up is due by; tests move it.
 var wallClock = time.Now
 
-// WakeMe wakes a thread after d with a message that holds note, so it comes
+// WakeMe wakes a session after d with a message that holds note, so it comes
 // back to work that outlives its turn: nothing else wakes it. A new call
 // replaces the old one; 0 cancels it.
 func (h *Server) WakeMe(workspaceName, name string, d time.Duration, note string) error {
@@ -1345,7 +1345,7 @@ func (h *Server) WakeMe(workspaceName, name string, d time.Duration, note string
 	return nil
 }
 
-// armWake sets the timer of a thread's wake-up, or stops it when there is
+// armWake sets the timer of a session's wake-up, or stops it when there is
 // none. A wake-up whose time passed while the server was down fires at once.
 func (h *Server) armWake(ws *space, th *session) {
 	if th.wake != nil {
@@ -1388,7 +1388,7 @@ func (h *Server) Recap(workspaceName, name, text string) error {
 	return nil
 }
 
-// Identify maps an MCP token to the thread it belongs to.
+// Identify maps an MCP token to the session it belongs to.
 func (h *Server) Identify(token string) (Identity, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -1401,7 +1401,7 @@ func (h *Server) Identify(token string) (Identity, bool) {
 	return Identity{Workspace: id.workspace, Session: id.session, Role: th.t.Role}, true
 }
 
-// Whoami describes a thread to itself.
+// Whoami describes a session to itself.
 func (h *Server) Whoami(workspaceName, name string) (model.SessionView, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -1493,7 +1493,7 @@ func (h *Server) Answer(workspaceName, name, id string, d model.Decision, msg st
 	return nil
 }
 
-// dropPerm takes a permission off the thread, answered or not: text says
+// dropPerm takes a permission off the session, answered or not: text says
 // how it ended.
 func (h *Server) dropPerm(ws *space, th *session, id, text string) {
 	if !slices.ContainsFunc(th.perms, func(p *pending) bool { return p.ID == id }) {
@@ -1515,7 +1515,7 @@ func (h *Server) denyAll(ws *space, th *session, why string) {
 
 // --- turns ---
 
-// kick starts a turn if the thread has work and nothing stops it.
+// kick starts a turn if the session has work and nothing stops it.
 func (h *Server) kick(ws *space, th *session) {
 	t := th.t
 	if t.Location.Host != "" {
@@ -1743,7 +1743,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 }
 
 // follow waits on the background work a turn left. When the work ends, the
-// agent starts a turn by itself, and that is a turn of the thread as one the
+// agent starts a turn by itself, and that is a turn of the session as one the
 // server starts: it shows and ends the same way. A queued message stops
 // the wait in kick. Callers hold h.mu and send the change.
 func (h *Server) follow(ws *space, th *session) {
@@ -1934,7 +1934,7 @@ func changeTodo(todos []model.Todo, e agent.Event, newTurn bool) []model.Todo {
 	return todos
 }
 
-// readBranch reads a thread's git branch in the background, as callers hold
+// readBranch reads a session's git branch in the background, as callers hold
 // h.mu.
 func (h *Server) readBranch(ws *space, th *session) {
 	if h.cfg.Branch == nil {
@@ -1959,8 +1959,8 @@ func (h *Server) readBranch(ws *space, th *session) {
 	}()
 }
 
-// agentOf names the agent of the thread's role: the workspace's choice, then
-// the config's. Threads that have none of their own run the coordinator's.
+// agentOf names the agent of the session's role: the workspace's choice, then
+// the config's. Sessions that have none of their own run the coordinator's.
 // A name that is no longer in the config does not count.
 func (h *Server) agentOf(ws *space, t *workspace.Session) string {
 	names := []string{ws.p.Coordinator, h.cfg.Coordinator}
@@ -1975,7 +1975,7 @@ func (h *Server) agentOf(ws *space, t *workspace.Session) string {
 	return ""
 }
 
-// Choices are what /model and /effort of a thread take. The agent may ask
+// Choices are what /model and /effort of a session take. The agent may ask
 // its CLI for the models, so this runs outside the lock.
 func (h *Server) Choices(workspaceName, sessionName string) (model.Choices, error) {
 	h.mu.Lock()
@@ -2046,7 +2046,7 @@ func (h *Server) systemPrompt(ws *space, th *session) string {
 
 // compose turns a batch of queued messages into one prompt. Messages from
 // anyone but the user are labelled, so the agent knows who to answer. An
-// `@name` of a thread gets a note that says how to read it, not the thread's
+// `@name` of a session gets a note that says how to read it, not the session's
 // history: the agent decides how much of it it needs.
 func compose(batch []workspace.Message, sessions map[string]*session, coordinator bool) string {
 	parts := make([]string, 0, len(batch))
@@ -2061,7 +2061,7 @@ func compose(batch []workspace.Message, sessions map[string]*session, coordinato
 		}
 		for _, w := range strings.Fields(m.Text) {
 			// `@api,` at the end of a clause still names api; `@api.go` is a
-			// file, because the whole word must be a thread name.
+			// file, because the whole word must be a session name.
 			n, ok := strings.CutPrefix(strings.TrimRight(w, ".,;:!?)"), "@")
 			if _, session := sessions[n]; ok && session && !slices.Contains(named, n) {
 				named = append(named, n)
@@ -2109,7 +2109,7 @@ func (h *Server) images(ws *space, th *session, batch []workspace.Message) []age
 	return out
 }
 
-// board is every open thread, for the start of a coordinator turn, so the
+// board is every open session, for the start of a coordinator turn, so the
 // coordinator manages without asking for the status. Each piece of news
 // shows on one board: the board moves the coordinator's place in the news
 // log past it. Callers hold h.mu.
@@ -2131,7 +2131,7 @@ func (h *Server) board(ws *space) string {
 	return prompts.Board(lines)
 }
 
-// boardThread is a thread as the board shows it, without its news, which
+// boardSession is a session as the board shows it, without its news, which
 // each reader takes from the news log.
 func boardSession(th *session) prompts.BoardSession {
 	t := th.t
@@ -2147,7 +2147,7 @@ func boardSession(th *session) prompts.BoardSession {
 	return b
 }
 
-// boardWait is what a thread waits for, in the order derive ranks it.
+// boardWait is what a session waits for, in the order derive ranks it.
 func boardWait(th *session) prompts.Wait {
 	switch {
 	case len(th.perms) > 0:
@@ -2177,14 +2177,14 @@ func (th *session) derive() model.State {
 	case failed(th):
 		return model.StateFailed
 	// When the work ends, the agent starts a turn to read it: until then
-	// the thread is not done.
+	// the session is not done.
 	case th.following:
 		return model.StateBackground
 	}
 	return model.StateIdle
 }
 
-// changed saves a thread and tells subscribers. Callers hold h.mu.
+// changed saves a session and tells subscribers. Callers hold h.mu.
 func (h *Server) changed(ws *space, th *session) {
 	if th.deleted {
 		return
@@ -2384,7 +2384,7 @@ func lastLine(texts ...string) string {
 }
 
 // replyLimit is how much of a reply the server keeps for the board and the
-// threads pane: its start says what the turn came to.
+// sessions pane: its start says what the turn came to.
 const replyLimit = 300
 
 // oneLine puts s on one line and cuts it to n runes.

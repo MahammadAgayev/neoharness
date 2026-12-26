@@ -1,5 +1,5 @@
 // Package model holds the plain types shared by the server, its HTTP API, and
-// the TUI: what a workspace, a thread, and a transcript event look like on the
+// the TUI: what a workspace, a session, and a transcript event look like on the
 // wire.
 //
 // It is a leaf with no behaviour beyond parsing and formatting. The TUI depends
@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// State is where a thread is, as the user sees it.
+// State is where a session is, as the user sees it.
 type State string
 
 const (
@@ -21,16 +21,16 @@ const (
 	StateRunning  State = "running"
 	StateWaiting  State = "waiting"
 	StateResolved State = "resolved"
-	// StateFailed is a thread whose last turn failed, until the person
-	// dismisses it or the thread runs again.
+	// StateFailed is a session whose last turn failed, until the person
+	// dismisses it or the session runs again.
 	StateFailed State = "failed"
-	// StateBackground is a thread whose turn ended while its agent still
+	// StateBackground is a session whose turn ended while its agent still
 	// runs work in the background, such as a shell or a subagent.
 	StateBackground State = "background"
 )
 
-// Role separates the one coordinator per workspace from its threads. The
-// coordinator gets the tools that open and resolve threads; nothing else does.
+// Role separates the one coordinator per workspace from its sessions. The
+// coordinator gets the tools that open and resolve sessions; nothing else does.
 type Role string
 
 const (
@@ -46,7 +46,7 @@ const User = "user"
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
-// ValidName checks a workspace or thread name. Names are file names, MCP
+// ValidName checks a workspace or session name. Names are file names, MCP
 // addresses, and buffer names at once, so they are kept to a slug.
 func ValidName(name string) error {
 	if !nameRE.MatchString(name) {
@@ -55,10 +55,10 @@ func ValidName(name string) error {
 	return nil
 }
 
-// Location is where a thread runs.
+// Location is where a session runs.
 type Location struct {
-	// Host is the ssh host an older neoharness ran the thread on. Such a
-	// thread keeps its transcript and runs no more.
+	// Host is the ssh host an older neoharness ran the session on. Such a
+	// session keeps its transcript and runs no more.
 	Host string `json:"host,omitempty"`
 	Dir  string `json:"dir"`
 }
@@ -74,7 +74,7 @@ func (l Location) String() string {
 type EventKind string
 
 const (
-	// EventMessage is input to a thread: from the user, the coordinator, or a
+	// EventMessage is input to a session: from the user, the coordinator, or a
 	// peer. From says who.
 	EventMessage EventKind = "message"
 	// EventText is prose the agent wrote.
@@ -94,7 +94,7 @@ const (
 	EventAsk EventKind = "ask"
 	// EventProgress is a progress report.
 	EventProgress EventKind = "progress"
-	// EventNote is something the server did to the thread: opened, resolved.
+	// EventNote is something the server did to the session: opened, resolved.
 	EventNote EventKind = "note"
 	// EventClear starts the conversation again: what came before it is no
 	// longer on screen or in Claude's context.
@@ -103,7 +103,7 @@ const (
 	// It comes twice with the same ID, when it starts and when it ends; the
 	// second has the output in Text and the exit code.
 	EventShell EventKind = "shell"
-	// EventArtifact is a document the thread wrote: Detail is its name, Text
+	// EventArtifact is a document the session wrote: Detail is its name, Text
 	// its title.
 	EventArtifact EventKind = "artifact"
 	// EventNotice is what a coordinator told the person with notify, in an old transcript;
@@ -116,7 +116,7 @@ const (
 	// Removed count the lines it changed, Rows the lines of its output. The
 	// result itself is read apart, so the transcript stays small.
 	EventToolDone EventKind = "tool done"
-	// EventSubagent is how a subagent the thread started stands now, by the
+	// EventSubagent is how a subagent the session started stands now, by the
 	// ID of the tool call that started it. The latest one replaces the ones
 	// before it.
 	EventSubagent EventKind = "subagent"
@@ -158,7 +158,7 @@ type Event struct {
 	Detail string    `json:"detail,omitempty"`
 	ID     string    `json:"id,omitempty"`
 	// Parent is the tool call that started the subagent this event is of;
-	// empty for the thread's own events.
+	// empty for the session's own events.
 	Parent string `json:"parent,omitempty"`
 	Tools  int    `json:"tools,omitempty"`
 	Tokens int    `json:"tokens,omitempty"`
@@ -206,7 +206,7 @@ type WaitKind string
 const (
 	// WaitPermission is answered with allow or deny.
 	WaitPermission WaitKind = "permission"
-	// WaitFailed is a turn that failed; it goes when the thread runs again
+	// WaitFailed is a turn that failed; it goes when the session runs again
 	// or the person dismisses it.
 	WaitFailed WaitKind = "failed"
 )
@@ -301,7 +301,7 @@ type Permission struct {
 	Detail string `json:"detail"`
 	// Scope is what "allow always" covers; empty when it is not offered.
 	Scope string `json:"scope,omitempty"`
-	// From is the subagent that asks; empty when the thread itself does.
+	// From is the subagent that asks; empty when the session itself does.
 	From string `json:"from,omitempty"`
 }
 
@@ -309,7 +309,7 @@ type Permission struct {
 // when they come back. A shorter break leaves the work fresh in mind.
 const RecapAway = 2 * time.Minute
 
-// ThreadView is a thread as the API shows it.
+// SessionView is a session as the API shows it.
 type SessionView struct {
 	Workspace string   `json:"workspace"`
 	Name      string   `json:"name"`
@@ -321,7 +321,7 @@ type SessionView struct {
 	Background int `json:"background,omitempty"`
 	// Subagents is how many subagents run now, in the background or not.
 	Subagents int `json:"subagents,omitempty"`
-	// WakeAt is when the thread asked to be woken; zero is never.
+	// WakeAt is when the session asked to be woken; zero is never.
 	WakeAt     time.Time   `json:"wakeAt,omitzero"`
 	Waiting    string      `json:"waiting,omitempty"`
 	Permission *Permission `json:"permission,omitempty"`
@@ -338,7 +338,7 @@ type SessionView struct {
 	// order it made the items.
 	Todos []Todo `json:"todos,omitempty"`
 	// Model, Context and ContextWindow are as of the last turn. Branch is
-	// the git branch of the thread's folder, empty outside a repository.
+	// the git branch of the session's folder, empty outside a repository.
 	Model         string    `json:"model,omitempty"`
 	Context       int       `json:"context,omitempty"`
 	ContextWindow int       `json:"contextWindow,omitempty"`
@@ -364,8 +364,8 @@ const (
 	TodoDone    TodoState = "done"
 )
 
-// Completions is what the prompt of a thread can complete: `/` commands,
-// and after `@` the threads of its workspace and the files in its folder.
+// Completions is what the prompt of a session can complete: `/` commands,
+// and after `@` the sessions of its workspace and the files in its folder.
 type Completions struct {
 	Commands []string `json:"commands"`
 	Files    []string `json:"files"`
@@ -387,7 +387,7 @@ type TurnCost struct {
 	Tools     int       `json:"tools,omitempty"`
 }
 
-// CostReport is what a workspace, or every workspace, cost. Total and Threads
+// CostReport is what a workspace, or every workspace, cost. Total and Sessions
 // count every turn ever; Days, Models and Top only the turns in the cost
 // logs, which began later: Since is the first of them.
 type CostReport struct {
@@ -404,7 +404,7 @@ type CostReport struct {
 	Top []TurnCost `json:"top"`
 }
 
-// CostPart is the cost of one thread, workspace, model or day.
+// CostPart is the cost of one session, workspace, model or day.
 type CostPart struct {
 	Workspace string  `json:"workspace,omitempty"`
 	Name      string  `json:"name"`
@@ -412,7 +412,7 @@ type CostPart struct {
 	Turns     int     `json:"turns,omitempty"`
 }
 
-// Choices are what /model and /effort of a thread take, and what it has now.
+// Choices are what /model and /effort of a session take, and what it has now.
 // Empty Model or Effort is the agent's default.
 type Choices struct {
 	Model   string        `json:"model"`
@@ -430,27 +430,27 @@ type ModelChoice struct {
 	Efforts     []string `json:"efforts,omitempty"`
 }
 
-// WorkspaceView is a workspace with a summary of its threads.
+// WorkspaceView is a workspace with a summary of its sessions.
 type WorkspaceView struct {
 	Name      string        `json:"name"`
 	Pin       string        `json:"pin,omitempty"`
 	CreatedAt time.Time     `json:"createdAt"`
 	Counts    map[State]int `json:"counts"`
-	// Coordinator is the coordinator's state; Counts are the threads'.
+	// Coordinator is the coordinator's state; Counts are the sessions'.
 	Coordinator State `json:"coordinator,omitempty"`
 	// Live counts the turns a server restart would cut, also one that waits
 	// for a permission.
 	Live int `json:"live,omitempty"`
-	// LastUsed is when a thread of the workspace last changed.
+	// LastUsed is when a session of the workspace last changed.
 	LastUsed time.Time `json:"lastUsed,omitzero"`
 	// Activity is turns per hour over the last 24 hours, oldest first.
 	Activity []int `json:"activity"`
-	// CoordinatorAgent and ThreadsAgent are the agents the roles run here,
+	// CoordinatorAgent and SessionsAgent are the agents the roles run here,
 	// and AgentNames every agent of the config, for :setlocal.
 	CoordinatorAgent string   `json:"coordinatorAgent,omitempty"`
 	SessionsAgent    string   `json:"threadsAgent,omitempty"`
 	AgentNames       []string `json:"agentNames,omitempty"`
-	// ReopenCompact is what a resolved thread with a full context does when
+	// ReopenCompact is what a resolved session with a full context does when
 	// the coordinator reopens it: compact, ask or off.
 	ReopenCompact string `json:"reopenCompact,omitempty"`
 	// AutoCompact is the context percent at which a session compacts
@@ -468,7 +468,7 @@ const (
 	UpdateEvent     UpdateKind = "event"
 	UpdateSession   UpdateKind = "thread"
 	UpdateWorkspace UpdateKind = "workspace"
-	// UpdateDeleted says Thread no longer exists, or with no Thread, that
+	// UpdateDeleted says Session no longer exists, or with no Session, that
 	// the whole workspace is gone.
 	UpdateDeleted UpdateKind = "deleted"
 	// UpdateArtifact says an artifact was written.
@@ -478,7 +478,7 @@ const (
 	UpdateStopped UpdateKind = "stopped"
 	// UpdateWaits is the whole waits list, after it changed.
 	UpdateWaits UpdateKind = "waits"
-	// UpdateDelta is the reply a thread writes now: Text is the text so far.
+	// UpdateDelta is the reply a session writes now: Text is the text so far.
 	// It is never in the transcript; the text event that follows replaces
 	// it, and an empty Text drops it.
 	UpdateDelta UpdateKind = "delta"

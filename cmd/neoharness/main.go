@@ -1,9 +1,9 @@
 // Command neoharness works with many Claude Code sessions at once, in the
-// terminal: a coordinator per workspace and the threads it opens.
+// terminal: a coordinator per workspace and the sessions it opens.
 //
 // The server that runs the sessions is a background process, as the tmux
 // server is: the first neoharness starts it, every other one shares it, and
-// it runs on after they close, until `neoharness server stop`. Each thread
+// it runs on after they close, until `neoharness server stop`. Each session
 // keeps its Claude session id on disk, so the first turn after a new server
 // continues the conversation with --resume.
 package main

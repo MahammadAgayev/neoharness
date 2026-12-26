@@ -273,8 +273,8 @@ func TestAQueuedMessageJoinsTheTranscriptWhenItsTurnStarts(t *testing.T) {
 }
 
 // TestCoordinatorTurnsStartWithTheBoard: the coordinator sees every open
-// thread at the start of each turn, so it manages without asking for the
-// status. A thread that ended a turn since its last turn adds the start of
+// session at the start of each turn, so it manages without asking for the
+// status. A session that ended a turn since its last turn adds the start of
 // its reply.
 func TestCoordinatorTurnsStartWithTheBoard(t *testing.T) {
 	f := &fake{}
@@ -309,7 +309,7 @@ func TestCoordinatorTurnsStartWithTheBoard(t *testing.T) {
 }
 
 // TestOnlyTheCoordinatorIsHarnessOnly: the coordinator manages, so it gets
-// only the harness tools; threads keep the agent's own.
+// only the harness tools; sessions keep the agent's own.
 func TestOnlyTheCoordinatorIsHarnessOnly(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
@@ -493,7 +493,7 @@ func TestResolveRefusesMessagesAndReopenKeepsSession(t *testing.T) {
 	_ = h.OpenSession("demo", model.Coordinator, "docs", "write docs")
 	stateIs(t, h, "demo", "docs", model.StateRunning)
 
-	// Resolving a running thread cancels its turn.
+	// Resolving a running session cancels its turn.
 	if err := h.Resolve("demo", model.Coordinator, "docs"); err != nil {
 		t.Fatal(err)
 	}
@@ -696,7 +696,7 @@ func TestComposeNotesSessionMentions(t *testing.T) {
 	if strings.Contains(got, "nope is the session") {
 		t.Fatal("an unknown name got a note")
 	}
-	// The coordinator has no read_session: it asks the thread.
+	// The coordinator has no read_session: it asks the session.
 	if got := compose([]workspace.Message{{From: model.User, Text: "what did @api find?"}}, sessions, true); strings.Contains(got, "read_session") || !strings.Contains(got, "send_message") {
 		t.Fatalf("coordinator prompt = %q", got)
 	}
@@ -1462,7 +1462,7 @@ func TestConfigModelUnlessTheSessionChoseOne(t *testing.T) {
 	}
 }
 
-// TestThreadsRunTheCoordinatorsAgentUnlessSet: an agent for the threads is
+// TestSessionsRunTheCoordinatorsAgentUnlessSet: an agent for the sessions is
 // optional, in the config and in a workspace.
 func TestSessionsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
@@ -1495,7 +1495,7 @@ func TestSessionsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
 		t.Fatalf("session ran %q, want the coordinator's agent", got)
 	}
 
-	// The workspace's coordinator agent reaches its threads too.
+	// The workspace's coordinator agent reaches its sessions too.
 	if err := h.SetLocal("demo", "coordinator", "small"); err != nil {
 		t.Fatal(err)
 	}
@@ -1899,9 +1899,9 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 	}
 }
 
-// TestYourMessageReopensAResolvedThread: writing to a resolved thread means
+// TestYourMessageReopensAResolvedSession: writing to a resolved session means
 // you want it back; the coordinator's message brings it back too, a
-// thread's does not.
+// session's does not.
 func TestYourMessageReopensAResolvedSession(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
@@ -1936,7 +1936,7 @@ func TestYourMessageReopensAResolvedSession(t *testing.T) {
 	}
 }
 
-// fullThread opens docs in demo, fills its context to 90% and resolves it.
+// fullSession opens docs in demo, fills its context to 90% and resolves it.
 // The fake answers a summary request with a summary.
 func fullSession(t *testing.T, mode string) (*Server, *fake) {
 	t.Helper()
@@ -2139,9 +2139,9 @@ func TestAlwaysWithNoScopeStoresNoRule(t *testing.T) {
 	<-results
 }
 
-// TestAFailedTurnShowsOnTheBoardUntilTheThreadRunsAgain: the coordinator
-// cannot read transcripts, so the board says why a thread's last turn failed
-// for as long as the thread needs someone.
+// TestAFailedTurnShowsOnTheBoardUntilTheSessionRunsAgain: the coordinator
+// cannot read transcripts, so the board says why a session's last turn failed
+// for as long as the session needs someone.
 func TestAFailedTurnShowsOnTheBoardUntilTheSessionRunsAgain(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
@@ -2175,8 +2175,8 @@ func TestAFailedTurnShowsOnTheBoardUntilTheSessionRunsAgain(t *testing.T) {
 	}
 }
 
-// TestTheThreadsPaneShowsTheStartOfTheLastReply: with no progress lines, a
-// thread's row says what its last turn came to.
+// TestTheSessionsPaneShowsTheStartOfTheLastReply: with no progress lines, a
+// session's row says what its last turn came to.
 func TestTheSessionsPaneShowsTheStartOfTheLastReply(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
@@ -2213,8 +2213,8 @@ func hubMessage(h *Server, from, text string) {
 	h.enqueue(ws, ws.sessions[model.Coordinator], from, text)
 }
 
-// TestThreadsDoNotMessageTheCoordinator: the coordinator's chat is the
-// person's and the coordinator's; its board shows how threads stand.
+// TestSessionsDoNotMessageTheCoordinator: the coordinator's chat is the
+// person's and the coordinator's; its board shows how sessions stand.
 func TestSessionsDoNotMessageTheCoordinator(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
@@ -2386,7 +2386,7 @@ func TestTextwidthComesFromTheConfigAndSetlocal(t *testing.T) {
 	}
 }
 
-// TestARecapStaysWithTheThread: a session's recap shows in its view and
+// TestARecapStaysWithTheSession: a session's recap shows in its view and
 // a restart keeps it, so the person reads it when they come back.
 func TestARecapStaysWithTheSession(t *testing.T) {
 	f := &fake{}
@@ -2506,7 +2506,7 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 	}
 }
 
-// newsScript is a thread that does what its message asks: talk, recap,
+// newsScript is a session that does what its message asks: talk, recap,
 // finish a todo item, write an artifact, fail, or run tools without a recap.
 func newsScript(h **Server) func(ctx context.Context, req agent.Request) agent.Result {
 	return func(ctx context.Context, req agent.Request) agent.Result {
@@ -2681,7 +2681,7 @@ func TestAMessageDuringBackgroundWorkRunsAtOnce(t *testing.T) {
 }
 
 // TestTheEndOfBackgroundWorkIsNotIdle: between the end of the work and the
-// turn the agent starts to read it, the thread is not done.
+// turn the agent starts to read it, the session is not done.
 func TestTheEndOfBackgroundWorkIsNotIdle(t *testing.T) {
 	ended, turn := make(chan struct{}), make(chan struct{})
 	f := &fake{}

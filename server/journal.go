@@ -43,7 +43,7 @@ func (h *Server) note(ws *space, th *session, e model.JournalEntry) {
 }
 
 // loadJournal reads a workspace's journal, moves into it what came before
-// it, and makes it agree with what the threads kept. Callers hold h.mu.
+// it, and makes it agree with what the sessions kept. Callers hold h.mu.
 func (h *Server) loadJournal(ws *space) {
 	ws.journal, _ = workspace.Journal(ws.p.Name)
 	h.journalSeq = max(h.journalSeq, ws.p.BoardSeq)
@@ -127,8 +127,8 @@ func (h *Server) fold(ws *space) {
 	}
 }
 
-// reconcile makes a thread's journal agree with the world at start, and
-// moves into it what the thread kept in its own file before the journal.
+// reconcile makes a session's journal agree with the world at start, and
+// moves into it what the session kept in its own file before the journal.
 // A permission never outlives the server, as its turn died with it. Callers
 // hold h.mu.
 func (h *Server) reconcile(ws *space, th *session) {
@@ -150,7 +150,7 @@ func (h *Server) reconcile(ws *space, th *session) {
 }
 
 // migrate moves what came before the journal into it, once: the news log,
-// and the news each thread kept in its thread.json. A failure in that news
+// and the news each session kept in its thread.json. A failure in that news
 // may be over; reconcile moves in the one that still stands. Callers hold
 // h.mu.
 func (h *Server) migrate(ws *space) {
@@ -187,7 +187,7 @@ func (h *Server) migrate(ws *space) {
 // newsOf folds the entries of a session the coordinator's board has not
 // shown into what it shows: a recap, todo items done, artifacts named
 // once, and the reply of a turn that ran tools and brought no recap, the
-// newest. A failure shows as the thread's state, not here.
+// newest. A failure shows as the session's state, not here.
 func newsOf(ws *space, session string) (out prompts.News) {
 	recapped := false
 	for _, e := range ws.journal {

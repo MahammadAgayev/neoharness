@@ -1,5 +1,5 @@
 // Package prompts holds the system prompts of server sessions: the coordinator
-// of a workspace and its threads.
+// of a workspace and its sessions.
 package prompts
 
 import (
@@ -26,16 +26,16 @@ type SessionInput struct {
 	Workspace string
 	Name      string
 	Location  string
-	// Coordinator says the project has one, for a thread's prompt.
+	// Coordinator says the project has one, for a session's prompt.
 	Coordinator bool
-	// Todos asks a thread to keep a task list the person can follow.
+	// Todos asks a session to keep a task list the person can follow.
 	Todos bool
 }
 
 // Coordinator is the system prompt for a project's coordinator.
 func Coordinator(in SessionInput) string { return fill(coordinatorMD, in) }
 
-// Session is the system prompt for a thread.
+// Session is the system prompt for a session.
 func Session(in SessionInput) string {
 	todos, from, task, board := "", "the person or from other sessions", "", "`workspace_status()`\n  shows your state."
 	if in.Todos {
@@ -49,7 +49,7 @@ func Session(in SessionInput) string {
 	return fill(strings.NewReplacer("{{todos}}", todos, "{{from}}", from, "{{task}}", task, "{{board}}", board).Replace(sessionMD), in)
 }
 
-// Wake is the message a thread gets when the wake-up it asked for comes.
+// Wake is the message a session gets when the wake-up it asked for comes.
 func Wake(note string) string {
 	if note = strings.TrimSpace(note); note == "" {
 		return "You asked to be woken now."
@@ -117,14 +117,14 @@ func ArtifactStarted(name, text string) string {
 // replyLimit keeps the board short: it starts every coordinator turn.
 const replyLimit = 200
 
-// Wait is what a waiting thread waits for. Permission is the tool and what
+// Wait is what a waiting session waits for. Permission is the tool and what
 // it would do.
 type Wait struct {
 	Permission string
 	Paused     bool
 }
 
-// News is what changed in a thread since the coordinator's last board: a
+// News is what changed in a session since the coordinator's last board: a
 // new recap, todo items done, artifacts written, and, for a turn that ran
 // tools and wrote no recap, the start of its reply.
 type News struct {
@@ -134,7 +134,7 @@ type News struct {
 	Reply     string
 }
 
-// BoardThread is one thread on the board. Done and Total count its todo
+// BoardSession is one session on the board. Done and Total count its todo
 // items, and Now is the one it works on.
 type BoardSession struct {
 	Name, State string
@@ -149,10 +149,10 @@ type BoardSession struct {
 // boardDone is how many done items the board names; it counts the rest.
 const boardDone = 10
 
-// BoardLine is one thread on the board: its state, what it waits for, why
+// BoardLine is one session on the board: its state, what it waits for, why
 // its last turn failed, its recap and tasks, and then what is new since the
-// coordinator's last board. A failure shows until the thread runs again,
-// as the thread needs someone until then.
+// coordinator's last board. A failure shows until the session runs again,
+// as the session needs someone until then.
 func BoardLine(t BoardSession) string {
 	s := "- " + t.Name + ": " + t.State + "."
 	part := func(label, text string) {
@@ -207,7 +207,7 @@ func sentence(s string) string {
 	return strings.TrimRight(s, ".") + "."
 }
 
-// Board starts a coordinator turn with every open thread.
+// Board starts a coordinator turn with every open session.
 func Board(lines []string) string {
 	return "Sessions:\n" + strings.Join(lines, "\n")
 }

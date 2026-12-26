@@ -448,7 +448,7 @@ func TestExitFailsTheTurn(t *testing.T) {
 	}
 }
 
-// The thread's prompt goes in as instructions, which opencode adds to its
+// The session's prompt goes in as instructions, which opencode adds to its
 // own. Shell commands and edits ask.
 func TestConfig(t *testing.T) {
 	p := NewProvider()

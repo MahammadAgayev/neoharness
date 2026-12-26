@@ -14,7 +14,7 @@ import (
 func HarnessTool(name string) bool { return strings.HasPrefix(name, harnessTools) }
 
 // Ask turns Claude's permission prompt for a tool call into the server's terms.
-// dir is the thread's folder: an "always" for a file edit covers only that
+// dir is the session's folder: an "always" for a file edit covers only that
 // folder.
 func Ask(tool string, input json.RawMessage, dir string) agent.Permission {
 	return agent.Permission{Tool: tool, Detail: inputDetail(input), Scope: scope(tool, input, dir)}

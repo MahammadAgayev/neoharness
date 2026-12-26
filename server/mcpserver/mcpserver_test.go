@@ -232,8 +232,8 @@ func TestPermissionReplyDeny(t *testing.T) {
 	}
 }
 
-// TestOnlyThreadsReadThreads: the coordinator decides from the board, and
-// asks a thread when that is not enough, so it cannot retell a transcript.
+// TestOnlySessionsReadSessions: the coordinator decides from the board, and
+// asks a session when that is not enough, so it cannot retell a transcript.
 func TestOnlySessionsReadSessions(t *testing.T) {
 	h, srv := setup(t)
 	if slices.Contains(toolNames(t, connect(t, srv, token(t, model.Coordinator))), "read_session") {
@@ -360,7 +360,7 @@ func TestTheCoordinatorPromptNamesItsTools(t *testing.T) {
 	}
 }
 
-// TestEverySessionRecaps: the coordinator and a thread both write the recap
+// TestEverySessionRecaps: the coordinator and a session both write the recap
 // the person reads above their prompt.
 func TestEverySessionRecaps(t *testing.T) {
 	h, srv := setup(t)

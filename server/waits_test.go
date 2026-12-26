@@ -86,7 +86,7 @@ func TestTheWaitsListHoldsWhatNeedsYouAcrossWorkspaces(t *testing.T) {
 }
 
 // TestFailuresWaitAcrossARestart: a restart loses no failure. It leaves when
-// the thread runs again or the person dismisses it.
+// the session runs again or the person dismisses it.
 func TestFailuresWaitAcrossARestart(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
@@ -126,16 +126,16 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 		t.Fatal("dismissed a wait that does not exist")
 	}
 
-	// A failure also leaves when the thread runs again and ends well.
+	// A failure also leaves when the session runs again and ends well.
 	_ = h2.Send("demo", model.User, "flaky", "crash again")
 	eventually(t, "the second failure", func() bool { return len(h2.Waits()) == 1 })
 	_ = h2.Send("demo", model.User, "flaky", "now work")
 	eventually(t, "the failure to clear", func() bool { return len(h2.Waits()) == 0 })
 }
 
-// TestAFailedTurnLeavesTheThreadFailed: a thread whose last turn failed
+// TestAFailedTurnLeavesTheSessionFailed: a session whose last turn failed
 // shows so, the coordinator too, until the person dismisses it or the
-// thread runs again.
+// session runs again.
 func TestAFailedTurnLeavesTheSessionFailed(t *testing.T) {
 	f := &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
 		if strings.Contains(req.Prompt, "crash") {

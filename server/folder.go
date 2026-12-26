@@ -12,7 +12,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
-// firstThread is the session a new project starts with.
+// firstSession is the session a new project starts with.
 const firstSession = "main"
 
 // OpenFolder is the project of a folder: the workspace pinned to it, the one
@@ -88,7 +88,7 @@ func (h *Server) freeName(base string) string {
 }
 
 // lastMoved is when a session of the workspace last changed its state.
-// UpdatedAt does not say it: a server start saves every thread.
+// UpdatedAt does not say it: a server start saves every session.
 func lastMoved(ws *space) time.Time {
 	var at time.Time
 	for _, th := range ws.sessions {

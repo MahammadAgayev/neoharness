@@ -292,7 +292,7 @@ func TestArgsAppendsRatherThanReplacesTheSystemPrompt(t *testing.T) {
 
 // --- sessions ---
 
-// TestHubTurnsKeepPermissionChecks: a server thread has a person watching, so
+// TestHubTurnsKeepPermissionChecks: a server session has a person watching, so
 // it must never skip permission checks. Prompts go to the MCP tool instead.
 func TestHubTurnsKeepPermissionChecks(t *testing.T) {
 	got := strings.Join(New().args(agent.Request{

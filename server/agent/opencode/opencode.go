@@ -2,7 +2,7 @@
 // `opencode acp`: the Agent Client Protocol, JSON-RPC over stdio.
 //
 // opencode keeps its own sessions and names them ses_…; the first turn of
-// a conversation returns that id, and later turns resume it. The thread's
+// a conversation returns that id, and later turns resume it. The session's
 // system prompt and permissions go in as an inline agent named neoharness,
 // in OPENCODE_CONFIG_CONTENT, so the person's own config stays untouched.
 package opencode
@@ -84,7 +84,7 @@ func (a *Agent) Run(ctx context.Context, req agent.Request) (agent.Result, error
 	if req.HarnessOnly {
 		return agent.Result{ExitCode: 1, Stderr: "opencode cannot run a coordinator yet; choose another agent for coordinators"}, nil
 	}
-	// A thread that another kind of agent started has an id opencode never
+	// A session that another kind of agent started has an id opencode never
 	// made; it starts a new conversation.
 	if req.Resume && !strings.HasPrefix(req.Conversation, "ses_") {
 		return agent.Result{Lost: true}, nil
@@ -390,7 +390,7 @@ const shell = "shell"
 
 // ask turns opencode's permission question into the caller's terms. An
 // "always" covers a command and its subcommand, a file change in the
-// thread's folder, a fetch's domain, or else the whole tool. where is the
+// session's folder, a fetch's domain, or else the whole tool. where is the
 // files the call names, as opencode resolved them; the model's own path can
 // be relative to dir. readOnly says the call is a shell command that only
 // reads, judged on the command as it runs, not as it shows.
@@ -443,7 +443,7 @@ func ask(name, kind string, input json.RawMessage, where []string, dir string) (
 	return q, readOnly
 }
 
-// config is the inline opencode config of a thread: the neoharness agent,
+// config is the inline opencode config of a session: the neoharness agent,
 // its permissions, and the system prompt as instructions, which opencode
 // adds to its own prompt. Shell commands and edits ask; the rest goes ahead.
 func (a *Agent) config(req agent.Request) (string, error) {
