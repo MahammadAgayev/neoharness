@@ -133,9 +133,10 @@ require("neoharness").setup({ sessions = "oc" })
 - Shell commands and file edits ask you, on the same card as Claude's, and
   `:always` makes the same rules. A read-only command runs without a card:
   one plain `ls`, `cat`, `head`, `tail`, `wc`, `rg`, `grep`, `pwd`, `which`,
-  `file`, `stat`, `git status`, `git diff`, `git log`, `git show`,
-  `git branch` or `go vet`. A command joined with `;`, `|`, `&&` or `$(`
-  asks. When you deny a call, opencode ends its turn.
+  `stat`, `git status`, `git diff`, `git log`, `git show` or `go vet`. A
+  command joined with `;`, `|`, `&&`, `$(` or a newline asks, and so does
+  one with a flag that runs a program or writes a file, such as `rg --pre`
+  or `git diff --output`. When you deny a call, opencode ends its turn.
 - The sessions live in opencode's own store, as Claude's live in Claude's:
   `opencode -s ses_…` opens one.
 - opencode cannot run a coordinator yet. It calls MCP tools through its own

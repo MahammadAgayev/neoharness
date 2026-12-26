@@ -43,7 +43,8 @@ func FolderScope(p, dir string) string {
 }
 
 // ReadOnly reports whether a shell command only reads, so it can run without
-// asking: one simple command from a short list, with no destructive flag.
+// asking: one simple command from a short list, with no flag that runs a
+// program, writes a file or destroys.
 func ReadOnly(cmd string) bool {
 	f, ok := simple(cmd)
 	if !ok {
@@ -52,6 +53,11 @@ func ReadOnly(cmd string) bool {
 	for _, w := range f[1:] {
 		if destructive[w] {
 			return false
+		}
+		for _, p := range writesOrRuns {
+			if strings.HasPrefix(w, p) {
+				return false
+			}
 		}
 	}
 	if readOnly[f[0]] {
@@ -73,18 +79,25 @@ func simple(cmd string) (words []string, ok bool) {
 	return f, true
 }
 
-// readOnly are commands that only read, whatever their arguments. find is
-// not one: -exec and -delete change things.
+// readOnly are commands that only read, but for the flags in writesOrRuns.
+// find is not one: -exec and -delete change things; nor is file, whose -C
+// writes a file.
 var readOnly = map[string]bool{
 	"ls": true, "cat": true, "head": true, "tail": true, "wc": true, "rg": true,
-	"grep": true, "pwd": true, "which": true, "file": true, "stat": true,
+	"grep": true, "pwd": true, "which": true, "stat": true,
 }
 
-// readOnlySub are subcommands that only read.
+// readOnlySub are subcommands that only read. git branch is not one: given
+// a name, it makes a branch.
 var readOnlySub = map[string]bool{
 	"git status": true, "git diff": true, "git log": true, "git show": true,
-	"git branch": true, "go vet": true,
+	"go vet": true,
 }
+
+// writesOrRuns are flags that make a read-only command run a program or
+// write a file: rg --pre, git diff --output and --ext-diff, go vet
+// -vettool.
+var writesOrRuns = []string{"--pre", "--output", "--ext-diff", "-vettool", "--vettool"}
 
 // subcommands are tools whose second word says what they do: `git status`
 // and `git push` are different requests.

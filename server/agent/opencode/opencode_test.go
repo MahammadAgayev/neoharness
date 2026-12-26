@@ -93,6 +93,10 @@ func fakeACP(mode string) {
 				}
 			case "exit":
 				os.Exit(3)
+			case "trail":
+				replay(id, out, read)
+				_ = out.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
+					"update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "LATE"}}}})
 			default:
 				replay(id, out, read)
 			}
@@ -322,6 +326,51 @@ func TestNextTurnReusesTheProcess(t *testing.T) {
 	}
 }
 
+// What opencode writes after a turn ended is not the next turn's.
+func TestLinesBetweenTurnsAreDropped(t *testing.T) {
+	a, _ := fake(t, "trail")
+	allow := func(context.Context, agent.Permission) (bool, string) { return true, "" }
+	res, err := a.Run(context.Background(), agent.Request{Prompt: "one", Cwd: work(t), Permit: allow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	var got []agent.Event
+	if _, err := a.Run(context.Background(), agent.Request{Prompt: "two", Cwd: work(t), Conversation: res.Conversation, Resume: true, Permit: allow,
+		OnEvent: func(e agent.Event) { got = append(got, e) }}); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range got {
+		if strings.Contains(e.Text, "LATE") {
+			t.Fatalf("the next turn got %+v", e)
+		}
+	}
+}
+
+// A process that died between turns is replaced, and the conversation
+// resumes in the new one.
+func TestDeadProcessIsReplaced(t *testing.T) {
+	a, log := fake(t, "replay")
+	allow := func(context.Context, agent.Permission) (bool, string) { return true, "" }
+	res, err := a.Run(context.Background(), agent.Request{Prompt: "one", Cwd: work(t), Permit: allow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.p.pool.mu.Lock()
+	c := a.p.pool.conns[res.Conversation]
+	a.p.pool.mu.Unlock()
+	_ = c.cmd.Process.Kill()
+	time.Sleep(100 * time.Millisecond)
+	res, err = a.Run(context.Background(), agent.Request{Prompt: "two", Cwd: work(t), Conversation: res.Conversation, Resume: true, Permit: allow})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("result %+v, err %v", res, err)
+	}
+	msgs := sent(t, log)
+	if n, r := count(msgs, "initialize"), count(msgs, "session/resume"); n != 2 || r != 1 {
+		t.Errorf("%d processes and %d resumes, want 2 and 1", n, r)
+	}
+}
+
 // A new process resumes the conversation by its id.
 func TestResumeInANewProcess(t *testing.T) {
 	a, log := fake(t, "replay")
@@ -450,19 +499,28 @@ func TestNoCoordinator(t *testing.T) {
 func TestPermissionScopes(t *testing.T) {
 	for _, c := range []struct {
 		name, kind, input string
+		where             []string
 		want              agent.Permission
+		readOnly          bool
 	}{
-		{"shell", "execute", `{"command":"git push origin main"}`, agent.Permission{Tool: "shell", Detail: "git push origin main", Scope: "git push"}},
-		{"shell", "execute", `{"command":"rm -rf build"}`, agent.Permission{Tool: "shell", Detail: "rm -rf build"}},
-		{"edit", "edit", `{"path":"/src/app/x.go"}`, agent.Permission{Tool: "edit", Detail: "/src/app/x.go", Scope: "/src/app/"}},
-		{"write", "edit", `{"filePath":"/etc/hosts"}`, agent.Permission{Tool: "write", Detail: "/etc/hosts"}},
-		{"edit", "edit", `{"path":"x/y.go"}`, agent.Permission{Tool: "edit", Detail: "/src/app/x/y.go", Scope: "/src/app/"}},
-		{"edit", "edit", `{"path":"../other/y.go"}`, agent.Permission{Tool: "edit", Detail: "/src/other/y.go"}},
-		{"webfetch", "fetch", `{"url":"https://go.dev/doc"}`, agent.Permission{Tool: "webfetch", Detail: "https://go.dev/doc", Scope: "go.dev"}},
-		{"glob", "search", `{"pattern":"*.go"}`, agent.Permission{Tool: "glob", Detail: "*.go", Scope: "glob"}},
+		{"shell", "execute", `{"command":"git push origin main"}`, nil, agent.Permission{Tool: "shell", Detail: "git push origin main", Scope: "git push"}, false},
+		{"shell", "execute", `{"command":"rm -rf build"}`, nil, agent.Permission{Tool: "shell", Detail: "rm -rf build"}, false},
+		{"shell", "execute", `{"command":"git status"}`, nil, agent.Permission{Tool: "shell", Detail: "git status", Scope: "git status"}, true},
+		// The card shows the command on one line; the check sees the newline.
+		{"shell", "execute", `{"command":"ls\nrm important.txt"}`, nil, agent.Permission{Tool: "shell", Detail: "ls rm important.txt"}, false},
+		{"edit", "edit", `{"path":"/src/app/x.go"}`, nil, agent.Permission{Tool: "edit", Detail: "/src/app/x.go", Scope: "/src/app/"}, false},
+		{"write", "edit", `{"filePath":"/etc/hosts"}`, nil, agent.Permission{Tool: "write", Detail: "/etc/hosts"}, false},
+		{"edit", "edit", `{"path":"x/y.go"}`, nil, agent.Permission{Tool: "edit", Detail: "/src/app/x/y.go", Scope: "/src/app/"}, false},
+		{"edit", "edit", `{"path":"../other/y.go"}`, nil, agent.Permission{Tool: "edit", Detail: "/src/other/y.go"}, false},
+		{"edit", "edit", `{"path":"y.go"}`, []string{"/src/app/y.go"}, agent.Permission{Tool: "edit", Detail: "/src/app/y.go", Scope: "/src/app/"}, false},
+		// A change to several files is covered only when all are in the folder.
+		{"apply_patch", "edit", `{}`, []string{"/src/app/a.go", "/home/me/.zshrc"}, agent.Permission{Tool: "apply_patch", Detail: "/src/app/a.go /home/me/.zshrc"}, false},
+		{"webfetch", "fetch", `{"url":"https://go.dev/doc"}`, nil, agent.Permission{Tool: "webfetch", Detail: "https://go.dev/doc", Scope: "go.dev"}, false},
+		{"glob", "search", `{"pattern":"*.go"}`, nil, agent.Permission{Tool: "glob", Detail: "*.go", Scope: "glob"}, false},
 	} {
-		if got := ask(c.name, c.kind, json.RawMessage(c.input), "", "/src/app"); got != c.want {
-			t.Errorf("ask(%s, %s) = %+v, want %+v", c.name, c.input, got, c.want)
+		got, readOnly := ask(c.name, c.kind, json.RawMessage(c.input), c.where, "/src/app")
+		if got != c.want || readOnly != c.readOnly {
+			t.Errorf("ask(%s, %s, %q) = %+v, %v; want %+v, %v", c.name, c.input, c.where, got, readOnly, c.want, c.readOnly)
 		}
 	}
 }

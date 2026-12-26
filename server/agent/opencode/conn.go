@@ -41,6 +41,8 @@ type conn struct {
 	stdin  io.WriteCloser
 	stdout io.ReadCloser
 	lines  chan []byte // closed when the process exited
+	done   chan struct{}
+	once   sync.Once
 	stderr tail
 	wmu    sync.Mutex
 	next   int
@@ -70,7 +72,9 @@ func (e *rpcError) Error() string { return e.Message }
 // start starts a process. It outlives the turn that started it, so no
 // context ends it: the turn cancels, and kill ends it.
 func start(cmd *exec.Cmd, key string) (*conn, error) {
-	c := &conn{key: key, cmd: cmd, lines: make(chan []byte)}
+	// A buffer, so lines written between turns do not hold up the reader;
+	// the next turn drops them.
+	c := &conn{key: key, cmd: cmd, lines: make(chan []byte, 256), done: make(chan struct{})}
 	procgroup.Isolate(cmd)
 	var err error
 	if c.stdin, err = cmd.StdinPipe(); err != nil {
@@ -90,7 +94,11 @@ func start(cmd *exec.Cmd, key string) (*conn, error) {
 		// Tool results and diffs carry whole files.
 		scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 		for scanner.Scan() {
-			c.lines <- append([]byte(nil), scanner.Bytes()...)
+			select {
+			case c.lines <- append([]byte(nil), scanner.Bytes()...):
+			case <-c.done:
+				// Killed: no turn reads any more, but Wait must still run.
+			}
 		}
 		_ = cmd.Wait()
 		close(c.lines)
@@ -168,9 +176,25 @@ func (c *conn) call(ctx context.Context, method string, params any, note func(me
 	}
 }
 
+// stale drops what the process wrote since the last turn. It reports false
+// when the process has exited.
+func (c *conn) stale() bool {
+	for {
+		select {
+		case _, open := <-c.lines:
+			if !open {
+				return false
+			}
+		default:
+			return true
+		}
+	}
+}
+
 // kill ends the process now. Closing our ends of the pipes also ends
 // a child the kill did not reach.
 func (c *conn) kill() {
+	c.once.Do(func() { close(c.done) })
 	_ = procgroup.Kill(c.cmd)
 	_ = c.stdin.Close()
 	_ = c.stdout.Close()

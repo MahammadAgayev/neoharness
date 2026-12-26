@@ -97,6 +97,11 @@ func (a *Agent) Run(ctx context.Context, req agent.Request) (agent.Result, error
 	var c *conn
 	if req.Resume {
 		c = a.p.pool.take(req.Conversation, key)
+		// A process that died while it waited gives way to a new one.
+		if c != nil && !c.stale() {
+			c.kill()
+			c = nil
+		}
 	}
 	acc := newAccumulator(req.OnEvent)
 	if c == nil {
@@ -351,14 +356,14 @@ func (a *Agent) permit(ctx context.Context, c *conn, req agent.Request, m messag
 		} `json:"options"`
 	}
 	_ = json.Unmarshal(m.Params, &p)
-	where := ""
-	if l := p.ToolCall.Locations; len(l) > 0 {
-		where = l[0].Path
+	var where []string
+	for _, l := range p.ToolCall.Locations {
+		where = append(where, l.Path)
 	}
-	q := ask(p.ToolCall.Name, p.ToolCall.Kind, p.ToolCall.RawInput, where, req.Cwd)
+	q, readOnly := ask(p.ToolCall.Name, p.ToolCall.Kind, p.ToolCall.RawInput, where, req.Cwd)
 	var allow bool
 	switch {
-	case q.Tool == shell && agent.ReadOnly(q.Detail):
+	case readOnly:
 		allow = true
 	case req.Permit != nil:
 		allow, _ = req.Permit(ctx, q)
@@ -386,9 +391,10 @@ const shell = "shell"
 // ask turns opencode's permission question into the caller's terms. An
 // "always" covers a command and its subcommand, a file change in the
 // thread's folder, a fetch's domain, or else the whole tool. where is the
-// file the call names, as opencode resolved it; the model's own path can be
-// relative to dir.
-func ask(name, kind string, input json.RawMessage, where, dir string) agent.Permission {
+// files the call names, as opencode resolved them; the model's own path can
+// be relative to dir. readOnly says the call is a shell command that only
+// reads, judged on the command as it runs, not as it shows.
+func ask(name, kind string, input json.RawMessage, where []string, dir string) (q agent.Permission, readOnly bool) {
 	var in struct {
 		Command  string `json:"command"`
 		Path     string `json:"path"`
@@ -399,21 +405,29 @@ func ask(name, kind string, input json.RawMessage, where, dir string) agent.Perm
 	if name == "" {
 		name = kind
 	}
-	q := agent.Permission{Tool: name, Detail: inputDetail(input)}
+	q = agent.Permission{Tool: name, Detail: inputDetail(input)}
 	switch {
 	case name == shell || name == "bash":
 		q.Tool = shell
 		q.Scope = agent.CommandScope(in.Command)
+		readOnly = agent.ReadOnly(in.Command)
 	case kind == "edit" || kind == "delete" || kind == "move":
-		file := in.Path + in.FilePath
-		if file != "" && !filepath.IsAbs(file) {
-			file = filepath.Join(dir, file)
+		files := where
+		if len(files) == 0 {
+			file := in.Path + in.FilePath
+			if file != "" && !filepath.IsAbs(file) {
+				file = filepath.Join(dir, file)
+			}
+			files = []string{file}
 		}
-		if where != "" {
-			file = where
+		q.Detail = strings.Join(files, " ")
+		// One "always" covers the folder only if every file is in it.
+		q.Scope = agent.FolderScope(files[0], dir)
+		for _, f := range files[1:] {
+			if agent.FolderScope(f, dir) != q.Scope {
+				q.Scope = ""
+			}
 		}
-		q.Detail = file
-		q.Scope = agent.FolderScope(file, dir)
 	case kind == "fetch" && in.URL != "":
 		if u, err := url.Parse(in.URL); err == nil {
 			q.Scope = u.Hostname()
@@ -421,7 +435,7 @@ func ask(name, kind string, input json.RawMessage, where, dir string) agent.Perm
 	default:
 		q.Scope = name
 	}
-	return q
+	return q, readOnly
 }
 
 // config is the inline opencode config of a thread: the neoharness agent,
