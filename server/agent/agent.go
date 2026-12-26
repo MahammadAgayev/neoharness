@@ -15,6 +15,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -225,6 +226,18 @@ type Permission struct {
 	// Call is the tool call that asks, when the agent says, so a
 	// subagent's call can be named.
 	Call string
+}
+
+// PermissionPrompt is how a CLI that asks over the harness's MCP permission
+// tool is understood: the adapter turns the tool call into a Permission, and
+// the person's answer into the reply the CLI expects. The MCP server knows
+// only this, not the CLI.
+type PermissionPrompt interface {
+	// Ask is the card for a call to tool with input, in the session's
+	// folder dir; ok is false for a call that needs no card.
+	Ask(tool string, input json.RawMessage, dir string) (p Permission, ok bool)
+	// Reply is what the CLI reads back: allow, or deny with msg.
+	Reply(allow bool, msg string, input json.RawMessage) string
 }
 
 // Efforter is an Agent that names the effort levels it takes. The server checks

@@ -105,6 +105,47 @@ func TestServerKnowsNoTransport(t *testing.T) {
 	}
 }
 
+// TestOnlyTheBinaryKnowsTheAdapters keeps every agent CLI behind the agent
+// interface: no package but cmd/neoharness imports an adapter, and an adapter
+// imports only the interface and small shared helpers.
+func TestOnlyTheBinaryKnowsTheAdapters(t *testing.T) {
+	root := repoRoot(t)
+	adapters := map[string]bool{}
+	entries, err := os.ReadDir(filepath.Join(root, "server/agent"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.IsDir() && e.Name() != "testdata" {
+			adapters[repo+"/server/agent/"+e.Name()] = true
+		}
+	}
+	allowed := map[string]bool{repo + "/server/agent": true, repo + "/server/procgroup": true, repo + "/api/linediff": true}
+	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		if strings.HasPrefix(d.Name(), ".") || rel == "desktop" || rel == "scripts" || strings.HasSuffix(rel, "testdata") {
+			return filepath.SkipDir
+		}
+		p, err := build.ImportDir(path, 0)
+		if err != nil || rel == "cmd/neoharness" {
+			return nil
+		}
+		self := repo + "/" + filepath.ToSlash(rel)
+		for _, imp := range p.Imports {
+			switch {
+			case adapters[self] && strings.HasPrefix(imp, repo+"/") && !allowed[imp]:
+				t.Errorf("adapter %s imports %s", rel, imp)
+			case !adapters[self] && adapters[imp]:
+				t.Errorf("%s imports the adapter %s; only cmd/neoharness may", rel, imp)
+			}
+		}
+		return nil
+	})
+}
+
 // TestDataPackagesStayLeaves: model and linediff depend on nothing of ours,
 // and workspace and serverapi only on model.
 func TestDataPackagesStayLeaves(t *testing.T) {

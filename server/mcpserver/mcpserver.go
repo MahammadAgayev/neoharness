@@ -21,11 +21,12 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/server"
-	"github.com/MahammadAgayev/neoharness/server/agent/claude"
+	"github.com/MahammadAgayev/neoharness/server/agent"
 )
 
-// Handler serves MCP over streamable HTTP.
-func Handler(h *server.Server) http.Handler {
+// Handler serves MCP over streamable HTTP. prompt reads the permission
+// prompt tool of the agent CLI; nil serves no such tool.
+func Handler(h *server.Server, prompt agent.PermissionPrompt) http.Handler {
 	var mu sync.Mutex
 	servers := map[string]*mcp.Server{}
 
@@ -40,7 +41,7 @@ func Handler(h *server.Server) http.Handler {
 		if s, ok := servers[token]; ok {
 			return s
 		}
-		s := newServer(h, id)
+		s := newServer(h, id, prompt)
 		servers[token] = s
 		return s
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
@@ -104,7 +105,7 @@ type permissionIn struct {
 	ToolUseID string         `json:"tool_use_id,omitempty"`
 }
 
-func newServer(h *server.Server, id server.Identity) *mcp.Server {
+func newServer(h *server.Server, id server.Identity, prompt agent.PermissionPrompt) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "neoharness", Version: "1"}, nil)
 	p, me := id.Workspace, id.Session
 
@@ -175,21 +176,22 @@ func newServer(h *server.Server, id server.Identity) *mcp.Server {
 			return text("Recap kept."), nil, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "permission_prompt", Description: "Used by Claude Code to ask the person for permission. Do not call it yourself."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in permissionIn) (*mcp.CallToolResult, any, error) {
-			input, _ := json.Marshal(in.Input)
-			ok, msg := true, ""
-			if !claude.HarnessTool(in.ToolName) {
+	if prompt != nil {
+		mcp.AddTool(s, &mcp.Tool{Name: "permission_prompt", Description: "Used by the agent CLI to ask the person for permission. Do not call it yourself."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in permissionIn) (*mcp.CallToolResult, any, error) {
+				input, _ := json.Marshal(in.Input)
 				v, err := h.Whoami(p, me)
 				if err != nil {
 					return nil, nil, err
 				}
-				q := claude.Ask(in.ToolName, input, v.Location.Dir)
-				q.Call = in.ToolUseID
-				ok, msg = h.Permission(ctx, p, me, q)
-			}
-			return text(permissionReply(ok, msg, input)), nil, nil
-		})
+				ok, msg := true, ""
+				if q, ask := prompt.Ask(in.ToolName, input, v.Location.Dir); ask {
+					q.Call = in.ToolUseID
+					ok, msg = h.Permission(ctx, p, me, q)
+				}
+				return text(prompt.Reply(ok, msg, input)), nil, nil
+			})
+	}
 
 	if id.Role != model.RoleCoordinator {
 		mcp.AddTool(s, &mcp.Tool{Name: "read_session", Description: "Read the transcript of a session in this workspace: messages, replies, and tool calls, oldest first. Ask for only as much as you need."},
@@ -220,30 +222,6 @@ func newServer(h *server.Server, id server.Identity) *mcp.Server {
 		})
 
 	return s
-}
-
-// permissionReply is the JSON Claude Code expects back from a permission
-// prompt tool. An allow must echo the input, which Claude then uses as the
-// tool's actual input.
-func permissionReply(ok bool, msg string, input json.RawMessage) string {
-	var reply map[string]any
-	if ok {
-		var in any = map[string]any{}
-		if len(input) > 0 {
-			_ = json.Unmarshal(input, &in)
-		}
-		if in == nil {
-			in = map[string]any{}
-		}
-		reply = map[string]any{"behavior": "allow", "updatedInput": in}
-	} else {
-		if msg == "" {
-			msg = "The person denied this."
-		}
-		reply = map[string]any{"behavior": "deny", "message": msg}
-	}
-	data, _ := json.Marshal(reply)
-	return string(data)
 }
 
 // Status renders workspace_status as plain text, one session per line.

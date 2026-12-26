@@ -146,7 +146,7 @@ func startServer(asked func()) (stop func(), err error) {
 	}
 
 	mcpMux := http.NewServeMux()
-	mcpMux.Handle("/mcp", mcpserver.Handler(h))
+	mcpMux.Handle("/mcp", mcpserver.Handler(h, agentclaude.Prompt{}))
 	mcpSrv := &http.Server{Handler: mcpMux}
 	info := serverapi.Info{Version: version(), PID: os.Getpid(), Started: time.Now()}
 	apiSrv := &http.Server{Handler: apiserver.Handler(h, info, asked, eng)}

@@ -18,6 +18,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/server"
 	"github.com/MahammadAgayev/neoharness/server/agent"
+	"github.com/MahammadAgayev/neoharness/server/agent/claude"
 	"github.com/MahammadAgayev/neoharness/server/prompts"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
@@ -58,7 +59,7 @@ func setup(t *testing.T) (*server.Server, *httptest.Server) {
 	if err := h.OpenCoordinator("demo"); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(Handler(h))
+	srv := httptest.NewServer(Handler(h, claude.Prompt{}))
 	t.Cleanup(srv.Close)
 	return h, srv
 }
@@ -222,13 +223,6 @@ func TestHarnessToolsNeverAsk(t *testing.T) {
 	}
 	if vs, _ := h.Sessions("demo"); vs[0].Permission != nil {
 		t.Fatal("no permission request should be left pending")
-	}
-}
-
-func TestPermissionReplyDeny(t *testing.T) {
-	got := permissionReply(false, "", nil)
-	if got != `{"behavior":"deny","message":"The person denied this."}` {
-		t.Errorf("deny reply = %s", got)
 	}
 }
 

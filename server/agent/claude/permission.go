@@ -13,6 +13,43 @@ import (
 // before reporting progress would wait on the person for nothing.
 func HarnessTool(name string) bool { return strings.HasPrefix(name, harnessTools) }
 
+// Prompt is Claude Code's permission prompt tool: it calls the harness's
+// permission_prompt with --permission-prompt-tool.
+type Prompt struct{}
+
+// Ask is the card for Claude's call to tool; the harness's own tools need
+// none.
+func (Prompt) Ask(tool string, input json.RawMessage, dir string) (agent.Permission, bool) {
+	if HarnessTool(tool) {
+		return agent.Permission{}, false
+	}
+	return Ask(tool, input, dir), true
+}
+
+// Reply is the JSON Claude Code expects back from a permission prompt tool.
+// An allow must echo the input, which Claude then uses as the tool's actual
+// input.
+func (Prompt) Reply(allow bool, msg string, input json.RawMessage) string {
+	var reply map[string]any
+	if allow {
+		var in any = map[string]any{}
+		if len(input) > 0 {
+			_ = json.Unmarshal(input, &in)
+		}
+		if in == nil {
+			in = map[string]any{}
+		}
+		reply = map[string]any{"behavior": "allow", "updatedInput": in}
+	} else {
+		if msg == "" {
+			msg = "The person denied this."
+		}
+		reply = map[string]any{"behavior": "deny", "message": msg}
+	}
+	data, _ := json.Marshal(reply)
+	return string(data)
+}
+
 // Ask turns Claude's permission prompt for a tool call into the server's terms.
 // dir is the session's folder: an "always" for a file edit covers only that
 // folder.
