@@ -121,6 +121,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	}
 	b := w.Buf
 	if b.Kind == KindChat {
+		a.displayProgress(b)
 		if w.linesBuf != b {
 			b.history.failed = false
 		}
@@ -210,7 +211,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	// The recap and the todo line stay on the prompt, as one dock, when the
 	// chat is too short to fill the window.
 	w.dockFrom, w.dockGap = n, 0
-	for i := n - 1; i >= 0 && (lines[i].Item == recapRow || lines[i].Item == todoRow); i-- {
+	for i := n - 1; i >= 0 && (lines[i].Item == recapRow || lines[i].Item == todoRow || lines[i].Item == progressRow); i-- {
 		w.dockFrom = i
 	}
 	if rows := n - w.Top; rows < h && w.dockFrom < n {

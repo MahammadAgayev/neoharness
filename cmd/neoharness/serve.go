@@ -127,7 +127,7 @@ func startServer(asked func()) (stop func(), err error) {
 	h, err := server.New(server.Config{MCPPort: port, Agents: defaults, Coordinator: cfg.Coordinator, Sessions: cfg.Sessions,
 		Factory: agentFactory(agents), Files: listFiles, Branch: gitBranch, Shell: runShell,
 		ReopenCompact: cfg.ReopenCompact, CompactWarn: cfg.CompactWarn,
-		AutoCompact: cfg.AutoCompact, NoTodos: cfg.NoTodos, TextWidth: cfg.TextWidth})
+		AutoCompact: cfg.AutoCompact, NoTodos: cfg.NoTodos, Progress: cfg.Progress, TextWidth: cfg.TextWidth})
 	if err != nil {
 		apiLn.Close()
 		mcpLn.Close()

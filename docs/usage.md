@@ -313,6 +313,14 @@ session prompt asks sessions to keep one for work of more than a few steps;
 the coordinator keeps none. `todos = false` in `setup()` turns todo lists
 off (see [configuration](configuration.md)).
 
+An OpenCode session can show an estimated percent and what remains above the
+prompt and on its row in the sessions list. `~40%` is the model's estimate;
+`3 of 7` counts the todo items. Automatic estimates start 30 seconds into a
+turn and repeat every 30 seconds until it ends. They work with todos off.
+`:progress` asks the current idle session, and `:progress <name>` asks another.
+Each estimate is a separate model call that stays out of the chat. `:cost`
+shows its cost, and `progress = "off"` turns off automatic estimates.
+
 `:cost` shows what the project cost: in all, today, the last 14 days as
 bars, by session and by model, and the turns that cost the most. `<CR>` on a
 session or a turn opens it. `:cost all` adds up every project. The days,

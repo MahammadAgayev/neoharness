@@ -71,6 +71,9 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 		Span{money(sp.Today), th.Fg.Bold(true)}, Span{" today    ", th.Fg2},
 		Span{money(fortnight), th.Fg.Bold(true)}, Span{" last 14 days", th.Fg2},
 	)}
+	if sp.ProgressCost > 0 {
+		out = append(out, line(Span{money(sp.ProgressCost) + " for progress estimates", th.Fg3}))
+	}
 
 	// The days as one row of bars, eighths of a cell high, today last.
 	out = append(out, head("last 14 days")...)

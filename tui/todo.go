@@ -46,7 +46,15 @@ func (a *App) refreshTodo(v model.SessionView) {
 // todoProgress is a session's todo list on its row of the sessions list: the
 // count and the item in hand.
 func todoProgress(todos []model.Todo, th *Theme) []Span {
-	done, cur := 0, ""
+	done, cur := todoSummary(todos)
+	count := fmt.Sprintf("%d/%d", done, len(todos))
+	if cur == "" {
+		return []Span{{count + " done", th.Fg3}}
+	}
+	return []Span{{count + " · ", th.Fg3}, {cur, th.Fg2}}
+}
+
+func todoSummary(todos []model.Todo) (done int, cur string) {
 	for _, t := range todos {
 		switch {
 		case t.State == model.TodoDone:
@@ -55,11 +63,7 @@ func todoProgress(todos []model.Todo, th *Theme) []Span {
 			cur = t.Text
 		}
 	}
-	count := fmt.Sprintf("%d/%d", done, len(todos))
-	if cur == "" {
-		return []Span{{count + " done", th.Fg3}}
-	}
-	return []Span{{count + " · ", th.Fg3}, {cur, th.Fg2}}
+	return done, cur
 }
 
 func (a *App) todoLines(todos []model.Todo) []Line {

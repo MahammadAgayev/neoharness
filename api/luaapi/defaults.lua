@@ -20,6 +20,7 @@ require("neoharness").setup({
   auto_compact = 90,             -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                 -- the widest column of chats and artifacts; 0: the full width. :setlocal textwidth=<n> in a workspace
   todos = true,                  -- sessions keep a task list, shown above the prompt and in the sessions list; false: none
+  progress = "turn",             -- estimate OpenCode progress every 30s during long turns; "off" asks only on demand
   coordinator = "claude",        -- the agent below that coordinators run
   sessions = "claude",           -- the sessions' agent; left out: the coordinator's
 })

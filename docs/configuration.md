@@ -88,7 +88,8 @@ require("neoharness").setup({
   reopen_compact = "ask",               -- the coordinator reopens a session past compactwarn: "compact", "ask" or "off"
   auto_compact = 90,                    -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                        -- the widest column of chats and artifacts; 0: the full width
-  todos = true,                         -- sessions keep a task list; false: none, and no todo line or progress
+  todos = true,                         -- sessions keep a task list; false: none
+  progress = "turn",                    -- OpenCode estimates progress every 30s during long turns; "off" asks only on demand
   coordinator = "claude",               -- the agent coordinators run
   sessions = "quick",                   -- the agent sessions run; left out: the coordinator's
 })
@@ -188,7 +189,12 @@ changes it for one project at once, and
 With `todos = true` (the default) the session prompt asks each session to
 keep a task list for work of more than a few steps. It shows above the
 session's prompt and on its row in the sessions list. `todos = false` drops
-the request and the lists, so neither shows.
+the request and the lists, so neither shows. The OpenCode progress estimate is
+separate. With `progress = "turn"`, OpenCode asks for an estimate after 30
+seconds of work, and every 30 seconds while the turn is still running. It
+skips a check if the session is waiting for you or an estimate is still
+running. Each estimate is a separate model call. Nothing runs automatically
+after the turn ends. Set `progress = "off"` to ask only with `:progress`.
 
 Claude Code's own auto-compact stays as it is. It starts only near the
 model's whole window, far past `context_window`, so the server compacts first.

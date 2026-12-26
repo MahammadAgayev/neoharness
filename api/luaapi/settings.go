@@ -28,7 +28,8 @@ type ServerSettings struct {
 	// its next turn; 0 never.
 	AutoCompact int
 	// NoTodos is todos = false: sessions keep no todo list.
-	NoTodos bool
+	NoTodos  bool
+	Progress string
 	// TextWidth is the widest column of reading text; 0 is the full width.
 	TextWidth int
 }
@@ -113,6 +114,8 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 			}
 		case "neoharness.todos":
 			s.NoTodos = v == lua.LFalse
+		case "neoharness.progress":
+			s.Progress = text(v)
 		case "neoharness.auto_compact":
 			if n, ok := v.(lua.LNumber); ok {
 				s.AutoCompact = int(n)
@@ -153,6 +156,9 @@ func (s ServerSettings) Kind(name string) string {
 
 // Check says what is wrong with the agents the roles name.
 func (s ServerSettings) Check() error {
+	if s.Progress != "turn" && s.Progress != "off" {
+		return fmt.Errorf("progress must be \"turn\" or \"off\"")
+	}
 	names := []string{s.Coordinator}
 	if s.Sessions != "" {
 		names = append(names, s.Sessions)

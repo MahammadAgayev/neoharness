@@ -54,6 +54,7 @@ func (a *App) target(c exCall) string {
 // exCmds are every `:` command.
 func exCmds() []exCmd {
 	return []exCmd{
+		{Names: []string{"progress"}, Project: true, Run: func(a *App, c exCall) { a.askProgress(a.target(c)) }},
 		{Names: []string{"q", "quit", "close"}, Bang: true, Run: func(a *App, c exCall) {
 			if c.Bang {
 				if e := a.cur.Buf.Edit; e != nil && e.Dirty {

@@ -107,6 +107,9 @@ func (f *fakeClient) OpenCoordinator(p string) error {
 	return nil
 }
 func (f *fakeClient) Events(p, t string, tail int) ([]model.Event, error) { return f.events[t], nil }
+func (f *fakeClient) RefreshProgress(p, t string) (*model.Progress, error) {
+	return &model.Progress{Percent: 40, Left: "write the test"}, nil
+}
 func (f *fakeClient) Choices(p, t string) (model.Choices, error) {
 	return model.Choices{Model: "test/current", Models: []model.ModelChoice{
 		{Name: "test/current"}, {Name: "test/other", Label: "Other model"},

@@ -471,6 +471,7 @@ func (a *App) helpBuf() *Buffer {
 		row(":image [file]", "put the clipboard's picture, or a file's, in the prompt as [image 1]; it goes with the message"),
 		row(":recap", "show the recap of this chat again, even after you closed it"),
 		row(":todo [name]", "the todo list this session, or another, keeps while it works; it follows the work, <C-o> goes back"),
+		row(":progress [name]", "ask an idle OpenCode session for an estimate; long turns check every 30 seconds by default"),
 		row(":do <action> [k=v]", "run an action, as neoharness do from the shell; neoharness actions lists them"),
 		row(":cost  :cost all", "what this project, or every project, cost: by day, session and model; <CR> opens a session"),
 		row(":q  :qa", "close window, quit; the server and its turns run on"),

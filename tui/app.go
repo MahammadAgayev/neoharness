@@ -44,6 +44,7 @@ type Client interface {
 	Events(workspace, session string, tail int) ([]model.Event, error)
 	Tool(workspace, session, id string) (model.ToolResult, error)
 	Choices(workspace, session string) (model.Choices, error)
+	RefreshProgress(workspace, session string) (*model.Progress, error)
 	Completions(workspace, session, query string) (model.Completions, error)
 	Info() (serverapi.Info, error)
 	Send(workspace, session, text string, images ...[]byte) error
@@ -445,6 +446,8 @@ func (a *App) handle(ev tcell.Event) {
 		if a.setHistory(ev) && a.picker != nil && a.picker.grep {
 			a.picker.refreshGrep()
 		}
+	case evProgress:
+		a.showProgressResult(ev)
 	case evTick:
 		if ev.at.Equal(a.wakeAt) {
 			a.wakeAt, a.dirty = time.Time{}, true
@@ -1246,6 +1249,18 @@ func (a *App) renderSessions() {
 				need = []Span{{"permission · " + v.Permission.Tool, th.Wait}, {"  " + flatten(v.Permission.Detail), th.Fg}}
 			case v.Waiting == "paused":
 				need = []Span{{"paused", th.Wait}, {"  write to continue", th.Fg3}}
+			}
+		}
+		if need == nil && v.State != model.StateFailed && v.State != model.StateWaiting {
+			if p := a.displayProgress(a.chat(n)); p != nil {
+				count := ""
+				cur := ""
+				if len(v.Todos) > 0 {
+					var done int
+					done, cur = todoSummary(v.Todos)
+					count = fmt.Sprintf("%d/%d", done, len(v.Todos))
+				}
+				need = progressSpans(progressDetail(p, cur), boardW-3, count, th)
 			}
 		}
 		if need == nil && len(v.Todos) > 0 {

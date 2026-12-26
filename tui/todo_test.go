@@ -3,10 +3,67 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/gdamore/tcell/v2"
 )
+
+func TestProgressWorksWithOrWithoutTodosAndHoldsStillWhileTyping(t *testing.T) {
+	h := start(t)
+	defer h.s.Fini()
+	h.openDemo()
+	h.press(":b api-tests", "<CR>")
+	v := h.a.sessions["api-tests"]
+	v.Todos = nil
+	v.Progress = &model.Progress{Percent: 40, Left: "write the test"}
+	update := func() {
+		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
+		h.a.draw()
+	}
+	update()
+	h.see("▰▰▰▱▱▱▱ ~40% · write the test")
+	if b := h.a.cur.Buf; b.ToggleTodo() {
+		t.Fatal("progress without todos must not open a fold")
+	}
+	h.press("i", "draft")
+	v.Progress = &model.Progress{Percent: 70, Left: "run the test"}
+	update()
+	h.see("~40%")
+	if strings.Contains(h.screen(), "~70%") {
+		t.Fatal("progress changed while typing")
+	}
+	h.press("<Esc>")
+	h.see("~70% · run the test")
+
+	v.Todos = []model.Todo{{Text: "edit", State: model.TodoDone}, {Text: "test", State: model.TodoActive}}
+	update()
+	h.see("~70% · 1 of 2 · run the test")
+	b := h.a.cur.Buf
+	if lines := b.todoLines(16, h.a.th); len(lines) != 1 || width(lines[0].Text()) > 14 {
+		t.Fatalf("progress wraps or overflows a narrow pane: %v", lines)
+	}
+}
+
+func TestProgressCommandCompletesAndAsks(t *testing.T) {
+	h := start(t)
+	defer h.s.Fini()
+	h.openDemo()
+	h.press(":b api-tests", "<CR>", ":prog", "<Tab>")
+	if got := string(h.a.cmd.text); got != "progress" {
+		t.Fatalf("completed to %q", got)
+	}
+	h.press("<CR>")
+	deadline := time.Now().Add(time.Second)
+	for !strings.Contains(h.a.notice, "~40%") && time.Now().Before(deadline) {
+		for h.s.HasPendingEvent() {
+			h.a.handle(h.s.PollEvent())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	h.a.draw()
+	h.see("api-tests · ~40% · write the test")
+}
 
 func TestTodoShowsTheSessionsTodoListAndFollowsIt(t *testing.T) {
 	h := start(t)

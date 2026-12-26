@@ -164,6 +164,7 @@ type Buffer struct {
 	// open items; todoOpen unfolds it.
 	todos    []model.Todo
 	todoOpen bool
+	progress *model.Progress
 	// children are the events of each subagent, by the tool call that
 	// started it; they are its own work, not the chat's.
 	children map[string][]model.Event
@@ -340,26 +341,25 @@ func (b *Buffer) appendStream(out []Line, c *chatLayout, w int, th *Theme, spin 
 // with the count and the item in hand; unfolded, every item. A done list
 // shows until the next message.
 func (b *Buffer) todoLines(w int, th *Theme) []Line {
+	in := []Span{{"  ", th.Fg}}
 	if len(b.todos) == 0 || b.todoPast && !b.todoOpen {
+		if spans := progressSpans(b.progress, w-2, "", th); len(spans) > 0 {
+			return []Line{{Prefix: in, Spans: spans, Block: len(b.blocks), Item: progressRow}}
+		}
 		return nil
 	}
-	done, cur := 0, ""
-	for _, t := range b.todos {
-		switch {
-		case t.State == model.TodoDone:
-			done++
-		case cur == "" || t.State == model.TodoActive:
-			cur = t.Text
-		}
-	}
-	in := []Span{{"  ", th.Fg}}
-	fold, head := "▸ ", []Span{{fmt.Sprintf("%d of %d", done, len(b.todos)), th.Fg3}}
+	done, cur := todoSummary(b.todos)
+	count := fmt.Sprintf("%d of %d", done, len(b.todos))
+	fold, head := "▸ ", []Span{{count, th.Fg3}}
 	if b.todoOpen {
 		fold = "▾ "
 	} else if cur != "" {
 		head = append(head, Span{" · ", th.Fg3}, Span{cur, th.Fg})
 	}
 	rows := wrap(append([]Span{{fold, th.Fg3}}, head...), w, in, append(clone(in), Span{"  ", th.Fg}))
+	if spans := progressSpans(progressDetail(b.progress, cur), w-4, count, th); len(spans) > 0 {
+		rows = []Line{{Prefix: in, Spans: append([]Span{{fold, th.Fg3}}, spans...)}}
+	}
 	if b.todoOpen {
 		for _, t := range b.todos {
 			mark, ms, ts := "○ ", th.Fg2, th.Fg2
