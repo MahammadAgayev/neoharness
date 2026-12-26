@@ -13,6 +13,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/oneline"
+	"github.com/MahammadAgayev/neoharness/server/agent"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
@@ -70,6 +71,15 @@ func (h *Server) Completions(workspaceName, sessionName, query string) (model.Co
 		c.Commands, c.CommandHelp = h.commandsNear(loc)
 	}
 	c.Commands, c.CommandHelp = withOwnCommands(c.Commands, c.CommandHelp)
+	if a, ok := h.cfg.Factory(h.agentOf(ws, th.t), ws.p, *th.t).(agent.TerminalCommander); ok {
+		native := a.TerminalCommands()
+		for _, name := range slices.Sorted(maps.Keys(native)) {
+			if !slices.Contains(c.Commands, name) {
+				c.Commands = append(c.Commands, name)
+			}
+			c.CommandHelp[name] = native[name]
+		}
+	}
 	for _, v := range h.views(ws) {
 		if v.Name != sessionName {
 			c.Sessions = append(c.Sessions, v.Name)

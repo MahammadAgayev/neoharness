@@ -75,6 +75,8 @@ type (
 		Images [][]byte `json:"images,omitempty"`
 		// Now stops the running turn so the message goes at once.
 		Now bool `json:"now,omitempty"`
+		// Terminal lets the client run a command that needs the agent's own UI.
+		Terminal bool `json:"terminal,omitempty"`
 	}
 	Folder struct {
 		Dir string `json:"dir"`
@@ -270,6 +272,12 @@ func (c *Client) Completions(workspace, session, query string) (model.Completion
 
 func (c *Client) Send(workspace, session, text string, images ...[]byte) error {
 	return c.do(RouteSend.Method, RouteSend.Path(workspace, session), Message{Text: text, Images: images}, nil)
+}
+
+func (c *Client) SendFromTerminal(workspace, session, text string, images ...[]byte) (model.TerminalCommand, error) {
+	var command model.TerminalCommand
+	err := c.do(RouteSend.Method, RouteSend.Path(workspace, session), Message{Text: text, Images: images, Terminal: true}, &command)
+	return command, err
 }
 
 func (c *Client) SendNow(workspace, session, text string, images ...[]byte) error {

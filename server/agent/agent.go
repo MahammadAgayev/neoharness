@@ -249,6 +249,12 @@ type Efforter interface {
 	Efforts() []string
 }
 
+// TerminalCommander offers commands that need the agent's own terminal UI.
+type TerminalCommander interface {
+	TerminalCommands() map[string]string
+	OpenTerminalCommand(conversation, text string) []string
+}
+
 // Modeler is an Agent that names the models it takes, for a bare /model to
 // show the choice. Any name still goes to the agent. Models can be slow: the
 // agent may ask its CLI.

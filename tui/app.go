@@ -47,6 +47,7 @@ type Client interface {
 	Completions(workspace, session, query string) (model.Completions, error)
 	Info() (serverapi.Info, error)
 	Send(workspace, session, text string, images ...[]byte) error
+	SendFromTerminal(workspace, session, text string, images ...[]byte) (model.TerminalCommand, error)
 	SendNow(workspace, session, text string, images ...[]byte) error
 	Stop(workspace, session string) error
 	TakeBack(workspace, session string) error

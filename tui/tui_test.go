@@ -134,6 +134,10 @@ func (f *fakeClient) Send(p, t, text string, images ...[]byte) error {
 	f.sent = append(f.sent, t+": "+text)
 	return nil
 }
+
+func (f *fakeClient) SendFromTerminal(p, t, text string, images ...[]byte) (model.TerminalCommand, error) {
+	return model.TerminalCommand{}, f.Send(p, t, text, images...)
+}
 func (f *fakeClient) SendNow(p, t, text string, images ...[]byte) error {
 	f.sent = append(f.sent, "now "+t+": "+text)
 	return nil

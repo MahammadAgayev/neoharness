@@ -688,6 +688,43 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 	}
 }
 
+type terminalFake struct{ fake }
+
+func (*terminalFake) TerminalCommands() map[string]string {
+	return map[string]string{"goal": "set a goal", "automation": "manage schedules"}
+}
+
+func (*terminalFake) OpenTerminalCommand(_, text string) []string {
+	return []string{"agent", "--prompt", text}
+}
+
+func TestTerminalCommandsOpenOutsideTheChat(t *testing.T) {
+	f := &terminalFake{}
+	t.Setenv("NEOHARNESS_HOME", t.TempDir())
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(h.Close)
+	pinned(t, h, "demo")
+	if err := h.OpenSession("demo", model.User, "work", ""); err != nil {
+		t.Fatal(err)
+	}
+	c, err := h.Completions("demo", "work", "")
+	if err != nil || c.CommandHelp["goal"] == "" || c.CommandHelp["automation"] == "" {
+		t.Fatalf("completions: %+v, %v", c, err)
+	}
+	for _, text := range []string{"/goal pause", "/automation list"} {
+		command, err := h.SendFromTerminal("demo", "work", text)
+		if err != nil || command.Dir == "" || !slices.Equal(command.Args, []string{"agent", "--prompt", text}) {
+			t.Fatalf("%s: %+v, %v", text, command, err)
+		}
+	}
+	if got := view(t, h, "demo", "work"); got.State != model.StateIdle || got.Queued != 0 {
+		t.Fatalf("a terminal command entered the chat queue: %+v", got)
+	}
+}
+
 func TestComposeNotesSessionMentions(t *testing.T) {
 	sessions := map[string]*session{"api": {}, model.Coordinator: {}}
 	got := compose([]workspace.Message{{From: model.User, Text: "compare @api and @coordinator, not @api.go, @nope or a@api"}}, sessions, false)

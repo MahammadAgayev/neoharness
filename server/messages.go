@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/server/agent"
 	"github.com/MahammadAgayev/neoharness/server/prompts"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
@@ -20,6 +21,32 @@ func (h *Server) Send(workspaceName, from, to, text string, images ...[]byte) er
 	defer h.mu.Unlock()
 	_, err := h.send(workspaceName, from, to, text, images)
 	return err
+}
+
+// SendFromTerminal sends a chat message or returns a command that runs in the
+// client terminal instead of in an agent turn.
+func (h *Server) SendFromTerminal(workspaceName, to, text string, images ...[]byte) (model.TerminalCommand, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ws, th, err := h.lookup(workspaceName, to)
+	if err != nil {
+		return model.TerminalCommand{}, err
+	}
+	fields := strings.Fields(text)
+	if len(fields) > 0 && strings.HasPrefix(fields[0], "/") && len(images) == 0 {
+		name := fields[0][1:]
+		if a, ok := h.cfg.Factory(h.agentOf(ws, th.t), ws.p, *th.t).(agent.TerminalCommander); ok && a.TerminalCommands()[name] != "" {
+			switch {
+			case th.t.Location.Host != "":
+				return model.TerminalCommand{}, errors.New("this session ran on another host")
+			case th.busy || len(th.t.Queue) > 0:
+				return model.TerminalCommand{}, errors.New("wait for this session to finish before opening its terminal")
+			}
+			return model.TerminalCommand{Dir: th.t.Location.Dir, Args: a.OpenTerminalCommand(th.t.Conversation, strings.TrimSpace(text))}, nil
+		}
+	}
+	_, err = h.send(workspaceName, model.User, to, text, images)
+	return model.TerminalCommand{}, err
 }
 
 // SendNow sends a message from the user and stops the running turn, so the

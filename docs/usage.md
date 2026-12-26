@@ -165,6 +165,10 @@ resolved sessions, `:resolve` the open ones.
 - Send `/model` by itself to open the model picker. The title shows the
   current model when known. Type to filter and press `<CR>` to select a
   model for the next turn.
+- In an OpenCode chat, `/goal` and `/automation` open OpenCode's own
+  terminal UI for the command. OpenCode manages the goal or schedule there.
+  Quit OpenCode to return to neoharness. Output from that screen stays in
+  OpenCode's transcript.
 
 ### Permissions
 

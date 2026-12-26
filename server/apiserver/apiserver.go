@@ -144,6 +144,11 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 			reply(w, nil, h.SendNow(r.PathValue("p"), r.PathValue("s"), in.Text, in.Images...))
 			return
 		}
+		if in.Terminal {
+			command, err := h.SendFromTerminal(r.PathValue("p"), r.PathValue("s"), in.Text, in.Images...)
+			reply(w, command, err)
+			return
+		}
 		reply(w, nil, h.Send(r.PathValue("p"), model.User, r.PathValue("s"), in.Text, in.Images...))
 	})
 	handle(serverapi.RouteStop, func(w http.ResponseWriter, r *http.Request) {

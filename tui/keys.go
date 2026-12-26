@@ -1310,11 +1310,16 @@ func (a *App) send() {
 	if text == "" && len(images) == 0 {
 		return
 	}
+	var terminal model.TerminalCommand
 	if text == "/model" && len(images) == 0 {
 		a.pickModel(b)
-	} else if err := a.c.Send(b.Workspace, b.Session, text, images...); err != nil {
-		a.notify(err.Error(), a.th.Alert)
-		return
+	} else {
+		var err error
+		terminal, err = a.c.SendFromTerminal(b.Workspace, b.Session, text, images...)
+		if err != nil {
+			a.notify(err.Error(), a.th.Alert)
+			return
+		}
 	}
 	if len(images) > 0 {
 		p.sent = sentImages{text: text, images: map[int][]byte{}}
@@ -1328,6 +1333,9 @@ func (a *App) send() {
 		a.cur.Cur, a.cur.Col = 0, width(" › ")
 	}
 	a.cur.Follow = true
+	if len(terminal.Args) > 0 {
+		a.asideAt(terminal.Dir, terminal.Args...)
+	}
 }
 
 // --- permissions ---

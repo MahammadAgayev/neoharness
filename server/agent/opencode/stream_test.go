@@ -26,7 +26,7 @@ func TestMCPCallsThroughExecute(t *testing.T) {
 	}
 }
 
-// A command that opencode runs only in its own screen is not offered.
+// Native commands are offered by the server, rather than sent over ACP.
 func TestCommandsLeaveOutWhatOnlyItsScreenRuns(t *testing.T) {
 	acc := newAccumulator(func(agent.Event) {})
 	acc.consume(json.RawMessage(`{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"init","description":"guided AGENTS.md setup"},{"name":"goal"},{"name":"automation"},{"name":"review"}]}`))

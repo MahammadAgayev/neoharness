@@ -13,6 +13,10 @@ import (
 // runs an editor for a commit message, and draws the screen again when the
 // program ends.
 func (a *App) aside(command ...string) {
+	a.asideAt(a.dir, command...)
+}
+
+func (a *App) asideAt(dir string, command ...string) {
 	if _, err := exec.LookPath(command[0]); err != nil {
 		a.notify(command[0]+" is not installed", a.th.Alert)
 		return
@@ -21,7 +25,7 @@ func (a *App) aside(command ...string) {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	err := a.runTTY(a.dir, command...)
+	err := a.runTTY(dir, command...)
 	if rerr := a.s.Resume(); rerr != nil && err == nil {
 		err = rerr
 	}

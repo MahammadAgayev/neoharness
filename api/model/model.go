@@ -371,6 +371,12 @@ const (
 	TodoDone    TodoState = "done"
 )
 
+// TerminalCommand opens the agent's own UI for a command it handles there.
+type TerminalCommand struct {
+	Dir  string   `json:"dir"`
+	Args []string `json:"args"`
+}
+
 // Completions is what the prompt of a session can complete: `/` commands,
 // and after `@` the sessions of its workspace and the files in its folder.
 type Completions struct {
@@ -378,7 +384,7 @@ type Completions struct {
 	// CommandHelp is a line about some of the commands, by name.
 	CommandHelp map[string]string `json:"commandHelp,omitempty"`
 	Files       []string          `json:"files"`
-	Sessions []string `json:"sessions"`
+	Sessions    []string          `json:"sessions"`
 	// Many says the folder has too many files to send: Files are only those
 	// whose path holds Query, and the prompt asks again as its word changes.
 	Many  bool   `json:"many,omitempty"`

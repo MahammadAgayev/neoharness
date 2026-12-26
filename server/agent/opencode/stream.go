@@ -39,11 +39,6 @@ func newAccumulator(onEvent func(agent.Event)) *accumulator {
 	return &accumulator{onEvent: onEvent, tools: map[string]*tool{}}
 }
 
-// tuiOnly are commands opencode lists over ACP but runs only in its own
-// screen: /automation ends the turn with no output, and /goal fails with
-// CommandExecutionError.
-var tuiOnly = map[string]bool{"automation": true, "goal": true}
-
 type update struct {
 	SessionUpdate string          `json:"sessionUpdate"`
 	Content       json.RawMessage `json:"content"`
@@ -111,7 +106,7 @@ func (a *accumulator) consume(raw json.RawMessage) {
 	case "available_commands_update":
 		a.commands, a.commandHelp = a.commands[:0], map[string]string{}
 		for _, c := range u.AvailableCommands {
-			if tuiOnly[c.Name] {
+			if terminalCommands[c.Name] != "" {
 				continue
 			}
 			a.commands = append(a.commands, c.Name)
