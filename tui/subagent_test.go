@@ -1,0 +1,101 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MahammadAgayev/neoharness/api/model"
+)
+
+func subEvent(id, name, state, doing, summary string, tools int) model.Event {
+	at := time.Date(2026, 12, 26, 10, 0, 0, 0, time.UTC)
+	s := &model.Subagent{Name: name, State: state, Doing: doing, Summary: summary, Tools: tools, Started: at}
+	if state != model.SubagentRunning {
+		s.Ended = at.Add(2 * time.Minute)
+	}
+	return model.Event{Kind: model.EventSubagent, ID: id, Subagent: s}
+}
+
+func setCoordinator(h *neoharness, state model.State, subagents int) {
+	v := h.a.threads[model.Coordinator]
+	v.State, v.Subagents = state, subagents
+	h.a.apply(model.Update{Kind: model.UpdateThread, Workspace: "demo", Thread: v.Name, View: &v})
+	h.a.draw()
+}
+
+// TestSubagentsShowAsAGroupInTheChat: each subagent is one row, its own
+// work stays out of the chat, and the group folds once all are done and
+// you write again.
+func TestSubagentsShowAsAGroupInTheChat(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("<C-w>o")
+	setCoordinator(h, model.StateRunning, 1)
+	applyAll(h,
+		model.Event{Kind: model.EventMessage, From: model.User, Text: "map the code"},
+		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a1", Detail: "read the queue"},
+		subEvent("a1", "read the queue", model.SubagentRunning, "Reading queue.go", "", 3),
+		model.Event{Kind: model.EventTool, Tool: "Read", ID: "r1", Parent: "a1", Detail: "queue.go"},
+		model.Event{Kind: model.EventText, Parent: "a1", Text: "the queue is a slice"},
+		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a2", Detail: "read the client"},
+		subEvent("a2", "read the client", model.SubagentDone, "", "The client retries twice.\nMore below.", 21),
+	)
+	h.see("▾ 2 subagents · 1 running · 1 done")
+	for _, want := range []string{"read the queue", "Reading queue.go", "3 tools", "The client retries twice.", "21 tools · 2m"} {
+		h.see(want)
+	}
+	if s := h.screen(); strings.Contains(s, "the queue is a slice") || strings.Contains(s, "More below") {
+		t.Fatalf("a subagent's own work shows in the chat:\n%s", s)
+	}
+	if strings.Contains(h.screen(), "Read  queue.go") {
+		t.Fatal("a subagent's tool call is in the session's fold")
+	}
+
+	// Rows change in place: the group keeps its height.
+	rows := strings.Count(h.screen(), "\n")
+	before := h.rowOf("read the client")
+	applyAll(h, subEvent("a1", "read the queue", model.SubagentDone, "", "The queue drops a message.", 7))
+	if h.rowOf("read the client") != before || strings.Count(h.screen(), "\n") != rows {
+		t.Fatal("a row that changed moved the rows under it")
+	}
+	h.see("▾ 2 subagents · 2 done")
+
+	// Your next message folds a group that is done; za opens it again.
+	applyAll(h, model.Event{Kind: model.EventMessage, From: model.User, Text: "thanks"})
+	h.see("▸ 2 subagents · 2 done")
+	if strings.Contains(h.screen(), "The queue drops a message.") {
+		t.Fatal("the group should fold at your next message")
+	}
+	h.press("<Esc>", "gg")
+	h.press("/2 subagents", "<CR>", "za")
+	h.see("The queue drops a message.")
+}
+
+// TestASubagentLeftRunningEndsWithItsSession: when the session neither runs
+// nor counts subagents, one that never said it ended is not shown running.
+func TestASubagentLeftRunningEndsWithItsSession(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("<C-w>o")
+	setCoordinator(h, model.StateIdle, 0)
+	applyAll(h,
+		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a1", Detail: "read the queue"},
+		subEvent("a1", "read the queue", model.SubagentRunning, "Reading queue.go", "", 3),
+	)
+	h.see("ended with its session")
+	if strings.Contains(h.screen(), "Reading queue.go") || strings.Contains(h.screen(), "· 1 running") {
+		t.Fatalf("a subagent of a session that ended shows as running:\n%s", h.screen())
+	}
+}
+
+func TestBackgroundSubagentsAreNamed(t *testing.T) {
+	for _, c := range []struct {
+		bg, subs int
+		want     string
+	}{{2, 2, "2 subagents"}, {1, 1, "1 subagent"}, {3, 1, "3 in background"}, {2, 0, "2 in background"}} {
+		if got := viewLabel(model.ThreadView{State: model.StateBackground, Background: c.bg, Subagents: c.subs}); got != c.want {
+			t.Errorf("%d in background, %d subagents: %q, want %q", c.bg, c.subs, got, c.want)
+		}
+	}
+}

@@ -545,12 +545,13 @@ func (a *App) loadHistory(v model.ThreadView) {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	b.blocks = nil
+	b.blocks, b.children = nil, nil
 	for _, e := range evs {
 		b.AddEvent(e)
 	}
 	b.settle(v.State == model.StateRunning)
 	b.SetWorking(v.State == model.StateRunning)
+	b.SetSubagents(v.Subagents)
 }
 
 func (a *App) apply(u model.Update) {
@@ -695,6 +696,7 @@ func (a *App) onView(v model.ThreadView) {
 	a.chat(v.Name).SetPending(v.Pending)
 	a.chat(v.Name).SetTodos(v.Todos)
 	a.chat(v.Name).SetWorking(v.State == model.StateRunning)
+	a.chat(v.Name).SetSubagents(v.Subagents)
 	// A turn makes the recap old news; its next one waits for the next return.
 	if v.State == model.StateRunning {
 		delete(a.recapOpen, a.recapKey(v.Name))

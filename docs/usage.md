@@ -82,7 +82,8 @@ resolved sessions, `:resolve` the open ones.
   in hand, `3/7 · wire the parser`, or `7/7 done`. `K` on a
   row shows the session's last reply on the command line.
 - A session in the background state shows `◌` and how much runs, `2 in
-  background`, on its row and its status line. When the work ends, the agent
+  background`, or `2 subagents` when all of it is subagents, on its row and
+  its status line. When the work ends, the agent
   starts a turn by itself to read the result. A message to the session runs at once; it does not wait for the
   work. A server restart ends the work, so an update waits for it.
 - A row that changes group moves only when your cursor is not in the
@@ -99,6 +100,13 @@ resolved sessions, `:resolve` the open ones.
   `<C-j>` makes a new line, `<Esc>` goes to Normal mode.
 - The prompt is a part of the chat buffer. Vim motions, changes, undo and
   Visual mode work in it.
+- The subagents a turn starts show as one group in the chat,
+  `▾ 3 subagents · 2 running · 1 done`, a row each: its name, what it does
+  now or the first line of its report, and how many tools it used. A row
+  changes in place, so nothing moves. Their own text and tool calls stay
+  out of the chat and out of the turn's count. Once all are done, your next
+  message folds the group; `za` opens it. A subagent that never said it
+  ended, as when the server restarted, shows `ended with its session`.
 - A message from the coordinator longer than 3 rows, such as a session's
   brief, folds to one row, `▎ from coordinator · brief ▸`. `za` on it
   opens it.
@@ -224,7 +232,7 @@ reports. They belong to the project, and every session can read them.
 | `<leader>c` | the coordinator; made the first time |
 | `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in an artifact) / session / alternate buffer |
 | `gO` | outline: messages, or headings in an artifact |
-| `za` `<leader>e` | open or close a turn's tool calls, or a brief from the coordinator |
+| `za` `<leader>e` | open or close a turn's tool calls, its subagents, or a brief from the coordinator |
 | `<CR>` on a tool call | its diff, or what it printed, read-only; `<C-o>` goes back. The fold counts the lines a turn changed, `+12 −3` |
 | `:diff turn` | what the turn under the cursor changed, by file. A `sed -i` or other command that edits a file does not show here |
 | `]c` `[c` `gf` | in a diff: next/previous change; the file in `$VISUAL` or `$EDITOR` at that line |

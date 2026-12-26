@@ -185,6 +185,12 @@ func stateLabel(s model.State) string {
 // runs.
 func viewLabel(v model.ThreadView) string {
 	if v.State == model.StateBackground && v.Background > 0 {
+		switch {
+		case v.Subagents == 1 && v.Background == 1:
+			return "1 subagent"
+		case v.Subagents >= v.Background:
+			return fmt.Sprintf("%d subagents", v.Subagents)
+		}
 		return fmt.Sprintf("%d in background", v.Background)
 	}
 	return stateLabel(v.State)

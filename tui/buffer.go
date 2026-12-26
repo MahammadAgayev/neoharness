@@ -60,7 +60,16 @@ const (
 	// bKey is a row of :help: a key and what it does, or a heading when
 	// there is no key.
 	bKey
+	// bAgents is the subagents a turn started, a row each.
+	bAgents
 )
+
+// subRow is one subagent of a bAgents block, by the tool call that
+// started it.
+type subRow struct {
+	id string
+	s  model.Subagent
+}
 
 // toolCall is one tool call; failed holds why it failed or was denied.
 // added, removed and rows describe its result.
@@ -85,8 +94,11 @@ type block struct {
 	options []string
 	art     model.Artifact
 	tools   []toolCall
-	live    bool
-	open    bool
+	subs    []subRow
+	// alive is the chat's subAlive as of the last render of a bAgents.
+	alive bool
+	live  bool
+	open  bool
 	// brief is a coordinator's message long enough to fold, as of the last
 	// render.
 	brief  bool
@@ -145,6 +157,13 @@ type Buffer struct {
 	// open items; todoOpen unfolds it.
 	todos    []model.Todo
 	todoOpen bool
+	// children are the events of each subagent, by the tool call that
+	// started it; they are its own work, not the chat's.
+	children map[string][]model.Event
+	// subagents is how many subagents the thread says run now. A row that
+	// says running when no turn runs and none are counted ended with the
+	// session.
+	subagents int
 	// todoPast says a message came after the list was done, so the folded
 	// line no longer shows.
 	todoPast bool
@@ -232,6 +251,9 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 	for i, bl := range b.blocks {
 		if i > 0 && bl.kind != bRaw && !b.joins(i) {
 			out = append(out, Line{Block: i})
+		}
+		if bl.kind == bAgents && bl.alive != b.subAlive() {
+			bl.alive, bl.cache = b.subAlive(), nil
 		}
 		rendered := bl.render(w, th, spin)
 		for _, l := range rendered {
@@ -402,6 +424,71 @@ func (b *Buffer) ToggleTodo() bool {
 	return true
 }
 
+// SetSubagents tells a chat how many subagents its thread runs now.
+func (b *Buffer) SetSubagents(n int) {
+	if b.subagents != n {
+		b.subagents = n
+		b.dirty = true
+		for _, bl := range b.blocks {
+			if bl.kind == bAgents {
+				bl.cache = nil
+			}
+		}
+	}
+}
+
+// subAlive says a subagent that says it runs can be running.
+func (b *Buffer) subAlive() bool { return b.working || b.subagents > 0 }
+
+// setSubagent changes a subagent's row in place, or adds it to the group of
+// the turn that started it.
+func (b *Buffer) setSubagent(id string, s model.Subagent) {
+	b.dirty = true
+	turn := 0
+	for i, bl := range b.blocks {
+		if bl.kind == bMessage {
+			turn = i
+		}
+		if bl.kind != bAgents {
+			continue
+		}
+		for k := range bl.subs {
+			if bl.subs[k].id == id {
+				bl.subs[k].s, bl.cache = s, nil
+				return
+			}
+		}
+	}
+	for _, bl := range b.blocks[turn:] {
+		if bl.kind == bAgents {
+			bl.subs, bl.cache = append(bl.subs, subRow{id, s}), nil
+			return
+		}
+	}
+	b.push(&block{kind: bAgents, open: true, subs: []subRow{{id, s}}})
+}
+
+// foldAgents folds the groups whose subagents are all done: your message
+// moves the window to the end, so nothing you look at moves.
+func (b *Buffer) foldAgents() {
+	for _, bl := range b.blocks {
+		if bl.kind == bAgents && bl.open && !bl.running(true) {
+			bl.open, bl.cache = false, nil
+		}
+	}
+}
+
+// running says a subagent of the group still runs; alive is whether one
+// that says so can.
+func (bl *block) running(alive bool) bool {
+	for _, r := range bl.subs {
+		if r.s.State == model.SubagentRunning && alive {
+			return true
+		}
+	}
+	return false
+}
+
 // SetWorking tells a chat whether its thread has a turn running.
 func (b *Buffer) SetWorking(on bool) {
 	if b.working != on {
@@ -437,7 +524,7 @@ func (b *Buffer) Live() bool {
 		return true
 	}
 	for _, bl := range b.blocks {
-		if bl.live {
+		if bl.live || bl.kind == bAgents && bl.running(b.subAlive()) {
 			return true
 		}
 	}
@@ -449,7 +536,7 @@ func (b *Buffer) Toggle(i int) bool {
 	if i < 0 || i >= len(b.blocks) {
 		return false
 	}
-	if bl := b.blocks[i]; bl.kind != bTools && bl.kind != bShell && !bl.brief {
+	if bl := b.blocks[i]; bl.kind != bTools && bl.kind != bShell && bl.kind != bAgents && !bl.brief {
 		return false
 	}
 	b.blocks[i].open = !b.blocks[i].open
@@ -504,11 +591,25 @@ func (b *Buffer) endLive() {
 
 // AddEvent appends a transcript event.
 func (b *Buffer) AddEvent(e model.Event) {
+	if e.Parent != "" {
+		if b.children == nil {
+			b.children = map[string][]model.Event{}
+		}
+		b.children[e.Parent] = append(b.children[e.Parent], e)
+		return
+	}
 	switch e.Kind {
+	case model.EventSubagent:
+		if e.Subagent != nil {
+			b.setSubagent(e.ID, *e.Subagent)
+		}
 	case model.EventMessage:
 		b.endLive()
 		b.push(&block{kind: bMessage, from: e.From, text: e.Text})
 		b.todoPast = b.todoPast || todosDone(b.todos)
+		if e.From == model.User {
+			b.foldAgents()
+		}
 	case model.EventText:
 		b.endLive()
 		b.stream = ""
@@ -596,7 +697,8 @@ func (bl *block) render(w int, th *Theme, spin int) []Line {
 	if bl.kind == bRaw {
 		return bl.raw
 	}
-	if !bl.live && bl.cache != nil && bl.cacheW == w {
+	// A group with a running subagent pulses, so it renders each frame.
+	if !bl.live && !(bl.kind == bAgents && bl.running(bl.alive)) && bl.cache != nil && bl.cacheW == w {
 		return bl.cache
 	}
 	lines := bl.renderFresh(w, th, spin)
@@ -644,6 +746,8 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 		return renderMarkdown(bl.text, w, th, pad)
 	case bTools:
 		return bl.renderTools(w, th, spin)
+	case bAgents:
+		return bl.renderAgents(w, th, spin)
 	case bError:
 		return wrap([]Span{{bl.text, th.Alert}}, w, []Span{{"  ✗ ", th.Alert}}, []Span{{"    ", th.Alert}})
 	case bPermission:
@@ -785,6 +889,105 @@ func changed(added, removed int) string {
 		parts = append(parts, "−"+strconv.Itoa(removed))
 	}
 	return strings.Join(parts, " ")
+}
+
+// agentRow is the Item of a subagent's row, before its id: <CR> opens it.
+const agentRow = "\x00agent:"
+
+// renderAgents is the group's head, its counts, and a row per subagent in
+// fixed columns, so a row that changes moves nothing.
+func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
+	running, done, failed := 0, 0, 0
+	for _, r := range bl.subs {
+		switch st := r.s.State; {
+		case st == model.SubagentRunning && bl.alive:
+			running++
+		case st == model.SubagentDone:
+			done++
+		case st == model.SubagentFailed:
+			failed++
+		}
+	}
+	count := fmt.Sprintf("%d subagents", len(bl.subs))
+	if len(bl.subs) == 1 {
+		count = "1 subagent"
+	}
+	head := []Span{{count, th.Fg3}}
+	if running > 0 {
+		head = append(head, Span{fmt.Sprintf(" · %d running", running), th.Fg3})
+	}
+	if done > 0 {
+		head = append(head, Span{fmt.Sprintf(" · %d done", done), th.Fg3})
+	}
+	if failed > 0 {
+		head = append(head, Span{fmt.Sprintf(" · %d failed", failed), th.Alert})
+	}
+	fold := "  ▸ "
+	if bl.open {
+		fold = "  ▾ "
+	}
+	lines := []Line{{Prefix: []Span{{fold, th.Fg3}}, Spans: head}}
+	if !bl.open {
+		return lines
+	}
+	nameW := 0
+	for _, r := range bl.subs {
+		nameW = max(nameW, width(r.s.Name))
+	}
+	nameW = min(nameW, max(w/3, 12))
+	for _, r := range bl.subs {
+		s := r.s
+		glyph, gst, name, mid, mst := "–", th.Fg3, th.Fg2, "", th.Fg3
+		tail := fmt.Sprintf("%d tools", s.Tools)
+		if s.Tools == 1 {
+			tail = "1 tool"
+		}
+		switch {
+		case s.State == model.SubagentRunning && bl.alive:
+			glyph, gst, name, mid = "●", th.Run, th.Fg, cmp.Or(s.Doing, "starting")
+			if spin/3%2 == 1 {
+				glyph = "◉"
+			}
+		case s.State == model.SubagentRunning:
+			mid = "ended with its session"
+		case s.State == model.SubagentDone:
+			glyph, mid = "✓", firstOf(s.Summary)
+		case s.State == model.SubagentFailed:
+			glyph, gst, mid, mst = "✗", th.Alert, "failed", th.Alert
+			if l := firstOf(s.Summary); l != "" {
+				mid += " · " + l
+			}
+		default:
+			mid = "stopped"
+		}
+		if s.State != model.SubagentRunning && !s.Started.IsZero() && s.Ended.After(s.Started) {
+			// It no longer changes, so seconds do not tick.
+			if d := s.Ended.Sub(s.Started); d < time.Minute {
+				tail += fmt.Sprintf(" · %ds", int(d.Seconds()))
+			} else {
+				tail += " · " + elapsed(d)
+			}
+		}
+		nm := truncate(s.Name, nameW)
+		nm += strings.Repeat(" ", nameW-width(nm))
+		// The middle stops short of a wide window, so the count stays near.
+		midW := min(max(w-8-nameW-4-width(tail), 4), 56)
+		md := truncate(mid, midW)
+		md += strings.Repeat(" ", midW-width(md))
+		lines = append(lines, Line{Prefix: []Span{{"      " + glyph + " ", gst}}, Spans: []Span{
+			{nm, name}, {"  " + md + "  ", mst}, {tail, th.Fg3},
+		}, Item: agentRow + r.id})
+	}
+	return lines
+}
+
+// firstOf is the first line of a text.
+func firstOf(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	return s
 }
 
 func (bl *block) renderTools(w int, th *Theme, spin int) []Line {
