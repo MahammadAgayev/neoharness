@@ -19,7 +19,7 @@ func (th *session) derive() model.State {
 		return model.StateResolved
 	case len(th.perms) > 0:
 		return model.StateWaiting
-	case th.busy:
+	case th.canStop():
 		return model.StateRunning
 	case th.f.hold != nil:
 		return model.StateWaiting
@@ -29,7 +29,7 @@ func (th *session) derive() model.State {
 		return model.StateFailed
 	// When the work ends, the agent starts a turn to read it: until then
 	// the session is not done.
-	case th.following:
+	case th.run != nil:
 		return model.StateBackground
 	}
 	return model.StateIdle
@@ -44,7 +44,6 @@ func (h *Server) changed(ws *space, th *session) {
 		th.state = s
 		th.t.Since = time.Now().UTC()
 	}
-	th.clock.hold(len(th.perms) > 0)
 	_ = workspace.SaveSession(ws.p.Name, th.t)
 	v := h.view(ws, th)
 	h.publish(model.Update{Kind: model.UpdateSession, Workspace: ws.p.Name, Session: th.t.Name, View: &v})
@@ -129,7 +128,7 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 		Recap:         t.Recap,
 		RecapAt:       t.RecapAt,
 		Todos:         t.Todos,
-		Progress:      t.Progress,
+		Progress:      th.liveProgress(),
 		WakeAt:        t.WakeAt,
 		Model:         t.Model,
 		Context:       t.Context,
@@ -152,7 +151,7 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 }
 
 // canStop says a turn runs that Stop can end.
-func (th *session) canStop() bool { return th.busy && th.cancel != nil }
+func (th *session) canStop() bool { return th.run != nil && th.run.clock != nil }
 
 // takeBackAt is the person's last message in the running turn, which
 // TakeBack takes back; -1 when there is none.
@@ -224,7 +223,7 @@ func (h *Server) summary(ws *space) model.WorkspaceView {
 		} else {
 			v.Coordinator = th.state
 		}
-		if th.busy || th.state == model.StateBackground {
+		if th.canStop() || th.state == model.StateBackground {
 			v.Live++
 		}
 		if th.t.UpdatedAt.After(v.LastUsed) {

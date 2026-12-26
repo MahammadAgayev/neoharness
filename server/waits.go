@@ -32,7 +32,7 @@ const failedID = "failed"
 // failed says the session's last turn failed and nothing came after it: while
 // a turn runs or messages wait, the failure is behind it.
 func failed(th *session) bool {
-	return th.f.failure != nil && !th.t.Resolved && !th.busy && len(th.t.Queue) == 0
+	return th.f.failure != nil && !th.t.Resolved && !th.canStop() && len(th.t.Queue) == 0
 }
 
 // failure is why the session's last turn failed, while that is open.

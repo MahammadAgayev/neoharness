@@ -117,13 +117,11 @@ func (h *Server) shell(ws *space, th *session, command string) error {
 // clear gives a session a new Claude session. Claude's own /clear does nothing
 // under --print: the next turn resumes the same session, so the server does it.
 func (h *Server) clear(ws *space, th *session) error {
-	if th.busy {
+	if th.canStop() {
 		return errors.New("a turn is running; /clear when it ends")
 	}
 	t := th.t
-	t.Conversation, t.Started, t.Todos = workspace.NewID(), false, nil
-	th.staleProgress()
-	t.Progress = nil
+	th.resetConversation()
 	t.Context, t.Summary = 0, ""
 	t.Queue = []workspace.Message{}
 	t.AgentTurns = 0

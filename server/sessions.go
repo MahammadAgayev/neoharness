@@ -274,13 +274,11 @@ func (h *Server) Resolve(workspaceName, by, name string) error {
 	}
 	t := th.t
 	t.Resolved = true
-	th.staleProgress()
+	th.cancelProgress()
 	t.Queue = []workspace.Message{}
 	t.WakeAt, t.WakeNote = time.Time{}, ""
 	h.armWake(ws, th)
-	if th.cancel != nil {
-		th.cancel()
-	}
+	th.run.interrupt()
 	h.denyAll(ws, th, "the session was resolved")
 	h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Resolved by " + by})
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalResolved, Text: by})
@@ -298,14 +296,12 @@ func (h *Server) Delete(workspaceName, name string) error {
 		return err
 	}
 	th.deleted = true
-	th.staleProgress()
+	th.cancelProgress()
 	th.t.Queue = nil
 	if th.wake != nil {
 		th.wake.Stop()
 	}
-	if th.cancel != nil {
-		th.cancel()
-	}
+	th.run.interrupt()
 	h.denyAll(ws, th, "the session was deleted")
 	delete(ws.sessions, name)
 	delete(h.tokens, th.t.Token)
@@ -395,7 +391,7 @@ func (h *Server) autoCompactDue(ws *space, th *session) (int, bool) {
 // message waits for the person to choose.
 func (h *Server) compactReopened(ws *space, th *session) {
 	t := th.t
-	if h.cfg.CompactWarn <= 0 || t.ContextWindow <= 0 || !t.Started || th.busy {
+	if h.cfg.CompactWarn <= 0 || t.ContextWindow <= 0 || !t.Started || th.canStop() {
 		return
 	}
 	pct := t.Context * 100 / t.ContextWindow

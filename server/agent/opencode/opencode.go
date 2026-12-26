@@ -257,11 +257,11 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 	}
 	blocks = append(blocks, map[string]any{"type": "text", "text": req.Prompt})
 	id := c.request("session/prompt", map[string]any{"sessionId": c.session, "prompt": blocks})
-	var stopProgress context.CancelFunc
-	if req.WatchProgress != nil {
-		active, stop := context.WithCancel(ctx)
-		stopProgress = stop
-		req.WatchProgress(active, c.session, c.model)
+	active, stopPrompt := context.WithCancel(ctx)
+	if req.OnEvent != nil {
+		req.OnEvent(agent.Event{Kind: agent.KindPromptStarted, Prompt: &agent.Prompt{
+			Context: active, Conversation: c.session, Model: c.model,
+		}})
 	}
 
 	var answer message
@@ -298,9 +298,7 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 			c.Kill()
 		}
 	}
-	if stopProgress != nil {
-		stopProgress()
-	}
+	stopPrompt()
 	acc.flush()
 	res := agent.Result{
 		Text:          acc.text,

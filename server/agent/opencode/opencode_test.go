@@ -226,6 +226,7 @@ func TestRecordedTurn(t *testing.T) {
 	a, log := fake(t, "replay")
 	var asked []agent.Permission
 	var got []agent.Event
+	var active context.Context
 	res, err := a.Run(context.Background(), agent.Request{
 		Prompt: "go", Cwd: work(t), Conversation: "a-uuid",
 		SystemPrompt: "You are the session x.",
@@ -234,10 +235,22 @@ func TestRecordedTurn(t *testing.T) {
 			asked = append(asked, q)
 			return true, ""
 		},
-		OnEvent: func(e agent.Event) { got = append(got, e) },
+		OnEvent: func(e agent.Event) {
+			if e.Kind == agent.KindPromptStarted {
+				p := e.Prompt
+				if active != nil || p == nil || p.Context.Err() != nil || p.Conversation != "ses_test" || p.Model != "anthropic/a" {
+					t.Fatalf("prompt started with %+v", p)
+				}
+				active = p.Context
+			}
+			got = append(got, e)
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if active == nil || active.Err() != context.Canceled {
+		t.Fatal("the adapter did not close the prompt")
 	}
 	w := work(t)
 	if want := []agent.Permission{{Tool: "edit", Detail: w + "/notes.txt", Scope: w + "/"}}; !reflect.DeepEqual(asked, want) {

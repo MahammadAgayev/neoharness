@@ -40,9 +40,7 @@ type ProgressEstimate struct {
 	Cost    float64
 }
 
-// Kind classifies an Event. Small and closed on purpose: these are the things
-// worth showing a human watching a session, and every adapter can produce all
-// of them from its own stream.
+// Kind classifies an event from an adapter.
 type Kind int
 
 const (
@@ -77,6 +75,7 @@ const (
 	// the tool call that started it, Subagent the whole of its state, so
 	// the latest event replaces the ones before it.
 	KindSubagent
+	KindPromptStarted
 )
 
 // The states of a subagent, for KindSubagent.
@@ -135,6 +134,8 @@ func (k Kind) String() string {
 		return "tool done"
 	case KindSubagent:
 		return "subagent"
+	case KindPromptStarted:
+		return "prompt started"
 	}
 	return "unknown"
 }
@@ -169,6 +170,14 @@ type Event struct {
 	// at unpredictable points and some only at the end, so it is monotonic
 	// rather than incremental: see Result.Tokens.
 	Tokens int
+	Prompt *Prompt
+}
+
+// Prompt names the active conversation. The adapter cancels Context when work
+// ends, before collecting the result.
+type Prompt struct {
+	Context             context.Context
+	Conversation, Model string
 }
 
 // Hunk is one changed part of a file, as in a unified diff. Lines start
@@ -222,9 +231,6 @@ type Request struct {
 	// OnEvent receives events as they arrive. Called from the adapter's read
 	// goroutine, one at a time, never concurrently. May be nil.
 	OnEvent func(Event)
-	// WatchProgress starts a progress watch once the adapter sends the prompt.
-	// The adapter cancels ctx when the prompt ends. May be nil.
-	WatchProgress func(ctx context.Context, conversation, model string)
 }
 
 // Image is a picture with its media type, such as image/png.

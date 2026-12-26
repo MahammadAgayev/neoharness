@@ -39,7 +39,7 @@ func (h *Server) SendFromTerminal(workspaceName, to, text string, images ...[]by
 			switch {
 			case th.t.Location.Host != "":
 				return model.TerminalCommand{}, errors.New("this session ran on another host")
-			case th.busy || len(th.t.Queue) > 0:
+			case th.canStop() || len(th.t.Queue) > 0:
 				return model.TerminalCommand{}, errors.New("wait for this session to finish before opening its terminal")
 			}
 			return model.TerminalCommand{Dir: th.t.Location.Dir, Args: a.OpenTerminalCommand(th.t.Conversation, strings.TrimSpace(text))}, nil
@@ -76,9 +76,9 @@ func (h *Server) SendNow(workspaceName, to, text string, images ...[]byte) error
 	if err != nil {
 		return err
 	}
-	if th.busy && th.cancel != nil {
+	if th.canStop() {
 		th.interrupted = true
-		th.cancel()
+		th.run.interrupt()
 	}
 	return nil
 }
@@ -96,7 +96,7 @@ func (h *Server) Stop(workspaceName, name string) error {
 		return errors.New("nothing runs")
 	}
 	th.interrupted, th.dropped = true, true
-	th.cancel()
+	th.run.interrupt()
 	return nil
 }
 
@@ -121,7 +121,7 @@ func (h *Server) TakeBack(workspaceName, name string) error {
 		th.t.Shell = append(th.t.Shell, prompts.TakenBack(text))
 	}
 	th.interrupted, th.dropped = true, true
-	th.cancel()
+	th.run.interrupt()
 	return nil
 }
 

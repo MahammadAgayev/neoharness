@@ -70,17 +70,16 @@ func (h *Server) startProgress(ws *space, th *session) (*progressRun, error) {
 		return nil, agent.ErrProgressUnavailable
 	}
 	req := agent.ProgressRequest{Conversation: t.Conversation, Dir: t.Location.Dir, SystemPrompt: h.systemPrompt(ws, th)}
-	return h.estimateProgress(h.ctx, ws, th, estimator, req, agentName, t.Model), nil
+	return h.estimateProgress(h.ctx, ws, th, nil, estimator, req, progressScope{t.Conversation, agentName}, t.Model), nil
 }
 
 // estimateProgress starts one request. Callers hold h.mu and ensure the slot is free.
-func (h *Server) estimateProgress(parent context.Context, ws *space, th *session, estimator agent.ProgressEstimator, req agent.ProgressRequest, agentName, modelName string) *progressRun {
+func (h *Server) estimateProgress(parent context.Context, ws *space, th *session, turn *turnRun, estimator agent.ProgressEstimator, req agent.ProgressRequest, scope progressScope, modelName string) *progressRun {
 	ctx, cancel := context.WithTimeout(parent, progressTimeout)
 	run := &progressRun{ctx: ctx, cancel: cancel, done: make(chan struct{})}
 	th.progress = run
 	t := th.t
 	name := t.Name
-	scope := progressScope{req.Conversation, agentName}
 	h.wg.Add(1)
 	go func() {
 		defer h.wg.Done()
@@ -94,14 +93,11 @@ func (h *Server) estimateProgress(parent context.Context, ws *space, th *session
 		if result.Cost > 0 {
 			t.Cost += result.Cost
 			_ = workspace.AppendCost(ws.p.Name, model.TurnCost{At: now, Session: name, Model: modelName, Cost: result.Cost, Progress: true})
-			if !th.deleted {
-				_ = workspace.SaveSessionSnapshot(ws.p.Name, t)
-			}
 		}
 		switch {
 		case ctx.Err() != nil:
 			run.err = fmt.Errorf("progress estimate: %w", ctx.Err())
-		case th.deleted || t.Resolved || h.agentOf(ws, t) != agentName:
+		case th.deleted || t.Resolved || turn != nil && th.run != turn || h.agentOf(ws, t) != scope.agent:
 			run.err = errors.New("the session moved on before the estimate arrived")
 		case err != nil:
 			if errors.Is(err, agent.ErrProgressUnavailable) {
@@ -116,8 +112,12 @@ func (h *Server) estimateProgress(parent context.Context, ws *space, th *session
 		default:
 			th.progressUnsupported = progressScope{}
 			run.value = &model.Progress{Percent: *result.Percent, Left: oneline.Cut(result.Left, 100), At: now}
-			t.Progress = run.value
+		}
+		if !th.deleted && result.Cost > 0 {
 			_ = workspace.SaveSessionSnapshot(ws.p.Name, t)
+		}
+		if turn != nil && run.value != nil {
+			turn.progress = run.value
 			v := h.view(ws, th)
 			h.publish(model.Update{Kind: model.UpdateSession, Workspace: ws.p.Name, Session: name, View: &v})
 		}
@@ -125,7 +125,13 @@ func (h *Server) estimateProgress(parent context.Context, ws *space, th *session
 	return run
 }
 
-func (h *Server) watchProgress(ctx context.Context, ws *space, th *session, estimator agent.ProgressEstimator, req agent.ProgressRequest, agentName, modelName string) {
+func (h *Server) startTurnProgress(ws *space, th *session, turn *turnRun, ag agent.Agent, agentName string, source agent.Request, prompt *agent.Prompt) {
+	estimator, ok := ag.(agent.ProgressEstimator)
+	if h.cfg.Progress == "off" || !ok || turn.compact || prompt == nil || prompt.Conversation == "" || prompt.Context == nil || prompt.Context.Err() != nil {
+		return
+	}
+	ctx := prompt.Context
+	req := agent.ProgressRequest{Conversation: prompt.Conversation, Dir: source.Cwd, SystemPrompt: source.SystemPrompt}
 	scope := progressScope{req.Conversation, agentName}
 	ticks := time.NewTicker(progressInterval)
 	h.wg.Add(1)
@@ -138,12 +144,12 @@ func (h *Server) watchProgress(ctx context.Context, ws *space, th *session, esti
 				return
 			case <-ticks.C:
 				h.mu.Lock()
-				if ctx.Err() != nil || th.deleted || th.progressUnsupported == scope || h.agentOf(ws, th.t) != agentName {
+				if ctx.Err() != nil || th.run != turn || th.deleted || th.progressUnsupported == scope || h.agentOf(ws, th.t) != agentName {
 					h.mu.Unlock()
 					return
 				}
 				if th.progress == nil && th.derive() == model.StateRunning {
-					h.estimateProgress(ctx, ws, th, estimator, req, agentName, modelName)
+					h.estimateProgress(ctx, ws, th, turn, estimator, req, scope, prompt.Model)
 				}
 				h.mu.Unlock()
 			}
@@ -151,13 +157,15 @@ func (h *Server) watchProgress(ctx context.Context, ws *space, th *session, esti
 	}()
 }
 
-func (th *session) staleProgress() {
+func (th *session) liveProgress() *model.Progress {
+	if th.run == nil {
+		return nil
+	}
+	return th.run.progress
+}
+
+func (th *session) cancelProgress() {
 	if th.progress != nil {
 		th.progress.cancel()
-	}
-	if p := th.t.Progress; p != nil && !p.Stale {
-		stale := *p
-		stale.Stale = true
-		th.t.Progress = &stale
 	}
 }

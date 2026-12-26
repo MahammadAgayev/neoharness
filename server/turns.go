@@ -1,7 +1,6 @@
 package server
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -18,16 +17,13 @@ import (
 // kick starts a turn if the session has work and nothing stops it.
 func (h *Server) kick(ws *space, th *session) {
 	t := th.t
-	if t.Location.Host != "" {
-		return
-	}
-	if th.busy || t.Resolved || th.f.hold != nil || len(t.Queue) == 0 {
+	if th.canStop() || t.Resolved || th.f.hold != nil || len(t.Queue) == 0 || t.Location.Host != "" {
 		return
 	}
 	// The agent takes a message while its work runs. The follow ends and
 	// kicks again.
-	if th.following {
-		th.cancel()
+	if th.run != nil {
+		th.run.interrupt()
 		return
 	}
 	fromUser := slices.ContainsFunc(t.Queue, func(m workspace.Message) bool { return m.From == model.User })
@@ -61,20 +57,8 @@ func (h *Server) kick(ws *space, th *session) {
 		}
 	}
 	t.InFlight = batch
-	th.staleProgress()
-	th.recapped, th.todoTurn = false, false
-	now := time.Now().UTC()
-	t.Turns = append(slices.DeleteFunc(t.Turns, func(at time.Time) bool { return now.Sub(at) > 24*time.Hour }), now)
-
-	ctx, cancelCause := context.WithCancelCause(h.ctx)
-	cancel := func() { cancelCause(context.Canceled) }
-	th.clock = newTurnClock(h.cfg.TurnTimeout, func() { cancelCause(errTurnTimeout) })
-	th.busy = true
-	th.started = false
-	th.interrupted, th.dropped = false, false
-	th.cancel = cancel
-	h.note(ws, th, model.JournalEntry{Kind: model.JournalStarted})
-	h.changed(ws, th)
+	run := h.newTurnRun(th)
+	h.beginTurn(ws, th, run)
 
 	prompt := compose(batch, ws.sessions, t.Role == model.RoleCoordinator)
 	switch {
@@ -97,60 +81,20 @@ func (h *Server) kick(ws *space, th *session) {
 			prompt = b + "\n\n---\n\n" + prompt
 		}
 	}
-	req := agent.Request{
-		Prompt:       prompt,
-		Images:       h.images(ws, th, batch),
-		Model:        cmp.Or(t.ModelChoice, h.defaults(ws, t).Model),
-		Effort:       cmp.Or(t.Effort, h.defaults(ws, t).Effort),
-		SystemPrompt: h.systemPrompt(ws, th),
-		Conversation: t.Conversation,
-		Resume:       t.Started,
-		Harness:      agent.Harness{URL: fmt.Sprintf("http://127.0.0.1:%d/mcp", h.cfg.MCPPort), Token: t.Token},
-		HarnessOnly:  t.Role == model.RoleCoordinator,
-		Cwd:          t.Location.Dir,
-	}
-	req.OnEvent = func(e agent.Event) { h.onAgentEvent(ws, th, e) }
-	wsName, name := ws.p.Name, t.Name
-	req.Permit = func(ctx context.Context, q agent.Permission) (bool, string) {
-		return h.Permission(ctx, wsName, name, q)
-	}
-	agentName := h.agentOf(ws, t)
-	ag := h.cfg.Factory(agentName, ws.p, *t)
-	if estimator, ok := ag.(agent.ProgressEstimator); ok && h.cfg.Progress != "off" && !batch[0].Compact {
-		req.WatchProgress = func(active context.Context, conversation, modelName string) {
-			side := agent.ProgressRequest{Conversation: conversation, Dir: req.Cwd, SystemPrompt: req.SystemPrompt}
-			h.watchProgress(active, ws, th, estimator, side, agentName, modelName)
-		}
-	}
-
-	h.wg.Add(1)
-	go func() {
-		defer h.wg.Done()
-		defer cancel()
-		res, err := ag.Run(ctx, req)
-		h.endTurn(ws, th, ctx, res, err)
-	}()
+	h.runAgent(ws, th, run, agent.Request{Prompt: prompt, Images: h.images(ws, th, batch)})
 }
 
 func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.Result, err error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	t := th.t
 	compact := len(t.InFlight) > 0 && t.InFlight[0].Compact
 	batch := t.InFlight
-	th.busy = false
-	th.cancel = nil
 	t.InFlight = nil
 	h.denyAll(ws, th, "the turn ended")
-	th.clock.stop()
 	h.endStream(ws, th, true)
 	if th.started {
 		t.Started = true
 	}
 	if res.Conversation != "" {
-		if t.Conversation != res.Conversation && t.Progress != nil && t.Progress.Stale {
-			t.Progress = nil
-		}
 		t.Conversation = res.Conversation
 	}
 	if len(res.Commands) > 0 {
@@ -202,8 +146,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 		h.event(ws, th, model.Event{Kind: model.EventError, Text: failure})
 	case res.Lost:
 		// The agent never saw these messages.
-		t.Conversation, t.Started, t.Todos = workspace.NewID(), false, nil
-		t.Progress = nil
+		th.resetConversation()
 		t.Queue = append(batch, t.Queue...)
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: "The agent has no record of this conversation, so a new one starts."})
 	case res.ExitCode != 0:
@@ -218,8 +161,8 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 			h.event(ws, th, model.Event{Kind: model.EventError, Text: "/compact got no summary; the conversation is unchanged"})
 		case compact:
 			t.Summary = strings.TrimSpace(res.Text)
-			t.Conversation, t.Started, t.Context, t.Todos = workspace.NewID(), false, 0, nil
-			t.Progress = nil
+			th.resetConversation()
+			t.Context = 0
 			th.autoTried = false
 			h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Compacted. The next message starts a new conversation from the summary above."})
 		default:
@@ -247,82 +190,12 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 		th.subagents, th.subNames, th.subCalls = nil, nil, nil
 	}
 	if h.ctx.Err() == nil && th.background > 0 && !t.Resolved {
-		h.follow(ws, th)
+		// Wait on the agent's background work before it starts another turn.
+		h.runAgent(ws, th, h.newTurnRun(th), agent.Request{Follow: true})
 	}
-	h.changed(ws, th)
-	if h.ctx.Err() == nil {
-		h.kick(ws, th)
-	}
-}
-
-// follow waits on the background work a turn left. When the work ends, the
-// agent starts a turn by itself, and that is a turn of the session as one the
-// server starts: it shows and ends the same way. A queued message stops
-// the wait in kick. Callers hold h.mu and send the change.
-func (h *Server) follow(ws *space, th *session) {
-	t := th.t
-	ctx, cancelCause := context.WithCancelCause(h.ctx)
-	cancel := func() { cancelCause(context.Canceled) }
-	th.following = true
-	th.cancel = cancel
-	req := agent.Request{
-		Follow:       true,
-		Model:        cmp.Or(t.ModelChoice, h.defaults(ws, t).Model),
-		Effort:       cmp.Or(t.Effort, h.defaults(ws, t).Effort),
-		SystemPrompt: h.systemPrompt(ws, th),
-		Conversation: t.Conversation,
-		Resume:       t.Started,
-		Harness:      agent.Harness{URL: fmt.Sprintf("http://127.0.0.1:%d/mcp", h.cfg.MCPPort), Token: t.Token},
-		HarnessOnly:  t.Role == model.RoleCoordinator,
-		Cwd:          t.Location.Dir,
-	}
-	req.OnEvent = func(e agent.Event) {
-		h.mu.Lock()
-		// The agent's own records start a turn; its subagents' do not, as
-		// they go on with the work the last turn started.
-		if e.Kind != agent.KindBackground && e.Kind != agent.KindSubagent && e.Parent == "" && th.following {
-			th.following = false
-			th.busy = true
-			th.started, th.interrupted, th.dropped, th.recapped, th.todoTurn = false, false, false, false, false
-			h.note(ws, th, model.JournalEntry{Kind: model.JournalStarted})
-			th.clock = newTurnClock(h.cfg.TurnTimeout, func() { cancelCause(errTurnTimeout) })
-			now := time.Now().UTC()
-			t.Turns = append(slices.DeleteFunc(t.Turns, func(at time.Time) bool { return now.Sub(at) > 24*time.Hour }), now)
-			h.changed(ws, th)
-		}
-		h.mu.Unlock()
-		h.onAgentEvent(ws, th, e)
-	}
-	ag := h.cfg.Factory(h.agentOf(ws, t), ws.p, *t)
-
-	h.wg.Add(1)
-	go func() {
-		defer h.wg.Done()
-		defer cancel()
-		res, err := ag.Run(ctx, req)
-		h.mu.Lock()
-		if th.busy {
-			h.mu.Unlock()
-			h.endTurn(ws, th, ctx, res, err)
-			return
-		}
-		defer h.mu.Unlock()
-		th.following, th.cancel, th.background = false, nil, 0
-		// The person's message takes the session; its subagents run on
-		// unless the work ended.
-		if err != nil || res.Background == 0 {
-			th.subagents, th.subNames, th.subCalls = nil, nil, nil
-		}
-		h.changed(ws, th)
-		if h.ctx.Err() == nil {
-			h.kick(ws, th)
-		}
-	}()
 }
 
 func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	th.started = true
 	// The context grows during a turn; the status line follows it in steps of
 	// 1% of the window, and the turn's end sets the exact number. The window

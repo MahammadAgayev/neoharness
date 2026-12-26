@@ -114,7 +114,8 @@ const (
 
 // Server is the running state of every workspace.
 type Server struct {
-	cfg Config
+	cfg             Config
+	promptListeners []promptListener
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -149,13 +150,9 @@ type space struct {
 }
 
 type session struct {
-	t       *workspace.Session
-	busy    bool
-	started bool // the current turn produced output, so its session exists
-	cancel  context.CancelFunc
-	// following says the server waits on the agent's background work, of
-	// which background counts the tasks. cancel stops the wait.
-	following  bool
+	t          *workspace.Session
+	started    bool // the current turn produced output, so its session exists
+	run        *turnRun
 	background int
 	// subagents are the subagents that run now, by the tool call that
 	// started them.
@@ -183,9 +180,6 @@ type session struct {
 	recapped bool
 	// todoTurn says the current turn changed the todo list.
 	todoTurn bool
-	// clock stops a turn that runs past Config.TurnTimeout, not counting
-	// the time it waits for the person.
-	clock *turnClock
 	// f is what the journal says of the session now.
 	f facts
 	// stream is the reply so far, which streamTimer sends; streamed says
@@ -234,6 +228,7 @@ func New(cfg Config) (*Server, error) {
 		subs:       map[int]chan model.Update{},
 		files:      map[model.Location]fileList{},
 	}
+	h.promptListeners = []promptListener{h.startTurnProgress}
 	ps, err := workspace.List()
 	if err != nil {
 		return nil, err

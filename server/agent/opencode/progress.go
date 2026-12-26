@@ -90,13 +90,7 @@ func (a *Agent) EstimateProgress(ctx context.Context, req agent.ProgressRequest)
 	if json.Unmarshal([]byte(reply.Data.Text), &estimate) != nil {
 		return result, errors.New("the model did not return a progress estimate")
 	}
-	if estimate.Percent == nil {
-		return result, nil
-	}
 	words := strings.Fields(estimate.Left)
-	if *estimate.Percent < 0 || *estimate.Percent > 99 || len(words) == 0 {
-		return result, errors.New("the model returned an invalid progress estimate")
-	}
 	result.Percent = estimate.Percent
 	result.Left = strings.Join(words[:min(12, len(words))], " ")
 	return result, nil

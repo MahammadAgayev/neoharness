@@ -62,6 +62,7 @@ func (h *Server) Permission(ctx context.Context, workspaceName, name string, q a
 		at:   time.Now().UTC(),
 	}
 	th.perms = append(th.perms, p)
+	th.holdTurnClock()
 	h.event(ws, th, model.Event{Kind: model.EventPermission, ID: p.ID, Tool: q.Tool, Detail: q.Detail})
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalPermission, ID: p.ID, Text: strings.TrimSuffix(q.Tool+": "+q.Detail, ": ")})
 	h.changed(ws, th)
@@ -124,6 +125,7 @@ func (h *Server) dropPerm(ws *space, th *session, id, text string) {
 		return
 	}
 	th.perms = slices.DeleteFunc(th.perms, func(p *pending) bool { return p.ID == id })
+	th.holdTurnClock()
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalDecided, ID: id, Text: text})
 	h.changed(ws, th)
 }

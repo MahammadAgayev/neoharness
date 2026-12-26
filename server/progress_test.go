@@ -22,10 +22,12 @@ func (f progressAgent) EstimateProgress(ctx context.Context, req agent.ProgressR
 	return f.estimate(ctx)
 }
 
-func progressHub(t *testing.T, f progressAgent, setting string) *Server {
+func progressHub(t *testing.T, f progressAgent, cfg Config) *Server {
 	t.Helper()
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, NoTodos: true, Progress: setting})
+	cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
+	cfg.NoTodos = true
+	h, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +47,7 @@ func TestShortTurnDoesNotAskForProgress(t *testing.T) {
 			return agent.ProgressEstimate{}, nil
 		},
 	}
-	h := progressHub(t, f, "")
+	h := progressHub(t, f, Config{})
 	if err := h.OpenSession("demo", model.User, "main", "short work"); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +67,9 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 			fake: &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
 				active, stop := context.WithCancel(ctx)
 				defer stop()
-				req.WatchProgress(active, "ses_first", "model-a")
+				req.OnEvent(agent.Event{Kind: agent.KindPromptStarted, Prompt: &agent.Prompt{
+					Context: active, Conversation: "ses_first", Model: "model-a",
+				}})
 				select {
 				case <-finish:
 				case <-ctx.Done():
@@ -81,7 +85,7 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 				return agent.ProgressEstimate{Percent: new(80), Left: "late answer"}, nil
 			},
 		}
-		h := progressHub(t, f, "")
+		h := progressHub(t, f, Config{})
 		if err := h.OpenSession("demo", model.User, "main", "do the work"); err != nil {
 			t.Fatal(err)
 		}
@@ -120,18 +124,12 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		v = view(t, h, "demo", "main")
-		if v.State != model.StateIdle || calls.Load() != 2 || v.Progress == nil || v.Progress.Percent != 40 {
+		if v.State != model.StateIdle || calls.Load() != 2 || v.Progress != nil {
 			t.Fatalf("after finish: %d calls, state %s, progress %+v", calls.Load(), v.State, v.Progress)
 		}
 		cost, err := h.Cost("demo")
 		if err != nil || cost.Total != 0.25 || cost.ProgressCost != 0.25 || len(cost.Top) != 0 {
 			t.Fatalf("cost = %+v, %v", cost, err)
-		}
-		if err := h.Send("demo", model.User, "main", "/clear"); err != nil {
-			t.Fatal(err)
-		}
-		if view(t, h, "demo", "main").Progress != nil {
-			t.Fatal("clear kept the old conversation's estimate")
 		}
 	})
 }
@@ -147,13 +145,13 @@ func TestProgressOffOnlyAsksOnDemandAndDiscardsLateAnswers(t *testing.T) {
 		canceled <- struct{}{}
 		return agent.ProgressEstimate{Percent: &p, Left: "late answer"}, nil
 	}}
-	h := progressHub(t, f, "off")
+	h := progressHub(t, f, Config{Progress: "off"})
 	if err := h.OpenSession("demo", model.User, "main", "first"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "main", model.StateIdle)
 	before, _ := h.Events("demo", "main", 0)
-	if f.requests()[0].WatchProgress != nil || len(start) != 0 || view(t, h, "demo", "main").Progress != nil {
+	if len(start) != 0 || view(t, h, "demo", "main").Progress != nil {
 		t.Fatal("automatic progress is off")
 	}
 	done := make(chan error, 1)
