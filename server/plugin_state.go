@@ -1,11 +1,13 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"maps"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/oneline"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
@@ -22,6 +24,38 @@ func (th *session) pluginState() model.PluginState {
 	return out
 }
 
+func (h *Server) SetPluginBoard(target model.PluginTarget, plugin, text string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, th, err := h.lookup(target.Project, target.Session)
+	if err != nil || target.Conversation != "" && target.Conversation != th.pluginConversation {
+		return
+	}
+	if th.pluginBoard == nil {
+		th.pluginBoard = make(map[string]string)
+	}
+	th.pluginBoard[plugin] = oneline.Cut(text, replyLimit)
+}
+
+func (h *Server) PluginJournal(target model.PluginTarget, text string, summary bool) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ws, th, err := h.lookup(target.Project, target.Session)
+	if err != nil {
+		return err
+	}
+	if target.Conversation != "" && target.Conversation != th.pluginConversation {
+		return errors.New("ended")
+	}
+	entry := model.JournalEntry{Kind: model.JournalPlugin, Text: oneline.Cut(text, replyLimit)}
+	if summary {
+		entry.ID = "summary"
+	}
+	h.note(ws, th, entry)
+	h.changed(ws, th)
+	return nil
+}
+
 func (th *session) turnPluginState() model.PluginState {
 	if th.run != nil {
 		return th.run.plugins
@@ -35,6 +69,9 @@ func (h *Server) PluginState(target model.PluginTarget, plugin, key string) (jso
 	_, th, err := h.lookup(target.Project, target.Session)
 	if err != nil {
 		return nil, err
+	}
+	if target.Conversation != "" && target.Conversation != th.pluginConversation {
+		return nil, errors.New("ended")
 	}
 	for _, state := range []model.PluginState{th.turnPluginState(), th.t.ConversationPlugins, th.t.SessionPlugins} {
 		if v := state[plugin][key]; v != nil {
@@ -103,13 +140,38 @@ func (h *Server) SetPluginState(target model.PluginTarget, plugin, key, life str
 }
 
 func (h *Server) pluginEvent(ws *space, th *session, name string, data map[string]any) {
+	target := pluginTarget(ws, th)
+	h.publish(model.Update{Kind: model.UpdatePluginEvent, Workspace: target.Project, Session: target.Session,
+		PluginEvent: &model.PluginEvent{PluginTarget: target, Name: name, Data: data}})
+}
+
+func (h *Server) PluginContext(target model.PluginTarget) model.PluginTarget {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ws, th, err := h.lookup(target.Project, target.Session)
+	if err != nil {
+		return target
+	}
+	return pluginTarget(ws, th)
+}
+
+func (h *Server) PluginTurnContext(target model.PluginTarget) context.Context {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, th, err := h.lookup(target.Project, target.Session)
+	if err != nil || th.run == nil || th.run.id != target.Turn {
+		return nil
+	}
+	return th.run.ctx
+}
+
+func pluginTarget(ws *space, th *session) model.PluginTarget {
 	if th.pluginConversation == "" {
 		th.pluginConversation = workspace.NewID()
 	}
 	target := model.PluginTarget{Project: ws.p.Name, Session: th.t.Name, Conversation: th.pluginConversation}
-	if th.run != nil {
+	if th.run != nil && th.run.clock != nil {
 		target.Turn = th.run.id
 	}
-	h.publish(model.Update{Kind: model.UpdatePluginEvent, Workspace: target.Project, Session: target.Session,
-		PluginEvent: &model.PluginEvent{PluginTarget: target, Name: name, Data: data}})
+	return target
 }

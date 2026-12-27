@@ -251,6 +251,7 @@ const (
 	JournalFailed     = "failed"
 	JournalRecap      = "recap"
 	JournalDone       = "done" // a todo item
+	JournalPlugin     = "plugin"
 	JournalArtifact   = "artifact"
 	JournalAsked      = "asked"
 	JournalPaused     = "paused"  // the queue waits for the person: Text says why
@@ -308,13 +309,10 @@ type Permission struct {
 	From string `json:"from,omitempty"`
 }
 
-// RecapAway is how long the person must be away before the recap shows
-// when they come back. A shorter break leaves the work fresh in mind.
-const RecapAway = 2 * time.Minute
-
 // SessionView is a session as the API shows it.
 type SessionView struct {
 	Plugins   PluginState `json:"plugins,omitempty"`
+	Turn      string      `json:"turn,omitempty"`
 	Workspace string      `json:"workspace"`
 	Name      string      `json:"name"`
 	Role      Role        `json:"role"`
@@ -340,18 +338,10 @@ type SessionView struct {
 	// Reply is the start of the last turn's reply; empty while a turn runs,
 	// as it is older news then.
 	Reply string `json:"reply,omitempty"`
-	// Recap is where the session's work stands, in its own words, and
-	// RecapAt when it wrote it. It shows above the prompt when the person
-	// comes back after RecapAway.
-	Recap   string    `json:"recap,omitempty"`
-	RecapAt time.Time `json:"recapAt,omitzero"`
-	// Todos is the todo list the session keeps while it works, in the
-	// order it made the items.
-	Todos    []Todo    `json:"todos,omitempty"`
-	Progress *Progress `json:"progress,omitempty"`
 	// Model, Context and ContextWindow are as of the last turn. Branch is
 	// the git branch of the session's folder, empty outside a repository.
 	Model         string    `json:"model,omitempty"`
+	Agent         string    `json:"agent,omitempty"`
 	Context       int       `json:"context,omitempty"`
 	ContextWindow int       `json:"contextWindow,omitempty"`
 	Branch        string    `json:"branch,omitempty"`
@@ -359,30 +349,6 @@ type SessionView struct {
 	UpdatedAt     time.Time `json:"updatedAt"`
 	CreatedAt     time.Time `json:"createdAt"`
 }
-
-// Progress is the model's estimate of the current task, separate from todos.
-type Progress struct {
-	Percent int       `json:"percent"`
-	Left    string    `json:"left"`
-	At      time.Time `json:"at"`
-	Stale   bool      `json:"stale,omitempty"`
-}
-
-// Todo is one item of a session's todo list.
-type Todo struct {
-	ID    string    `json:"id"`
-	Text  string    `json:"text"`
-	State TodoState `json:"state"`
-}
-
-// TodoState is where a todo item stands.
-type TodoState string
-
-const (
-	TodoPending TodoState = "pending"
-	TodoActive  TodoState = "active"
-	TodoDone    TodoState = "done"
-)
 
 // TerminalCommand opens the agent's own UI for a command it handles there.
 type TerminalCommand struct {
@@ -404,7 +370,7 @@ type Completions struct {
 	Query string `json:"query,omitempty"`
 }
 
-// TurnCost is one paid turn or progress estimate. Failed calls count too.
+// TurnCost is one paid turn or plugin question. Failed calls count too.
 type TurnCost struct {
 	At        time.Time `json:"at"`
 	Workspace string    `json:"workspace,omitempty"`
@@ -412,7 +378,6 @@ type TurnCost struct {
 	Model     string    `json:"model,omitempty"`
 	Cost      float64   `json:"cost"`
 	Tools     int       `json:"tools,omitempty"`
-	Progress  bool      `json:"progress,omitempty"`
 	Plugin    string    `json:"plugin,omitempty"`
 }
 
@@ -420,12 +385,11 @@ type TurnCost struct {
 // count every turn ever; Days, Models and Top only the turns in the cost
 // logs, which began later: Since is the first of them.
 type CostReport struct {
-	Total        float64            `json:"total"`
-	Today        float64            `json:"today"`
-	ProgressCost float64            `json:"progressCost,omitempty"`
-	PluginCosts  map[string]float64 `json:"pluginCosts,omitempty"`
-	Since        time.Time          `json:"since"`
-	Sessions     []CostPart         `json:"sessions"`
+	Total       float64            `json:"total"`
+	Today       float64            `json:"today"`
+	PluginCosts map[string]float64 `json:"pluginCosts,omitempty"`
+	Since       time.Time          `json:"since"`
+	Sessions    []CostPart         `json:"sessions"`
 	// Workspaces is filled only for every workspace.
 	Workspaces []CostPart `json:"workspaces"`
 	Models     []CostPart `json:"models"`

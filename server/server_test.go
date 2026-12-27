@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"reflect"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/server/agent"
+	"github.com/MahammadAgayev/neoharness/server/script"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
@@ -1618,7 +1620,7 @@ func TestTheSummarySaysWhenTheWorkspaceWasLastUsed(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	before := time.Now().UTC()
-	if err := h.Recap("demo", model.Coordinator, "picked a phase"); err != nil {
+	if err := h.PluginJournal(model.PluginTarget{Project: "demo", Session: model.Coordinator}, "picked a phase", false); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range h.Workspaces() {
@@ -1905,7 +1907,7 @@ func TestAWakeUpComesAfterTheComputerSleeps(t *testing.T) {
 
 // TestARestartedSessionGetsTheCurrentPrompt: a session lives for long, so
 // after a restart it continues its conversation with the prompt as it is
-// now, here changed by the todos setting.
+// now, here changed by the todo plugin.
 func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
@@ -1915,12 +1917,12 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	pinned(t, h, "demo")
+	h.SetPluginPrompts(map[model.Role][]string{model.RoleSession: {"Keep a task list."}})
 	_ = h.OpenSession("demo", model.User, "api", "hello")
 	eventually(t, "the first turn", func() bool { return len(f.requests()) == 1 })
 	stateIs(t, h, "demo", "api", model.StateIdle)
 	h.Close()
 
-	cfg.NoTodos = true
 	h2, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -2430,21 +2432,38 @@ func TestARecapStaysWithTheSession(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.Recap("demo", model.Coordinator, "  Cache added;\n tests pass.  "); err != nil {
+	e := testPlugins(t, h, `neoharness.use("recap")`)
+	if err := toolRecap(e, model.Coordinator, model.RoleCoordinator, "  Cache added;\n tests pass.  "); err != nil {
 		t.Fatal(err)
 	}
 	v := view(t, h, "demo", model.Coordinator)
-	if v.Recap != "Cache added; tests pass." || v.RecapAt.IsZero() {
-		t.Fatalf("recap = %q at %v", v.Recap, v.RecapAt)
+	if got := string(v.Plugins["recap"]["text"]); got != `"Cache added; tests pass."` {
+		t.Fatalf("recap = %s", got)
 	}
 	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	if v := view(t, h2, "demo", model.Coordinator); v.Recap != "Cache added; tests pass." {
-		t.Fatalf("recap after restart = %q", v.Recap)
+	if v := view(t, h2, "demo", model.Coordinator); string(v.Plugins["recap"]["text"]) != `"Cache added; tests pass."` {
+		t.Fatalf("recap after restart = %v", v.Plugins)
 	}
+}
+
+func testPlugins(t *testing.T, h *Server, config string) *script.Engine {
+	t.Helper()
+	e, err := script.New(h, t.Logf, "", script.Source{Name: "plugins.lua", Text: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.Close)
+	return e
+}
+
+func toolRecap(e *script.Engine, name string, role model.Role, text string) error {
+	_, err := e.CallTool(context.Background(), model.PluginTarget{Project: "demo", Session: name},
+		role, "recap", map[string]any{"text": text})
+	return err
 }
 
 func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
@@ -2478,13 +2497,20 @@ func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	todos := func() []model.Todo { return view(t, h, "demo", model.Coordinator).Todos }
+	testPlugins(t, h, `neoharness.use("todo")`)
+	type todo struct{ ID, Text, State string }
+	todos := func() []todo {
+		var items []todo
+		_ = json.Unmarshal(view(t, h, "demo", model.Coordinator).Plugins["todo"]["list"], &items)
+		return items
+	}
 
 	if err := h.Send("demo", model.User, model.Coordinator, "plan"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	want := []model.Todo{{ID: "1", Text: "Write the parser", State: model.TodoActive}, {ID: "2", Text: "Add tests", State: model.TodoPending}}
+	want := []todo{{ID: "1", Text: "Write the parser", State: agent.TodoActive}, {ID: "2", Text: "Add tests", State: agent.TodoPending}}
+	eventually(t, "first task list", func() bool { return slices.Equal(todos(), want) })
 	if got := todos(); !slices.Equal(got, want) {
 		t.Fatalf("todos = %+v, want %+v", got, want)
 	}
@@ -2493,7 +2519,8 @@ func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	want = []model.Todo{{ID: "1", Text: "Write the lexer", State: model.TodoDone}, {ID: "3", Text: "Ship it", State: model.TodoPending}}
+	want = []todo{{ID: "1", Text: "Write the lexer", State: agent.TodoDone}, {ID: "3", Text: "Ship it", State: agent.TodoPending}}
+	eventually(t, "second task list", func() bool { return slices.Equal(todos(), want) })
 	if got := todos(); !slices.Equal(got, want) {
 		t.Fatalf("an update to an item it never saw must not add it: todos = %+v, want %+v", got, want)
 	}
@@ -2502,7 +2529,8 @@ func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	want = []model.Todo{{ID: "1", Text: "Write the lexer", State: model.TodoDone}, {ID: "3", Text: "Ship it", State: model.TodoDone}}
+	want = []todo{{ID: "1", Text: "Write the lexer", State: agent.TodoDone}, {ID: "3", Text: "Ship it", State: agent.TodoDone}}
+	eventually(t, "finished task list", func() bool { return slices.Equal(todos(), want) })
 	if got := todos(); !slices.Equal(got, want) {
 		t.Fatalf("a done list stays: todos = %+v, want %+v", got, want)
 	}
@@ -2511,7 +2539,8 @@ func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	want = []model.Todo{{ID: "8", Text: "Plan the release", State: model.TodoPending}}
+	want = []todo{{ID: "8", Text: "Plan the release", State: agent.TodoPending}}
+	eventually(t, "next task list", func() bool { return slices.Equal(todos(), want) })
 	if got := todos(); !slices.Equal(got, want) {
 		t.Fatalf("a new item after a done list starts a new list: todos = %+v, want %+v", got, want)
 	}
@@ -2529,7 +2558,7 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, NoTodos: true})
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2539,14 +2568,14 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if got := view(t, h, "demo", model.Coordinator).Todos; len(got) != 0 {
+	if got := view(t, h, "demo", model.Coordinator).Plugins["todo"]; len(got) != 0 {
 		t.Fatalf("todos = %+v, want none", got)
 	}
 }
 
 // newsScript is a session that does what its message asks: talk, recap,
 // finish a todo item, write an artifact, fail, or run tools without a recap.
-func newsScript(h **Server) func(ctx context.Context, req agent.Request) agent.Result {
+func newsScript(h **Server, e **script.Engine) func(ctx context.Context, req agent.Request) agent.Result {
 	return func(ctx context.Context, req agent.Request) agent.Result {
 		name := ""
 		if _, rest, ok := strings.Cut(req.Prompt, "as "); ok {
@@ -2554,7 +2583,7 @@ func newsScript(h **Server) func(ctx context.Context, req agent.Request) agent.R
 		}
 		switch {
 		case strings.Contains(req.Prompt, "please recap"):
-			_ = (*h).Recap("demo", name, "Cache added")
+			_ = toolRecap(*e, name, model.RoleSession, "Cache added")
 			return agent.Result{Text: "Done.", Tools: 2}
 		case strings.Contains(req.Prompt, "please finish"):
 			req.OnEvent(agent.Event{Kind: agent.KindTodo, ID: "1", Text: "Add the route", State: agent.TodoActive})
@@ -2576,15 +2605,23 @@ func newsScript(h **Server) func(ctx context.Context, req agent.Request) agent.R
 func TestNewsShowsOnceAndARunWithoutARecapShowsItsReply(t *testing.T) {
 	f := &fake{}
 	var h *Server
-	f.script = newsScript(&h)
+	var e *script.Engine
+	f.script = newsScript(&h, &e)
 	h = newHub(t, f)
 	pinned(t, h, "demo")
+	e = testPlugins(t, h, `neoharness.use("recap"); neoharness.use("todo")`)
 	for _, c := range [][2]string{{"run", "please run as run"}, {"rec", "please recap as rec"}, {"todo", "please finish as todo"}, {"art", "please write as art"}} {
 		if err := h.OpenSession("demo", model.Coordinator, c[0], c[1]); err != nil {
 			t.Fatal(err)
 		}
 		stateIs(t, h, "demo", c[0], model.StateIdle)
 	}
+	eventually(t, "todo journal and board lines", func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		ws, th, err := h.lookup("demo", "todo")
+		return err == nil && th.pluginBoard["todo"] == "Tasks: 1/1 done" && len(newsOf(ws, "todo").Plugins) == 1
+	})
 	board := func(msg string) string {
 		_ = h.Send("demo", model.User, model.Coordinator, msg)
 		stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
@@ -2612,9 +2649,11 @@ func TestNewsShowsOnceAndARunWithoutARecapShowsItsReply(t *testing.T) {
 func TestNewsOutlivesARestart(t *testing.T) {
 	f := &fake{}
 	var h *Server
-	f.script = newsScript(&h)
+	var e *script.Engine
+	f.script = newsScript(&h, &e)
 	h = newHub(t, f)
 	pinned(t, h, "demo")
+	e = testPlugins(t, h, `neoharness.use("recap")`)
 	if err := h.OpenSession("demo", model.Coordinator, "rec", "please recap as rec"); err != nil {
 		t.Fatal(err)
 	}

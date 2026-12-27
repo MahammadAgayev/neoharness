@@ -142,11 +142,6 @@ type Session struct {
 	// News is what changed since the coordinator's last board; nil when
 	// nothing did.
 	News *News `json:"news,omitempty"`
-	// Recap is where the work stands, as the session last wrote it.
-	Recap   string    `json:"recap,omitempty"`
-	RecapAt time.Time `json:"recapAt,omitzero"`
-	// Todos is the todo list of the current conversation.
-	Todos []model.Todo `json:"todos,omitempty"`
 
 	Since     time.Time `json:"since"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -386,11 +381,11 @@ func Sessions(workspace string) ([]*Session, error) {
 		if !e.IsDir() {
 			continue
 		}
-		var t Session
-		if err := readJSON(sessionFile(workspace, e.Name()), &t); err != nil {
+		t, err := readSessionFile(sessionFile(workspace, e.Name()))
+		if err != nil {
 			continue
 		}
-		out = append(out, &t)
+		out = append(out, t)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
 	return out, nil
@@ -543,9 +538,15 @@ func Costs(workspace string) ([]model.TurnCost, error) {
 	var out []model.TurnCost
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
-		var c model.TurnCost
+		var c struct {
+			model.TurnCost
+			Progress bool `json:"progress"`
+		}
 		if json.Unmarshal(sc.Bytes(), &c) == nil {
-			out = append(out, c)
+			if c.Progress && c.Plugin == "" {
+				c.Plugin = "progress"
+			}
+			out = append(out, c.TurnCost)
 		}
 	}
 	return out, sc.Err()

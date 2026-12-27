@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -33,7 +32,7 @@ func (h *Server) defaults(ws *space, t *workspace.Session) Defaults {
 }
 
 func (h *Server) systemPrompt(ws *space, th *session) string {
-	in := prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String(), Todos: !h.cfg.NoTodos}
+	in := prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String()}
 	_, in.Coordinator = ws.sessions[model.Coordinator]
 	base := prompts.Session(in)
 	if th.t.Role == model.RoleCoordinator {
@@ -49,6 +48,11 @@ func (h *Server) SetPluginPrompts(prompts map[model.Role][]string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.pluginPrompts = prompts
+	for _, ws := range h.workspaces {
+		for _, th := range ws.sessions {
+			th.pluginBoard = nil
+		}
+	}
 }
 
 // compose turns a batch of queued messages into one prompt. Messages from
@@ -142,17 +146,9 @@ func (h *Server) board(ws *space) string {
 // each reader takes from the news log.
 func boardSession(th *session) prompts.BoardSession {
 	t := th.t
-	b := prompts.BoardSession{Name: t.Name, State: string(th.state), Wait: boardWait(th), Recap: t.Recap, Failed: failure(th), Total: len(t.Todos)}
-	if p := th.liveProgress(); p != nil {
-		b.Progress = fmt.Sprintf("~%d%%", p.Percent)
-	}
-	for _, td := range t.Todos {
-		switch td.State {
-		case model.TodoDone:
-			b.Done++
-		case model.TodoActive:
-			b.Now = td.Text
-		}
+	b := prompts.BoardSession{Name: t.Name, State: string(th.state), Wait: boardWait(th), Failed: failure(th)}
+	for _, name := range slices.Sorted(maps.Keys(th.pluginBoard)) {
+		b.Plugins = append(b.Plugins, th.pluginBoard[name])
 	}
 	return b
 }

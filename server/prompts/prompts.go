@@ -15,9 +15,6 @@ var coordinatorMD string
 //go:embed session.md
 var sessionMD string
 
-//go:embed todos.md
-var todosMD string
-
 //go:embed compact.md
 var compactMD string
 
@@ -28,8 +25,6 @@ type SessionInput struct {
 	Location  string
 	// Coordinator says the project has one, for a session's prompt.
 	Coordinator bool
-	// Todos asks a session to keep a task list the person can follow.
-	Todos bool
 }
 
 // Coordinator is the system prompt for a project's coordinator.
@@ -37,16 +32,13 @@ func Coordinator(in SessionInput) string { return fill(coordinatorMD, in) }
 
 // Session is the system prompt for a session.
 func Session(in SessionInput) string {
-	todos, from, task, board := "", "the person or from other sessions", "", "`workspace_status()`\n  shows your state."
-	if in.Todos {
-		todos = "\n\n" + strings.TrimSpace(todosMD)
-	}
+	from, task, board := "the person or from other sessions", "", "`workspace_status()`\n  shows your state."
 	if in.Coordinator {
 		from = "the person, from the coordinator, or from other\nsessions"
 		task = " The coordinator splits the work\ninto sessions and keeps its overall status."
-		board = "the board\n  shows your state and your recap. You cannot message the coordinator."
+		board = "the board\n  shows your state and recent changes. You cannot message the coordinator."
 	}
-	return fill(strings.NewReplacer("{{todos}}", todos, "{{from}}", from, "{{task}}", task, "{{board}}", board).Replace(sessionMD), in)
+	return fill(strings.NewReplacer("{{from}}", from, "{{task}}", task, "{{board}}", board).Replace(sessionMD), in)
 }
 
 // Wake is the message a session gets when the wake-up it asked for comes.
@@ -124,34 +116,24 @@ type Wait struct {
 	Paused     bool
 }
 
-// News is what changed in a session since the coordinator's last board: a
-// new recap, todo items done, artifacts written, and, for a turn that ran
-// tools and wrote no recap, the start of its reply.
+// News is what changed in a session since the coordinator's last board.
 type News struct {
-	Recap     bool
-	Done      []string
+	Plugins   []string
 	Artifacts []string
 	Reply     string
 }
 
-// BoardSession is one session on the board. Done and Total count its todo
-// items, and Now is the one it works on.
+// BoardSession is one session on the board.
 type BoardSession struct {
 	Name, State string
 	Wait        Wait
-	Recap       string
-	Done, Total int
-	Now         string
-	Progress    string
 	Failed      string
+	Plugins     []string
 	News        News
 }
 
-// boardDone is how many done items the board names; it counts the rest.
-const boardDone = 10
-
 // BoardLine is one session on the board: its state, what it waits for, why
-// its last turn failed, its recap and tasks, and then what is new since the
+// its last turn failed, its plugin summaries, and what is new since the
 // coordinator's last board. A failure shows until the session runs again,
 // as the session needs someone until then.
 func BoardLine(t BoardSession) string {
@@ -168,27 +150,13 @@ func BoardLine(t BoardSession) string {
 		s += " Paused by the person."
 	}
 	part("Last turn failed", t.Failed)
-	part("Recap", t.Recap)
-	part("Estimated progress", t.Progress)
-	if t.Total > 0 {
-		tasks := fmt.Sprintf("%d/%d done", t.Done, t.Total)
-		if t.Now != "" {
-			tasks += ", now: " + clip(t.Now, replyLimit)
+	for _, text := range t.Plugins {
+		if text = clip(text, replyLimit); text != "" {
+			s += " " + sentence(text)
 		}
-		part("Tasks", tasks)
 	}
 	var news []string
-	if t.News.Recap {
-		news = append(news, "recap")
-	}
-	if done := t.News.Done; len(done) > 0 {
-		more := ""
-		if len(done) > boardDone {
-			more = fmt.Sprintf(" and %d more", len(done)-boardDone)
-			done = done[:boardDone]
-		}
-		news = append(news, "done: "+strings.Join(done, ", ")+more)
-	}
+	news = append(news, t.News.Plugins...)
 	if len(t.News.Artifacts) > 0 {
 		news = append(news, "wrote "+strings.Join(t.News.Artifacts, ", "))
 	}

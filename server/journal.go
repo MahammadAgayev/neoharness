@@ -1,9 +1,11 @@
 package server
 
 import (
+	"fmt"
 	"maps"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
@@ -169,7 +171,7 @@ func (h *Server) migrate(ws *space) {
 		}
 		th.t.News = nil
 		if old.Recap {
-			h.note(ws, th, model.JournalEntry{Kind: model.JournalRecap, Text: th.t.Recap})
+			h.note(ws, th, model.JournalEntry{Kind: model.JournalRecap})
 		}
 		for _, d := range old.Done {
 			h.note(ws, th, model.JournalEntry{Kind: model.JournalDone, Text: d})
@@ -185,38 +187,51 @@ func (h *Server) migrate(ws *space) {
 }
 
 // newsOf folds the entries of a session the coordinator's board has not
-// shown into what it shows: a recap, todo items done, artifacts named
-// once, and the reply of a turn that ran tools and brought no recap, the
-// newest. A failure shows as the session's state, not here.
+// shown into what it shows: plugin news, new artifacts, and the latest
+// reply from a turn that ran tools without writing a summary.
 func newsOf(ws *space, session string) (out prompts.News) {
-	recapped := false
+	summarized, oldRecap := false, false
+	var oldDone []string
 	for _, e := range ws.journal {
 		if e.Session != session {
 			continue
 		}
 		if e.Kind == model.JournalStarted {
-			recapped = false
+			summarized = false
 		}
-		if e.Kind == model.JournalRecap {
-			recapped = true
+		if e.Kind == model.JournalRecap || e.Kind == model.JournalPlugin && e.ID == "summary" {
+			summarized = true
 		}
 		if e.Seq <= ws.p.BoardSeq {
 			continue
 		}
 		switch e.Kind {
+		case model.JournalPlugin:
+			out.Plugins = append(out.Plugins, e.Text)
 		case model.JournalRecap:
-			out.Recap = true
+			oldRecap = true
 		case model.JournalDone:
-			out.Done = append(out.Done, e.Text)
+			oldDone = append(oldDone, e.Text)
 		case model.JournalArtifact:
 			if !slices.Contains(out.Artifacts, e.Text) {
 				out.Artifacts = append(out.Artifacts, e.Text)
 			}
 		case model.JournalTurn:
-			if e.Tools > 0 && e.Text != "" && !recapped {
+			if e.Tools > 0 && e.Text != "" && !summarized {
 				out.Reply = e.Text
 			}
 		}
+	}
+	if oldRecap {
+		out.Plugins = append(out.Plugins, "recap")
+	}
+	if len(oldDone) > 0 {
+		const limit = 10
+		line := "done: " + strings.Join(oldDone[:min(len(oldDone), limit)], ", ")
+		if len(oldDone) > limit {
+			line += fmt.Sprintf(" and %d more", len(oldDone)-limit)
+		}
+		out.Plugins = append(out.Plugins, line)
 	}
 	return out
 }

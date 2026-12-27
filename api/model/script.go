@@ -126,10 +126,11 @@ func withName(s Signal, name string) Signal {
 // be left out. Where is "hub" (the server, by its old name on the wire), or "tui" for one that runs in the TUI that
 // calls it.
 type Action struct {
-	Name  string            `json:"name"`
-	Title string            `json:"title,omitempty"`
-	Args  map[string]string `json:"args,omitempty"`
-	Where string            `json:"where"`
+	Name   string            `json:"name"`
+	Title  string            `json:"title,omitempty"`
+	Args   map[string]string `json:"args,omitempty"`
+	Where  string            `json:"where"`
+	Plugin string            `json:"plugin,omitempty"`
 }
 
 // UIActions are the built-in actions that run in the TUI that calls them.
@@ -142,7 +143,6 @@ var UIActions = []Action{
 	{Name: "ui.waits", Title: "what waits for you", Where: "tui"},
 	{Name: "ui.grep", Title: "search every transcript", Where: "tui"},
 	{Name: "ui.coordinator", Title: "go to the coordinator", Where: "tui"},
-	{Name: "ui.todo", Title: "the todo list above the prompt", Where: "tui"},
 	{Name: "ui.yank", Title: "copy the line or selection to the system clipboard", Where: "tui"},
 	{Name: "ui.notify", Title: "say text on the command line", Args: map[string]string{"text": "string"}, Where: "tui"},
 	{Name: "ui.diff", Title: "the changes in the folder, as :diff", Where: "tui"},
