@@ -41,13 +41,13 @@ require("neoharness.agents").setup({ claude = { remote_command = "claude" }, att
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := luaapi.ReadServerSettings(path); err != nil || s.Check() != nil || !s.NoTodos {
+	if s, err := luaapi.ReadServerSettings(path); err != nil || s.Check() != nil {
 		t.Fatalf("settings = %+v, %v", s, err)
 	}
 	h := start(t)
 	n := len(h.a.messages)
 	h.a.loadConfig(path)
-	if len(h.a.messages) != n+1 || !strings.Contains(h.a.notice, "no longer has attention, focus_edit, remote_command") {
+	if len(h.a.messages) != n+1 || !strings.Contains(h.a.notice, "no longer has attention, focus_edit, remote_command, todos") {
 		t.Fatalf("%d messages, the last %q", len(h.a.messages)-n, h.a.notice)
 	}
 }

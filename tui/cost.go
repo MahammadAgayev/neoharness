@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +15,12 @@ import (
 const costRow = "\x00cost\x00"
 
 const costBuf = "neoharness://cost"
+
+func shortModel(m string) string {
+	m = strings.TrimPrefix(m, "claude-")
+	m = strings.ReplaceAll(m, "[", " ")
+	return strings.TrimSuffix(m, "]")
+}
 
 // coster is a client that adds up the cost; the server's client does.
 type coster interface {
@@ -71,8 +79,8 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 		Span{money(sp.Today), th.Fg.Bold(true)}, Span{" today    ", th.Fg2},
 		Span{money(fortnight), th.Fg.Bold(true)}, Span{" last 14 days", th.Fg2},
 	)}
-	if sp.ProgressCost > 0 {
-		out = append(out, line(Span{money(sp.ProgressCost) + " for progress estimates", th.Fg3}))
+	for _, plugin := range slices.Sorted(maps.Keys(sp.PluginCosts)) {
+		out = append(out, line(Span{money(sp.PluginCosts[plugin]) + " for " + plugin, th.Fg3}))
 	}
 
 	// The days as one row of bars, eighths of a cell high, today last.

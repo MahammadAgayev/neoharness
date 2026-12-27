@@ -21,7 +21,7 @@ if opts.every ~= false then
       if answer then
         nh.state.set{ key = "estimate", value = answer, life = "turn" }
       end
-    end, { life = "turn" })
+    end, { life = "turn", side = "server" })
   end)
 end
 
@@ -48,7 +48,10 @@ end
 if opts.slot == "statusline" then
   nh.ui.slot{ name = "statusline", render = function(ctx)
     local progress = row(ctx)
-    if progress then return { right = progress } end
+    if progress then
+      progress[1].text = " · " .. progress[1].text
+      return { right = progress }
+    end
   end }
 else
   nh.ui.slot{ name = "above_prompt", order = 30, render = function(ctx)

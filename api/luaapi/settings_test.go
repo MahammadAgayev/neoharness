@@ -16,7 +16,7 @@ func TestHubSettingsDefaultToOpus(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := s.Agents[s.Coordinator]
-	if s.ReopenCompact != "ask" || s.CompactWarn != 80 || s.AutoCompact != 90 || s.Coordinator != "claude" || s.Sessions != "claude" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.NoTodos || s.TextWidth != 0 ||
+	if s.ReopenCompact != "ask" || s.CompactWarn != 80 || s.AutoCompact != 90 || s.Coordinator != "claude" || s.Sessions != "claude" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.TextWidth != 0 ||
 		!slices.Equal(a.Command, []string{"claude"}) {
 		t.Fatalf("settings = %+v", s)
 	}
@@ -61,7 +61,7 @@ require("neoharness").setup({ reopen_compact = "compact", auto_compact = 0, todo
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.ReopenCompact != "compact" || s.CompactWarn != 70 || s.AutoCompact != 0 || !s.NoTodos || s.Progress != "off" || s.TextWidth != 100 {
+	if s.ReopenCompact != "compact" || s.CompactWarn != 70 || s.AutoCompact != 0 || s.TextWidth != 100 {
 		t.Fatalf("settings = %+v", s)
 	}
 	s.ReopenCompact = "sometimes"

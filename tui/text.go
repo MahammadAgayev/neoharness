@@ -33,6 +33,8 @@ type Line struct {
 	Dock bool
 	// Item is what <CR> on this line opens: a workspace or session name.
 	Item string
+	// Ranks are set only on statusline spans that may be dropped to fit.
+	Ranks []int
 	// Tint draws the line on the cursor line's color: a board row that has
 	// just changed group settles with it.
 	Tint bool

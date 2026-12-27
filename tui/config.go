@@ -1,18 +1,22 @@
 package tui
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 	"github.com/gdamore/tcell/v2"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -33,27 +37,71 @@ type mapOp struct {
 // It takes a small part of Neovim's Lua API, so maps copy over from a Neovim
 // config; defaults.lua shows all of it.
 func (a *App) loadConfig(path string) {
-	src, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return
-	}
+	plugins, err := luaapi.NewPlugins(a.lua, filepath.Dir(path))
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	a.runConfig(string(src), path, false)
+	src, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		a.notify(err.Error(), a.th.Alert)
+	}
+	a.runConfigAndPlugins(string(src), path, false, plugins)
+}
+
+func (a *App) reloadConfig() {
+	if client, ok := a.c.(interface{ Reload() error }); ok {
+		go func() { a.s.PostEventWait(evReload{client.Reload()}) }()
+		return
+	}
+	a.reloadUI()
+}
+
+type evReload struct{ err error }
+
+func (evReload) When() time.Time { return time.Now() }
+
+func (a *App) reloadUI() {
+	old := a.lua
+	a.lua = nil
+	a.defaultMaps, a.userMaps = nil, nil
+	a.tuiActions = nil
+	a.highlights = nil
+	a.th = newTheme(a.s.Colors())
+	for _, b := range a.bufs {
+		for _, block := range b.blocks {
+			block.cache = nil
+		}
+		b.changedBlock(0)
+	}
+	a.runConfig(luaapi.Defaults, "defaults.lua", true)
+	a.loadConfig(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
+	old.Close()
+	a.dirty = true
 }
 
 // runConfig runs a config's text: defaults.lua, or the user's init.lua. The
 // Lua state stays, as maps may call its functions later. The maps are built
 // again after each: the Go bindings, then defaults.lua's, then the user's.
 func (a *App) runConfig(src, name string, defaults bool) {
+	a.runConfigAndPlugins(src, name, defaults, nil)
+}
+
+func (a *App) runConfigAndPlugins(src, name string, defaults bool, plugins *luaapi.Plugins) {
 	if a.lua == nil {
 		a.luaAPI()
 	}
 	a.cfgName, a.cfgDefaults, a.cfgLoading, a.cfgCmds = name, defaults, true, nil
-	if err := a.lua.DoString(src); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	a.lua.SetContext(ctx)
+	err := a.lua.DoString(src)
+	a.lua.RemoveContext()
+	cancel()
+	if err != nil {
 		a.notify(fmt.Sprintf("%s: %v", name, err), a.th.Alert)
+	}
+	if plugins != nil {
+		a.startPlugins(plugins)
 	}
 	a.cfgLoading = false
 	if a.cfgKeymap {
@@ -67,9 +115,21 @@ func (a *App) runConfig(src, name string, defaults bool) {
 	}
 	a.buildMaps()
 	turns := a.useTurnLayout()
+	mark, _ := a.opt("prompt_marker").(lua.LString)
+	if strings.ContainsFunc(string(mark), unicode.IsControl) || width(string(mark)) > 12 {
+		a.notify("prompt.marker needs printable text at most 12 cells wide", a.th.Alert)
+		mark = ""
+	}
+	markerChanged := a.th.PromptMarker != string(mark)
+	a.th.PromptMarker = string(mark)
 	for _, b := range a.bufs {
-		if b.Kind == KindChat && b.turns != turns {
+		if b.Kind == KindChat && (markerChanged || b.turns != turns) {
 			b.turns = turns
+			if markerChanged {
+				for _, block := range b.blocks {
+					block.cache = nil
+				}
+			}
 			b.changedBlock(0)
 		}
 	}
@@ -82,7 +142,7 @@ func (a *App) runConfig(src, name string, defaults bool) {
 
 // goneSettings are the server settings of older versions, which an init.lua may
 // still set.
-var goneSettings = []string{"attention", "focus_edit", "mcp_port", "notify", "remote_command"}
+var goneSettings = []string{"attention", "focus_edit", "mcp_port", "notify", "remote_command", "todos", "progress"}
 
 // luaAPI makes the neoharness table that configs see.
 func (a *App) luaAPI() {
@@ -203,7 +263,11 @@ func (a *App) luaAPI() {
 				op.rhs = name
 				break
 			}
-			args, _ := luaapi.ToGo(opts.RawGetString("args")).(map[string]any)
+			args, err := luaapi.Args(opts.RawGetString("args"))
+			if err != nil {
+				l.RaiseError("%s", err)
+				return 0
+			}
 			op.fn = func(int) {
 				if out, err := a.runAction(name, args); err != nil {
 					a.notify(err.Error(), a.th.Alert)
@@ -254,10 +318,13 @@ func (a *App) luaAPI() {
 	}
 	run["call"] = func(l *lua.LState) int {
 		name := l.CheckString(1)
-		args, _ := luaapi.ToGo(l.OptTable(2, l.NewTable())).(map[string]any)
+		args, err := luaapi.Args(l.Get(2))
+		if err != nil {
+			return luaapi.Failure(l, err)
+		}
 		out, err := a.runAction(name, args)
 		if err != nil {
-			l.RaiseError("%s: %v", name, err)
+			return luaapi.Failure(l, err)
 		}
 		l.Push(luaapi.ToLua(l, out))
 		return 1
@@ -389,7 +456,11 @@ func (a *App) buildMaps() {
 	}
 	a.baseBinds = base
 	a.binds = maps.Clone(base)
-	for _, op := range a.userMaps {
+	userMaps := a.userMaps
+	if a.plugins != nil {
+		userMaps = slices.Concat(a.plugins.binds, userMaps)
+	}
+	for _, op := range userMaps {
 		if op.insert {
 			apply(a.imaps, op)
 		} else if op.ft == "" {
@@ -399,7 +470,7 @@ func (a *App) buildMaps() {
 	// A filetype's maps go over the global ones, the user's over the
 	// defaults'.
 	a.ftBinds, a.ftBase = map[string]map[string]func(int){}, map[string]map[string]func(int){}
-	for i, op := range slices.Concat(a.defaultMaps, a.userMaps) {
+	for i, op := range slices.Concat(a.defaultMaps, userMaps) {
 		if op.insert || op.ft == "" {
 			continue
 		}
@@ -501,8 +572,22 @@ func (a *App) bindings() map[string]func(int) {
 	return a.binds
 }
 
-// setHighlight is neoharness.hl: it sets a theme color.
-func (a *App) setHighlight(group string, opts *lua.LTable) error {
+func (a *App) highlight(group string) *tcell.Style {
+	if group == "" {
+		return nil
+	}
+	if style, ok := a.highlights[group]; ok {
+		return &style
+	}
+	if a.plugins != nil {
+		if style, ok := a.plugins.highlights[group]; ok {
+			return &style
+		}
+	}
+	return a.themeHighlight(group)
+}
+
+func (a *App) themeHighlight(group string) *tcell.Style {
 	th := a.th
 	groups := map[string]*tcell.Style{
 		"Fg": &th.Fg, "Fg2": &th.Fg2, "Fg3": &th.Fg3,
@@ -517,23 +602,43 @@ func (a *App) setHighlight(group string, opts *lua.LTable) error {
 		"Text": &th.Fg, "Subtle": &th.Fg2, "Muted": &th.Fg3, "Iris": &th.Accent,
 		"Gold": &th.Wait, "Love": &th.Alert, "Foam": &th.Run, "Pine": &th.Done, "Rose": &th.Peer,
 	}
-	st, ok := groups[group]
-	if !ok {
-		return fmt.Errorf("no highlight group %q", group)
+	return groups[group]
+}
+
+// setHighlight is neoharness.hl: it sets a theme color.
+func (a *App) setHighlight(group string, opts *lua.LTable) error {
+	if group == "" {
+		return errors.New("a highlight group needs a name")
 	}
 	// NO_COLOR asks for no colors, from any config.
-	if th.NoColor {
+	if a.th.NoColor {
 		return nil
 	}
+	style, err := highlightStyle(group, opts, a.th.TrueColor)
+	if err != nil {
+		return err
+	}
+	if st := a.themeHighlight(group); st != nil {
+		*st = style
+	} else {
+		if a.highlights == nil {
+			a.highlights = make(map[string]tcell.Style)
+		}
+		a.highlights[group] = style
+	}
+	return nil
+}
+
+func highlightStyle(group string, opts *lua.LTable, trueColor bool) (tcell.Style, error) {
 	out := tcell.StyleDefault
 	for _, key := range []string{"fg", "bg"} {
 		color := tcell.ColorDefault
-		if v, ok := opts.RawGetString("cterm" + key).(lua.LNumber); ok && !th.TrueColor {
+		if v, ok := opts.RawGetString("cterm" + key).(lua.LNumber); ok && !trueColor {
 			color = tcell.PaletteColor(int(v))
 		} else if v, ok := opts.RawGetString(key).(lua.LString); ok {
 			color = tcell.GetColor(string(v))
 			if color == tcell.ColorDefault && !strings.EqualFold(string(v), "default") {
-				return fmt.Errorf("%s: no color %q", group, v)
+				return out, fmt.Errorf("%s: no color %q", group, v)
 			}
 		} else {
 			continue
@@ -547,8 +652,10 @@ func (a *App) setHighlight(group string, opts *lua.LTable) error {
 	out = out.Bold(lua.LVAsBool(opts.RawGetString("bold"))).
 		Italic(lua.LVAsBool(opts.RawGetString("italic"))).
 		Underline(lua.LVAsBool(opts.RawGetString("underline")))
-	*st = out
-	return nil
+	if lua.LVAsBool(opts.RawGetString("strike")) {
+		out = out.StrikeThrough(true)
+	}
+	return out, nil
 }
 
 // parseKeys splits keys written as in Neovim into key names as keyName

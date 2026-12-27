@@ -11,7 +11,7 @@ nh.on("turn.start", function()
       nh.state.set{ key = "reason", life = "turn",
         value = result.blocked and (result.reason or "blocked") or nil }
     end
-  end, { life = "turn" })
+  end, { life = "turn", side = "server" })
 end)
 
 nh.ui.slot{ name = "above_prompt", order = 40, render = function(ctx)

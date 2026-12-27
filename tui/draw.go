@@ -9,7 +9,6 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/uniseg"
-	lua "github.com/yuin/gopher-lua"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
@@ -120,6 +119,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 		return
 	}
 	b := w.Buf
+	a.renderPluginView(w, focused)
 	if b.Kind == KindChat {
 		if w.linesBuf != b {
 			b.history.failed = false
@@ -141,7 +141,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 		promptTop = bottom - promptGap - len(promptLines)
 	}
 	textBottom := promptTop
-	a.syncPromptDock(w)
+	a.syncPromptDock(w, focused)
 	// The transcript ends above the card, so the card hides none of it. A
 	// blank row parts the card from the chat above and the prompt below.
 	cardBottom := textBottom - 1
@@ -524,7 +524,7 @@ func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
 	if writing {
 		mark = a.th.Accent
 	}
-	lines[0].Prefix = []Span{{promptMark, mark}}
+	lines[0].Prefix = []Span{{a.th.promptMarker(), mark}}
 	if row < 0 {
 		return lines, -1, hidden
 	}
@@ -577,6 +577,24 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	}
 	a.fill(r.X, y, right, bar)
 	put := func(x int, text string, st tcell.Style) int { return a.put(x, y, right, text, overlay(st, bar)) }
+	if b.Kind == KindChat {
+		if rows := a.pluginLines("statusline", a.sessions[b.Session], r.W-2, focused); len(rows) >= 2 {
+			x := r.X + 1
+			if len(rows[0].Spans) == 0 {
+				x = put(x, b.Session, th.Fg2)
+			}
+			for _, span := range rows[0].Spans {
+				x = put(x, span.Text, span.Style)
+			}
+			spans, rightWidth := fitStatus(rows[1], right-2-x)
+			if start := right - 1 - rightWidth; start > x {
+				for _, span := range spans {
+					start = put(start, span.Text, span.Style)
+				}
+			}
+			return
+		}
+	}
 	dim := th.Fg3
 	// color is a meta part's own color in the pane with focus.
 	color := func(st tcell.Style) tcell.Style {
@@ -609,71 +627,7 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 		glyphSt = dim
 	}
 	x = put(x, a.glyph(v.State)+" ", glyphSt)
-	x = put(x, viewLabel(v), color(th.Fg2))
-	if !v.Since.IsZero() && v.State != model.StateIdle {
-		x = put(x, " "+elapsed(a.now().Sub(v.Since)), dim)
-	}
-	if wl := wakeLabel(v); wl != "" {
-		x = put(x, "  "+wl, dim)
-	}
-
-	// The right: when it does not fit, the parts with the lowest rank go
-	// first; context matters most, it says when to start fresh.
-	type part struct {
-		Span
-		rank int // 0 stays
-	}
-	var parts []part
-	add := func(text string, st tcell.Style, rank int) {
-		if text != "" {
-			parts = append(parts, part{Span{text, st}, rank})
-		}
-	}
-	if v.Queued > 0 {
-		add(fmt.Sprintf("+%d queued", v.Queued), dim, 0)
-	}
-	add(v.Branch, color(th.Run), 1)
-	add(shortModel(v.Model), color(th.Peer), 2)
-	if v.ContextWindow > 0 {
-		pct := v.Context * 100 / v.ContextWindow
-		label, ctxSt := fmt.Sprintf("ctx %d%%", pct), color(th.Done)
-		if limit, _ := a.opt("compactwarn").(lua.LNumber); limit > 0 && pct >= int(limit) {
-			// Every turn sends the whole context again: time to /compact.
-			label, ctxSt = label+" · /compact", th.Alert
-		}
-		add(label, ctxSt, 4)
-	}
-	const sep = " · "
-	total := func() int {
-		t := 0
-		for i, sp := range parts {
-			t += width(sp.Text)
-			if i > 0 {
-				t += width(sep)
-			}
-		}
-		return t
-	}
-	for rank := 1; right-1-total() <= x+2 && rank <= 4; rank++ {
-		parts = slices.DeleteFunc(parts, func(p part) bool { return p.rank == rank })
-	}
-	if right-1-total() <= x+2 {
-		return
-	}
-	rx := right - 1 - total()
-	for i, sp := range parts {
-		if i > 0 {
-			rx = put(rx, sep, dim)
-		}
-		rx = put(rx, sp.Text, sp.Style)
-	}
-}
-
-// shortModel turns "claude-opus-5[1m]" into "opus-5 1m".
-func shortModel(m string) string {
-	m = strings.TrimPrefix(m, "claude-")
-	m = strings.ReplaceAll(m, "[", " ")
-	return strings.TrimSuffix(m, "]")
+	put(x, viewLabel(v), color(th.Fg2))
 }
 
 func bufTitle(b *Buffer) string {
@@ -695,8 +649,8 @@ func bufTitle(b *Buffer) string {
 		return "cost"
 	case KindArtifact:
 		return b.Artifact
-	case KindTodo:
-		return b.Session + " todo"
+	case KindPlugin:
+		return b.Session + " " + b.pluginTitle
 	case KindTool:
 		return b.Title
 	case KindGit:

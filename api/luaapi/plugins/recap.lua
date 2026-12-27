@@ -1,4 +1,8 @@
 local nh = require("neoharness")
+local opened, dismissed = {}, {}
+
+local function key(ctx) return ctx.project .. "/" .. ctx.session end
+local function revision(ctx) return ctx.state.version or ctx.state.text end
 
 nh.prompt{
   roles = { "session", "coordinator" },
@@ -14,12 +18,34 @@ nh.tool{
     local text = args.text:gsub("%s+", " "):match("^%s*(.-)%s*$")
     assert(text ~= "", "recap is empty")
     assert(nh.state.set{ key = "text", value = text, life = "session" })
+    local version = (tonumber(nh.state.get{ key = "version" }) or 0) + 1
+    assert(nh.state.set{ key = "version", value = version, life = "session" })
+    assert(nh.journal{ text = "recap", summary = true })
     return "Recap kept."
   end,
 }
+nh.board(function()
+  local text = nh.state.get{ key = "text" }
+  return text and "Recap: " .. text
+end)
 
-nh.ui.slot{ name = "above_prompt", order = 10, render = function(ctx)
-  local recap = ctx.state.text or ctx.view.recap
-  if not recap or recap == "" or ctx.view.state == "running" then return nil end
+nh.on("ui.back", function(ctx, ev)
+  if ev.away < 120 then return end
+  if revision(ctx) ~= dismissed[key(ctx)] then opened[key(ctx)] = true end
+end)
+nh.on("session.state", function(ctx, ev)
+  if ev.new == "running" then opened[key(ctx)] = nil end
+end)
+nh.action{ name = "recap", command = "recap", where = "tui", run = function(ctx)
+  if ctx.state.text then opened[key(ctx)] = true
+  else nh.ui.notify("no recap yet") end
+end }
+
+nh.ui.slot{ name = "above_prompt", order = 10, on_close = function(ctx)
+  local id = key(ctx)
+  opened[id], dismissed[id] = nil, revision(ctx)
+end, render = function(ctx)
+  local recap = ctx.state.text
+  if not opened[key(ctx)] or not recap or recap == "" or ctx.view.state == "running" then return nil end
   return { { { text = "※ recap: " .. recap, hl = "Fg3" } } }
 end }
