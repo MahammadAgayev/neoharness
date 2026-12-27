@@ -715,33 +715,6 @@ func (a *App) settle(w *Window) {
 	}
 }
 
-// startEdit runs an insert key at the cursor in the artifact's source:
-// i a I A o O.
-func (a *App) startEdit(k rune) {
-	w, e := a.cur, a.cur.Buf.Edit
-	if e == nil {
-		return
-	}
-	a.fromWindow(w)
-	e.save()
-	switch k {
-	case 'a':
-		e.Off = min(e.Off+1, len(e.Src[e.Line]))
-	case 'I':
-		e.Off = firstNonBlank(e.Src[e.Line])
-	case 'A':
-		e.Off = len(e.Src[e.Line])
-	case 'o', 'O':
-		if k == 'o' {
-			e.Line++
-		}
-		e.Src = slices.Insert(e.Src, e.Line, []rune{})
-		e.Off = 0
-		e.changed()
-	}
-	a.toInsert(w)
-}
-
 // dropEdit is :q! and :e!: the changes go, and the newest version shows.
 func (a *App) dropEdit() {
 	b := a.cur.Buf
@@ -923,62 +896,4 @@ func (a *App) endBlock(e *Editor) {
 		}
 	}
 	e.changed()
-}
-
-// editInsert is a key in Insert mode in the source.
-func (a *App) editInsert(k string, r rune, isRune bool) {
-	w := a.cur
-	e := w.Buf.Edit
-	switch k {
-	case "<Esc>":
-		e.dropEmptySave()
-		a.endBlock(e)
-		a.mode = modeNormal
-		e.Off = max(e.Off-1, 0)
-	case "<CR>", "<S-CR>", "<C-j>", "<M-\r>":
-		if a.pasting {
-			e.insertText("\n")
-		} else {
-			e.newLine()
-		}
-	case "<BS>":
-		e.backspace()
-	case "<Del>":
-		e.del()
-	case "<Left>":
-		e.Off = max(e.Off-1, 0)
-	case "<Right>":
-		e.Off = min(e.Off+1, len(e.Src[e.Line]))
-	case "<Up>", "<Down>":
-		if e.want < 0 {
-			e.want = e.Off
-		}
-		if k == "<Up>" {
-			e.Line = max(e.Line-1, 0)
-		} else {
-			e.Line = min(e.Line+1, len(e.Src)-1)
-		}
-		e.Off = min(e.want, len(e.Src[e.Line]))
-	case "<Home>":
-		e.Off = 0
-	case "<End>":
-		e.Off = len(e.Src[e.Line])
-	case "<C-u>":
-		e.remove(pos{e.Line, 0}, e.cursor())
-	case "<C-w>":
-		e.remove(pos{e.Line, wordStart(e.Src[e.Line], e.Off)}, e.cursor())
-	case "<Tab>":
-		e.insertText("  ")
-	default:
-		if isRune {
-			e.insertText(string(r))
-		}
-	}
-	if k != "<Up>" && k != "<Down>" {
-		e.want = -1
-	}
-	// A paste comes as one key per rune; the cursor follows once it ends.
-	if !a.pasting {
-		a.toWindow(w)
-	}
 }

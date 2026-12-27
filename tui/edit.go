@@ -3,6 +3,10 @@ package tui
 import (
 	"math"
 	"strings"
+
+	"github.com/gdamore/tcell/v2"
+
+	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
 var noPos = pos{-1, 0}
@@ -141,6 +145,50 @@ func (a *App) fitPrompt(w *Window) {
 	w.promptW = tw
 }
 
+// insert starts Insert, in an artifact or a prompt.
+func (a *App) insert(k rune) {
+	w := a.cur
+	if w.Buf.Kind != KindArtifact {
+		if w.Buf.Prompt == nil {
+			a.notify("this buffer is read-only; i writes in a session", a.th.Fg3)
+			return
+		}
+		if v := a.sessions[w.Buf.Session]; v.State == model.StateResolved {
+			a.notify(v.Name+" is resolved · :reopen to write to it", a.th.Fg3)
+			return
+		}
+		defer a.fetchCompletions(w.Buf, "")
+	}
+	e := a.editing(w)
+	if e == nil {
+		if p := w.Buf.Prompt; p != nil {
+			p.save()
+			a.toInsert(w)
+		}
+		return
+	}
+	a.fromWindow(w)
+	e.save()
+	switch k {
+	case 'a':
+		e.Off = min(e.Off+1, len(e.Src[e.Line]))
+	case 'I':
+		e.Off = firstNonBlank(e.Src[e.Line])
+	case 'A', 'o':
+		e.Off = len(e.Src[e.Line])
+	case 'O':
+		e.Off = 0
+	}
+	if k == 'o' || k == 'O' {
+		at := e.Line
+		e.insertText("\n")
+		if k == 'O' {
+			e.Line, e.Off = at, 0
+		}
+	}
+	a.toInsert(w)
+}
+
 // toInsert starts Insert at the text's cursor.
 func (a *App) toInsert(w *Window) {
 	a.mode = modeInsert
@@ -200,4 +248,118 @@ func (a *App) editVisual(k string) {
 	w.vmode = 0
 	a.mode = modeNormal
 	a.change(w, func(e *Editor) (bool, bool) { return a.visualOp(e, p1, p2, vmode, k), true })
+}
+
+func (a *App) insertKey(k string, ev *tcell.EventKey) {
+	w, p := a.cur, a.cur.Buf.Prompt
+	e, chat := w.Buf.Edit, p != nil
+	switch {
+	case e == nil && !chat:
+		a.mode = modeNormal
+		return
+	case e == nil:
+		e = p.Editor
+	}
+	if a.ctrlR {
+		a.ctrlR = false
+		if strings.Contains(`"0+*`, k) {
+			e.insertText(a.reg.text)
+		}
+		if !chat {
+			a.toWindow(w)
+		}
+		return
+	}
+	if k == "<C-r>" {
+		a.ctrlR = true
+		return
+	}
+	if chat {
+		if a.menuKey(k) {
+			return
+		}
+		defer a.updateMenu()
+		if long := promptKeys[k]; long != "" {
+			k = long
+		}
+	}
+	line, want := e.Src[e.Line], -1
+	start := pos{e.Line, 0}
+	switch k {
+	case "<Esc>":
+		e.dropEmptySave()
+		a.endBlock(e)
+		a.mode = modeNormal
+		e.Off = max(e.Off-1, 0)
+		if chat {
+			w.outOfPrompt()
+			a.enterPrompt(w)
+			return
+		}
+	case "<CR>", "<S-CR>", "<C-j>", "<M-\r>":
+		switch {
+		case a.pasting || chat && k != "<CR>":
+			e.insertText("\n")
+		case chat:
+			a.send()
+			return
+		default:
+			e.newLine()
+		}
+	case "<BS>":
+		e.remove(e.back(), e.cursor())
+	case "<Del>":
+		e.remove(e.cursor(), e.next())
+	case "<Left>", "<Right>":
+		to := e.back()
+		if k == "<Right>" {
+			to = e.next()
+		}
+		if chat || to.line == e.Line {
+			e.Line, e.Off = to.line, to.off
+		}
+	case "<Up>", "<Down>":
+		if chat {
+			break
+		}
+		want = max(e.want, e.Off)
+		e.Line = min(e.Line+1, len(e.Src)-1)
+		if k == "<Up>" {
+			e.Line = max(start.line-1, 0)
+		}
+		e.Off = min(want, len(e.Src[e.Line]))
+	case "<Home>":
+		if chat {
+			e.Line = 0
+		}
+		e.Off = 0
+	case "<End>":
+		if chat {
+			e.Line = len(e.Src) - 1
+		}
+		e.Off = len(e.Src[e.Line])
+	case "<C-u>", "<C-w>":
+		if e.Off == 0 && chat {
+			if start = e.back(); k == "<C-w>" {
+				start.off = wordStart(e.Src[start.line], start.off)
+			}
+		} else if k == "<C-w>" {
+			start.off = wordStart(line, e.Off)
+		}
+		e.remove(start, e.cursor())
+	case "<Tab>":
+		tab := "  "
+		if chat {
+			tab = "\t"
+		}
+		e.insertText(tab)
+	default:
+		if ev.Key() == tcell.KeyRune {
+			e.insertText(string(ev.Rune()))
+		}
+	}
+	e.want = want
+	if !chat && !a.pasting {
+		a.toWindow(w)
+	}
 }

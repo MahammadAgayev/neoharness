@@ -34,33 +34,6 @@ func (a *App) promptRows(w *Window, textW int) []Line {
 	return rows
 }
 
-// insertInPrompt is i a I A o O with the cursor in the prompt: Insert starts
-// at the cursor, after it, at the line's start or end, or on a new line.
-func (a *App) insertInPrompt(k rune) {
-	w := a.cur
-	e := w.Buf.Prompt.Editor
-	at := e.posAt(a.promptRows(w, a.textWidth(w)), w.Cur, w.Col)
-	e.Line, e.Off = at.line, at.off
-	e.save()
-	switch k {
-	case 'a':
-		e.Off = min(e.Off+1, len(e.Src[e.Line]))
-	case 'I':
-		e.Off = firstNonBlank(e.Src[e.Line])
-	case 'A', 'o':
-		e.Off = len(e.Src[e.Line])
-	case 'O':
-		e.Off = 0
-	}
-	if k == 'o' || k == 'O' {
-		line := e.Line
-		e.insertText("\n")
-		if k == 'O' {
-			e.Line, e.Off = line, 0
-		}
-	}
-}
-
 // transcriptKeys leave the prompt first: they read or move in the transcript.
 var transcriptKeys = map[string]bool{
 	"/": true, "?": true, "n": true, "N": true, "]m": true, "[m": true, "gO": true, "gg": true,
