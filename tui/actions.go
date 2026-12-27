@@ -7,22 +7,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // doer is a client that runs the server's actions; the server's client does.
 type doer interface {
 	Actions() ([]model.Action, error)
 	Do(call serverapi.Call) (json.RawMessage, error)
-}
-
-// tuiAction is an action init.lua made with where = "tui".
-type tuiAction struct {
-	model.Action
-	fn *lua.LFunction
 }
 
 // uiActions are the built-in actions that run in this TUI, by name. They are
@@ -93,8 +85,7 @@ func (a *App) here() map[string]any {
 	return c
 }
 
-// runAction runs an action: a ui one or one of init.lua's here, any other
-// in the server.
+// runAction runs an action: a ui one here, any other in the server.
 func (a *App) runAction(name string, args map[string]any) (any, error) {
 	if args == nil {
 		args = map[string]any{}
@@ -102,19 +93,6 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 	if fn, ok := a.uiAction(name, args); ok {
 		fn()
 		return nil, nil
-	}
-	if t, ok := a.tuiActions[name]; ok && t.fn != nil {
-		if err := model.CheckArgs(name, t.Args, args); err != nil {
-			return nil, err
-		}
-		L := a.lua
-		if err := L.CallByParam(lua.P{Fn: t.fn, NRet: 1, Protect: true}, luaapi.ToLua(L, a.here()), luaapi.ToLua(L, args)); err != nil {
-			first, _, _ := strings.Cut(err.Error(), "\n")
-			return nil, errors.New(first)
-		}
-		ret := L.Get(-1)
-		L.Pop(1)
-		return luaapi.Result(ret)
 	}
 	if strings.HasPrefix(name, "ui.") {
 		return nil, fmt.Errorf("no action %q", name)
@@ -149,7 +127,7 @@ func (a *App) doCmd(args []string) {
 	}
 	info := a.actionInfo(args[0])
 	in, err := model.ParseArgs(args[1:], info.Args)
-	if err == nil && info.Plugin != "" && info.Where != "tui" {
+	if err == nil && info.Plugin != "" {
 		session, _ := a.here()["session"].(string)
 		a.runPluginAction(args[0], session, in, true, 0)
 		return
@@ -172,9 +150,6 @@ func (a *App) actionArgs(name string) map[string]string {
 }
 
 func (a *App) actionInfo(name string) model.Action {
-	if t, ok := a.tuiActions[name]; ok {
-		return t.Action
-	}
 	if d, ok := a.c.(doer); ok {
 		acts, _ := d.Actions()
 		if i := slices.IndexFunc(acts, func(x model.Action) bool { return x.Name == name }); i >= 0 {
@@ -182,30 +157,4 @@ func (a *App) actionInfo(name string) model.Action {
 		}
 	}
 	return model.Action{}
-}
-
-// luaSelect is neoharness.ui.select(items, opts, fn): the picker over items,
-// strings or { label, detail } tables; fn gets the chosen one and its index.
-func (a *App) luaSelect(l *lua.LState) int {
-	items, opts, fn := l.CheckTable(1), l.OptTable(2, l.NewTable()), l.CheckFunction(3)
-	title := lua.LVAsString(opts.RawGetString("prompt"))
-	if title == "" {
-		title = "select"
-	}
-	var rows []pickItem
-	for i := 1; i <= items.Len(); i++ {
-		v := items.RawGetInt(i)
-		it := pickItem{label: v.String()}
-		if t, ok := v.(*lua.LTable); ok {
-			it.label, it.detail = lua.LVAsString(t.RawGetString("label")), lua.LVAsString(t.RawGetString("detail"))
-		}
-		it.run = func() {
-			if err := l.CallByParam(lua.P{Fn: fn, Protect: true}, v, lua.LNumber(i)); err != nil {
-				a.notify(err.Error(), a.th.Alert)
-			}
-		}
-		rows = append(rows, it)
-	}
-	a.openPicker(title, func(q string) []pickItem { return fuzzy(rows, q) })
-	return 0
 }

@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	lua "github.com/yuin/gopher-lua"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
@@ -146,26 +145,13 @@ type App struct {
 	binds map[string]func(int)
 	// builtin are the Go bindings: Vim's keys and the <Plug> actions.
 	// baseBinds add defaults.lua's maps; a map that is not remap reaches
-	// only those, and noremap counts such maps that run now. lua is the
-	// configs' state, which their maps call.
-	builtin     map[string]func(int)
-	baseBinds   map[string]func(int)
-	noremap     int
-	lua         *lua.LState
-	defaultMaps []mapOp
-	userMaps    []mapOp
+	// only those, and noremap counts such maps that run now.
+	builtin   map[string]func(int)
+	baseBinds map[string]func(int)
+	noremap   int
 	// ftBinds and ftBase are binds and baseBinds with each filetype's maps.
 	ftBinds, ftBase map[string]map[string]func(int)
-	cfgName         string
-	cfgDefaults     bool
-	cfgLoading      bool
-	cfgCmds         []string
-	// cfgGone are the settings it sets that no longer exist.
-	cfgGone []string
-	// cfgKeymap says it used neoharness.keymap, the old name of bind.
-	cfgKeymap bool
-	// tuiActions are init.lua's actions with where = "tui".
-	tuiActions map[string]tuiAction
+	// highlights are the groups init.lua made that the theme does not have.
 	highlights map[string]tcell.Style
 	// pluginsLoaded says the server's config was read. While the TUI starts,
 	// its commands wait in startCmds until the project is open.

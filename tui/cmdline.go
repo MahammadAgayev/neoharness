@@ -491,7 +491,7 @@ func (a *App) helpBuf() *Buffer {
 		row("neoharness.o.compactwarn", "past this context %, the status line says /compact; 0 never"),
 		row("neoharness.o.chat_layout", "\"turns\" puts one tool fold below the reply; \"chronological\" is the default"),
 		row("neoharness.bind / unbind", "a key to an action (ui.sessions), keys, an ex command or a function; { mode, args, remap }"),
-		row("neoharness.action{}", "an action: name, title, args, run(ctx, args); where = \"tui\" runs it here, else in the server"),
+		row("neoharness.action{}", "an action: name, title, args, run(ctx, args); it runs in the server"),
 		row("neoharness.call / on", "run an action; on session.state, session.waiting, turn.done, artifact.written (in the server)"),
 		row("neoharness.ui.select", "the picker over a list; neoharness.notify says text"),
 		row("ui.*", "sessions sessions_all pick_session waits grep yank notify: actions in the TUI"),
