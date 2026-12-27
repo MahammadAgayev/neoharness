@@ -597,31 +597,6 @@ func runeCells(r rune) int {
 
 // --- the editor in a window ---
 
-// posAt is the source place under a row and column of the window. The meta
-// rows on top count as the start of the source.
-func (a *App) posAt(w *Window, row, col int) pos {
-	e := w.Buf.Edit
-	lines := e.render(a.textWidth(w), a.th)
-	if row >= len(lines) || lines[row].Src == 0 {
-		return pos{}
-	}
-	l := lines[row]
-	src := e.Src[l.Src-1]
-	if !e.isRaw(l.Src - 1) {
-		return pos{l.Src - 1, renderedOff(lines, row, col, src)}
-	}
-	end := len(src)
-	if row+1 < len(lines) && lines[row+1].Src == l.Src {
-		end = lines[row+1].Off
-	}
-	off, col := l.Off, col-l.prefixWidth()
-	for off < end && col > 0 {
-		col -= runeCells(src[off])
-		off++
-	}
-	return pos{l.Src - 1, off}
-}
-
 // renderedOff is the source offset under a column of a rendered row. The
 // rows show the line's text without its markers, so their runes are matched
 // to the source in order; a link's (url) never shows. The space at a wrap and a
@@ -708,31 +683,8 @@ func (a *App) toWindow(w *Window) {
 	e.reg = &a.reg
 	e.Line = max(min(e.Line, len(e.Src)-1), 0)
 	e.Off = max(min(e.Off, len(e.Src[e.Line])), 0)
-	w.Cur, w.Col = a.rowCol(w, e.cursor())
+	w.Cur, w.Col = e.rowCol(a.rows(w), e.cursor())
 	w.Follow = false
-}
-
-// rowCol is the window row and column of a place in the source. A line that
-// shows rendered has its first row.
-func (a *App) rowCol(w *Window, p pos) (int, int) {
-	e := w.Buf.Edit
-	lines := e.render(a.textWidth(w), a.th)
-	for i, l := range lines {
-		if l.Src != p.line+1 || l.Off > p.off {
-			continue
-		}
-		if i+1 < len(lines) && lines[i+1].Src == l.Src && lines[i+1].Off > l.Off && lines[i+1].Off <= p.off {
-			continue
-		}
-		col := l.prefixWidth()
-		if e.isRaw(p.line) {
-			for _, r := range e.Src[p.line][l.Off:p.off] {
-				col += runeCells(r)
-			}
-		}
-		return i, col
-	}
-	return metaRows, 0
 }
 
 // isRaw says line i shows raw.
@@ -764,7 +716,7 @@ func (a *App) settle(w *Window) {
 	e.Line, e.Off = p.line, p.off
 	a.toWindow(w)
 	if w.vmode != 0 {
-		w.vLine, w.vCol = a.rowCol(w, v)
+		w.vLine, w.vCol = e.rowCol(a.rows(w), v)
 	}
 }
 

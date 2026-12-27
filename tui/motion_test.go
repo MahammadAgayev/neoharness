@@ -107,3 +107,11 @@ func TestLeaderYInThePromptYanksThePromptLine(t *testing.T) {
 		t.Fatalf("<leader>y in the prompt yanked %q", got)
 	}
 }
+
+func TestTheCursorInASourceLineCountsCellsNotRunes(t *testing.T) {
+	h, ed := srcEdit(t, "e\u0301x end")
+	h.press("$", "x")
+	if got := ed.Text(); got != "# D\n\ne\u0301x en\n" {
+		t.Fatalf("$ x on a line with a combining mark = %q, want the last rune gone", got)
+	}
+}
