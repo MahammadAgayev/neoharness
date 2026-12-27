@@ -191,16 +191,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<PageDown>": func(int) { a.move(w(), w().textH) },
 		"<C-b>":      func(int) { a.move(w(), -w().textH) },
 		"<PageUp>":   func(int) { a.move(w(), -w().textH) },
-		"h":          func(n int) { w().Col = max(w().Col-max(n, 1), 0); a.clampCol(w()) },
-		"<Left>":     func(n int) { w().Col = max(w().Col-max(n, 1), 0); a.clampCol(w()) },
-		"l":          func(n int) { w().Col += max(n, 1); a.clampCol(w()) },
-		"<Right>":    func(n int) { w().Col += max(n, 1); a.clampCol(w()) },
-		"0":          func(int) { w().Col = 0; a.clampCol(w()) },
 		"^":          func(int) { w().Col = a.line(w()).prefixWidth() },
-		"$":          func(int) { w().Col = 1 << 20; a.clampCol(w()) },
-		"w":          func(n int) { a.word(w(), max(n, 1)) },
-		"b":          func(n int) { a.word(w(), -max(n, 1)) },
-		"e":          func(n int) { a.wordEnd(w(), max(n, 1)) },
 		"zt":         func(int) { w().Top = w().Cur },
 		"zz":         func(int) { center(w()) },
 		"zb":         func(int) { w().Top = max(w().Cur-w().textH+1, 0) },
@@ -250,7 +241,6 @@ func (a *App) normalBindings() map[string]func(n int) {
 				a.waiting = func(r rune) { a.replace(r, n) }
 			}
 		},
-		"%":          func(int) { a.matchPair() },
 		"m":          func(int) { a.waiting = func(r rune) { a.mark("m", r) } },
 		"'":          func(int) { a.waiting = func(r rune) { a.mark("'", r) } },
 		"`":          func(int) { a.waiting = func(r rune) { a.mark("`", r) } },
@@ -283,6 +273,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<Plug>(neoharness-waits)":    func(int) { a.openWaits() },
 		"<Plug>(neoharness-yank)":     func(int) { a.yank() },
 	}
+	a.motionBinds(binds)
 	for _, f := range []string{"f", "F", "t", "T"} {
 		binds[f] = func(n int) { a.waiting = func(r rune) { a.find(f, r, n) } }
 	}
@@ -539,53 +530,6 @@ func (a *App) clampCol(w *Window) {
 	}
 }
 
-// word moves by words within the line, Vim's w and b without crossing lines.
-func (a *App) word(w *Window, d int) {
-	l := a.line(w)
-	rs := []rune(strings.Repeat(" ", l.prefixWidth()) + l.Text())
-	i := max(min(runeAt(rs, w.Col), len(rs)-1), 0)
-	for ; d > 0; d-- {
-		i = max(min(wordFwd(rs, i), len(rs)-1), 0)
-	}
-	for ; d < 0; d++ {
-		i = wordBack(rs, i)
-	}
-	w.Col = width(string(rs[:max(i, 0)]))
-	a.clampCol(w)
-}
-
-// wordEnd is Vim's e within the line.
-func (a *App) wordEnd(w *Window, n int) {
-	l := a.line(w)
-	rs := []rune(strings.Repeat(" ", l.prefixWidth()) + l.Text())
-	i := runeAt(rs, w.Col)
-	for range n {
-		i = wordEnd(rs, i)
-	}
-	w.Col = width(string(rs[:min(max(i, 0), len(rs))]))
-	a.clampCol(w)
-}
-
-// find runs f F t T with the rune r: a move on the screen row, or the reach
-// of an operator in an artifact's source (df, ct).
-func (a *App) find(f string, r rune, n int) { a.findFrom(f, r, n, false) }
-
-func (a *App) findFrom(f string, r rune, n int, again bool) {
-	kind := f[len(f)-1:]
-	a.lastFind = kind + string(r)
-	if len(f) > 1 {
-		a.editNormal(f[:1]+kind+string(r), n)
-		return
-	}
-	w := a.cur
-	l := a.line(w)
-	rs := []rune(strings.Repeat(" ", l.prefixWidth()) + l.Text())
-	if j, ok := findRune(rs, runeAt(rs, w.Col), kind[0], r, max(n, 1), again); ok {
-		w.Col = width(string(rs[:j]))
-		a.clampCol(w)
-	}
-}
-
 // mark is m{a-z}, '{a-z} and `{a-z}: set a mark in the buffer, go to its
 // line, or to its place. ” and “ go back to where the last jump started.
 func (a *App) mark(m string, r rune) {
@@ -648,18 +592,6 @@ func (a *App) mark(m string, r rune) {
 	a.clampCol(w)
 }
 
-// matchPair is %: from the bracket at or after the cursor on the row to the
-// one that matches it.
-func (a *App) matchPair() {
-	w := a.cur
-	l := a.line(w)
-	rs := []rune(strings.Repeat(" ", l.prefixWidth()) + l.Text())
-	if j, ok := matchBracket(rs, runeAt(rs, w.Col)); ok {
-		w.Col = width(string(rs[:j]))
-		a.clampCol(w)
-	}
-}
-
 // selectObject is a text object in Visual (iw aw i( a" …): it selects it on
 // the screen row.
 func (a *App) selectObject(ia, k string) {
@@ -709,52 +641,6 @@ func (a *App) selectObject(ia, k string) {
 	w.vLine, w.vCol = w.Cur, pre+width(string(cells[:from]))
 	w.Col = pre + width(string(cells[:to])) - 1
 	w.vmode = 'v'
-}
-
-// findAgain is ; and its reverse ,.
-func (a *App) findAgain(reverse bool, n int) {
-	if a.lastFind == "" {
-		return
-	}
-	last := a.lastFind
-	kind, r := last[0], []rune(last[1:])[0]
-	if reverse {
-		kind = map[byte]byte{'f': 'F', 'F': 'f', 't': 'T', 'T': 't'}[kind]
-	}
-	a.findFrom(string(kind), r, n, true)
-	a.lastFind = last
-}
-
-// pairs maps each bracket to the one that closes or opens it.
-var pairs = map[rune]rune{'(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{'}
-
-// matchBracket is where % lands from i: the first bracket at or after i,
-// then the one that matches it, counting nested ones.
-func matchBracket(l []rune, i int) (int, bool) {
-	for ; i < len(l); i++ {
-		if _, ok := pairs[l[i]]; ok {
-			break
-		}
-	}
-	if i >= len(l) {
-		return 0, false
-	}
-	open, close, step := l[i], pairs[l[i]], 1
-	if open == ')' || open == ']' || open == '}' {
-		step = -1
-	}
-	for depth, j := 0, i+step; j >= 0 && j < len(l); j += step {
-		switch l[j] {
-		case open:
-			depth++
-		case close:
-			if depth == 0 {
-				return j, true
-			}
-			depth--
-		}
-	}
-	return 0, false
 }
 
 // findRune is where f F t T with r land from i, the nth match: f on it, t

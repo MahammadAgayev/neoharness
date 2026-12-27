@@ -1706,9 +1706,9 @@ func TestWordMotionsOnAWindowWithoutRows(t *testing.T) {
 	h.openDemo()
 	w := h.a.cur
 	w.Cur = 1 << 20
-	h.a.word(w, 1)
-	h.a.word(w, -1)
-	h.a.wordEnd(w, 1)
+	h.a.along("w", 1)
+	h.a.along("b", 1)
+	h.a.along("e", 1)
 }
 
 func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
