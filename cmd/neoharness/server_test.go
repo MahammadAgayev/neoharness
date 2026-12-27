@@ -147,6 +147,86 @@ func TestReloadKeepsTheServerAndRejectsInvalidLua(t *testing.T) {
 	}
 }
 
+func TestEveryTUIGetsTheBindsAndAFailedReloadKeepsThem(t *testing.T) {
+	home := shortHome(t)
+	t.Setenv("NEOHARNESS_HOME", home)
+	path := filepath.Join(home, "init.lua")
+	write := func(src string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`neoharness.bind("gQ", ":help<CR>")`)
+	stop, err := startServer(func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	tuis := []*serverapi.Client{serverapi.New(serverapi.SocketPath()), serverapi.New(serverapi.SocketPath())}
+	has := func(ui model.PluginUI, key string) bool {
+		for _, b := range ui.Binds {
+			if b.Key == key {
+				return true
+			}
+		}
+		return false
+	}
+	var updates []<-chan model.Update
+	for _, c := range tuis {
+		ui, err := c.Plugins()
+		if err != nil || !has(ui, "gQ") || !has(ui, "<leader>s") || ui.Options["leader"] != " " {
+			t.Fatalf("a TUI should get init.lua's and defaults.lua's binds and options: %+v, %v", ui, err)
+		}
+		ch, err := c.Updates(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		updates = append(updates, ch)
+	}
+	write(`neoharness.bind("gW", ":help<CR>")`)
+	if err := tuis[0].Reload(); err != nil {
+		t.Fatal(err)
+	}
+	for i, ch := range updates {
+		for u := range ch {
+			if u.Kind == model.UpdatePlugins {
+				if !has(*u.Plugins, "gW") {
+					t.Fatalf("TUI %d got the old binds after a reload", i)
+				}
+				break
+			}
+		}
+	}
+	write(`neoharness.bind(`)
+	if err := tuis[1].Reload(); err == nil {
+		t.Fatal("a reload of broken Lua should fail")
+	}
+	if ui, err := tuis[1].Plugins(); err != nil || !has(ui, "gW") || ui.Error != "" {
+		t.Fatalf("a failed reload should keep the old binds: %+v, %v", ui, err)
+	}
+}
+
+func TestABrokenInitLuaAtStartLeavesTheDefaultBindsAndShowsTheError(t *testing.T) {
+	home := shortHome(t)
+	t.Setenv("NEOHARNESS_HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "init.lua"), []byte("neoharness.bind(\"gQ\", \":help<CR>\")\nneoharness.bind(\"gW\")"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stop, err := startServer(func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	ui, err := serverapi.New(serverapi.SocketPath()).Plugins()
+	if err != nil || !strings.Contains(ui.Error, "init.lua") || len(ui.Binds) < 10 || ui.Options["leader"] != " " {
+		t.Fatalf("the TUI should get the default binds and the error: %+v, %v", ui, err)
+	}
+	if last := ui.Binds[len(ui.Binds)-1]; last.Key != "gQ" {
+		t.Fatalf("what init.lua bound before the error stays: %+v", last)
+	}
+}
+
 // Two servers with homes of their own run side by side, and a second one on the
 // same home is refused: both would write the same sessions.
 func TestOneHubPerHome(t *testing.T) {

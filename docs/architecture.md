@@ -12,9 +12,13 @@ an agent resumes is its `Conversation`. Data an older neoharness wrote with
 `thread` names is moved to `session` names when the server starts
 (`server/workspace/migrate.go`).
 
-Lua plugins run only in the server, in one Lua state. The built-in ones are
-in [`plugins/`](../plugins); a file of the same name in
-`~/.neoharness/plugins` takes the place of one.
+`defaults.lua`, `init.lua` and the plugins run only in the server, in one Lua
+state. The TUI has no Lua: the server sends it the binds, colors, options and
+start-up commands as data (`model.PluginUI`, made by `api/luaapi/ui.go`). A bind
+to a function runs in the server; the key waits up to 200 ms for the reply, so
+the next key sees what it did. The built-in plugins are in
+[`plugins/`](../plugins); a file of the same name in `~/.neoharness/plugins`
+takes the place of one.
 
 ```text
 init.lua + plugins/*.lua -> server -> rows, keys, commands, colors -> every TUI
@@ -33,8 +37,9 @@ prompt's token, and its reply is what the plugin does next
 (`server/script/ui.go`).
 
 `:reload` loads a new Lua state in the server. If that fails, the old one
-stays. If not, an update tells every TUI to take the new plugins and to run
-`init.lua` again for its own options, keys and colors.
+stays. If not, an update gives every TUI the new binds, options, colors and
+plugins. A `init.lua` that fails when the server starts still gives the TUI the
+default binds, with the error.
 
 ## The server
 

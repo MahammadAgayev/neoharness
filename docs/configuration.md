@@ -135,6 +135,12 @@ neoharness.cmd("sessions")                                 -- runs after start
 | `neoharness.ui.select(items, opts, fn)` | the picker over items, strings or `{ label, detail }`; `opts.prompt` is its title; `fn(item, index)` |
 | `neoharness.notify(text)` | says text on the command line |
 
+`init.lua` runs in the server, and so does a function that a bind runs: a key
+that calls one waits up to 200 ms for it, so the next key sees what it did,
+and goes on when it is slower. `neoharness.cmd`, `notify` and `ui.select` in
+such a function act in the TUI that pressed the key. At load, `cmd` runs when
+the TUI starts and `notify` shows then.
+
 `neoharness.keymap.set(mode, lhs, rhs, opts)` and `keymap.del` are the old
 names of bind and unbind. They still work, and init.lua gets a message that
 says so.
@@ -309,13 +315,13 @@ neoharness events --json | jq ...    # for status bars and pipelines
 
 | | |
 |---|---|
-| `neoharness.action{ name, command, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` for optional. `run(ctx, args)` returns the result. `where = "tui"` runs in the TUI, for `init.lua` only. A plugin can register an ex command with `command`. |
+| `neoharness.action{ name, command, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` for optional. `run(ctx, args)` returns the result. `where = "tui"` is the older spelling of the default: the action runs in the server, as every action of `init.lua` does. A plugin can register an ex command with `command`. |
 | `neoharness.call(name, args)` | runs a built-in action, returning its result or `nil, err` |
 | `neoharness.invoke(name, args)` | runs a Lua action, returning its result or `nil, err` |
 | `neoharness.on(event, fn)` | `fn(ctx, ev)` receives events such as `session.state`, `session.opened`, `session.resolved`, `session.cleared`, `session.waiting`, `turn.start`, `turn.done`, `tool.start`, `tool.done`, `message.sent`, `todo.changed`, `artifact.written` and `ui.back` (TUI only) |
 | `neoharness.exec(argv, opts)` | waits for a command and returns `ok`, `code`, `stdout`, `stderr`, `timed_out`; options are `cwd`, `env`, `stdin`, `timeout` in seconds |
 | `neoharness.json.encode(v)`, `.decode(s)` | return `nil, err` on bad input |
-| `neoharness.log([level, ]text)` | writes to the server log or the TUI messages |
+| `neoharness.log([level, ]text)` | writes to the server log |
 
 The built-in actions: `project.list`, `session.list`, `session.view`,
 `session.events`, `session.open`,
