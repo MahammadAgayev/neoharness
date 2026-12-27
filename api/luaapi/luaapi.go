@@ -8,9 +8,55 @@ package luaapi
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
+	"strings"
 
 	lua "github.com/yuin/gopher-lua"
 )
+
+// Encode converts plugin data without following cycles or accepting Lua objects.
+func Encode(v lua.LValue) ([]byte, error) {
+	budget := 8192
+	var visit func(lua.LValue, int) error
+	visit = func(v lua.LValue, depth int) error {
+		budget--
+		if depth > 32 || budget < 0 {
+			return errors.New("Lua data is too large or nested")
+		}
+		switch x := v.(type) {
+		case lua.LBool, lua.LNumber, lua.LString:
+			return nil
+		case *lua.LTable:
+			var err error
+			n := x.Len()
+			x.ForEach(func(k, v lua.LValue) {
+				if err != nil {
+					return
+				}
+				if n == 0 {
+					if k.Type() != lua.LTString {
+						err = errors.New("Lua data object keys must be strings")
+						return
+					}
+				} else if index, ok := k.(lua.LNumber); !ok || index < 1 || index > lua.LNumber(n) || lua.LNumber(int(index)) != index {
+					err = errors.New("Lua data arrays cannot also have named keys")
+					return
+				}
+				err = visit(v, depth+1)
+			})
+			return err
+		default:
+			if v != lua.LNil {
+				return errors.New("Lua data must be JSON values")
+			}
+			return nil
+		}
+	}
+	if err := visit(v, 0); err != nil {
+		return nil, err
+	}
+	return json.Marshal(ToGo(v))
+}
 
 // Defaults is defaults.lua: every default map, color and setting. The server
 // and the TUI run it before init.lua.
@@ -119,6 +165,33 @@ func Modules(L *lua.LState, nh *lua.LTable, set func(module, key string, v lua.L
 		})
 	}
 	L.SetField(nh, "setup", setup("neoharness"))
+	options := map[string]string{
+		"leader": "leader", "prompt.marker": "prompt_marker", "windows.equal": "equalalways",
+		"chat.layout": "chat_layout", "context.warn": "compactwarn",
+		"ui.statusline": "statusline",
+	}
+	settings := map[string]string{
+		"chat.width": "textwidth", "context.compact": "auto_compact", "context.reopen": "reopen_compact",
+		"agent.coordinator": "coordinator", "agent.sessions": "sessions",
+	}
+	L.SetField(nh, "set", L.NewFunction(func(l *lua.LState) int {
+		key, value := l.CheckString(1), l.CheckAny(2)
+		if opt := options[key]; opt != "" {
+			l.SetField(l.GetField(nh, "o"), opt, value)
+		} else if setting := settings[key]; setting != "" {
+			if set != nil {
+				set("neoharness", setting, value)
+			}
+		} else if name, ok := strings.CutPrefix(key, "agents."); ok && name != "" {
+			l.CheckTable(2)
+			if set != nil {
+				set("neoharness.agents", name, value)
+			}
+		} else {
+			l.ArgError(1, "unknown setting "+key)
+		}
+		return 0
+	}))
 	L.PreloadModule("neoharness", func(l *lua.LState) int {
 		l.Push(nh)
 		return 1
