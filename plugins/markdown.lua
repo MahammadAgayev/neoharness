@@ -186,6 +186,169 @@ local function inline(add, s, from, stop, refs)
   return less
 end
 
+-- cells are the first and last byte of each cell of a table row, trimmed.
+local function cells(s)
+  local out, at, stop = {}, s:match("^%s*|?()"), #s:match("^(.-)%s*$")
+  if s:sub(stop, stop) == "|" and s:sub(stop - 1, stop - 1) ~= "\\" and stop >= at then stop = stop - 1 end
+  local from = at
+  while true do
+    local bar = s:find("|", from, true)
+    if bar and bar <= stop and s:sub(bar - 1, bar - 1) == "\\" then
+      from = bar + 1
+    else
+      local last = bar and bar <= stop and bar - 1 or stop
+      local a, b = s:sub(at, last):match("^%s*()"), nil
+      a = at + a - 1
+      b = a - 1 + #s:sub(a, last):match("^(.-)%s*$")
+      out[#out + 1] = { a, b }
+      if not bar or bar > stop then return out end
+      at, from = bar + 1, bar + 1
+    end
+  end
+end
+
+local function delimiter(s)
+  if not s or not s:find("-", 1, true) or s:find("[^|%s:%-]") then return false end
+  for _, c in ipairs(cells(s)) do
+    if not s:sub(c[1], c[2]):match("^:?%-+:?$") then return false end
+  end
+  return true
+end
+
+-- styled is bytes a to b of s as spans, with the marks of an inline pass.
+local function styled(s, a, b, marks, base)
+  if #marks == 0 then return { { s:sub(a, b), base } } end
+  local cuts, out = { a - 1, b }, {}
+  for _, m in ipairs(marks) do
+    cuts[#cuts + 1] = m.col
+    if m.stop then cuts[#cuts + 1] = m.stop end
+  end
+  table.sort(cuts)
+  for k, at in ipairs(cuts) do
+    if at ~= cuts[k - 1] then
+      local span = { nil, base }
+      local shown = at < b
+      for _, m in ipairs(marks) do
+        if m.text and m.col == at then
+          for _, t in ipairs(m.text) do out[#out + 1] = t end
+        elseif m.stop and m.col <= at and at < m.stop then
+          if m.hide then shown = false else span[2], span.url = m.hl, m.url end
+        end
+      end
+      local stop = b
+      for n = k + 1, #cuts do
+        if cuts[n] > at then stop = cuts[n] break end
+      end
+      if shown then
+        span[1] = s:sub(at + 1, stop)
+        out[#out + 1] = span
+      end
+    end
+  end
+  return out
+end
+
+-- fold wraps spans to rows of at most w cells, at spaces where it can.
+local function fold(spans, w)
+  local rows, row, used, gap = {}, {}, 0, nil
+  local function put(text, span)
+    local prev = row[#row]
+    if prev and prev[2] == span[2] and prev.url == span.url then prev[1] = prev[1] .. text
+    else row[#row + 1] = { text, span[2], url = span.url } end
+    used = used + M.width(text)
+  end
+  local function newline() rows[#rows + 1], row, used, gap = row, {}, 0, nil end
+  local word, wide = {}, 0
+  local function flush()
+    if #word == 0 then return end
+    if used > 0 and used + (gap and 1 or 0) + wide > w then newline() end
+    if gap and used > 0 then put(" ", gap) end
+    gap = nil
+    for _, p in ipairs(word) do
+      if used + M.width(p[1]) <= w then
+        put(p[1], p)
+      else for ch in p[1]:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        if used > 0 and used + M.width(ch) > w then newline() end
+        put(ch, p)
+      end end
+    end
+    word, wide = {}, 0
+  end
+  for _, span in ipairs(spans) do
+    for space, text in span[1]:gmatch("(%s*)(%S*)") do
+      if space ~= "" then flush(); gap = span end
+      if space:find("\n", 1, true) then newline() end
+      if text ~= "" then word[#word + 1] = { text, span[2], url = span.url }; wide = wide + M.width(text) end
+    end
+  end
+  flush()
+  rows[#rows + 1] = row
+  return rows
+end
+
+local function draw_table(lines, first, last, width, refs)
+  local out, aligns, widths, grid = {}, {}, {}, {}
+  for k, c in ipairs(cells(lines[first + 1])) do
+    local s = lines[first + 1]:sub(c[1], c[2])
+    aligns[k], widths[k] = s:match("^[^:].*:$") and "right" or "left", 0
+  end
+  for r = first, last do
+    if r ~= first + 1 then
+      grid[r] = {}
+      for k, c in ipairs(cells(lines[r])) do
+        local marks = {}
+        local less = inline(function(m) marks[#marks + 1] = m end, lines[r], c[1], c[2], refs)
+        for bar in lines[r]:sub(c[1], c[2]):gmatch("()\\|") do
+          marks[#marks + 1] = { col = c[1] + bar - 2, stop = c[1] + bar - 1, hide = true }
+          less = less + 1
+        end
+        local w = M.width(lines[r]:sub(c[1], c[2])) - less
+        grid[r][k] = { from = c[1], to = c[2], w = w, marks = marks }
+        if widths[k] then widths[k] = math.max(widths[k], w) end
+      end
+    end
+  end
+  local total = 3 * (#widths - 1)
+  for _, w in ipairs(widths) do total = total + w end
+  while total > width do
+    local widest = 1
+    for k, w in ipairs(widths) do if w > widths[widest] then widest = k end end
+    if widths[widest] <= 3 then break end
+    widths[widest], total = widths[widest] - 1, total - 1
+  end
+  for r = first, last do
+    local s = lines[r]
+    if r == first + 1 then
+      local rule = {}
+      for k, w in ipairs(widths) do rule[k] = ("─"):rep(w) end
+      out[#out + 1] = { { rows = { { { table.concat(rule, "─┼─"), "Fg3" } } } } }
+    else
+      local base, cols, high = r == first and "Bold" or "Fg", {}, 1
+      for k, w in ipairs(widths) do
+        local c = grid[r][k]
+        cols[k] = c and (c.w <= w and not s:find("<[bB][rR]") and { styled(s, c.from, c.to, c.marks, base) } or fold(styled(s, c.from, c.to, c.marks, base), w)) or { {} }
+        high = math.max(high, #cols[k])
+      end
+      local rows = {}
+      for h = 1, high do
+        local out = {}
+        for k, w in ipairs(widths) do
+          if k > 1 then out[#out + 1] = { " │ ", "Fg3" } end
+          local text, used = cols[k][h] or {}, 0
+          for _, p in ipairs(text) do used = used + M.width(p[1]) end
+          local pad = { (" "):rep(w - used), "Fg" }
+          if aligns[k] == "right" then out[#out + 1] = pad end
+          for _, p in ipairs(text) do out[#out + 1] = p end
+          if aligns[k] ~= "right" and k < #widths then out[#out + 1] = pad end
+        end
+        rows[h] = out
+      end
+      out[#out + 1] = { { rows = rows } }
+    end
+  end
+  return out
+end
+
 -- rule tells whether s is a horizontal rule.
 local function rule(s)
   local c = s:match("^ ? ? ?([-*_])")
@@ -341,6 +504,12 @@ function M.marks(lines, width)
         if c.part == "open" and c.lang ~= "" then all[2] = { col = #s, text = { { c.lang, "Label" } } } end
         return all
       end)
+    elseif s:find("^%s*|") and delimiter(lines[i + 1]) then
+      local last = i + 1
+      while lines[last + 1] and lines[last + 1]:find("^%s*|") do last = last + 1 end
+      local rows = kept(base .. table.concat(lines, "\n", i, last), draw_table, lines, i, last, width, refs)
+      for k, r in ipairs(rows) do out[i + k - 1] = r end
+      i, alert = last, nil
     elseif not s:find("%S") then
       alert, out[i] = nil, {}
     else
