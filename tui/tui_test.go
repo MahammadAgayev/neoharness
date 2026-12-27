@@ -3,6 +3,8 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -447,21 +449,19 @@ func TestPickerBoxFitsItsRows(t *testing.T) {
 	h.see("╰")
 }
 
-func TestPickerSplitsArtifactsAndBuffers(t *testing.T) {
+func TestPickerSplitsBuffers(t *testing.T) {
 	h := start(t)
-	h.srv.arts = []model.Artifact{{Name: "design", Title: "Session store design", Session: "auth-refactor", Version: 1}}
-	h.srv.docs = map[string]string{"design": "# Session store design\n\nFirst draft."}
 	h.openDemo()
 	mainWin, n := h.a.cur, len(h.a.root.windows())
-	h.press("<Space>", "<Space>", "design", "<C-v>")
+	h.press("<Space>", "<Space>", "help", "<C-v>")
 	wins := h.a.root.windows()
-	if len(wins) != n+1 || wins[0] != mainWin || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindArtifact || mainWin.Buf.Session != "main" {
-		t.Fatalf("<C-v> on an artifact should split it on the right; got %d windows, cur %q", len(wins), h.a.cur.Buf.Name)
+	if len(wins) != n+1 || wins[0] != mainWin || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindHelp {
+		t.Fatalf("<C-v> should open help on the right; got %d windows, cur %q", len(wins), h.a.cur.Buf.Name)
 	}
 	h.press("<Space>", "<Space>", "messages", "<C-x>")
 	wins = h.a.root.windows()
-	if len(wins) != n+2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindMessages || wins[2].Buf.Kind != KindArtifact {
-		t.Fatalf("<C-x> on a buffer should split it above; got %d windows, cur %q", len(wins), h.a.cur.Buf.Name)
+	if len(wins) != n+2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindMessages || wins[2].Buf.Kind != KindHelp {
+		t.Fatalf("<C-x> should open messages above help; got %d windows, cur %q", len(wins), h.a.cur.Buf.Name)
 	}
 }
 
@@ -1366,11 +1366,10 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	}
 }
 
-// docRows renders an artifact as its window shows it in Normal mode, with
+// docRows renders a Markdown file as its window shows it in Normal mode, with
 // no line under the cursor.
-func docRows(a model.Artifact, src string, w int, th *Theme) []Line {
-	e := newEditor(a.Name, src, a.Version)
-	e.art = a
+func docRows(src string, w int, th *Theme) []Line {
+	e := newEditor("doc.md", src, 0)
 	var err error
 	if th.Markdown, err = render.New(markdownLua, width); err != nil {
 		panic(err)
@@ -1383,7 +1382,7 @@ func TestDocumentRendering(t *testing.T) {
 	src := "# Title\n\nSee [the docs](https://x.dev).\n\n## Steps\n\n- [x] done\n- [ ] todo\n  - nested\n\n" +
 		"1. a\n2. b\n3. c\n4. d\n5. e\n6. f\n7. g\n8. h\n9. i\n10. j\n\n> [!WARNING]\n> Careful here.\n\n```go\nfmt.Println(1)\n```\n\n" +
 		"| Option | Cost |\n|---|---|\n| shared cache | one more service to run, and a network hop on every read of the hot path |\n"
-	lines := docRows(model.Artifact{Name: "doc", Session: "api", Version: 3}, src, 80, th)
+	lines := docRows(src, 80, th)
 	var text []string
 	var heads []string
 	for _, l := range lines {
@@ -1394,7 +1393,7 @@ func TestDocumentRendering(t *testing.T) {
 	}
 	all := strings.Join(text, "\n")
 	for _, want := range []string{
-		"◇ doc · by api · v3",
+		"doc.md",
 		"  Title\n  ━━━━",
 		"  Steps\n  ────",
 		"See the docs.",
@@ -1509,38 +1508,6 @@ func TestOnlyTheNewestToolBlockSpins(t *testing.T) {
 	}
 }
 
-func TestArtifactNamesInAChatAreLinks(t *testing.T) {
-	h := start(t)
-	h.srv.arts = []model.Artifact{{Name: "cache-design", Title: "Cache", Session: "auth-refactor", Version: 1}}
-	h.srv.docs = map[string]string{"cache-design": "# Cache\n\nLRU."}
-	h.openDemo()
-	e := model.Event{Kind: model.EventText, Text: "auth-refactor wrote `cache-design`; see the cache-designer note too."}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
-	h.a.draw()
-	cells, w, _ := h.s.GetContents()
-	screen := h.screen()
-	i := strings.Index(screen, "cache-design;")
-	line := strings.Count(screen[:i], "\n")
-	col := len([]rune(screen[strings.LastIndex(screen[:i], "\n")+1 : i]))
-	if _, _, attrs := cells[line*w+col].Style.Decompose(); attrs&tcell.AttrUnderline == 0 {
-		t.Fatal("the artifact name should be drawn as a link")
-	}
-	j := strings.Index(screen, "cache-designer")
-	jl, jc := strings.Count(screen[:j], "\n"), len([]rune(screen[strings.LastIndex(screen[:j], "\n")+1:j]))
-	if _, _, attrs := cells[jl*w+jc].Style.Decompose(); attrs&tcell.AttrUnderline != 0 {
-		t.Fatal("a longer word that starts with the name is not a link")
-	}
-
-	h.press("G")
-	for !strings.Contains(h.a.line(h.a.cur).Text(), "cache-design;") {
-		h.press("k")
-	}
-	h.press("<CR>")
-	if h.a.cur.Buf.Kind != KindArtifact || h.a.cur.Buf.Artifact != "cache-design" {
-		t.Fatalf("<CR> on the line should open the artifact; cur %q", h.a.cur.Buf.Name)
-	}
-}
-
 func TestTurnEndStopsEverySpinner(t *testing.T) {
 	b := newChat("demo", "api")
 	for _, e := range []model.Event{
@@ -1556,12 +1523,8 @@ func TestTurnEndStopsEverySpinner(t *testing.T) {
 }
 
 func TestArtifactRailFollowsTheCursor(t *testing.T) {
-	h := start(t)
 	body := "# Design\n\nIntro.\n\n## Store\n\n" + strings.Repeat("Text.\n\n", 30) + "## Tunnel\n\nEnd."
-	h.srv.arts = []model.Artifact{{Name: "design", Title: "Design", Session: "auth-refactor", Version: 1}}
-	h.srv.docs = map[string]string{"design": body}
-	h.openDemo()
-	h.a.openArtifact("design")
+	h := editDemo(t, body)
 	h.press("<C-w>", "o")
 	h.a.draw()
 	h.see("━━━")
@@ -1582,12 +1545,38 @@ func TestArtifactRailFollowsTheCursor(t *testing.T) {
 
 func editDemo(t *testing.T, body string) *neoharness {
 	h := start(t)
-	h.srv.arts = []model.Artifact{{Name: "design", Title: "Design", Session: "auth-refactor", Version: 1}}
-	h.srv.docs = map[string]string{"design": body}
 	h.openDemo()
-	h.a.openArtifact("design")
+	path := filepath.Join(t.TempDir(), "design.md")
+	writeText(t, path, body)
+	md, err := render.New(markdownLua, width)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if h.a.th.Markdown == md {
+			md.Close()
+		}
+	})
+	h.a.th.Markdown = md
+	h.a.openFile(path, 0)
 	h.a.draw()
 	return h
+}
+
+func writeText(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readText(t *testing.T, path string) string {
+	t.Helper()
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
 }
 
 func TestOutlineJumpsToAHeading(t *testing.T) {
@@ -1617,38 +1606,6 @@ func TestOutlineNamesASessionsMessageByItsText(t *testing.T) {
 	items := h.a.picker.items
 	if last := items[len(items)-1].label; last != "lint: count.py is clean." || h.a.picker.sel != len(items)-1 {
 		t.Fatalf("gO should end on %q and start there; got %q, sel %d of %d", "lint: count.py is clean.", last, h.a.picker.sel, len(items))
-	}
-}
-
-func TestGfOpensTheArtifactUnderTheCursor(t *testing.T) {
-	h := start(t)
-	h.srv.arts = []model.Artifact{
-		{Name: "design", Title: "Design", Session: "auth-refactor", Version: 1},
-		{Name: "doc-notes", Title: "Notes", Session: "auth-refactor", Version: 1},
-	}
-	h.srv.docs = map[string]string{"design": "# D\n\nSee doc-notes here.\n", "doc-notes": "# Notes\n"}
-	h.openDemo()
-	h.a.openArtifact("design")
-	h.a.draw()
-	h.press("g", "f")
-	if !strings.Contains(h.a.notice, "no artifact") {
-		t.Fatalf("gf off a name should say so, notice %q", h.a.notice)
-	}
-	h.press("/doc-notes", "<CR>", "g", "f")
-	if h.a.cur.Buf.Artifact != "doc-notes" {
-		t.Fatal("gf should open the artifact named under the cursor")
-	}
-	h.press("<C-o>")
-	if h.a.cur.Buf.Artifact != "design" {
-		t.Fatalf("<C-o> should go back to design, in %q", h.a.cur.Buf.Artifact)
-	}
-	h.press("<CR>")
-	if h.a.cur.Buf.Artifact != "doc-notes" {
-		t.Fatal("<CR> on a name in an artifact should open it")
-	}
-	h.press("<C-o>")
-	if h.a.cur.Buf.Artifact != "design" {
-		t.Fatalf("<C-o> after <CR> should go back to design, in %q", h.a.cur.Buf.Artifact)
 	}
 }
 
@@ -1710,6 +1667,7 @@ func TestWordMotionsOnAWindowWithoutRows(t *testing.T) {
 
 func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
 	h := editDemo(t, "# Design\n\nIntro.\n\n## Store\n\nKeep it in redis.\n")
+	path := h.a.cur.Buf.Name
 	for !strings.Contains(h.a.line(h.a.cur).Text(), "Keep it") {
 		h.press("j")
 	}
@@ -1732,7 +1690,7 @@ func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
 	}
 	h.a.draw()
 	h.see("Keep it in redis. Or sqlite.")
-	h.see("design [+]")
+	h.see("design.md [+]")
 	if strings.Contains(h.screen(), "## Store") {
 		t.Fatal("Normal mode shows the document rendered again")
 	}
@@ -1741,8 +1699,8 @@ func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
 		t.Fatal(":qa should not drop an unsaved change")
 	}
 	h.press(":w", "<CR>")
-	if h.srv.docs["design"] != "# Design\n\nIntro.\n\n## Store\n\nKeep it in redis. Or sqlite.\n" || h.srv.arts[0].Version != 2 {
-		t.Fatalf("saved %q v%d", h.srv.docs["design"], h.srv.arts[0].Version)
+	if readText(t, path) != "# Design\n\nIntro.\n\n## Store\n\nKeep it in redis. Or sqlite.\n" {
+		t.Fatalf("saved %q", readText(t, path))
 	}
 	if b.Edit.Dirty || h.a.cur.Buf != b {
 		t.Fatal(":w should save and keep the artifact in the window")
@@ -1751,7 +1709,7 @@ func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
 	if l := h.a.line(h.a.cur).Text(); !strings.Contains(l, "Keep it in redis. Or sqlite.") {
 		t.Fatalf("the cursor should stay on the edited line, got %q", l)
 	}
-	h.see("v2 · edited by you")
+	h.see("saved design.md")
 }
 
 const richDoc = "# Title\n\nSome **bold** text that is long enough to wrap when the window is narrow, " +
@@ -1851,7 +1809,7 @@ func TestReferenceLinksRenderAndOpen(t *testing.T) {
 
 func TestRenderedColumnsMapToTheSource(t *testing.T) {
 	src := "Some **bold** text, a [link](https://example.com). And `code` here, then more words to wrap the line twice over."
-	lines := docRows(model.Artifact{Name: "d"}, src, 40, newTheme(256))
+	lines := docRows(src, 40, newTheme(256))
 	rs := []rune(src)
 	for _, word := range []string{"Some", "bold", "text", "link", ". And", "code", "here", "wrap", "over"} {
 		want := strings.Index(src, word)
@@ -1873,7 +1831,7 @@ func TestRenderedColumnsMapToTheSource(t *testing.T) {
 			t.Fatalf("%q is not on a row", word)
 		}
 	}
-	table := docRows(model.Artifact{Name: "d"}, "| Option | Cost |\n|---|---|\n| sqlite | none at all |", 60, newTheme(256))
+	table := docRows("| Option | Cost |\n|---|---|\n| sqlite | none at all |", 60, newTheme(256))
 	src2 := []rune("| sqlite | none at all |")
 	for row, l := range table {
 		if l.Src != 3 {
@@ -1936,6 +1894,7 @@ func TestInsertUpDownKeepTheColumn(t *testing.T) {
 
 func TestUnsavedChangesStayAndDrop(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n")
+	path := h.a.cur.Buf.Name
 	h.press("G", "k", "A", "!", "<Esc>")
 	b := h.a.cur.Buf
 	h.press(":e", "<CR>")
@@ -1946,22 +1905,23 @@ func TestUnsavedChangesStayAndDrop(t *testing.T) {
 	if h.a.cur.Buf == b {
 		t.Fatal("<C-o> goes back from the artifact")
 	}
-	h.a.openArtifact("design")
+	h.a.openFile(path, 0)
 	h.a.draw()
 	h.see("one!")
-	h.see("design [+]")
+	h.see("design.md [+]")
 	h.press("u")
 	if b.Edit.Text() != "# D\n\none\n" || b.Edit.Dirty {
 		t.Fatalf("u goes back to the saved text: %q", b.Edit.Text())
 	}
 	h.press("<C-r>", ":q!", "<CR>")
-	if b.Edit.Dirty || b.Edit.Text() != "# D\n\none\n" || h.srv.docs["design"] != "# D\n\none\n" {
+	if b.Edit.Dirty || b.Edit.Text() != "# D\n\none\n" || readText(t, path) != "# D\n\none\n" {
 		t.Fatalf(":q! should drop the change: %q", b.Edit.Text())
 	}
 }
 
 func TestArtifactEditNormalCommandsAndUndo(t *testing.T) {
 	h := editDemo(t, "# D\n\none\ntwo\n")
+	path := h.a.cur.Buf.Name
 	h.press(":e", "<CR>", "gg")
 	ed := h.a.cur.Buf.Edit
 	h.press("j", "j", "dd", "p")
@@ -1985,7 +1945,7 @@ func TestArtifactEditNormalCommandsAndUndo(t *testing.T) {
 		t.Fatalf("<C-r> = %q", got)
 	}
 	h.press(":q!", "<CR>")
-	if h.a.cur.Buf.Edit != nil || h.srv.docs["design"] != "# D\n\none\ntwo\n" {
+	if h.a.cur.Buf.Edit != nil || readText(t, path) != "# D\n\none\ntwo\n" {
 		t.Fatal(":q! should drop the changes and show the document")
 	}
 }
@@ -2009,40 +1969,19 @@ func TestArtifactEditWrapsLongLines(t *testing.T) {
 	}
 }
 
-func TestArtifactEditRefusesToSaveOverANewerVersion(t *testing.T) {
-	h := editDemo(t, "# D\n\nmine\n")
-	h.press(":e", "<CR>", "G", "k", "A", "!", "<Esc>")
-	h.srv.arts[0].Version = 2
-	h.srv.docs["design"] = "# D\n\ntheirs\n"
-	a := h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
-	h.a.draw()
-	h.see("auth-refactor wrote v2 while you edit")
-	h.press(":w", "<CR>")
-	if h.srv.docs["design"] != "# D\n\ntheirs\n" {
-		t.Fatal(":w should not save over a newer version")
-	}
-	h.press(":w!", "<CR>")
-	if h.srv.docs["design"] != "# D\n\nmine!\n" || h.srv.arts[0].Version != 3 {
-		t.Fatalf(":w! = %q v%d", h.srv.docs["design"], h.srv.arts[0].Version)
-	}
-}
-
 func TestAConflictOpensADiff(t *testing.T) {
 	h := editDemo(t, "# D\n\nkeep\nmine\nend\n")
 	e := h.a.cur.Buf.Edit
 	h.press("/mine", "<CR>", "A", "!", "<Esc>")
-	h.srv.arts[0].Version = 2
-	h.srv.docs["design"] = "# D\n\nkeep\ntheirs\nend\nadded\n"
-	a := h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
+	path := e.file.path
+	writeText(t, path, "# D\n\nkeep\ntheirs\nend\nadded\n")
 	mine := h.a.cur
 	h.press(":w", "<CR>")
 	if e.diff == nil || h.a.cur != mine || h.a.root.find(e.diff.win) == nil || e.diff.win.Buf.Kind != KindDiff {
 		t.Fatal("a refused :w should open the newer version beside the source")
 	}
 	h.a.draw()
-	h.see("◇ v2 · by auth-refactor")
+	h.see("on disk · read-only")
 	h.see("theirs")
 	h.see("mine!")
 	h.press("gg", "]c", "do")
@@ -2054,40 +1993,23 @@ func TestAConflictOpensADiff(t *testing.T) {
 		t.Fatalf("]c should go to the added line's filler row, beside it: %+v", l)
 	}
 	h.press("do")
-	if got := e.Text(); got != h.srv.docs["design"] {
+	if got := e.Text(); got != readText(t, path) {
 		t.Fatalf("do on an added line should add it: %q", got)
 	}
 	h.press("gg", "A", " v3", "<Esc>", ":w", "<CR>")
-	if h.srv.docs["design"] != "# D v3\n\nkeep\ntheirs\nend\nadded\n" || h.srv.arts[0].Version != 3 {
-		t.Fatalf(":w in the diff should save over the newer version: %q v%d", h.srv.docs["design"], h.srv.arts[0].Version)
+	if readText(t, path) != "# D v3\n\nkeep\ntheirs\nend\nadded\n" {
+		t.Fatalf(":w in the diff should save the file: %q", readText(t, path))
 	}
 	if e.diff != nil || len(h.a.root.windows()) != 2 {
 		t.Fatal(":w should end the diff")
 	}
 
 	h.press("A", "!", "<Esc>")
-	h.srv.arts[0].Version = 4
-	h.srv.docs["design"] = "# D v4\n"
-	a = h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
+	writeText(t, path, "# D v4\n")
 	h.press(":w", "<CR>", "<C-w>", "l", ":q", "<CR>")
 	if e.diff != nil || h.a.cur.Buf.Edit != e || len(h.a.root.windows()) != 2 {
 		t.Fatal(":q in the newer version's window should end the diff")
 	}
-}
-
-func TestANewVersionReloadsAnUnchangedBuffer(t *testing.T) {
-	h := editDemo(t, "# D\n\nold\n")
-	h.srv.arts[0].Version = 2
-	h.srv.docs["design"] = "# D\n\nnew\n"
-	a := h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
-	e := h.a.cur.Buf.Edit
-	if e.Text() != "# D\n\nnew\n" || e.Base != 2 || e.Dirty {
-		t.Fatalf("an unchanged buffer should show the new version: %q v%d", e.Text(), e.Base)
-	}
-	h.a.draw()
-	h.see("◇ design · by auth-refactor · v2")
 }
 
 // srcEdit opens the source of a one-line document on that line.
@@ -2158,7 +2080,7 @@ func TestArtifactEditOperators(t *testing.T) {
 	}
 }
 
-func TestArtifactEditLinesAndYank(t *testing.T) {
+func TestFileEditLinesAndYank(t *testing.T) {
 	h := editDemo(t, "# D\n\none\ntwo\nthree\n")
 	h.press(":e", "<CR>", "/one", "<CR>")
 	ed := h.a.cur.Buf.Edit
@@ -2183,38 +2105,7 @@ func TestArtifactEditLinesAndYank(t *testing.T) {
 		t.Fatal("gg should stop on the first source line, not the meta line")
 	}
 	h.a.draw()
-	h.see("◇ design · by auth-refactor · v1")
-}
-
-func TestEditedArtifactShowsInTheWritersChat(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	e := model.Event{Kind: model.EventArtifact, From: model.User, Detail: "design", Text: "Design", Version: 2}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
-	h.a.draw()
-	h.see("◇ Design  · artifact v2 · edited by you")
-}
-
-func TestArtifactEditMergesANewerVersion(t *testing.T) {
-	h := editDemo(t, "# D\n\n## A\none\n")
-	h.press(":e", "<CR>", "/one", "<CR>", "A", "!", "<Esc>")
-	ed := h.a.cur.Buf.Edit
-	h.srv.arts[0].Version = 2
-	h.srv.docs["design"] = "# D\n\n## Aye\none\n"
-	a := h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
-	h.a.draw()
-	h.see("auth-refactor wrote v2 while you edit · :w merges it")
-	h.srv.merged = "# D\n\n## Aye\none!\n"
-	h.press(":w", "<CR>")
-	if ed.Text() != h.srv.merged || ed.Dirty || ed.Base != 3 {
-		t.Fatalf("after the merge: %q dirty %v base %d", ed.Text(), ed.Dirty, ed.Base)
-	}
-	h.see("merged and saved design v3")
-	h.press("u")
-	if ed.Text() != "# D\n\n## A\none!\n" {
-		t.Fatalf("u after a merge should give back the edit alone: %q", ed.Text())
-	}
+	h.see("design.md [+]")
 }
 
 func TestRepeatOnTheDocument(t *testing.T) {
@@ -2407,25 +2298,22 @@ func TestLinewiseMotions(t *testing.T) {
 			t.Errorf("%v = %q, want %q", c.keys, got, c.want)
 		}
 	}
-	// In a rendered artifact, as in the source.
-	h := start(t)
-	h.srv.arts = append(h.srv.arts, model.Artifact{Name: "notes", Title: "Notes", Version: 1})
-	h.srv.docs = map[string]string{"notes": "# Notes\n\n## Now\n- one\n"}
-	h.openDemo()
-	h.a.openDoc("demo", "notes")
+	h := editDemo(t, "# Notes\n\n## Now\n- one\n")
+	path := h.a.cur.Buf.Name
 	h.press("gg", "dG", ":w", "<CR>")
-	if got := h.srv.docs["notes"]; strings.TrimSpace(got) != "" {
+	if got := readText(t, path); strings.TrimSpace(got) != "" {
 		t.Fatalf("ggdG should empty it, saved %q", got)
 	}
 }
 
 func TestFastEscapeThenKeyIsTwoKeys(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n")
+	path := h.a.cur.Buf.Name
 	h.press(":e", "<CR>", "G", "k", "A", "!")
 	h.a.key(tcell.NewEventKey(tcell.KeyRune, ':', tcell.ModAlt))
 	h.press("w", "<CR>")
-	if h.srv.docs["design"] != "# D\n\none!\n" {
-		t.Fatalf("<Esc>:w typed fast should save, saved %q", h.srv.docs["design"])
+	if readText(t, path) != "# D\n\none!\n" {
+		t.Fatalf("<Esc>:w typed fast should save, saved %q", readText(t, path))
 	}
 	if h.a.mode != modeNormal {
 		t.Fatal("<Esc> typed fast should leave Insert")
@@ -3091,7 +2979,7 @@ func TestChatKeepsLineBreaks(t *testing.T) {
 func TestLineBreaksAndImages(t *testing.T) {
 	th := newTheme(256)
 	src := "one<br>two<BR/>three\n\n| a | b |\n|---|---|\n| x<br>y | z |\n\n![diagram](https://x.dev/a.png)\n"
-	lines := docRows(model.Artifact{Name: "d"}, src, 80, th)
+	lines := docRows(src, 80, th)
 	all := strings.Join(texts(lines), "\n")
 	for _, want := range []string{"one\n", "two\n", "three", "x", "y", "image diagram"} {
 		if !strings.Contains(all, want) {
@@ -3124,33 +3012,6 @@ func TestSessionsListShowsHowLongASessionRuns(t *testing.T) {
 	h.a.draw()
 	if row := strings.TrimSpace(h.line(h.rowOf("auth-refactor"))); !strings.HasSuffix(row, "1m") {
 		t.Fatalf("the row should end with its time: %q", row)
-	}
-}
-
-func TestPlainWordArtifactsLinkOnlyInCode(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.a.artifacts = []model.Artifact{{Name: "plan"}, {Name: "doc-notes"}}
-	link := h.a.th.Link()
-	linked := func(spans []Span) []string {
-		var out []string
-		for _, sp := range h.a.linkify(spans) {
-			if sp.Style == link {
-				out = append(out, sp.Text)
-			}
-		}
-		return out
-	}
-	prose := []Span{{"the plan is in doc-notes", h.a.th.Fg}}
-	if got := linked(prose); strings.Join(got, ",") != "doc-notes" {
-		t.Fatalf("prose links = %q, want only doc-notes", got)
-	}
-	code := []Span{{"see ", h.a.th.Fg}, {"plan", h.a.th.Code}}
-	if got := linked(code); strings.Join(got, ",") != "plan" {
-		t.Fatalf("code links = %q, want plan", got)
-	}
-	if name := h.a.artifactAt(Line{Spans: prose}, 5); name != "doc-notes" {
-		t.Fatalf("<CR> on the word plan in prose opened %q", name)
 	}
 }
 
@@ -3438,24 +3299,6 @@ func TestQuitKeepsAnEditedArtifactOpen(t *testing.T) {
 	if h.a.cur.Buf == b || b.Edit.Dirty {
 		t.Fatal(":q! should close the window and drop the edit")
 	}
-}
-
-func TestPageMakesAPageAndLinksItAtTheCursor(t *testing.T) {
-	h := editDemo(t, "# Design\n\nRead:\n\n")
-	h.press("G", ":page runbook", "<CR>")
-	if h.srv.docs["runbook"] != "# Runbook\n\n" {
-		t.Fatalf("runbook = %q, want a new page with its title", h.srv.docs["runbook"])
-	}
-	e := h.a.cur.Buf.Edit
-	if !strings.Contains(e.Text(), "\n`runbook`") || !e.Dirty {
-		t.Fatalf("the link goes in at the cursor, as the agents write it:\n%s", e.Text())
-	}
-	h.press(":page design", "<CR>")
-	if len(h.srv.arts) != 2 || !strings.Contains(e.Text(), "`design`") {
-		t.Fatalf("a page that is there already is only linked: %d artifacts\n%s", len(h.srv.arts), e.Text())
-	}
-	h.press(":page", "<CR>")
-	h.see("usage: :page <name>")
 }
 
 func TestSessionPickerShowsState(t *testing.T) {

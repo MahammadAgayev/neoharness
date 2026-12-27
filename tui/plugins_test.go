@@ -45,12 +45,10 @@ func (h *neoharness) useConfig(src string, reply func(serverapi.Call) model.UIRe
 func (a *App) useInit(src string) { a.setPlugins(luaapi.ReadUI("init.lua", src)) }
 
 func (f *fakeClient) Plugins() (model.PluginUI, error) {
-	ui := luaapi.ReadUI("init.lua", "")
-	ui.Renderers = map[string]string{"markdown": markdownLua}
-	return ui, nil
+	return luaapi.ReadUI("init.lua", ""), nil
 }
 
-// markdownLua is the renderer used by these tests.
+// Tests opt into the Markdown renderer explicitly.
 var markdownLua = func() string {
 	b, err := os.ReadFile("../neovim-plugins/lua/neoharness-markdown/view.lua")
 	if err != nil {

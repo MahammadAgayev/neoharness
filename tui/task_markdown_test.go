@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/gdamore/tcell/v2"
 )
 
@@ -13,7 +12,7 @@ func TestDoneTasksAreStruckThroughInChatsAndArtifacts(t *testing.T) {
 	src := "- [x] ship the `fix`\n- [ ] write the docs\n"
 	for name, lines := range map[string][]Line{
 		"chat":     renderMarkdown(src, 80, th, nil),
-		"artifact": docRows(model.Artifact{Name: "doc", Session: "api", Version: 1}, src, 80, th),
+		"artifact": docRows(src, 80, th),
 	} {
 		struck := map[string]bool{}
 		for _, l := range lines {
