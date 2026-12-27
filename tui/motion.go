@@ -148,9 +148,12 @@ func (a *App) operatorBinds(binds map[string]func(int)) {
 	}
 }
 
-// target is the text operator op takes with a motion or a text object.
+// target is the text operator op takes with motion or text object m, n times
+// from the cursor. It is false when the motion has nowhere to go, as j on the
+// last line.
 func (e *Editor) target(op byte, m string, n int) (stretch, bool) {
 	at, l, last := e.Line, e.Src[e.Line], len(e.Src)-1
+	// lines takes the lines a to b; in takes runes a to b of the cursor line.
 	lines := func(a, b int, ok bool) (stretch, bool) {
 		return stretch{pos{max(a, 0), 0}, pos{min(b, last), 0}, true}, ok
 	}
