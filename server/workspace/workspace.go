@@ -163,6 +163,15 @@ func Root() string {
 // Dir is a workspace's folder.
 func Dir(name string) string { return filepath.Join(Root(), name) }
 
+// DataDir is the absolute workspace path used by plugin callbacks.
+func DataDir(name string) string {
+	if name == "" {
+		return ""
+	}
+	path, _ := filepath.Abs(Dir(name))
+	return path
+}
+
 func workspaceFile(name string) string { return filepath.Join(Dir(name), "workspace.json") }
 
 // SessionDir is a session's folder.

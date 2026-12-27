@@ -21,7 +21,7 @@ var Names = []string{
 	"ui.widget",
 	"ui.pick", "ui.input", "ui.open",
 	"prompt", "tool",
-	"journal",
+	"journal", "turn.context",
 }
 
 // Noop does nothing: a side that does not run a function gives it this, or a

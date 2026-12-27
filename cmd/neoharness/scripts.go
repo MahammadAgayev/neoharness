@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -34,6 +35,10 @@ func (s *serverScripts) Actions() []model.Action { return s.current.Load().Actio
 
 func (s *serverScripts) Call(ctx script.Ctx, name string, args map[string]any) (any, error) {
 	return s.current.Load().Call(ctx, name, args)
+}
+
+func (s *serverScripts) TurnContext(ctx context.Context, target model.PluginTarget) []string {
+	return s.current.Load().TurnContext(ctx, target)
 }
 
 func (s *serverScripts) ServeHTTP(w http.ResponseWriter, r *http.Request) {

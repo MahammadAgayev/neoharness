@@ -138,6 +138,7 @@ func startServer(asked func()) (stop func(), err error) {
 	if err := scripts.Reload(); err != nil {
 		logf("%v", err)
 	}
+	h.SetTurnContext(scripts.TurnContext)
 
 	mcpMux := http.NewServeMux()
 	mcpMux.Handle("/mcp", scripts)

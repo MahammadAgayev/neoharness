@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -104,11 +105,32 @@ func (h *Server) runAgent(ws *space, th *session, run *turnRun, req agent.Reques
 			}
 		}
 	}
+	readContext := h.turnContext
+	var target model.PluginTarget
+	if readContext != nil && !req.Follow && !run.compact {
+		target = pluginTarget(ws, th)
+	}
 	h.wg.Add(1)
 	go func() {
 		defer h.wg.Done()
 		defer run.cancel(context.Canceled)
-		res, err := ag.Run(run.ctx, req)
+		if target.Project != "" {
+			ctx, cancel := context.WithTimeout(run.ctx, 2*time.Second)
+			notes := readContext(ctx, target)
+			cancel()
+			if len(notes) > 0 {
+				req.Prompt = strings.Join(notes, "\n\n") + "\n\n---\n\n" + req.Prompt
+			}
+		}
+		var (
+			res agent.Result
+			err error
+		)
+		if target.Project != "" && run.ctx.Err() != nil {
+			err = run.ctx.Err()
+		} else {
+			res, err = ag.Run(run.ctx, req)
+		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if th.run != run {

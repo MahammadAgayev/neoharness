@@ -101,6 +101,19 @@ command behind it, it shows in every TUI of the project.
 action. `line` is optional and starts at 1.
 
 `prompt{ text }` adds text to new work prompts.
+In this text, `{{data_dir}}`, `{{workspace}}` and `{{name}}` expand to the
+project's data folder, project name and session name.
+Plugin callback contexts include `ctx.data_dir`, the absolute project data
+folder. A callback with no project gets an empty string.
+
+Register `turn.context(function(ctx) ... end)` when loading a plugin or
+`init.lua`. Return text to put before each message to the agent, or `nil`
+to add nothing. Calls run before the agent starts and do not run for
+compaction. Callbacks can use `exec` and the plugin's state. They share a
+2-second limit per turn and can return up to 64 KB each. The server logs
+errors and skips the callback's text. If the time runs out, the turn starts
+without callback text. Stopping the turn also stops the wait for context.
+
 `tool{ name, description, args, run }` registers a Lua MCP tool.
 `journal{ text }` adds a line to the project's journal, which every session
 can read with `read_journal`.

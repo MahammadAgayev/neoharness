@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"slices"
 	"strings"
 
@@ -25,13 +26,26 @@ func (h *Server) defaults(ws *space) Defaults { return h.cfg.Agents[h.agentOf(ws
 
 func (h *Server) systemPrompt(ws *space, th *session) string {
 	base := prompts.Session(prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String()})
-	return strings.Join(append([]string{base}, h.pluginPrompts...), "\n\n")
+	fill := strings.NewReplacer("{{data_dir}}", workspace.DataDir(ws.p.Name), "{{workspace}}", ws.p.Name, "{{name}}", th.t.Name)
+	parts := []string{base}
+	for _, text := range h.pluginPrompts {
+		parts = append(parts, fill.Replace(text))
+	}
+	return strings.Join(parts, "\n\n")
 }
 
 func (h *Server) SetPluginPrompts(prompts []string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.pluginPrompts = prompts
+}
+
+// SetTurnContext installs the provider for notes added just before an agent
+// runs. It is called with a deadline in the turn goroutine.
+func (h *Server) SetTurnContext(read func(context.Context, model.PluginTarget) []string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.turnContext = read
 }
 
 // compose turns a batch of queued messages into one prompt. Messages from

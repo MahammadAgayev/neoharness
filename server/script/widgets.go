@@ -7,6 +7,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/server/workspace"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -124,6 +125,7 @@ func (e *Engine) renderWidget(w luaWidget, k sessionKey, view model.SessionView)
 	l := e.L
 	ctx := l.NewTable()
 	ctx.RawSetString("project", lua.LString(k.project))
+	ctx.RawSetString("data_dir", lua.LString(workspace.DataDir(k.project)))
 	ctx.RawSetString("session", lua.LString(k.session))
 	if view.Turn != "" {
 		ctx.RawSetString("turn", lua.LString(view.Turn))

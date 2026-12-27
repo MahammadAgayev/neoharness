@@ -9,6 +9,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/server/workspace"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -27,6 +28,7 @@ type pluginCall struct {
 func (c pluginCall) luaContext(l *lua.LState) lua.LValue {
 	t := luaapi.ViaJSON(l, c.PluginTarget).(*lua.LTable)
 	t.RawSetString("origin", lua.LString(c.origin))
+	t.RawSetString("data_dir", lua.LString(workspace.DataDir(c.Project)))
 	return t
 }
 

@@ -99,6 +99,7 @@ type Config struct {
 // Server is the running state of every workspace.
 type Server struct {
 	pluginPrompts []string
+	turnContext   func(context.Context, model.PluginTarget) []string
 	pluginUI      model.PluginUI
 	cfg           Config
 

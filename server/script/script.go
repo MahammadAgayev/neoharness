@@ -76,6 +76,7 @@ type Engine struct {
 	widgets        []luaWidget
 	reported       map[string]bool
 	pluginHandlers map[string][]pluginHandler
+	turnContext    []pluginHandler
 	active         pluginCall
 	waiting        *waitingCall
 	resume         chan *waitingCall

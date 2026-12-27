@@ -1773,6 +1773,68 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 	}
 }
 
+func TestTurnContextRunsOutsideTheServerLockAndSkipsCompaction(t *testing.T) {
+	f := &fake{}
+	h := newHub(t, f)
+	pinned(t, h, "demo")
+	h.SetPluginPrompts([]string{"files: {{data_dir}} ({{workspace}}/{{name}})"})
+	h.SetTurnContext(func(_ context.Context, target model.PluginTarget) []string {
+		current := h.PluginContext(target)
+		return []string{"context for " + current.Session}
+	})
+	if err := h.Send("demo", model.User, firstSession, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the turn with context", func() bool { return len(f.requests()) == 1 })
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	req := f.requests()[0]
+	if !strings.HasPrefix(req.Prompt, "context for "+firstSession+"\n\n---\n\nhello") {
+		t.Fatalf("prompt: %q", req.Prompt)
+	}
+	if !strings.Contains(req.SystemPrompt, "files: "+workspace.Dir("demo")+" (demo/"+firstSession+")") {
+		t.Fatalf("system prompt did not fill the data folder and session name: %q", req.SystemPrompt)
+	}
+	if err := h.Send("demo", model.User, firstSession, "/compact"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the compact turn", func() bool { return len(f.requests()) == 2 })
+	if got := f.requests()[1].Prompt; strings.Contains(got, "context for ") {
+		t.Fatalf("compaction got context: %q", got)
+	}
+}
+
+func TestStopCancelsTurnContextBeforeTheAgentStarts(t *testing.T) {
+	f := &fake{}
+	h := newHub(t, f)
+	pinned(t, h, "demo")
+	started := make(chan struct{})
+	stopped := make(chan error, 1)
+	h.SetTurnContext(func(ctx context.Context, _ model.PluginTarget) []string {
+		close(started)
+		<-ctx.Done()
+		stopped <- ctx.Err()
+		return nil
+	})
+	if err := h.Send("demo", model.User, firstSession, "do not run"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("context callback did not start")
+	}
+	if err := h.Stop("demo", firstSession); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-stopped; err != context.Canceled {
+		t.Fatalf("context ended with %v", err)
+	}
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	if len(f.requests()) != 0 {
+		t.Fatal("stopped turn started the agent")
+	}
+}
+
 // TestYourMessageReopensAResolvedSession: writing to a resolved session means
 // you want it back; another session's message does not.
 func TestYourMessageReopensAResolvedSession(t *testing.T) {

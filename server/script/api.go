@@ -48,6 +48,7 @@ func (e *Engine) api() {
 		run[name] = func(l *lua.LState) int { return e.luaBuiltin(l, name, 1) }
 	}
 	run["on"] = e.luaOn
+	run["turn.context"] = e.luaTurnContext
 	run["state.get"], run["state.set"] = e.luaStateGet, e.luaStateSet
 	run["after"], run["every"] = e.luaTimer(false), e.luaTimer(true)
 	run["session.ask"] = e.luaAsk
