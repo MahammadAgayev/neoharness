@@ -20,6 +20,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/agent"
 	"github.com/MahammadAgayev/neoharness/server/agent/claude"
 	"github.com/MahammadAgayev/neoharness/server/prompts"
+	"github.com/MahammadAgayev/neoharness/server/script"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
@@ -116,6 +117,39 @@ func toolNames(t *testing.T, s *mcp.ClientSession) []string {
 		out = append(out, tool.Name)
 	}
 	return out
+}
+
+func TestRecapToolComesFromTheSelectedLuaPlugin(t *testing.T) {
+	h, _ := setup(t)
+	makeClient := func(config, name string) *mcp.ClientSession {
+		t.Helper()
+		engine, err := script.New(h, t.Logf, "", script.Source{Name: "init.lua", Text: config})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(engine.Close)
+		srv := httptest.NewServer(Handler(h, claude.Prompt{}, engine))
+		t.Cleanup(srv.Close)
+		return connect(t, srv, token(t, name))
+	}
+	if names := toolNames(t, makeClient(`neoharness.plugins.clear()`, model.Coordinator)); slices.Contains(names, "recap") {
+		t.Fatalf("unregistered tool is visible: %v", names)
+	}
+	s := makeClient(`neoharness.use("recap")`, model.Coordinator)
+	if message, failed := call(t, s, "recap", map[string]any{"text": "Everything passed."}); failed || message != "Recap kept." {
+		t.Fatalf("recap tool returned %q, failed = %v", message, failed)
+	}
+	view, err := h.Whoami("demo", model.Coordinator)
+	if err != nil || string(view.Plugins["recap"]["text"]) != `"Everything passed."` {
+		t.Fatalf("recap state was not saved: %+v %v", view.Plugins, err)
+	}
+	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
+		t.Fatal(err)
+	}
+	session := makeClient(`neoharness.use("recap")`, "api")
+	if message, failed := call(t, session, "recap", map[string]any{"text": "Ready for review."}); failed || message != "Recap kept." {
+		t.Fatalf("session recap returned %q, failed = %v", message, failed)
+	}
 }
 
 func TestUnknownTokenIsRejected(t *testing.T) {
@@ -361,25 +395,6 @@ func TestEachPromptNamesItsTools(t *testing.T) {
 		slices.Sort(got)
 		if got = slices.Compact(got); !slices.Equal(got, want) {
 			t.Errorf("%s: the prompt names %v, the tools are %v", name, got, want)
-		}
-	}
-}
-
-// TestEverySessionRecaps: the coordinator and a session both write the recap
-// the person reads above their prompt.
-func TestEverySessionRecaps(t *testing.T) {
-	h, srv := setup(t)
-	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
-		t.Fatal(err)
-	}
-	for _, n := range []string{model.Coordinator, "api"} {
-		if _, isErr := call(t, connect(t, srv, token(t, n)), "recap", map[string]any{"text": "Done; review next."}); isErr {
-			t.Fatalf("%s cannot recap", n)
-		}
-		vs, _ := h.Sessions("demo")
-		i := slices.IndexFunc(vs, func(v model.SessionView) bool { return v.Name == n })
-		if vs[i].Recap != "Done; review next." {
-			t.Fatalf("%s recap = %q", n, vs[i].Recap)
 		}
 	}
 }

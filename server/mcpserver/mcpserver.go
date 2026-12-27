@@ -25,9 +25,13 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/agent"
 )
 
-// Handler serves MCP over streamable HTTP. prompt reads the permission
-// prompt tool of the agent CLI; nil serves no such tool.
-func Handler(h *server.Server, prompt agent.PermissionPrompt) http.Handler {
+type PluginTools interface {
+	Tools(model.Role) []model.PluginTool
+	CallTool(context.Context, model.PluginTarget, model.Role, string, map[string]any) (any, error)
+}
+
+// Handler serves MCP over streamable HTTP. A nil prompt omits the permission tool.
+func Handler(h *server.Server, prompt agent.PermissionPrompt, plugins ...PluginTools) http.Handler {
 	var mu sync.Mutex
 	servers := map[string]*mcp.Server{}
 
@@ -42,7 +46,7 @@ func Handler(h *server.Server, prompt agent.PermissionPrompt) http.Handler {
 		if s, ok := servers[token]; ok {
 			return s
 		}
-		s := newServer(h, id, prompt)
+		s := newServer(h, id, prompt, plugins)
 		servers[token] = s
 		return s
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
@@ -92,10 +96,6 @@ type artifactNameIn struct {
 	Name string `json:"name" jsonschema:"the artifact to read"`
 }
 
-type recapIn struct {
-	Text string `json:"text" jsonschema:"one or two short sentences: what your work came to and what is next or needs the person"`
-}
-
 type resolveIn struct {
 	Name string `json:"name" jsonschema:"session to close"`
 }
@@ -106,7 +106,7 @@ type permissionIn struct {
 	ToolUseID string         `json:"tool_use_id,omitempty"`
 }
 
-func newServer(h *server.Server, id server.Identity, prompt agent.PermissionPrompt) *mcp.Server {
+func newServer(h *server.Server, id server.Identity, prompt agent.PermissionPrompt, plugins []PluginTools) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "neoharness", Version: "1"}, nil)
 	p, me := id.Workspace, id.Session
 
@@ -169,13 +169,37 @@ func newServer(h *server.Server, id server.Identity, prompt agent.PermissionProm
 			return text(fmt.Sprintf("You will be woken in %d minutes.", in.Minutes)), nil, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "recap", Description: "Say where your work stands, so the person gets back on track when they come back. It shows at the top of your chat when they come back; it replaces your last one. Call it last in a turn in which your work moved. Plain words, short: outcomes, not steps."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in recapIn) (*mcp.CallToolResult, any, error) {
-			if err := h.Recap(p, me, in.Text); err != nil {
-				return nil, nil, err
+	for _, library := range plugins {
+		for _, tool := range library.Tools(id.Role) {
+			switch tool.Name {
+			case "whoami", "workspace_status", "write_artifact", "read_artifact", "send_message",
+				"wake_me", "permission_prompt", "read_session", "open_session", "resolve_session":
+				continue
 			}
-			return text("Recap kept."), nil, nil
-		})
+			s.AddTool(&mcp.Tool{Name: tool.Name, Description: tool.Description, InputSchema: tool.Schema},
+				func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+					args := map[string]any{}
+					if len(req.Params.Arguments) != 0 {
+						if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
+							return nil, err
+						}
+					}
+					target := model.PluginTarget{Project: p, Session: me}
+					v, err := library.CallTool(ctx, target, id.Role, tool.Name, args)
+					if err != nil {
+						return nil, err
+					}
+					if s, ok := v.(string); ok {
+						return text(s), nil
+					}
+					value, err := json.Marshal(v)
+					if err != nil {
+						return nil, err
+					}
+					return text(string(value)), nil
+				})
+		}
+	}
 
 	if prompt != nil {
 		mcp.AddTool(s, &mcp.Tool{Name: "permission_prompt", Description: "Used by the agent CLI to ask the person for permission. Do not call it yourself."},

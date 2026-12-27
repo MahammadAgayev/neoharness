@@ -80,6 +80,8 @@ type Config struct {
 	Coordinator, Sessions string
 	MaxAgentTurns         int
 	TurnTimeout           time.Duration
+	// DeferStart lets the caller install plugins before running saved work.
+	DeferStart bool
 	// Files lists a session's folder for `@` completion. Nil lists nothing.
 	Files FileLister
 	// Branch reads a session's git branch for the status line. Nil reads
@@ -96,9 +98,6 @@ type Config struct {
 	// AutoCompact is the context percent at which a session compacts before
 	// its next turn; 0 never. A workspace can choose another with SetLocal.
 	AutoCompact int
-	// NoTodos keeps no todo lists, and the session prompt does not ask for one.
-	NoTodos  bool
-	Progress string
 	// TextWidth is the widest column of reading text in the clients; 0 is
 	// the full width. A workspace can choose another with SetLocal.
 	TextWidth int
@@ -114,9 +113,8 @@ const (
 
 // Server is the running state of every workspace.
 type Server struct {
-	pluginPrompts   map[model.Role][]string
-	cfg             Config
-	promptListeners []promptListener
+	pluginPrompts map[model.Role][]string
+	cfg           Config
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -178,20 +176,15 @@ type session struct {
 	hasEvents bool
 	// autoTried stops a summary that fails from being asked for again
 	// before every turn of the same session.
-	autoTried bool
-	// recapped says the current turn wrote a recap.
-	recapped bool
-	// todoTurn says the current turn changed the todo list.
-	todoTurn bool
+	autoTried   bool
+	pluginBoard map[string]string
 	// f is what the journal says of the session now.
 	f facts
 	// stream is the reply so far, which streamTimer sends; streamed says
 	// clients show some of it.
-	stream              string
-	streamTimer         *time.Timer
-	streamed            bool
-	progress            *progressRun
-	progressUnsupported progressScope
+	stream      string
+	streamTimer *time.Timer
+	streamed    bool
 }
 
 type pending struct {
@@ -231,7 +224,6 @@ func New(cfg Config) (*Server, error) {
 		subs:       map[int]chan model.Update{},
 		files:      map[model.Location]fileList{},
 	}
-	h.promptListeners = []promptListener{h.startTurnProgress}
 	ps, err := workspace.List()
 	if err != nil {
 		return nil, err
@@ -246,10 +238,26 @@ func New(cfg Config) (*Server, error) {
 			return nil, err
 		}
 	}
+	if !cfg.DeferStart {
+		h.startLoaded()
+	}
+	return h, nil
+}
+
+// Start runs saved work after the caller has installed the initial plugins.
+func (h *Server) Start() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.cfg.DeferStart {
+		h.cfg.DeferStart = false
+		h.startLoaded()
+	}
+}
+
+func (h *Server) startLoaded() {
 	for _, ws := range h.workspaces {
 		h.start(ws)
 	}
-	return h, nil
 }
 
 // load reads a workspace and its sessions into the server. Callers hold h.mu.

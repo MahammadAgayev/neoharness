@@ -35,14 +35,22 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 	handle(serverapi.RouteActions, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, acts.Actions(), nil)
 	})
+	handle(serverapi.RouteReload, func(w http.ResponseWriter, r *http.Request) {
+		reload, ok := acts.(interface{ Reload() error })
+		if !ok {
+			reply(w, nil, errors.New("this server cannot reload Lua"))
+			return
+		}
+		reply(w, nil, reload.Reload())
+	})
 	handle(serverapi.RouteDo, func(w http.ResponseWriter, r *http.Request) {
 		var in serverapi.Call
 		if !decode(w, r, &in) {
 			return
 		}
-		out, err := acts.Call(script.Ctx{Project: in.Project, Session: in.Session}, in.Name, in.Args)
-		if out == nil {
-			out = struct{}{}
+		out, err := acts.Call(script.Ctx{Project: in.Project, Session: in.Session, Kind: in.Kind, Request: r.Context()}, in.Name, in.Args)
+		if out == nil && in.Kind != "" {
+			out = json.RawMessage("null")
 		}
 		reply(w, out, err)
 	})
@@ -134,10 +142,6 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 	handle(serverapi.RouteChoices, func(w http.ResponseWriter, r *http.Request) {
 		c, err := h.Choices(r.PathValue("p"), r.PathValue("s"))
 		reply(w, c, err)
-	})
-	handle(serverapi.RouteProgress, func(w http.ResponseWriter, r *http.Request) {
-		p, err := h.RefreshProgress(r.Context(), r.PathValue("p"), r.PathValue("s"))
-		reply(w, p, err)
 	})
 	handle(serverapi.RouteSend, func(w http.ResponseWriter, r *http.Request) {
 		var in serverapi.Message

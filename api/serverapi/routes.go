@@ -37,6 +37,7 @@ func (r Route) Path(vals ...string) string {
 // still finds the server's version and can restart it.
 var (
 	RouteActions       = Route{"GET", "/actions"}
+	RouteReload        = Route{"POST", "/reload"}
 	RouteDo            = Route{"POST", "/actions/do"}
 	RouteInfo          = Route{"GET", "/hub"}
 	RouteStopServer    = Route{"POST", "/hub/stop"}
@@ -55,7 +56,6 @@ var (
 	RouteCompletions   = Route{"GET", "/workspaces/{p}/sessions/{s}/completions"}
 	RouteCost          = Route{"GET", "/cost"}
 	RouteChoices       = Route{"GET", "/workspaces/{p}/sessions/{s}/choices"}
-	RouteProgress      = Route{"POST", "/workspaces/{p}/sessions/{s}/progress"}
 	RouteSend          = Route{"POST", "/workspaces/{p}/sessions/{s}/messages"}
 	RouteStop          = Route{"POST", "/workspaces/{p}/sessions/{s}/stop"}
 	RouteTakeBack      = Route{"POST", "/workspaces/{p}/sessions/{s}/takeback"}
@@ -71,10 +71,10 @@ var (
 
 // Routes are every route, for the server to check it serves each.
 var Routes = []Route{
-	RouteActions, RouteDo, RouteInfo, RouteStopServer, RouteWorkspaces, RouteOpenFolder,
+	RouteActions, RouteReload, RouteDo, RouteInfo, RouteStopServer, RouteWorkspaces, RouteOpenFolder,
 	RouteCoordinator, RouteSetLocal, RouteArtifacts, RouteArtifact, RouteEditArtifact,
 	RouteMergeArtifact, RouteSessions, RouteOpenSession, RouteEvents, RouteTool,
-	RouteCompletions, RouteCost, RouteChoices, RouteProgress, RouteSend, RouteStop, RouteTakeBack,
+	RouteCompletions, RouteCost, RouteChoices, RouteSend, RouteStop, RouteTakeBack,
 	RouteUnqueue, RouteResolve, RouteDelete, RouteReopen, RouteAnswer, RouteWaits,
 	RouteDismiss, RouteUpdates,
 }

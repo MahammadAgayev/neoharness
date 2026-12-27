@@ -97,6 +97,56 @@ func TestHubRunsApartFromItsClients(t *testing.T) {
 	}
 }
 
+func TestReloadKeepsTheServerAndRejectsInvalidLua(t *testing.T) {
+	home := shortHome(t)
+	t.Setenv("NEOHARNESS_HOME", home)
+	path := filepath.Join(home, "init.lua")
+	write := func(src string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`neoharness.use("progress")`)
+	stop, err := startServer(func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	c := serverapi.New(serverapi.SocketPath())
+	info, err := c.Info()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasProgress := func() bool {
+		t.Helper()
+		actions, err := c.Actions()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, action := range actions {
+			if action.Name == "progress" {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasProgress() {
+		t.Fatal("initial progress plugin is absent")
+	}
+	write(`neoharness.use(`)
+	if err := c.Reload(); err == nil || !hasProgress() {
+		t.Fatalf("invalid reload returned %v or lost the previous plugin", err)
+	}
+	write(`neoharness.plugins.clear()`)
+	if err := c.Reload(); err != nil || hasProgress() {
+		t.Fatalf("reload returned %v or left the disabled action", err)
+	}
+	if again, err := c.Info(); err != nil || again.Started != info.Started || again.PID != info.PID {
+		t.Fatalf("reload restarted the server: %+v, %v", again, err)
+	}
+}
+
 // Two servers with homes of their own run side by side, and a second one on the
 // same home is refused: both would write the same sessions.
 func TestOneHubPerHome(t *testing.T) {

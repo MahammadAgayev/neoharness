@@ -21,8 +21,6 @@ import (
 	agentclaude "github.com/MahammadAgayev/neoharness/server/agent/claude"
 	agentopencode "github.com/MahammadAgayev/neoharness/server/agent/opencode"
 	"github.com/MahammadAgayev/neoharness/server/apiserver"
-	"github.com/MahammadAgayev/neoharness/server/mcpserver"
-	"github.com/MahammadAgayev/neoharness/server/script"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
@@ -127,7 +125,7 @@ func startServer(asked func()) (stop func(), err error) {
 	h, err := server.New(server.Config{MCPPort: port, Agents: defaults, Coordinator: cfg.Coordinator, Sessions: cfg.Sessions,
 		Factory: agentFactory(agents), Files: listFiles, Branch: gitBranch, Shell: runShell,
 		ReopenCompact: cfg.ReopenCompact, CompactWarn: cfg.CompactWarn,
-		AutoCompact: cfg.AutoCompact, NoTodos: cfg.NoTodos, Progress: cfg.Progress, TextWidth: cfg.TextWidth})
+		AutoCompact: cfg.AutoCompact, TextWidth: cfg.TextWidth, DeferStart: true})
 	if err != nil {
 		apiLn.Close()
 		mcpLn.Close()
@@ -137,20 +135,18 @@ func startServer(asked func()) (stop func(), err error) {
 
 	// The scripts start after the server, as their actions call it. An error in
 	// init.lua is logged: the settings read above already passed.
-	initPath := filepath.Join(filepath.Dir(sock), "init.lua")
-	initSrc, _ := os.ReadFile(initPath)
-	eng, err := script.New(h, logf, script.Source{Name: "defaults.lua", Text: luaapi.Defaults},
-		script.Source{Name: initPath, Text: string(initSrc)})
-	if err != nil {
+	scripts := &serverScripts{h: h, log: logf, path: filepath.Join(filepath.Dir(sock), "init.lua")}
+	if err := scripts.Reload(); err != nil {
 		logf("%v", err)
 	}
 
 	mcpMux := http.NewServeMux()
-	mcpMux.Handle("/mcp", mcpserver.Handler(h, agentclaude.Prompt{}))
+	mcpMux.Handle("/mcp", scripts)
 	mcpSrv := &http.Server{Handler: mcpMux}
 	info := serverapi.Info{Version: version(), PID: os.Getpid(), Started: time.Now()}
-	apiSrv := &http.Server{Handler: apiserver.Handler(h, info, asked, eng)}
+	apiSrv := &http.Server{Handler: apiserver.Handler(h, info, asked, scripts)}
 	go mcpSrv.Serve(mcpLn)
+	h.Start()
 	go apiSrv.Serve(apiLn)
 
 	logf("server up · api %s · mcp 127.0.0.1:%d", sock, port)
@@ -159,7 +155,7 @@ func startServer(asked func()) (stop func(), err error) {
 
 	return func() {
 		logf("server stopping")
-		eng.Close()
+		scripts.Close()
 		// Turns end first, so their final events still reach anyone listening.
 		h.Close()
 		for _, p := range providers {

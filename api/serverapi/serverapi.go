@@ -114,6 +114,7 @@ type (
 		Name    string         `json:"name"`
 		Project string         `json:"project,omitempty"`
 		Session string         `json:"session,omitempty"`
+		Kind    string         `json:"kind,omitempty"` // "builtin" or "lua"
 		Args    map[string]any `json:"args,omitempty"`
 	}
 	// Error is a failed call. Code says what kind of failure it is when a
@@ -183,6 +184,10 @@ func (c *Client) Cost(workspace string) (model.CostReport, error) {
 }
 
 // Actions lists what Do can run.
+func (c *Client) Reload() error {
+	return c.do(RouteReload.Method, RouteReload.Path(), nil, nil)
+}
+
 func (c *Client) Actions() ([]model.Action, error) {
 	var out []model.Action
 	return out, c.do(RouteActions.Method, RouteActions.Path(), nil, &out)
@@ -190,8 +195,12 @@ func (c *Client) Actions() ([]model.Action, error) {
 
 // Do runs an action in the server and returns its result as JSON.
 func (c *Client) Do(call Call) (json.RawMessage, error) {
+	return c.DoContext(context.Background(), call)
+}
+
+func (c *Client) DoContext(ctx context.Context, call Call) (json.RawMessage, error) {
 	var out json.RawMessage
-	return out, c.do(RouteDo.Method, RouteDo.Path(), call, &out)
+	return out, c.doContext(ctx, RouteDo.Method, RouteDo.Path(), call, &out)
 }
 
 func (c *Client) Workspaces() ([]model.WorkspaceView, error) {
@@ -263,11 +272,6 @@ func (c *Client) Events(workspace, session string, tail int) ([]model.Event, err
 func (c *Client) Choices(workspace, session string) (model.Choices, error) {
 	var out model.Choices
 	return out, c.do(RouteChoices.Method, RouteChoices.Path(workspace, session), nil, &out)
-}
-
-func (c *Client) RefreshProgress(workspace, session string) (*model.Progress, error) {
-	var out *model.Progress
-	return out, c.do(RouteProgress.Method, RouteProgress.Path(workspace, session), nil, &out)
 }
 
 func (c *Client) Completions(workspace, session, query string) (model.Completions, error) {
@@ -371,6 +375,10 @@ func (c *Client) Updates(ctx context.Context) (<-chan model.Update, error) {
 }
 
 func (c *Client) do(method, path string, body, out any) error {
+	return c.doContext(context.Background(), method, path, body, out)
+}
+
+func (c *Client) doContext(ctx context.Context, method, path string, body, out any) error {
 	var rd io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -379,7 +387,7 @@ func (c *Client) do(method, path string, body, out any) error {
 		}
 		rd = bytes.NewReader(data)
 	}
-	req, err := http.NewRequest(method, "http://server"+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, "http://server"+path, rd)
 	if err != nil {
 		return err
 	}
