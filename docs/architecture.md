@@ -12,10 +12,16 @@ an agent resumes is its `Conversation`. Data an older neoharness wrote with
 `thread` names is moved to `session` names when the server starts
 (`server/workspace/migrate.go`).
 
-The TUI's prompt dock (`tui/dock.go`) composes the recap and task rows. The
-dock and the sessions list use the same registered task summary. The host
-sets the width and holds the summary still while typing; progress supplies
-the text and bar.
+The TUI's prompt dock (`tui/dock.go`) wraps the rows that plugins return.
+The host sets the width and holds the rows still while typing.
+
+Built-in Lua plugins are listed in [`plugins.lua`](../api/luaapi/plugins.lua).
+The server runs plugin events, timers and model questions on its Lua runtime;
+the TUI runs plugin renderers on a separate goroutine so rendering cannot
+hold up keys. A plugin publishes named state to session views. The server
+clears it at the end of its lifetime: turn, conversation, or session.
+The TUI uses the same state when drawing above the prompt, on the sessions
+list, or in the footer.
 
 ## The server
 
@@ -95,12 +101,10 @@ UUID.
   the server numbers them again for the whole turn. The Claude adapter sends
   them as image content blocks before the text, on the session's stdin.
 - Every coordinator turn starts with the board: each open session, its state,
-  the permission it waits for, the error of a failed last turn,
-  its recap, and its tasks (`3/5 done, now: …`). A turn end is not progress
-  by itself: a session can end a turn only to answer a message. So the server
-  keeps the sessions' news instead, in the workspace's journal (below): a
-  new recap, todo items done, artifacts written, a failed turn, and, for a
-  turn that ran tools and wrote no recap, the start of its reply. The board
+  the permission it waits for, the error of a failed last turn, and any
+  plugin board lines. The workspace journal keeps plugin news, artifacts
+  written, and the start of a reply after a turn ran tools without a
+  plugin summary. The board
   shows what came after the workspace's `boardSeq` once, as a `New:` line
   under the session, then moves `boardSeq` to the end; a restart keeps it.
   Nothing wakes the coordinator for news: only the person's messages do.
@@ -159,11 +163,11 @@ Client Protocol, JSON-RPC over stdio (`server/agent/opencode`).
   code runs `tools.<server>.<tool>(…)` shows as that MCP tool.
 - `usage_update` gives the context and the session's cost so far; the
   agent reports the change since the last turn.
-- While a work turn runs, the server can ask OpenCode's `session.generate`
-  endpoint for a progress estimate every 30 seconds. Estimates use the
-  existing conversation and stay out of the transcript. When the turn ends,
-  the server cancels any pending estimate and drops the displayed estimate.
-  Estimates that return a charge count apart from normal turns.
+- `session.ask` uses OpenCode's `session.generate` endpoint to ask about
+  the existing conversation. The answer stays out of the transcript.
+  The progress plugin checks every 30 seconds by default when enabled.
+  When the turn ends, the server cancels the question and clears the
+  plugin's turn state. Side questions that return a charge count separately.
 
 ## MCP tools
 
@@ -172,7 +176,7 @@ so no session can act for another session or another workspace.
 
 | Who | Tools |
 |---|---|
-| all sessions | `whoami`, `workspace_status`, `send_message` (to sessions only), `wake_me`, `write_artifact`, `read_artifact`, `recap` |
+| all sessions | `whoami`, `workspace_status`, `send_message` (to sessions only), `wake_me`, `write_artifact`, `read_artifact` |
 | sessions only | `read_session` |
 | coordinator only | `open_session`, `resolve_session` |
 | internal | `permission_prompt` |
@@ -191,12 +195,9 @@ wake-up comes at most a minute after the computer wakes. The sessions list
 shows `wakes at 16:52` on an idle session that has one, and never a time that
 has passed.
 
-`recap(text)` keeps where a session's work stands, in one or two short
-sentences, as Claude Code's recap. The session calls it last in a turn in
-which its work moved, so no extra model turn makes it. The server saves it with
-the session and sends it in the session's view; the TUI shows it
-in a card at the top of the chat when the person comes back (see
-usage.md). Which recap the person closed stays in the client.
+When enabled, the recap plugin registers `recap(text)` for both roles.
+It stores the note in session state. The TUI shows the note above the
+prompt when the session is not running.
 
 ## Journal
 
@@ -205,8 +206,8 @@ happened to it that matters outside its chat (`server/journal.go`). Each
 workspace has one, `journal.jsonl`, append-only. An entry is `{seq, at,
 session, kind, id, text, tools}`, and `seq` rises across the server.
 The kinds: `opened`, `started` (a turn), `turn` (it ended well: the reply's
-first line and how many tools it ran), `failed`, `recap`, `done` (a todo
-item), `artifact`, `asked`, `permission`, `decided`, `paused`
+first line and how many tools it ran), `failed`, `plugin`, `artifact`,
+`asked`, `permission`, `decided`, `paused`
 (the queue waits for the person: after too many agent turns, a stop, or a
 full context), `resumed` (it goes on, or is empty), `wrote` (the person
 wrote to the session), `dismissed` (a skip, or a failure taken off

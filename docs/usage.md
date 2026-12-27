@@ -78,9 +78,8 @@ resolved sessions, `:resolve` the open ones.
   runs, then background work, then what is idle. Resolved sessions fold into `▸ N resolved`. A
   row is the state's glyph, the name, and on the right how long the session
   has been in its state (`now`, `4m`, `2h`, `6d`); a waiting session has a second row
-  with what it waits for, such as `permission · Bash  psql -c …`. Any other
-  session with a todo list has a second row with its progress and the item
-  in hand, `3/7 · wire the parser`, or `7/7 done`. `K` on a
+  with what it waits for, such as `permission · Bash  psql -c …`. Plugins
+  can add rows, for example a todo count and the item in hand. `K` on a
   row shows the session's last reply on the command line.
 - A session in the background state shows `◌` and how much runs, `2 in
   background`, or `2 subagents` when all of it is subagents, on its row and
@@ -130,19 +129,15 @@ resolved sessions, `:resolve` the open ones.
 - Messages sent while a session is busy wait in a queue and show dim at the
   end of the chat. `<CR>` on one sends it now: the running turn stops, and
   the queue goes in the next turn at once.
-- When you come back after 2 minutes or more away, a chat shows its recap
-  as dim text just above the todo line and the prompt, `※ recap: …`: where
-  the session's work stands, in its own words, as in Claude Code. Away is
-  the terminal without focus, or no key for that long when the terminal
-  sends no focus events. `<Esc>` or `q` closes it, and so does a message to
-  the session; it comes back
-  only with a newer recap. A running turn hides it. `:recap` shows the
-  recap of the chat in the window again, even after you closed it.
-- While the session has a todo list, one line above the prompt
+- With `neoharness.use("recap")`, the session can leave a short note about
+  where the work stands. It shows as `※ recap: …` above the prompt when you
+  return after two minutes away. `:recap` shows it on demand; `q` or `<Esc>`
+  closes it.
+- With the todo plugin on, one line above the prompt
   shows it: `▸ 3 of 7 · ` and the item in hand. `za` or `<CR>` on the line,
   or `<leader>T`, unfolds it into every item: done ones checked and struck
-  through, the one in hand `●`, the next ones `○`. A done list stays,
-  `▸ 7 of 7`, until your next message; `<leader>T` and `:todo` still show it. A done task in a reply or an artifact (`- [x]`) is struck
+  through, the one in hand `●`, the next ones `○`. A done task
+  in a reply or an artifact (`- [x]`) is struck
   through too.
 - `u` with an empty prompt is Esc in Claude Code: your last message comes
   back to the prompt to edit, while the agent has not answered it yet. A
@@ -301,26 +296,20 @@ to select text with the terminal.
 ## Commands
 
 `:b <name>`, `:ls`, `:split`, `:vsplit`, `:only`, `:sessions`, `:artifacts`,
-`:waits`, `:messages`, `:help`, `:q`, `:qa`, `:q!`, `:qa!`. `:do <action>
+`:waits`, `:messages`, `:reload`, `:help`, `:q`, `:qa`, `:q!`, `:qa!`. `:do <action>
 key=value` runs an action, as `neoharness do` does; `:<Tab>` completes every
 command.
 
-`:todo` shows the todo list of the session in the window: what it plans to do,
-what it does now and what is done, struck through. It follows the work as
-the session changes the list, and `<C-o>` goes back. `:todo <name>` shows another session's. The
-list belongs to the conversation, so `/clear` and `/compact` empty it. The
-session prompt asks sessions to keep one for work of more than a few steps;
-the coordinator keeps none. `todos = false` in `setup()` turns todo lists
-off (see [configuration](configuration.md)).
+Enable `neoharness.use("todo")` in [configuration](configuration.md#plugins)
+for a task list above the prompt. Use `za` on its summary to unfold it.
+`:todo [name]` opens the whole list in the window, and `<C-o>` goes back.
+The list belongs to the conversation, so `/clear` and `/compact` empty it.
 
-An OpenCode session can show an estimated percent and what remains above the
-prompt and on its row in the sessions list. `~40%` is the model's estimate;
-`3 of 7` counts the todo items. Automatic estimates start 30 seconds into a
-turn and repeat every 30 seconds. The estimate goes away when the turn ends.
-It works with todos off. `:progress` asks the current idle session, and
-`:progress <name>` asks another. The result appears in the notice line.
-Each estimate is a separate model call that stays out of the chat. `:cost`
-shows its cost, and `progress = "off"` turns off automatic estimates.
+Enable `neoharness.use("progress")` for estimates from Claude or OpenCode.
+The first check is 30 seconds into a turn, then every 30 seconds. The estimate
+goes away when the turn ends. `:progress [name]` asks once
+and shows the result in the notice line. Each estimate is a separate model
+call that stays out of chat; `:cost` shows what the plugin spent.
 
 `:cost` shows what the project cost: in all, today, the last 14 days as
 bars, by session and by model, and the turns that cost the most. `<CR>` on a
@@ -345,7 +334,7 @@ neoharness actions         every action, with its arguments
 neoharness events [--json]   what happens, a line each, until the server stops
 neoharness server start    start the server in the background
 neoharness server stop     stop the running turns and the server
-neoharness server restart  stop it and start a new one, e.g. after an upgrade or an init.lua change
+neoharness server restart  stop it and start a new one after an upgrade or agent settings change
 neoharness server status   pid, uptime, running turns, version
 neoharness server serve    run the server in this terminal
 neoharness version         the commit this neoharness was built from

@@ -9,6 +9,75 @@ key, color and setting. Copy a line from there and edit it.
 The API is the global `neoharness` table; `require("neoharness")` is the same
 table.
 
+### Plugins
+
+[`plugins.lua`](../api/luaapi/plugins.lua) lists the built-in plugins and which
+ones load by default. `init.lua` can clear the startup list and pick plugins:
+
+```lua
+neoharness.plugins.clear()
+neoharness.use("progress", { every = 30 })
+neoharness.use("todo")
+neoharness.use("recap")
+```
+
+`use` loads `plugins/<name>.lua` beside `init.lua`, or the built-in file
+if there is no local file. The server and the TUI each load the selected
+files once after `init.lua`. A plugin reads its options with `local opts = ...`.
+Use `:reload` to reload Lua on the server and in this TUI. The server
+keeps its old Lua runtime if the new config fails to load. Each active
+turn gets a `turn.start` event with `ev.reattached = true` in the new
+runtime, so plugins can start their timers again. Agent and server settings
+read at startup still need `neoharness server restart`.
+
+Only `statusline` is on by default. For manual estimates only, use
+`neoharness.use("progress", { every = false })`. `:progress` asks once.
+Set `slot = "statusline"` to put the estimate in the footer. To change the
+marker on drafts and sent messages:
+
+```lua
+neoharness.set("prompt.marker", "> ")
+```
+
+The default footer shows the session name and state. Use
+`neoharness.use("statusline", { full = true })` to add the model, branch
+and context usage. The `blocked` plugin is another example of a
+turn-scoped model question. It uses the same API as `progress`.
+
+Plugin files register work with `neoharness.on(event, function(ctx, ev))`.
+Use that form in `init.lua` too. `after` and `every` take seconds. Set
+`side = "server"` or `"tui"` to run on one side only. The `life = "turn"`
+option cancels a timer at turn end.
+`session.ask{ prompt, schema }` returns a validated object or `nil, err`.
+It waits without blocking other handlers, including inside `pcall`.
+`state.set{ key, value, life }` publishes JSON under the plugin's own
+name, and `state.get{ key }` reads it. Turn state is cleared at turn end;
+conversation state survives restarts but clears on a new conversation.
+Session state lasts until the session is deleted.
+
+`ui.slot{ name, render }` receives `ctx.view`, `ctx.state`, `ctx.width` and
+`ctx.focused`. Return rows of text and highlight groups for `above_prompt`,
+one row for `session_row`, or `left` and `right` rows for `statusline`.
+For right-hand status spans, set a positive `rank` to let the host drop
+them when space runs out. The lowest positive rank goes first.
+Use `on_open` on an `above_prompt` slot to handle `za` or `<CR>` on its
+rows, and `on_close` to handle `q` or `<Esc>`. `ui.redraw()` refreshes
+rows after changing a Lua variable. `ui.open{ title, render }` opens a
+read-only buffer. `ui.pick{ title, items }` returns a choice's ID, and
+`ui.input{ title, value, placeholder }` returns a line of text. Both return
+`nil, "cancelled"` if dismissed. Call them from a UI action or event.
+
+`prompt{ text, roles }` adds text to new work prompts.
+`tool{ name, description, args, roles, run }` registers a Lua MCP tool.
+`board(fn)` adds a line to the coordinator's board; it can read plugin
+state. `journal{ text }` adds news that the board shows once. Set
+`summary = true` if the entry takes the place of the turn's reply on the board.
+Use `neoharness.hl("GroupName", { fg = "...", bold = true })` to define
+a highlight group for a slot. A group set in `init.lua` can override a
+plugin's custom group of the same name.
+
+### Settings and maps
+
 ```lua
 neoharness.o.leader = ","                                 -- default <Space>
 neoharness.o.equalalways = false                          -- default true
@@ -27,7 +96,7 @@ neoharness.cmd("sessions")                                 -- runs after start
 |---|---|
 | `neoharness.o.leader` | the leader; it moves the default binds |
 | `neoharness.o.equalalways` | a split or a close makes the windows the same size |
-| `neoharness.o.compactwarn` | past this context percent, the status line shows `ctx 82% · /compact` in red: every turn sends the whole context again, so `/compact` then saves tokens |
+| `neoharness.o.compactwarn` | past this context percent, the full status line shows `ctx 82% · /compact` in red |
 | `neoharness.bind(lhs, target, opts)` | `target` is an action (a name with a dot, or one of init.lua's), keys, an ex command or a function. `opts`: `mode` (`n`, `x`, `i` or a list; `n` when left out), `args` for the action, `remap`, `ft` |
 | `neoharness.unbind(lhs, opts)` | removes a bind; `opts.mode` and `opts.ft` as in bind |
 | `ft` | the bind works only in buffers of that filetype, over the global binds, as a buffer-local map in Neovim: `diff`, `chat`, `artifact`, `tool`. `bind("S", "ui.stage", { ft = "diff" })` |
@@ -50,7 +119,6 @@ The actions that run in the TUI:
 | `ui.grep` | `<leader>pg` |
 | `ui.waits` | `<leader>pq` |
 | `ui.coordinator` | `<leader>c` |
-| `ui.todo` | `<leader>T` |
 | `ui.yank` | `<leader>y` |
 | `ui.notify` (`text`) | |
 | `ui.diff` | `<leader>g` |
@@ -88,8 +156,6 @@ require("neoharness").setup({
   reopen_compact = "ask",               -- the coordinator reopens a session past compactwarn: "compact", "ask" or "off"
   auto_compact = 90,                    -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                        -- the widest column of chats and artifacts; 0: the full width
-  todos = true,                         -- sessions keep a task list; false: none
-  progress = "turn",                    -- OpenCode estimates progress every 30s during long turns; "off" asks only on demand
   coordinator = "claude",               -- the agent coordinators run
   sessions = "quick",                   -- the agent sessions run; left out: the coordinator's
 })
@@ -186,15 +252,9 @@ changes it for one project at once, and
 `:setlocal textwidth&` goes back to the config. The name is Vim's
 `'textwidth'`: the most columns of text, where `0` means no limit.
 
-With `todos = true` (the default) the session prompt asks each session to
-keep a task list for work of more than a few steps. It shows above the
-session's prompt and on its row in the sessions list. `todos = false` drops
-the request and the lists, so neither shows. The OpenCode progress estimate is
-separate. With `progress = "turn"`, OpenCode asks for an estimate after 30
-seconds of work, and every 30 seconds while the turn is still running. It
-skips a check if the session is waiting for you or an estimate is still
-running. Each estimate is a separate model call. The estimate goes away
-when the turn ends. Set `progress = "off"` to ask only with `:progress`.
+The legacy `todos` and `progress` settings have no effect. Use
+[the plugins](#plugins) for task lists and live estimates. Saved todo lists
+and recaps are available when their plugins are enabled.
 
 Claude Code's own auto-compact stays as it is. It starts only near the
 model's whole window, far past `context_window`, so the server compacts first.
@@ -206,11 +266,11 @@ model's whole window, far past `context_window`, so the server compacts first.
 goes back to the setting. With no name they list the choices: the models
 come from `claude` itself, with the version each runs now.
 
-## Actions and signals
+## Actions and events
 
 An action is a thing to run, by name: a built-in one, such as
 `session.send`, or one `init.lua` makes. A key, `neoharness do`, a script and
-the socket all run the same actions. A signal is a named thing that
+the socket all run the same actions. An event is a named thing that
 happened; `neoharness.on` runs a function when it does. Both run in the
 server, so they work with no TUI open.
 
@@ -220,13 +280,12 @@ local nh = require("neoharness")
 nh.action{
   name = "review", title = "Review a PR", args = { pr = "number" },
   run = function(ctx, args)          -- ctx: project, session
-    nh.call("session.open", { project = ctx.project,
-      name = "review-" .. args.pr, brief = "Review PR #" .. args.pr })
+    return nh.session.open{ name = "review-" .. args.pr, brief = "Review PR #" .. args.pr }
   end,
 }
 
-nh.on("turn.done", function(ev)      -- ev: project, session, old, new
-  nh.system({ "say", ev.session .. " is done" })
+nh.on("turn.done", function(ctx, ev)
+  nh.log(ctx.session .. ": " .. ev.why)
 end)
 ```
 
@@ -238,25 +297,27 @@ neoharness events --json | jq ...    # for status bars and pipelines
 
 | | |
 |---|---|
-| `neoharness.action{ name, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` when it may be left out. `run(ctx, args)` returns the result. `where = "tui"` runs it in the TUI that calls it, where it can use `neoharness.ui` but not `on`, `system` or `defer`; define an action before a bind names it |
-| `neoharness.call(name, args)` | runs an action and returns its result; `project` and `session` in `args` say where |
-| `neoharness.on(signal, fn)` | `session.state`; `session.waiting` (with `why`), again for each new permission; `turn.done`, when a turn ends, not at a permission inside it; `artifact.written` (with `artifact`) |
-| `neoharness.system(cmd, fn)` | runs a command and does not wait; `fn` gets `code`, `stdout` and `stderr` |
-| `neoharness.defer(ms, fn)` | runs `fn` later |
-| `neoharness.json.encode(v)`, `.decode(s)` | JSON |
-| `neoharness.notify(text)` | writes to the server log |
+| `neoharness.action{ name, command, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` for optional. `run(ctx, args)` returns the result. `where = "tui"` runs in the TUI. A plugin can register an ex command with `command`. |
+| `neoharness.call(name, args)` | runs a built-in action, returning its result or `nil, err` |
+| `neoharness.invoke(name, args)` | runs a Lua action, returning its result or `nil, err` |
+| `neoharness.on(event, fn)` | `fn(ctx, ev)` receives events such as `session.state`, `session.opened`, `session.resolved`, `session.cleared`, `session.waiting`, `turn.start`, `turn.done`, `tool.start`, `tool.done`, `message.sent`, `todo.changed`, `artifact.written` and `ui.back` (TUI only) |
+| `neoharness.exec(argv, opts)` | waits for a command and returns `ok`, `code`, `stdout`, `stderr`, `timed_out`; options are `cwd`, `env`, `stdin`, `timeout` in seconds |
+| `neoharness.json.encode(v)`, `.decode(s)` | return `nil, err` on bad input |
+| `neoharness.log([level, ]text)` | writes to the server log or the TUI messages |
 
-The built-in actions: `project.list`, `session.list`, `session.open`,
+The built-in actions: `project.list`, `session.list`, `session.view`,
+`session.events`, `session.open`,
 `session.send`, `session.stop`, `session.resolve`, `session.reopen`,
 `permission.allow`, `permission.always`, `permission.deny`,
 `artifact.list`, `artifact.read`, `artifact.write`. The `ui.*` actions run in
 the TUI. An action that leaves out `project` or `session` takes the one it
-runs from.
+runs from. The `session.*` actions also have direct Lua methods, for
+example `neoharness.session.view{}`.
 
-One call may run for 5 seconds; after that it stops with an error. Wait
-with `neoharness.system` and `neoharness.defer` instead. An error in a
-handler goes to the server log. Run `neoharness server restart` after you change
-`init.lua`.
+The server limits each span of Lua work to 5 seconds. A wait in `exec` or
+`session.ask` allows other callbacks to run. The TUI limits render calls
+to 20 ms and runs them away from the key loop. The old `system`, `defer`,
+and `ui.select` calls remain for existing configs.
 
 ## Environment
 

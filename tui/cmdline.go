@@ -168,6 +168,15 @@ func (a *App) complete(forward bool) {
 		var pool []string
 		if argIdx == 0 {
 			pool = exNames()
+			if a.plugins != nil {
+				for _, commands := range []map[string]string{a.plugins.commands, a.plugins.views} {
+					for name := range commands {
+						if !slices.Contains(pool, name) {
+							pool = append(pool, name)
+						}
+					}
+				}
+			}
 		} else {
 			switch fields[0] {
 			case "setlocal":
@@ -469,9 +478,10 @@ func (a *App) helpBuf() *Buffer {
 		row(":messages  <leader>nh", "what the command line said, and what waited for you"),
 		row(":server restart", "restart the server on this neoharness; after an update it does so on its own once no turn runs"),
 		row(":image [file]", "put the clipboard's picture, or a file's, in the prompt as [image 1]; it goes with the message"),
-		row(":recap", "show the recap of this chat again, even after you closed it"),
-		row(":todo [name]", "the todo list this session, or another, keeps while it works; it follows the work, <C-o> goes back"),
-		row(":progress [name]", "ask an idle OpenCode session for an estimate; long turns check every 30 seconds by default"),
+		row(":recap", "with the recap plugin on, show the current recap again"),
+		row(":todo [name]", "with the todo plugin on, open the task list; <C-o> goes back"),
+		row(":progress [name]", "with the progress plugin on, ask once for an estimate"),
+		row(":reload", "reload Lua and plugins; restart for agent settings"),
 		row(":do <action> [k=v]", "run an action, as neoharness do from the shell; neoharness actions lists them"),
 		row(":cost  :cost all", "what this project, or every project, cost: by day, session and model; <CR> opens a session"),
 		row(":q  :qa", "close window, quit; the server and its turns run on"),
@@ -489,7 +499,7 @@ func (a *App) helpBuf() *Buffer {
 		row("neoharness.action{}", "an action: name, title, args, run(ctx, args); where = \"tui\" runs it here, else in the server"),
 		row("neoharness.call / on", "run an action; on session.state, session.waiting, turn.done, artifact.written (in the server)"),
 		row("neoharness.ui.select", "the picker over a list; neoharness.notify says text"),
-		row("ui.*", "sessions sessions_all pick_session waits grep coordinator todo yank notify: actions in the TUI"),
+		row("ui.*", "sessions sessions_all pick_session waits grep coordinator yank notify: actions in the TUI"),
 		row("neoharness.hl", "a color: Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code …; ctermfg for 256 colors"),
 		row("neoharness.cmd", "run a command"),
 		row("require(\"neoharness\").setup", "server settings; coordinator = and sessions = name agents of require(\"neoharness.agents\").setup"),
