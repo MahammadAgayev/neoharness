@@ -56,12 +56,6 @@ type Message struct {
 	Images []string `json:"images,omitempty"`
 }
 
-// Edit is an artifact as a session last saw it.
-type Edit struct {
-	Version int    `json:"version"`
-	Text    string `json:"text"`
-}
-
 // Rule is an "allow always" answer: a call of the tool with the same scope
 // goes ahead without asking. Rules saved before scopes, with a prefix, load
 // with no scope and match nothing, so their broad allow ends.
@@ -123,9 +117,6 @@ type Session struct {
 	Summary string `json:"summary,omitempty"`
 	// Shell holds `!` commands and their output for the next turn's prompt.
 	Shell []string `json:"shell,omitempty"`
-	// Edits holds, per artifact the session wrote, the version it last saw
-	// before the person edited it. The next turn's prompt gets the diff.
-	Edits map[string]Edit `json:"edits,omitempty"`
 	// Reply is the start of the last turn's reply, for the
 	// sessions pane.
 	Reply    string    `json:"reply,omitempty"`
@@ -177,55 +168,6 @@ func workspaceFile(name string) string { return filepath.Join(Dir(name), "worksp
 // SessionDir is a session's folder.
 func SessionDir(workspace, session string) string {
 	return filepath.Join(Dir(workspace), "sessions", session)
-}
-
-func artifactDir(workspace string) string {
-	return filepath.Join(Dir(workspace), "artifacts")
-}
-
-// SaveArtifact writes an artifact's text and summary.
-func SaveArtifact(workspace string, a model.Artifact, text string) error {
-	dir := artifactDir(workspace)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	if err := writeFile(filepath.Join(dir, a.Name+".md"), []byte(text), 0o644); err != nil {
-		return err
-	}
-	return writeJSON(filepath.Join(dir, a.Name+".json"), a, 0o644)
-}
-
-// Artifact reads an artifact's summary and text. A missing one is
-// os.ErrNotExist.
-func Artifact(workspace, name string) (model.Artifact, string, error) {
-	var a model.Artifact
-	// The name comes from sessions too; a path in it would read other
-	// workspaces.
-	if err := model.ValidName(name); err != nil {
-		return a, "", err
-	}
-	if err := readJSON(filepath.Join(artifactDir(workspace), name+".json"), &a); err != nil {
-		return a, "", err
-	}
-	text, err := os.ReadFile(filepath.Join(artifactDir(workspace), name+".md"))
-	return a, string(text), err
-}
-
-// Artifacts lists a workspace's artifacts, newest first.
-func Artifacts(workspace string) ([]model.Artifact, error) {
-	paths, err := filepath.Glob(filepath.Join(artifactDir(workspace), "*.json"))
-	if err != nil {
-		return nil, err
-	}
-	out := []model.Artifact{}
-	for _, p := range paths {
-		var a model.Artifact
-		if readJSON(p, &a) == nil {
-			out = append(out, a)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
-	return out, nil
 }
 
 func imageDir(workspace, session string) string {

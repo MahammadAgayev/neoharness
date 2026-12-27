@@ -178,7 +178,7 @@ so no session can act for another session or another workspace.
 
 | Who | Tools |
 |---|---|
-| every session | `whoami`, `workspace_status`, `send_message`, `read_session`, `read_journal`, `wake_me`, `write_artifact`, `read_artifact` |
+| every session | `whoami`, `workspace_status`, `send_message`, `read_session`, `read_journal`, `wake_me` |
 | internal | `permission_prompt` |
 
 All sessions are equal: none has a special role, and only the person opens,
@@ -275,7 +275,7 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/events.jsonl  transcript, append-only
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/images/       images the person sent, named by content
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/tools/<hash>.json  a tool call's output and file change, named by a hash of the call's id; the output's start and end, 256 KB at most
-~/.neoharness/workspaces/<workspace>/artifacts/<name>.md / .json   artifact text / metadata
+~/.neoharness/workspaces/<workspace>/artifacts/<name>.md          Markdown files from older versions or the experimental plugin
 ~/.neoharness/workspaces/<workspace>/costs.jsonl                   one line per paid turn: when, session, model, cost
 ~/.neoharness/workspaces/<workspace>/journal.jsonl                 the journal: what happened to its sessions
 ```
@@ -289,27 +289,9 @@ every workspace. The totals per session count every turn. The days, the
 models and the turns that cost the most come from the cost log, which
 began later, so they start at its first line (`since`).
 
-`plugins/artifact.lua` makes the artifacts folder a git repository. It stores
-each document in it as a session's tool call leaves it, and keeps the blob ids
-as that session's state. Before a turn it compares them with the files and
-puts the diffs before the message. The rest of this section is about the
-older `write_artifact` tool, which stays for one release.
-
-An artifact belongs to the session that wrote it last. The person's edit
-reaches that session as a diff before its next message. A save from version
-0 to a new name starts a document the person writes: the open session that
-moved last holds it and reads it in full on its next turn.
-
-A save from an older version merges by blocks. A block is a run of lines
-between blank lines, with fenced code and lists kept whole. Changes to
-different blocks both stay, and a block neither side touched comes out byte
-for byte. Where both changed one block, its lines merge as a merge tool
-does; changes to the same lines are refused. `POST
-/workspaces/{w}/artifacts/{a}/merge {text, base, baseText}` gives the merge
-a save would get, and writes nothing: `merged` keeps the edit's side where
-it conflicts, and each conflict gives its line ranges, `[first, end)` from
-0, in the base, the edit (`ours`), the newest version (`theirs`) and
-`merged`. A client maps the ranges to its own blocks.
+The server no longer versions or merges artifacts. Old transcript rows
+open their Markdown files directly. The [experimental artifact plugin](../plugins/wip/)
+can use the same folder for plain Markdown and Git history.
 
 A session's state is not stored. The server calculates it from the stored
 fields each time, so it cannot drift. `failed` comes after resolved,

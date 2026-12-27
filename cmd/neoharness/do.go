@@ -149,8 +149,6 @@ func printSignal(out io.Writer, s model.Signal, asJSON bool) {
 		line += "/" + s.Session
 	}
 	switch {
-	case s.Artifact != "":
-		line += "  " + s.Artifact
 	case s.Name == model.SignalState:
 		old := string(s.Old)
 		if old == "" {

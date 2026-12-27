@@ -98,18 +98,3 @@ func lastMoved(ws *space) time.Time {
 	}
 	return at
 }
-
-// holder is the session that holds a document the person starts: the
-// open session that moved last. Empty when there is none. Callers hold h.mu.
-func holder(ws *space) string {
-	var last *session
-	for _, th := range ws.sessions {
-		if !th.t.Resolved && (last == nil || th.t.Since.After(last.t.Since)) {
-			last = th
-		}
-	}
-	if last == nil {
-		return ""
-	}
-	return last.t.Name
-}

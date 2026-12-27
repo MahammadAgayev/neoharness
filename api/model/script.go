@@ -16,8 +16,7 @@ type Signal struct {
 	Old     State  `json:"old,omitempty"`
 	New     State  `json:"new,omitempty"`
 	// Why is what a waiting session waits for.
-	Why      string `json:"why,omitempty"`
-	Artifact string `json:"artifact,omitempty"`
+	Why string `json:"why,omitempty"`
 }
 
 // The signal names.
@@ -25,11 +24,10 @@ const (
 	SignalState    = "session.state"   // a session's state changed
 	SignalWaiting  = "session.waiting" // a session waits for the person
 	SignalTurnDone = "turn.done"       // a turn ended: running became something else
-	SignalArtifact = "artifact.written"
 )
 
 // Signals lists the signal names, for help and checks.
-var Signals = []string{SignalState, SignalWaiting, SignalTurnDone, SignalArtifact}
+var Signals = []string{SignalState, SignalWaiting, SignalTurnDone}
 
 // SignalTracker turns server updates into signals. It keeps each session's last
 // view, as an update holds only the new one.
@@ -73,11 +71,6 @@ func (t *SignalTracker) Next(u Update) []Signal {
 		t.last = map[string]seen{}
 	}
 	switch u.Kind {
-	case UpdateArtifact:
-		if u.Artifact == nil {
-			return nil
-		}
-		return []Signal{{Name: SignalArtifact, Project: u.Workspace, Session: u.Artifact.Session, Artifact: u.Artifact.Name}}
 	case UpdateDeleted:
 		delete(t.last, u.Workspace+"/"+u.Session)
 		return nil

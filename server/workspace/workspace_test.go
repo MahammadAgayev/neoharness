@@ -140,7 +140,7 @@ func TestMigrateFromThreads(t *testing.T) {
 	write("workspace.json", `{"name":"demo","threads":"codex"}`)
 	write("threads/api/thread.json", `{"name":"api","role":"thread","sessionId":"c-1"}`)
 	write("threads/api/images/ab", "png")
-	write("artifacts/plan.json", `{"name":"plan","thread":"api","version":1}`)
+	write("artifacts/plan.md", "# Plan")
 	write("journal.jsonl", `{"seq":1,"thread":"api","kind":"turn"}`+"\nnot json\n")
 	write("costs.jsonl", `{"thread":"api","cost":1.5}`+"\n")
 
@@ -157,8 +157,8 @@ func TestMigrateFromThreads(t *testing.T) {
 	if len(ss) != 1 || ss[0].Conversation != "c-1" {
 		t.Fatalf("sessions = %+v", ss)
 	}
-	if as, err := Artifacts("demo"); err != nil || len(as) != 1 || as[0].Session != "api" {
-		t.Errorf("artifacts = %+v, %v", as, err)
+	if body, err := os.ReadFile(filepath.Join(dir, "artifacts", "plan.md")); err != nil || string(body) != "# Plan" {
+		t.Errorf("saved Markdown = %q, %v", body, err)
 	}
 	if es, err := Journal("demo"); err != nil || len(es) != 1 || es[0].Session != "api" {
 		t.Errorf("journal = %+v, %v", es, err)

@@ -58,13 +58,13 @@ an import through, so `scripts/check.sh` also builds each module without it.
 | `cmd/neoharness` | CLI: the `server` commands, starts the server in the background, opens the TUI, file lists and `!` commands; `architecture_test.go` enforces the import rules |
 | `api/model` | shared types; a leaf package |
 | `api/serverapi` | the local API client (unix socket, SSE) |
-| `api/linediff` | line diff for the artifact merge and diff mode |
+| `api/linediff` | line diff for file conflict views and tool output |
 | `api/luaapi` | the server's `neoharness` Lua table, modules, and conversion of Lua values to Go and TUI configuration data |
-| `api/render` | runs a plugin's renderer (`plugins/markdown.lua`) in a Lua state of its own; `tui/docview.go` draws its marks and `neovim-plugins/` does the same in Neovim |
-| `api/md` | markdown headings and code fences, so the server and the TUI read a document the same way |
+| `api/render` | runs an optional renderer in its own Lua state; `tui/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships only as a Neovim plugin |
+| `api/md` | Markdown headings and code fences for the file editor |
 | `api/oneline` | one line of a text: its first line, or all of it cut to a length |
-| `server` | the core: queues, turns, state, routing, permissions, slash commands, artifacts |
-| `server/workspace` | disk storage of workspaces, sessions, transcripts, artifacts |
+| `server` | the core: queues, turns, state, routing, permissions, slash commands |
+| `server/workspace` | disk storage of workspaces, sessions and transcripts |
 | `server/apiserver` | the local API server |
 | `server/mcpserver` | MCP tools to server methods |
 | `server/agent` | the agent interface: one `Run` per turn, and a `Provider` per kind that lives as long as the server |

@@ -252,19 +252,6 @@ const (
 	JournalReopened   = "reopened"
 )
 
-// Artifact is a markdown document an agent wrote for the person to read. Its
-// text is stored apart from this summary.
-type Artifact struct {
-	Name    string `json:"name"`
-	Title   string `json:"title"`
-	Session string `json:"session"`
-	Version int    `json:"version"`
-	// UserEdit says the newest version is the person's edit.
-	UserEdit  bool      `json:"userEdit,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
-}
-
 // Merge is what an edit of an artifact becomes when it is merged into the
 // newest version, Version. Merged has every change that merged; where both
 // sides changed the same lines it keeps the edit's side, and Conflicts says
@@ -432,7 +419,7 @@ type WorkspaceView struct {
 	// AutoCompact is the context percent at which a session compacts
 	// before its next turn; 0 never.
 	AutoCompact int `json:"autoCompact"`
-	// TextWidth is the widest column of reading text, chats and artifacts;
+	// TextWidth is the widest column of reading text, chats and files;
 	// 0 is the full width.
 	TextWidth int `json:"textWidth"`
 }
@@ -447,8 +434,6 @@ const (
 	// UpdateDeleted says Session no longer exists, or with no Session, that
 	// the whole workspace is gone.
 	UpdateDeleted UpdateKind = "deleted"
-	// UpdateArtifact says an artifact was written.
-	UpdateArtifact UpdateKind = "artifact"
 	// UpdateStopped is the last update of a server that was asked to stop. A
 	// client must not start a new server for it.
 	UpdateStopped UpdateKind = "stopped"
@@ -471,7 +456,6 @@ type Update struct {
 	Event       *Event         `json:"event,omitempty"`
 	View        *SessionView   `json:"view,omitempty"`
 	Summary     *WorkspaceView `json:"summary,omitempty"`
-	Artifact    *Artifact      `json:"artifact,omitempty"`
 	Waits       []Wait         `json:"waits,omitempty"`
 	Text        string         `json:"text,omitempty"`
 }
@@ -503,7 +487,7 @@ func (v SessionView) Allows(can string) bool {
 	return false
 }
 
-// ErrNotFound is the error of a workspace, session or artifact that is not
+// ErrNotFound is the error of a workspace or session that is not
 // there. The local API answers it with 404, and the client gives it back.
 var ErrNotFound = errors.New("not found")
 

@@ -71,11 +71,6 @@ func (h *Server) kick(ws *space, th *session) {
 		prompt = strings.Join(t.Shell, "\n\n") + "\n\n---\n\n" + prompt
 		t.Shell = nil
 	}
-	if len(t.Edits) > 0 && !batch[0].Compact {
-		if notes := h.editNotes(ws, t); len(notes) > 0 {
-			prompt = strings.Join(notes, "\n\n") + "\n\n---\n\n" + prompt
-		}
-	}
 	h.runAgent(ws, th, run, agent.Request{Prompt: prompt, Images: h.images(ws, th, batch)})
 }
 

@@ -3,7 +3,6 @@ package prompts
 
 import (
 	_ "embed"
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -67,30 +66,4 @@ func Shell(command, out string, exit int) string {
 // to work on.
 func TakenBack(text string) string {
 	return "The person stopped your turn and took back this message; do not act on it:\n> " + strings.ReplaceAll(text, "\n", "\n> ")
-}
-
-// ArtifactEdited tells a session what the person changed in an artifact,
-// from version from to version to. An empty diff means it was too long to
-// send: the counts and sections stand in for it.
-func ArtifactEdited(name string, from, to int, diff string, sections []string, added, removed int) string {
-	head := fmt.Sprintf("The person edited the artifact %s (v%d → v%d).", name, from, to)
-	if diff == "" {
-		where := ""
-		if len(sections) > 0 {
-			where = " Under: " + strings.Join(sections, " · ") + "."
-		}
-		return fmt.Sprintf("%s %d lines added, %d removed.%s Read it with read_artifact before you change it.", head, added, removed, where)
-	}
-	return head + " The change, as a unified diff:\n\n```diff\n" + diff + "\n```\n\nKeep their changes when you write it again."
-}
-
-// ArtifactStarted tells a session the person started a document for the
-// project. text is empty when it is too long to
-// send.
-func ArtifactStarted(name, text string) string {
-	head := fmt.Sprintf("The person started the artifact %s. It is their document for this workspace: work from it, and keep it true as the work moves, what is done, what is in progress, what is next. Keep their words when you write it again.", name)
-	if text == "" {
-		return head + " Read it with read_artifact."
-	}
-	return head + "\n\n```markdown\n" + text + "\n```"
 }

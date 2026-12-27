@@ -19,9 +19,9 @@ func TestActionsAndSignalsPrintOneLineEach(t *testing.T) {
 	printSignal(&b, model.Signal{Name: model.SignalState, Project: "demo", Session: "api", Old: model.StateRunning, New: model.StateIdle}, false)
 	printSignal(&b, model.Signal{Name: model.SignalState, Project: "demo", Session: "new", New: model.StateIdle}, false)
 	printSignal(&b, model.Signal{Name: model.SignalWaiting, Project: "demo", Session: "api", Why: "a review"}, false)
-	printSignal(&b, model.Signal{Name: model.SignalArtifact, Project: "demo", Artifact: "plan"}, true)
+	printSignal(&b, model.Signal{Name: model.SignalTurnDone, Project: "demo", Session: "api", Why: "done"}, true)
 	want := "session.state  demo/api  running → idle\nsession.state  demo/new  new → idle\nsession.waiting  demo/api  a review\n" +
-		`{"name":"artifact.written","project":"demo","artifact":"plan"}` + "\n"
+		`{"name":"turn.done","project":"demo","session":"api","why":"done"}` + "\n"
 	if b.String() != want {
 		t.Fatalf("signals:\n%s\nwant\n%s", b.String(), want)
 	}

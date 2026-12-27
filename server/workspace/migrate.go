@@ -101,12 +101,6 @@ func migrateWorkspaceSessions(dir string) error {
 	if err := renameKeys(filepath.Join(dir, "workspace.json"), 0o644, map[string]string{"threads": "sessions"}); err != nil {
 		return err
 	}
-	artifacts, _ := filepath.Glob(filepath.Join(dir, "artifacts", "*.json"))
-	for _, a := range artifacts {
-		if err := renameKeys(a, 0o644, thread); err != nil {
-			return err
-		}
-	}
 	for _, log := range []string{"journal.jsonl", "news.jsonl", "costs.jsonl"} {
 		if err := renameLineKeys(filepath.Join(dir, log), thread); err != nil {
 			return err

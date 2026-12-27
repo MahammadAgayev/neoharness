@@ -112,7 +112,7 @@ func (e *Engine) fire(s model.Signal) {
 	if s.Name != "turn.done" {
 		e.firePlugin(&model.PluginEvent{
 			PluginTarget: e.h.PluginContext(model.PluginTarget{Project: s.Project, Session: s.Session}), Name: s.Name,
-			Data: map[string]any{"old": string(s.Old), "new": string(s.New), "why": s.Why, "artifact": s.Artifact},
+			Data: map[string]any{"old": string(s.Old), "new": string(s.New), "why": s.Why},
 		})
 	}
 }

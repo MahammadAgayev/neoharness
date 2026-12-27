@@ -20,7 +20,7 @@ const usage = `neoharness — many Claude Code sessions, in the terminal
   neoharness ls              every project and its sessions, with their states; starts no server
   neoharness do <action> [KEY=VALUE...]   run an action, from this folder's project
   neoharness actions         every action do can run, with its arguments
-  neoharness events [--json]   what happens, a line each: session.state, session.waiting, turn.done, artifact.written
+  neoharness events [--json]   what happens, a line each: session.state, session.waiting, turn.done
   neoharness server start    start the server in the background
   neoharness server stop     stop the running turns and the server
   neoharness server restart  stop the server and start a new one, e.g. after an upgrade
