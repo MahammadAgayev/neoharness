@@ -18,3 +18,55 @@ func TestLAndHMoveOverAWideCharacterAtOnce(t *testing.T) {
 		t.Fatalf("l l l h h moved the cursor to columns %v after the first, want %v", cols, want)
 	}
 }
+
+func TestAnOperatorThatTakesNothingKeepsTheRegister(t *testing.T) {
+	h, ed := srcEdit(t, "alpha beta")
+	h.press("yiw", "y0", "d0")
+	if got := h.a.reg.text; got != "alpha" || ed.Text() != "# D\n\nalpha beta\n" {
+		t.Fatalf("y0 and d0 at the start took nothing, but the register is %q and the text %q", got, ed.Text())
+	}
+}
+
+func TestYankInsideBracketsOverLinesMovesToItsStart(t *testing.T) {
+	h := editDemo(t, "f { a\n  b }\n")
+	h.press(":e", "<CR>", "/a", "<CR>")
+	ed := h.a.cur.Buf.Edit
+	h.press("yi{")
+	if got := h.a.reg.text; got != " a\n  b " || ed.Line != 0 || ed.Off != 3 {
+		t.Fatalf("yi{ took %q and left the cursor at %d:%d, want 0:3, the start of it", got, ed.Line, ed.Off)
+	}
+}
+
+func TestWhatAnOperatorTakes(t *testing.T) {
+	e := newEditor("", "foo (a, [b]) bar\n  {\n    x\n  }\n\nlast", 0)
+	for _, c := range []struct {
+		at    pos
+		op    byte
+		m     string
+		n     int
+		want  stretch
+		found bool
+	}{
+		{pos{0, 0}, 'd', "w", 1, stretch{from: pos{0, 0}, to: pos{0, 4}}, true},
+		{pos{0, 0}, 'c', "w", 1, stretch{from: pos{0, 0}, to: pos{0, 3}}, true},
+		{pos{0, 0}, 'd', "e", 2, stretch{from: pos{0, 0}, to: pos{0, 5}}, true},
+		{pos{0, 6}, 'd', "b", 1, stretch{from: pos{0, 5}, to: pos{0, 6}}, true},
+		{pos{0, 4}, 'y', "%", 1, stretch{from: pos{0, 4}, to: pos{0, 12}}, true},
+		{pos{0, 8}, 'd', "i(", 1, stretch{from: pos{0, 5}, to: pos{0, 11}}, true},
+		{pos{0, 8}, 'd', "a[", 1, stretch{from: pos{0, 8}, to: pos{0, 11}}, true},
+		{pos{0, 0}, 'd', "tb", 1, stretch{from: pos{0, 0}, to: pos{0, 9}}, true},
+		{pos{0, 0}, 'd', "i)", 1, stretch{from: pos{0, 0}, to: pos{0, 0}}, false},
+		{pos{2, 4}, 'd', "i{", 1, stretch{from: pos{2, 0}, to: pos{2, 0}, lines: true}, true},
+		{pos{2, 4}, 'd', "a{", 1, stretch{from: pos{1, 2}, to: pos{3, 3}}, true},
+		{pos{1, 0}, 'y', "j", 2, stretch{from: pos{1, 0}, to: pos{3, 0}, lines: true}, true},
+		{pos{5, 0}, 'y', "j", 1, stretch{}, false},
+		{pos{2, 0}, 'd', "d", 1, stretch{from: pos{2, 0}, to: pos{2, 0}, lines: true}, true},
+		{pos{1, 0}, 'd', "ap", 1, stretch{from: pos{0, 0}, to: pos{4, 0}, lines: true}, true},
+	} {
+		e.Line, e.Off = c.at.line, c.at.off
+		got, ok := e.target(c.op, c.m, c.n)
+		if ok != c.found || ok && got != c.want {
+			t.Errorf("%c%s at %v: got %+v %v, want %+v %v", c.op, c.m, c.at, got, ok, c.want, c.found)
+		}
+	}
+}

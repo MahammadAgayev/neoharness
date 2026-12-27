@@ -2,6 +2,12 @@ package tui
 
 import "strings"
 
+// stretch is a stretch of text: from from up to to, or the whole lines of both.
+type stretch struct {
+	from, to pos
+	lines    bool
+}
+
 // steps are the motions that go n times from rune i of a line to another.
 var steps = map[string]func(l []rune, i int) int{
 	"h": func(_ []rune, i int) int { return max(i-1, 0) },
@@ -114,4 +120,175 @@ func (a *App) motionBinds(binds map[string]func(int)) {
 	for k, m := range map[string]string{"h": "h", "<Left>": "h", "l": "l", "<Right>": "l", "0": "0", "$": "$", "w": "w", "b": "b", "e": "e", "%": "%"} {
 		binds[k] = func(n int) { a.along(m, n) }
 	}
+}
+
+// target is the text operator op takes with a motion or a text object.
+func (e *Editor) target(op byte, m string, n int) (stretch, bool) {
+	at, l, last := e.Line, e.Src[e.Line], len(e.Src)-1
+	lines := func(a, b int, ok bool) (stretch, bool) {
+		return stretch{pos{max(a, 0), 0}, pos{min(b, last), 0}, true}, ok
+	}
+	in := func(a, b int) (stretch, bool) { return stretch{from: pos{at, a}, to: pos{at, min(b, len(l))}}, true }
+	switch m {
+	case string(op):
+		return lines(at, at+n-1, true)
+	case "j":
+		return lines(at, at+n, at < last)
+	case "k":
+		return lines(at-n, at, at > 0)
+	case "G":
+		return lines(at, last, true)
+	case "gg":
+		return lines(0, at, true)
+	case "ip", "ap":
+		a, b := paragraph(last+1, at, m == "ap", func(i int) bool { return strings.TrimSpace(string(e.Src[i])) == "" })
+		return lines(a, b, true)
+	case "iw":
+		return in(innerWord(l, e.Off))
+	case "aw":
+		return in(aroundWord(l, e.Off))
+	}
+	if len(m) == 2 && (m[0] == 'i' || m[0] == 'a') {
+		if pair, ok := textObjects[m[1]]; ok {
+			return e.object(m[0] == 'a', pair)
+		}
+	}
+	if m == "w" && op == 'c' && e.Off < len(l) && runeClass(l[e.Off]) != 0 {
+		_, end := innerWord(l, e.Off)
+		for range n - 1 {
+			end = wordEnd(l, end-1) + 1
+		}
+		return in(e.Off, end)
+	}
+	j, incl, ok := dest(l, e.Off, m, n)
+	a, b := min(e.Off, j), max(e.Off, j)
+	if incl {
+		b++
+	}
+	s, _ := in(a, b)
+	return s, ok
+}
+
+// object is the text inside a pair of quotes or brackets that hold the
+// cursor, or with them when outer is set. Inside brackets on other lines,
+// whose own lines hold nothing else, it is the whole lines between them, as
+// in Vim.
+func (e *Editor) object(outer bool, pair [2]rune) (stretch, bool) {
+	o, c, ok := e.around(pair[0], pair[1])
+	if !ok || outer {
+		return stretch{from: o, to: pos{c.line, c.off + 1}}, ok
+	}
+	o.off++
+	if o.line < c.line && o.off == len(e.Src[o.line]) && strings.TrimSpace(string(e.Src[c.line][:c.off])) == "" {
+		return stretch{pos{o.line + 1, 0}, pos{c.line - 1, 0}, true}, o.line+1 < c.line
+	}
+	return stretch{from: o, to: c}, true
+}
+
+// around finds the quotes of the line, or the brackets of any lines, that
+// hold the cursor.
+func (e *Editor) around(open, close rune) (o, c pos, ok bool) {
+	if open == close {
+		a, b, ok := quoted(e.Src[e.Line], e.Off, open)
+		return pos{e.Line, a}, pos{e.Line, b}, ok
+	}
+	l, from := e.Src[e.Line], e.cursor()
+	from.off = min(from.off, max(len(l)-1, 0))
+	if from.off >= len(l) || l[from.off] != close {
+		from.off++
+	}
+	if o, ok = scan(e.Src, from, -1, open, close); ok {
+		c, ok = scan(e.Src, o, 1, close, open)
+	}
+	return o, c, ok
+}
+
+// operate runs operator op on s, and reports whether it goes on in Insert.
+func (a *App) operate(e *Editor, op byte, s stretch) bool {
+	if op != 'y' {
+		e.save()
+	}
+	from, to := s.from, s.to
+	if s.lines {
+		from.off, to.off = 0, len(e.Src[to.line])
+	}
+	if from == to && !s.lines {
+		e.Line, e.Off = from.line, from.off
+		return op == 'c'
+	}
+	*e.reg = register{e.text(from, to), s.lines}
+	switch {
+	case op == 'y':
+		if e.Line = from.line; !s.lines {
+			e.Off = from.off
+		}
+		a.clip(e.reg.text, to.line-from.line+1)
+	case op == 'd' && s.lines:
+		e.cutLines(from.line, to.line)
+	default:
+		e.remove(from, to)
+	}
+	return op == 'c'
+}
+
+var shortOps = map[string]string{"x": "dl", "s": "cl", "D": "d$", "C": "c$", "S": "cc"}
+
+// editOp runs a Normal mode change on e's cursor line, n times.
+func (a *App) editOp(e *Editor, k string, n int) (insert, ok bool) {
+	n = max(n, 1)
+	history := func(from, to *[]snapshot, end string) {
+		a.noRepeat = true
+		if !e.step(from, to) {
+			a.notify("already at "+end+" change", a.th.Fg3)
+		}
+	}
+	if long, ok := shortOps[k]; ok {
+		k = long
+	}
+	switch k {
+	case "p", "P":
+		e.save()
+		for range n {
+			e.put(k == "p")
+		}
+	case "J":
+		e.save()
+		for range max(n-1, 1) {
+			e.join()
+		}
+	case "u":
+		history(&e.undo, &e.redo, "oldest")
+	case "<C-r>":
+		history(&e.redo, &e.undo, "newest")
+	default:
+		s, ok := e.target(k[0], k[1:], n)
+		if !ok {
+			return false, false
+		}
+		return a.operate(e, k[0], s), true
+	}
+	return false, true
+}
+
+// visualOp runs k on the selection from p1 to p2.
+func (a *App) visualOp(e *Editor, p1, p2 pos, vmode rune, k string) bool {
+	if p2.before(p1) {
+		p1, p2 = p2, p1
+	}
+	if k == "x" {
+		k = "d"
+	}
+	if vmode == vBlock {
+		return a.blockOp(e, p1.line, p2.line, min(p1.off, p2.off), max(p1.off, p2.off)+1, k)
+	}
+	if vmode == 'V' {
+		e.Off = 0
+		return a.operate(e, k[0], stretch{p1, p2, true})
+	}
+	if p2.off++; p2.off > len(e.Src[p2.line]) {
+		if p2.off--; p2.line+1 < len(e.Src) {
+			p2 = pos{p2.line + 1, 0}
+		}
+	}
+	return a.operate(e, k[0], stretch{p1, p2, false})
 }

@@ -222,18 +222,9 @@ func (e *Editor) del() {
 	}
 }
 
-// cut removes runes from..to of the cursor line into the register.
-func (e *Editor) cut(from, to int) {
-	to = min(to, len(e.Src[e.Line]))
-	if from < to {
-		e.reg.text, e.reg.lines = e.remove(pos{e.Line, from}, pos{e.Line, to}), false
-	}
-}
-
-// cutLines removes lines a..b into the register.
+// cutLines removes lines a..b.
 func (e *Editor) cutLines(a, b int) {
 	b = min(b, len(e.Src)-1)
-	e.yankLines(a, b)
 	e.Src = slices.Delete(e.Src, a, b+1)
 	if len(e.Src) == 0 {
 		e.Src = [][]rune{{}}
@@ -241,14 +232,6 @@ func (e *Editor) cutLines(a, b int) {
 	e.Line = min(a, len(e.Src)-1)
 	e.Off = firstNonBlank(e.Src[e.Line])
 	e.changed()
-}
-
-func (e *Editor) yankLines(a, b int) {
-	parts := make([]string, 0, b-a+1)
-	for _, l := range e.Src[a : b+1] {
-		parts = append(parts, string(l))
-	}
-	e.reg.text, e.reg.lines = strings.Join(parts, "\n"), true
 }
 
 // put pastes the register after the cursor, or before it.
@@ -518,94 +501,6 @@ func paragraph(n, i int, around bool, blank func(int) bool) (int, int) {
 		return start, to
 	}
 	return from, to
-}
-
-// bracketLines is a bracket object whose brackets are on other lines, as
-// di{ around a block. Inner of a block whose brackets end and start their
-// lines is the whole lines between them, as in Vim.
-func (a *App) bracketLines(e *Editor, op byte, motion string) bool {
-	pair, ok := textObjects[motion[len(motion)-1]]
-	if len(motion) != 2 || motion[0] != 'i' && motion[0] != 'a' || !ok || pair[0] == pair[1] {
-		return false
-	}
-	open, close := pair[0], pair[1]
-	var o, c pos
-	found := false
-	for l, i, depth := e.Line, e.Off, 0; l >= 0 && !found; l-- {
-		rs := e.Src[l]
-		if l != e.Line {
-			i = len(rs) - 1
-		} else if i < len(rs) && rs[i] == close {
-			i--
-		}
-		for ; i >= 0; i-- {
-			if i >= len(rs) {
-				continue
-			}
-			if rs[i] == close {
-				depth++
-			} else if rs[i] == open {
-				if depth == 0 {
-					o, found = pos{l, i}, true
-					break
-				}
-				depth--
-			}
-		}
-	}
-	if !found {
-		return false
-	}
-	found = false
-	for l, i, depth := o.line, o.off+1, 0; l < len(e.Src) && !found; l, i = l+1, 0 {
-		for rs := e.Src[l]; i < len(rs); i++ {
-			if rs[i] == open {
-				depth++
-			} else if rs[i] == close {
-				if depth == 0 {
-					c, found = pos{l, i}, true
-					break
-				}
-				depth--
-			}
-		}
-	}
-	if !found || c.line == o.line {
-		return false
-	}
-	from, to := pos{o.line, o.off + 1}, c
-	if motion[0] == 'a' {
-		from, to = o, pos{c.line, c.off + 1}
-	} else if from.off == len(e.Src[o.line]) && strings.TrimSpace(string(e.Src[c.line][:c.off])) == "" {
-		first, last := o.line+1, c.line-1
-		switch {
-		case op == 'y':
-			if first <= last {
-				e.yankLines(first, last)
-				a.clip(e.reg.text, last-first+1)
-			}
-		case first > last:
-			return false
-		case op == 'd':
-			e.save()
-			e.cutLines(first, last)
-		default:
-			e.save()
-			e.yankLines(first, last)
-			e.Src = slices.Replace(e.Src, first, last+1, []rune{})
-			e.Line, e.Off = first, 0
-			e.changed()
-		}
-		return true
-	}
-	if op == 'y' {
-		e.reg.text, e.reg.lines = e.text(from, to), false
-		a.clip(e.reg.text, to.line-from.line+1)
-		return true
-	}
-	e.save()
-	e.reg.text, e.reg.lines = e.remove(from, to), false
-	return true
 }
 
 // textObjects are the quote and bracket objects after i or a: the open and
@@ -1242,105 +1137,6 @@ func (a *App) editNormal(k string, n int) {
 	a.toWindow(w)
 }
 
-// editOp runs a Normal mode change on an editor, an artifact's source or a
-// prompt. It reports whether Insert follows, and false when nothing ran.
-func (a *App) editOp(e *Editor, k string, n int) (insert, ok bool) {
-	n = max(n, 1)
-	switch k {
-	case "x":
-		e.save()
-		e.cut(e.Off, e.Off+n)
-	case "s":
-		e.save()
-		e.cut(e.Off, e.Off+n)
-		insert = true
-	case "D", "C":
-		e.save()
-		e.cut(e.Off, len(e.Src[e.Line]))
-		insert = k == "C"
-	case "dd":
-		e.save()
-		e.cutLines(e.Line, e.Line+n-1)
-	case "cc", "S":
-		e.save()
-		last := min(e.Line+n-1, len(e.Src)-1)
-		e.yankLines(e.Line, last)
-		e.remove(pos{e.Line, 0}, pos{last, len(e.Src[last])})
-		insert = true
-	case "yy":
-		last := min(e.Line+n-1, len(e.Src)-1)
-		e.yankLines(e.Line, last)
-		a.clip(e.reg.text, last-e.Line+1)
-	case "dip", "dap", "yip", "yap", "cip", "cap",
-		"dj", "dk", "dG", "dgg", "cj", "ck", "cG", "cgg", "yj", "yk", "yG", "ygg":
-		m := k[1:]
-		from, to, ok := lineSpan(m, e.Line, n, len(e.Src))
-		if m == "ip" || m == "ap" {
-			blank := func(i int) bool { return strings.TrimSpace(string(e.Src[i])) == "" }
-			from, to = paragraph(len(e.Src), e.Line, k[1] == 'a', blank)
-		} else if !ok {
-			return false, false
-		}
-		switch k[0] {
-		case 'y':
-			e.yankLines(from, to)
-			a.clip(e.reg.text, to-from+1)
-			e.Line = from
-		case 'd':
-			e.save()
-			e.cutLines(from, to)
-		case 'c':
-			e.save()
-			e.yankLines(from, to)
-			e.Src = slices.Replace(e.Src, from, to+1, []rune{})
-			e.Line, e.Off = from, 0
-			e.changed()
-			insert = true
-		}
-	case "p", "P":
-		e.save()
-		for range n {
-			e.put(k == "p")
-		}
-	case "J":
-		e.save()
-		for range max(n-1, 1) {
-			e.join()
-		}
-	case "u":
-		a.noRepeat = true
-		if !e.step(&e.undo, &e.redo) {
-			a.notify("already at oldest change", a.th.Fg3)
-		}
-	case "<C-r>":
-		a.noRepeat = true
-		if !e.step(&e.redo, &e.undo) {
-			a.notify("already at newest change", a.th.Fg3)
-		}
-	default:
-		op, motion := k[0], k[1:]
-		from, to, ok := e.span(op, motion, n)
-		if !ok {
-			if a.bracketLines(e, op, motion) {
-				insert = op == 'c'
-				break
-			}
-			return false, false
-		}
-		switch op {
-		case 'y':
-			e.reg.text, e.reg.lines = string(e.Src[e.Line][from:to]), false
-			e.Off = from
-			a.clip(e.reg.text, 1)
-		case 'd', 'c':
-			e.save()
-			e.cut(from, to)
-			insert = op == 'c'
-		}
-	}
-	return insert, true
-}
-
 // replace is r: the next n runes become c.
 func (a *App) replace(c rune, n int) {
 	if a.cur.inPrompt {
@@ -1392,52 +1188,6 @@ func (a *App) editVisual(k string) {
 		e.Off = min(e.Off, len(e.Src[e.Line])-1)
 	}
 	a.toWindow(w)
-}
-
-// visualOp runs d, x, c or y on the text from p1 to p2 in an artifact's
-// source or a prompt: whole lines in V, the columns between them in block
-// Visual. It reports whether Insert follows.
-func (a *App) visualOp(e *Editor, p1, p2 pos, vmode rune, k string) bool {
-	if p2.before(p1) {
-		p1, p2 = p2, p1
-	}
-	if vmode == vBlock {
-		return a.blockOp(e, p1.line, p2.line, min(p1.off, p2.off), max(p1.off, p2.off)+1, k)
-	}
-	if vmode == 'V' {
-		e.Line, e.Off = p1.line, 0
-		switch k {
-		case "y":
-			e.yankLines(p1.line, p2.line)
-			a.clip(e.reg.text, p2.line-p1.line+1)
-		case "c":
-			e.save()
-			e.yankLines(p1.line, p2.line)
-			e.remove(pos{p1.line, 0}, pos{p2.line, len(e.Src[p2.line])})
-			return true
-		default:
-			e.save()
-			e.cutLines(p1.line, p2.line)
-		}
-		return false
-	}
-	// The selection takes the rune under its end too.
-	end := pos{p2.line, p2.off + 1}
-	if p2.off >= len(e.Src[p2.line]) {
-		end = pos{p2.line, len(e.Src[p2.line])}
-		if p2.line+1 < len(e.Src) {
-			end = pos{p2.line + 1, 0}
-		}
-	}
-	if k == "y" {
-		e.reg.text, e.reg.lines = e.text(p1, end), false
-		e.Line, e.Off = p1.line, p1.off
-		a.clip(e.reg.text, p2.line-p1.line+1)
-		return false
-	}
-	e.save()
-	e.reg.text, e.reg.lines = e.remove(p1, end), false
-	return k == "c"
 }
 
 type blockChange struct{ line, to, off int }
