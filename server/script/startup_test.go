@@ -58,21 +58,23 @@ func TestInitLuaTurnsBuiltInPluginsOff(t *testing.T) {
 		ui := e.UI()
 		names := append(slices.Collect(maps.Keys(ui.Commands)), slices.Collect(maps.Keys(ui.Views))...)
 		slices.Sort(names)
-		_, picks := bindOf(ui, "<leader>pa", "")
-		return strings.Join(names, " "), picks
+		_, todoKey := bindOf(ui, "<leader>T", "")
+		if len(ui.Renderers) != 0 {
+			t.Errorf("a renderer shipped in the default setup: %v", slices.Sorted(maps.Keys(ui.Renderers)))
+		}
+		return strings.Join(names, " "), todoKey
 	}
 	for _, c := range []struct {
 		init, want string
-		picks      bool
+		todoKey    bool
 	}{
-		{"", "artifacts progress recap todo", true},
-		{`neoharness.use("todo", false)`, "artifacts progress recap", true},
-		{`neoharness.use("artifact", false)`, "progress recap todo", false},
+		{"", "progress recap todo", true},
+		{`neoharness.use("todo", false)`, "progress recap", false},
 		{`neoharness.plugins.clear()`, "", false},
-		{`neoharness.plugins.clear(); neoharness.use("todo")`, "todo", false},
+		{`neoharness.plugins.clear(); neoharness.use("todo")`, "todo", true},
 	} {
-		if got, picks := commands(c.init); got != c.want || picks != c.picks {
-			t.Errorf("%s: commands %q, <leader>pa %v; want %q, %v", c.init, got, picks, c.want, c.picks)
+		if got, todoKey := commands(c.init); got != c.want || todoKey != c.todoKey {
+			t.Errorf("%s: commands %q, <leader>T %v; want %q, %v", c.init, got, todoKey, c.want, c.todoKey)
 		}
 	}
 }

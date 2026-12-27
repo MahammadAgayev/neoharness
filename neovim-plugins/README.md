@@ -1,7 +1,7 @@
 # neoharness documents in Neovim
 
-Draws Markdown in Neovim as neoharness does, with the same
-[`plugins/markdown.lua`](../plugins/markdown.lua). It needs Neovim 0.11.
+Draws Markdown in Neovim, including headings, tables and checkboxes.
+It needs Neovim 0.11. The renderer is not loaded by neoharness.
 
 With lazy.nvim:
 

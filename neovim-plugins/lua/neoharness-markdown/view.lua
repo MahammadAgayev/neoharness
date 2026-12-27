@@ -1,5 +1,4 @@
--- The Markdown view: lines in, marks out. It calls no editor, so neoharness
--- and Neovim (neovim/) run this same file. Plain Lua 5.1.
+-- The Markdown view: lines in, marks out. Plain Lua 5.1.
 --
 -- marks(lines, width) returns a list of marks for each line. A line that did
 -- not change gets the same list as the call before, so a host can keep what

@@ -50,9 +50,9 @@ func (f *fakeClient) Plugins() (model.PluginUI, error) {
 	return ui, nil
 }
 
-// markdownLua is the renderer the server sends with its defaults.
+// markdownLua is the renderer used by these tests.
 var markdownLua = func() string {
-	b, err := os.ReadFile("../plugins/markdown.lua")
+	b, err := os.ReadFile("../neovim-plugins/lua/neoharness-markdown/view.lua")
 	if err != nil {
 		panic(err)
 	}

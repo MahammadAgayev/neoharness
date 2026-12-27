@@ -164,7 +164,7 @@ func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
 	h := newHub(t, f)
 	pinned(t, h, "demo")
 	dir = filepath.Join(workspace.Dir("demo"), "artifacts")
-	h.SetTurnContext(testPlugins(t, h, `neoharness.use("artifact")`).TurnContext)
+	h.SetTurnContext(testArtifactPlugin(t, h).TurnContext)
 	say := func(session, text string) string {
 		t.Helper()
 		if err := h.Send("demo", model.User, session, text); err != nil {
@@ -213,7 +213,7 @@ func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
 func TestArtifactsListsTheNewestDocumentFirst(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
-	e := testPlugins(t, h, `neoharness.use("artifact")`)
+	e := testArtifactPlugin(t, h)
 	pick := func() model.UIReply {
 		t.Helper()
 		out, err := e.Call(script.Ctx{Project: "demo", Session: firstSession, UI: true}, "artifacts", nil)
@@ -245,8 +245,34 @@ func TestArtifactsListsTheNewestDocumentFirst(t *testing.T) {
 
 func TestAPluginThatReturnsARendererGoesToTheTUI(t *testing.T) {
 	h := newHub(t, &fake{})
-	e := testPlugins(t, h, `neoharness.use("markdown"); neoharness.use("todo")`)
-	if r := e.UI().Renderers; len(r) != 1 || !strings.Contains(r["markdown"], "function M.marks") {
+	e := testLuaPlugin(t, h, "draw", []byte(`return { ft = "markdown", marks = function() return {} end }`))
+	if r := e.UI().Renderers; len(r) != 1 || !strings.Contains(r["markdown"], `ft = "markdown"`) {
 		t.Fatalf("renderers = %v", r)
 	}
+}
+
+func testArtifactPlugin(t *testing.T, h *Server) *script.Engine {
+	t.Helper()
+	src, err := os.ReadFile("../plugins/wip/artifact.lua")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return testLuaPlugin(t, h, "artifact", src)
+}
+
+func testLuaPlugin(t *testing.T, h *Server, name string, src []byte) *script.Engine {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "plugins"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plugins", name+".lua"), src, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e, err := script.New(h, t.Logf, dir, script.Source{Name: "init.lua", Text: `neoharness.use("` + name + `")`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.Close)
+	return e
 }

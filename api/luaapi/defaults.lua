@@ -17,7 +17,7 @@ neoharness.o.chat_layout = "chronological" -- "turns" puts one tool fold below t
 -- The server. Its settings take effect when it starts.
 require("neoharness").setup({
   auto_compact = 90,             -- past this context %, a session compacts before its next turn; 0 never
-  textwidth = 0,                 -- the widest column of chats and artifacts; 0: the full width. :setlocal textwidth=<n> in a workspace
+  textwidth = 0,                 -- the widest column of chats and files; 0: the full width. :setlocal textwidth=<n> in a workspace
   sessions = "claude",           -- the agent below that sessions run
 })
 
@@ -39,8 +39,6 @@ require("neoharness.agents").setup({
 -- neoharness.use("todo", false) turns one off, and neoharness.plugins.clear()
 -- all of them. blocked is built in too, and off.
 neoharness.use("statusline", { full = true })  -- the branch, model and context % too; without full, the name and state
-neoharness.use("artifact")                     -- documents as files that you and the agents edit, :artifacts
-neoharness.use("markdown")                     -- draws documents; without it they show as source
 neoharness.use("todo")                         -- the session's task list above the prompt, :todo
 neoharness.use("recap")                        -- where the work stands when you come back, :recap
 neoharness.use("progress", { every = false })  -- :progress asks for an estimate; every = 30 also asks each 30 s of a turn, which costs tokens

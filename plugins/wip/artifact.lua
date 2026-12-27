@@ -1,3 +1,4 @@
+-- Experimental: this plugin is not built into neoharness.
 local nh = require("neoharness")
 
 nh.prompt{ text = [[
