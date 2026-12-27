@@ -209,6 +209,7 @@ type App struct {
 	// lastChange the last finished one, for `.`.
 	rec        []*tcell.EventKey
 	recRev     int
+	recEditor  *Editor
 	lastChange []*tcell.EventKey
 	replaying  bool
 	noRepeat   bool

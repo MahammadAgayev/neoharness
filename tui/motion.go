@@ -245,7 +245,15 @@ func (a *App) operate(e *Editor, op byte, s stretch) bool {
 		e.Line, e.Off = from.line, from.off
 		return op == 'c'
 	}
-	*e.reg = register{e.text(from, to), s.lines}
+	text := e.text(from, to)
+	if op == 'y' && s.lines && e.screenRows {
+		rows := strings.Split(text, "\n")
+		for i, row := range rows {
+			rows[i] = strings.TrimRight(row, " ")
+		}
+		text = strings.Join(rows, "\n")
+	}
+	*e.reg = register{text, s.lines}
 	switch {
 	case op == 'y':
 		if e.Line = from.line; !s.lines {
@@ -325,9 +333,12 @@ func (a *App) visualOp(e *Editor, p1, p2 pos, vmode rune, k string) bool {
 // rowText is the rows of w as text, for the motions and yanks of a buffer
 // with no text of its own.
 func (a *App) rowText(w *Window) *Editor {
-	e := &Editor{reg: &a.reg}
+	e := &Editor{reg: &a.reg, screenRows: true}
 	for _, l := range a.rows(w) {
-		e.Src = append(e.Src, []rune(strings.TrimRight(l.Text(), " ")))
+		e.Src = append(e.Src, []rune(l.Text()))
+	}
+	if len(e.Src) == 0 {
+		e.Src = [][]rune{nil}
 	}
 	p := a.cellPos(w, w.Cur, w.Col)
 	e.Line, e.Off = p.line, p.off
@@ -337,7 +348,7 @@ func (a *App) rowText(w *Window) *Editor {
 // cellPos is the rune of w's row at a column.
 func (a *App) cellPos(w *Window, row, col int) pos {
 	rows := a.rows(w)
-	if row >= len(rows) {
+	if row < 0 || row >= len(rows) {
 		return pos{}
 	}
 	return pos{row, runeAt([]rune(rows[row].Text()), max(col-rows[row].prefixWidth(), 0))}

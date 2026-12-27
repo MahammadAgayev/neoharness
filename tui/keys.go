@@ -100,11 +100,8 @@ func (a *App) key(ev *tcell.EventKey) {
 	// Changes are recorded in an artifact's source and on its document,
 	// where Insert starts in the source and ends back on the document.
 	b := a.cur.Buf
-	ed := b.Edit
+	ed := repeatEditor(b)
 	recording := (b.Edit != nil || b.Kind == KindArtifact || a.cur.inPrompt) && !a.replaying
-	if ed == nil && b.Prompt != nil {
-		ed = b.Prompt.Editor
-	}
 	idle := func() bool {
 		return a.mode == modeNormal && len(a.pending) == 0 && a.count == 0 && a.waiting == nil
 	}
@@ -126,6 +123,7 @@ func (a *App) key(ev *tcell.EventKey) {
 	if recording {
 		if idle() {
 			a.rec, a.recRev = nil, 0
+			a.recEditor = ed
 			if ed != nil {
 				a.recRev = ed.rev
 			}
@@ -140,14 +138,18 @@ func (a *App) key(ev *tcell.EventKey) {
 	a.settle(a.cur)
 	// A change ends back in Normal; its keys are what `.` types again.
 	if recording && idle() && a.cur.Buf == b {
-		if ed == nil {
-			ed = b.Edit // the key opened it
-		}
-		if ed != nil && ed.rev != a.recRev && !a.noRepeat {
+		if ed := repeatEditor(b); ed != nil && ed == a.recEditor && ed.rev != a.recRev && !a.noRepeat {
 			a.lastChange = slices.Clone(a.rec)
 		}
 		a.noRepeat = false
 	}
+}
+
+func repeatEditor(b *Buffer) *Editor {
+	if b.Edit == nil && b.Prompt != nil {
+		return b.Prompt.Editor
+	}
+	return b.Edit
 }
 
 func (a *App) dispatch(k string, ev *tcell.EventKey) {
