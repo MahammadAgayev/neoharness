@@ -13,7 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$D/home" "$D/todo"
-cp docs/demo/agent.sh "$D/agent.sh"
+cp scripts/demo/agent.sh "$D/agent.sh"
 cat > "$D/home/init.lua" <<'EOF'
 neoharness.o.chat_layout = "turns"
 require("neoharness.agents").setup({ claude = { command = "sh ../agent.sh", model = "demo" } })

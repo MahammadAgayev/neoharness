@@ -1,4 +1,4 @@
-# Record from the repository root with: sh docs/demo/setup.sh
+# Record from the repository root with: sh scripts/demo/setup.sh
 Output demo.gif
 
 Set Shell zsh

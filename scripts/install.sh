@@ -3,7 +3,7 @@
 set -eu
 
 BIN=${BIN:-$HOME/.local/bin}
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 mkdir -p "$BIN"
 go build -o "$BIN/neoharness" ./cmd/neoharness
 echo "installed $BIN/neoharness"

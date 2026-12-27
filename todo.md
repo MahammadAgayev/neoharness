@@ -254,7 +254,7 @@ My suggestion: keep both now. Decide after you used step 2 for a while.
 
 ## Checks for every step
 
-- Tests first. `./check.sh` passes.
+- Tests first. `./scripts/check.sh` passes.
 - One run on a scratch server, as in `docs/development.md`.
 - `:help`, `docs/` and `README.md` change in the same commit.
 - Commits stay under 500 lines.

@@ -16,8 +16,8 @@ Read first:
 ## Build and test
 
 ```sh
-./check.sh            # go vet and go test over every module
-./install.sh          # builds to ~/.local/bin/neoharness
+./scripts/check.sh    # go vet and go test over every module
+./scripts/install.sh  # builds to ~/.local/bin/neoharness
 ```
 
 The Go code is four modules in one `go.work`: `api`, `server`, `tui` and

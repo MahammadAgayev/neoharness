@@ -1,8 +1,8 @@
 # Development
 
 ```sh
-./check.sh -race     # go vet and go test over every module
-./install.sh
+./scripts/check.sh -race     # go vet and go test over every module
+./scripts/install.sh
 ```
 
 The tests need no model and no real terminal: they use a fake agent, a fake
@@ -10,7 +10,7 @@ client and the tcell simulation screen.
 
 ## GitHub Actions
 
-Pull requests and pushes to `main` run `./check.sh` on Linux and macOS and
+Pull requests and pushes to `main` run `./scripts/check.sh` on Linux and macOS and
 build the CLI on Windows.
 
 The landing page is [`docs/index.html`](index.html). Preview it locally by
@@ -50,7 +50,7 @@ The Go code is four modules in one `go.work`, built into one binary:
 
 The TUI cannot import the server, and the server cannot import the TUI: a module
 builds only against the modules its go.mod requires. go.work would let such
-an import through, so `check.sh` also builds each module without it.
+an import through, so `scripts/check.sh` also builds each module without it.
 
 | Package | What it does |
 |---|---|

@@ -37,11 +37,11 @@ Install Go 1.26.2 or later and put `claude` or `opencode` on your `PATH`:
 ```sh
 git clone https://github.com/MahammadAgayev/neoharness
 cd neoharness
-./install.sh
+./scripts/install.sh
 ```
 
 The script installs to `~/.local/bin`; add it to your `PATH` if needed.
-On Windows, use `.\install.ps1` and install [Git for Windows](https://git-scm.com/download/win).
+On Windows, use `.\scripts\install.ps1` and install [Git for Windows](https://git-scm.com/download/win).
 
 Run `neoharness` from a project folder. Press `i` to write, `Enter` to send,
 and `Esc` to return to Normal mode. Press `Tab` to complete `:` commands

@@ -3,7 +3,7 @@
 # go.work: go.work lets a module import one its go.mod does not require, and
 # that build is where an import across the module lines fails.
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 mods="api server tui cmd/neoharness"
 pkgs=$(for m in $mods; do printf './%s/... ' "$m"; done)
