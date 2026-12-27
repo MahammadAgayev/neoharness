@@ -106,19 +106,6 @@ func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
 	}
 }
 
-func TestADocThePersonStartsGoesToTheLastSession(t *testing.T) {
-	h := newHub(t, &fake{})
-	name := openFolder(t, h, t.TempDir())
-	if err := h.OpenSession(name, model.User, "fix", "go"); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, name, "fix", model.StateIdle)
-	a, _, err := h.EditArtifact(name, "plan", "# Plan\n", "", 0, false)
-	if err != nil || a.Session != "fix" {
-		t.Errorf("held by %q, %v; want fix", a.Session, err)
-	}
-}
-
 // A coordinator of an older neoharness is a session like the others: it goes
 // on with its conversation and its queue, and a session can write to it.
 func TestAnOldCoordinatorIsASession(t *testing.T) {

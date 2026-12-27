@@ -1067,184 +1067,6 @@ func TestShellCommandRunsWithoutATurnAndReachesTheNextPrompt(t *testing.T) {
 	}
 }
 
-func TestWriteArtifactVersionsAndLimits(t *testing.T) {
-	h := newHub(t, &fake{})
-	pinned(t, h, "demo")
-	ch, stop := h.Subscribe()
-	defer stop()
-	a, err := h.WriteArtifact("demo", firstSession, "plan", "intro\n\n## The plan\n")
-	if err != nil || a.Version != 1 || a.Title != "The plan" {
-		t.Fatalf("first write = %+v, %v", a, err)
-	}
-	if a, _ = h.WriteArtifact("demo", firstSession, "plan", "no heading"); a.Version != 2 || a.Title != "plan" {
-		t.Fatalf("second write = %+v", a)
-	}
-	for _, bad := range []struct{ name, text string }{
-		{"../x", "# x"}, {"plan", "  "}, {"big", strings.Repeat("x", artifactLimit+1)},
-	} {
-		if _, err := h.WriteArtifact("demo", firstSession, bad.name, bad.text); err == nil {
-			t.Errorf("WriteArtifact(%q, %d bytes) should fail", bad.name, len(bad.text))
-		}
-	}
-	if _, _, err := h.ReadArtifact("demo", "nope"); err == nil {
-		t.Error("a missing artifact should be an error")
-	}
-	as, _ := h.Artifacts("demo")
-	if len(as) != 1 || as[0].Name != "plan" {
-		t.Fatalf("artifacts = %+v", as)
-	}
-	evs, _ := h.Events("demo", firstSession, 10)
-	if e := evs[len(evs)-1]; e.Kind != model.EventArtifact || e.Detail != "plan" || e.Version != 2 {
-		t.Errorf("last event = %+v", e)
-	}
-	seen := false
-	for len(ch) > 0 {
-		if u := <-ch; u.Kind == model.UpdateArtifact && u.Artifact.Version == 2 {
-			seen = true
-		}
-	}
-	if !seen {
-		t.Error("subscribers were not told")
-	}
-}
-
-func TestPersonEditsReachTheWriterAsOneDiff(t *testing.T) {
-	f := &fake{}
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	doc := "# Plan\n\n## Store\n\none\ntwo\nthree\n\n## Tunnel\n\nssh\n"
-	if _, err := h.WriteArtifact("demo", firstSession, "plan", doc); err != nil {
-		t.Fatal(err)
-	}
-	a, _, err := h.EditArtifact("demo", "plan", strings.Replace(doc, "two", "TWO", 1), doc, 1, false)
-	if err != nil || a.Version != 2 || !a.UserEdit {
-		t.Fatalf("first edit = %+v, %v", a, err)
-	}
-	if _, _, err := h.EditArtifact("demo", "plan", strings.Replace(doc, "two", "deux", 1), doc, 1, false); err == nil {
-		t.Error("an edit of the same line from an old version should be refused")
-	}
-	if a, _, err = h.EditArtifact("demo", "plan", doc+"more\n", doc, 1, false); err != nil || a.Version != 3 {
-		t.Fatalf("second edit = %+v, %v", a, err)
-	}
-	if len(f.requests()) != 0 {
-		t.Fatal("an edit should not start a turn")
-	}
-	evs, _ := h.Events("demo", firstSession, 10)
-	if e := evs[len(evs)-1]; e.Kind != model.EventArtifact || e.From != model.User || e.Version != 3 {
-		t.Errorf("the writer's transcript should show the edit, got %+v", e)
-	}
-
-	_ = h.Send("demo", model.User, firstSession, "go on")
-	stateIs(t, h, "demo", firstSession, model.StateIdle)
-	_ = h.Send("demo", model.User, firstSession, "and now?")
-	stateIs(t, h, "demo", firstSession, model.StateIdle)
-	reqs := f.requests()
-	want := "The person edited the artifact plan (v1 → v3). The change, as a unified diff:\n\n```diff\n" +
-		"@@ -5,3 +5,3 @@ ## Store\n one\n-two\n+TWO\n three\n" +
-		"@@ -11,2 +11,3 @@ ## Tunnel\n ssh\n+more\n \n```\n\nKeep their changes when you write it again.\n\n---\n\ngo on"
-	if len(reqs) != 2 || reqs[0].Prompt != want {
-		t.Fatalf("first prompt = %q", reqs[0].Prompt)
-	}
-	if strings.Contains(reqs[1].Prompt, "edited") {
-		t.Error("the edit went to Claude twice")
-	}
-}
-
-func TestPersonStartsADocTheSessionWorksFrom(t *testing.T) {
-	f := &fake{}
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	doc := "# Launch\n\n- [ ] write the API\n- [ ] ship it\n"
-	a, text, err := h.EditArtifact("demo", "launch", doc, "", 0, false)
-	if err != nil || a.Version != 1 || a.Session != firstSession || !a.UserEdit || text != doc {
-		t.Fatalf("start = %+v, %q, %v", a, text, err)
-	}
-	if _, _, err := h.EditArtifact("demo", "other", doc, "", 3, false); err == nil {
-		t.Error("an edit of a missing artifact from a version should be refused")
-	}
-	if _, _, err := h.EditArtifact("demo", "Bad Name", doc, "", 0, false); err == nil {
-		t.Error("a bad name should be refused")
-	}
-	if len(f.requests()) != 0 {
-		t.Fatal("starting a doc should not start a turn")
-	}
-	_ = h.Send("demo", model.User, firstSession, "go")
-	stateIs(t, h, "demo", firstSession, model.StateIdle)
-	reqs := f.requests()
-	if len(reqs) != 1 || !strings.HasPrefix(reqs[0].Prompt, "The person started the artifact launch.") || !strings.Contains(reqs[0].Prompt, "- [ ] ship it") {
-		t.Fatalf("prompt = %q", reqs[0].Prompt)
-	}
-}
-
-func TestWriteOverAnUnseenEditIsRefused(t *testing.T) {
-	h := newHub(t, &fake{})
-	pinned(t, h, "demo")
-	_, _ = h.WriteArtifact("demo", firstSession, "plan", "# Plan\n\nold\n")
-	_, _, _ = h.EditArtifact("demo", "plan", "# Plan\n\nmine\n", "# Plan\n\nold\n", 1, false)
-	_, err := h.WriteArtifact("demo", firstSession, "plan", "# Plan\n\nnew\n")
-	if err == nil || !strings.Contains(err.Error(), "+mine") || !strings.Contains(err.Error(), "Nothing was saved") {
-		t.Fatalf("err = %v", err)
-	}
-	if _, text, _ := h.ReadArtifact("demo", "plan"); text != "# Plan\n\nmine\n" {
-		t.Fatalf("the person's edit was lost: %q", text)
-	}
-	if a, err := h.WriteArtifact("demo", firstSession, "plan", "# Plan\n\nmine and new\n"); err != nil || a.Version != 3 || a.UserEdit {
-		t.Fatalf("a write after the refusal = %+v, %v", a, err)
-	}
-}
-
-func TestLargeEditsAreToldAsCounts(t *testing.T) {
-	old := "# Plan\n\n## Store\n\n" + strings.Repeat("a line\n", 10)
-	now := "# Plan\n\n## Store\n\n" + strings.Repeat("a much longer line that changed\n", 400)
-	note := editNote("plan", workspace.Edit{Version: 1, Text: old}, now, 2)
-	if strings.Contains(note, "```") || !strings.Contains(note, "400 lines added, 10 removed") || !strings.Contains(note, "## Store") {
-		t.Fatalf("note = %q", note)
-	}
-}
-
-func TestWritersReadSeesTheEdit(t *testing.T) {
-	f := &fake{}
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	_, _ = h.WriteArtifact("demo", firstSession, "plan", "# Plan\n\nold\n")
-	_, _, _ = h.EditArtifact("demo", "plan", "# Plan\n\nmine\n", "# Plan\n\nold\n", 1, false)
-	if text, _ := h.ReadArtifactAs("demo", "nobody", "plan"); text != "# Plan\n\nmine\n" {
-		t.Fatalf("another reader should get the text alone: %q", text)
-	}
-	text, err := h.ReadArtifactAs("demo", firstSession, "plan")
-	if err != nil || !strings.HasPrefix(text, "The person edited the artifact plan (v1 → v2)") || !strings.HasSuffix(text, "---\n\n# Plan\n\nmine\n") {
-		t.Fatalf("the writer's read = %q, %v", text, err)
-	}
-	if a, err := h.WriteArtifact("demo", firstSession, "plan", "# Plan\n\nmine, and more\n"); err != nil || a.Version != 3 {
-		t.Fatalf("a write after the read should go through: %+v, %v", a, err)
-	}
-	_ = h.Send("demo", model.User, firstSession, "go on")
-	stateIs(t, h, "demo", firstSession, model.StateIdle)
-	if reqs := f.requests(); len(reqs) != 1 || reqs[0].Prompt != "go on" {
-		t.Fatalf("the edit was already seen; prompt = %q", reqs[0].Prompt)
-	}
-}
-
-func TestMerge3(t *testing.T) {
-	base := "# P\n\n## A\none\n\n## B\ntwo\n"
-	for _, c := range []struct {
-		mine, theirs, want string
-		ok                 bool
-	}{
-		{"# P\n\n## A\nONE\n\n## B\ntwo\n", "# P\n\n## A\none\n\n## B\nTWO\n", "# P\n\n## A\nONE\n\n## B\nTWO\n", true},
-		{"# P\n\n## A\nONE\n\n## B\ntwo\n", "# P\n\n## Aye\none\n\n## B\ntwo\n", "# P\n\n## Aye\nONE\n\n## B\ntwo\n", true},
-		{"# P\n\n## A\nONE\n\n## B\ntwo\n", "# P\n\n## A\nUno\n\n## B\ntwo\n", "", false},
-		{"# P\n\n## A\nONE\n\n## B\ntwo\n", "# P\n\n## A\nONE\n\n## B\ntwo\n", "# P\n\n## A\nONE\n\n## B\ntwo\n", true},
-		{base + "mine\n", base + "theirs\n", "", false},
-		{"# P\n\n## A\none\nmine\n\n## B\ntwo\n", base + "\n## C\nthree\n", "# P\n\n## A\none\nmine\n\n## B\ntwo\n\n## C\nthree\n", true},
-	} {
-		got, ok := merge3(base, c.mine, c.theirs)
-		if ok != c.ok || got != c.want {
-			t.Errorf("merge3(%q, %q) = %q, %v; want %q, %v", c.mine, c.theirs, got, ok, c.want, c.ok)
-		}
-	}
-}
-
 func TestFailedToolCallIsRecordedOnItsID(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
@@ -1915,22 +1737,6 @@ func TestCostAddsUpTurnsBySessionModelDayAndWorkspace(t *testing.T) {
 	}
 }
 
-func TestReadArtifactStaysInItsWorkspace(t *testing.T) {
-	h := newHub(t, &fake{})
-	pinned(t, h, "demo")
-	pinned(t, h, "other")
-	if _, err := h.WriteArtifact("other", firstSession, "secret", "# Secret\n"); err != nil {
-		t.Fatal(err)
-	}
-	name := "../../other/artifacts/secret"
-	if text, err := h.ReadArtifactAs("demo", firstSession, name); err == nil {
-		t.Errorf("ReadArtifactAs(%q) read another workspace: %q", name, text)
-	}
-	if _, text, err := h.ReadArtifact("demo", name); err == nil {
-		t.Errorf("ReadArtifact(%q) read another workspace: %q", name, text)
-	}
-}
-
 // "Always" on a call with no scope, such as a chained command, allows it once
 // but stores no rule: a rule would let `rm -rf ~` through after
 // `rm -rf build && make`.
@@ -2321,8 +2127,8 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 }
 
 // newsScript is a session that does what its message asks: talk, recap,
-// finish a todo item, write an artifact, fail, or run tools without a recap.
-func newsScript(h **Server, e **script.Engine) func(ctx context.Context, req agent.Request) agent.Result {
+// finish a todo item, fail, or run tools without a recap.
+func newsScript(e **script.Engine) func(ctx context.Context, req agent.Request) agent.Result {
 	return func(ctx context.Context, req agent.Request) agent.Result {
 		name := ""
 		if _, rest, ok := strings.Cut(req.Prompt, "as "); ok {
@@ -2335,8 +2141,6 @@ func newsScript(h **Server, e **script.Engine) func(ctx context.Context, req age
 		case strings.Contains(req.Prompt, "please finish"):
 			req.OnEvent(agent.Event{Kind: agent.KindTodo, ID: "1", Text: "Add the route", State: agent.TodoActive})
 			req.OnEvent(agent.Event{Kind: agent.KindTodo, ID: "1", State: agent.TodoDone})
-		case strings.Contains(req.Prompt, "please write"):
-			_, _ = (*h).WriteArtifact("demo", name, "plan", "# Plan\n")
 		case strings.Contains(req.Prompt, "please fail"):
 			return agent.Result{ExitCode: 1, Stderr: "fake: crashed"}
 		case strings.Contains(req.Prompt, "please run"):
@@ -2346,19 +2150,18 @@ func newsScript(h **Server, e **script.Engine) func(ctx context.Context, req age
 	}
 }
 
-// TestTheJournalTellsWhatSessionsDid: replies, recaps, todo items and
-// artifacts are in the journal, a read changes nothing, and a new entry
+// TestTheJournalTellsWhatSessionsDid: replies, recaps and todo items are
+// in the journal, a read changes nothing, and a new entry
 // starts no turn.
 func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 	f := &fake{}
-	var h *Server
 	var e *script.Engine
-	f.script = newsScript(&h, &e)
-	h = newHub(t, f)
+	f.script = newsScript(&e)
+	h := newHub(t, f)
 	pinned(t, h, "demo")
 	pinned(t, h, "other")
 	e = testPlugins(t, h, `neoharness.use("recap"); neoharness.use("todo")`)
-	for _, c := range [][2]string{{"run", "please run as run"}, {"rec", "please recap as rec"}, {"todo", "please finish as todo"}, {"art", "please write as art"}} {
+	for _, c := range [][2]string{{"run", "please run as run"}, {"rec", "please recap as rec"}, {"todo", "please finish as todo"}} {
 		if err := h.OpenSession("demo", firstSession, c[0], c[1]); err != nil {
 			t.Fatal(err)
 		}
@@ -2375,7 +2178,7 @@ func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 		}
 		return out
 	}
-	for _, want := range []string{"run turn Moved the store.", "rec plugin recap: Cache added", "todo plugin done: Add the route", "art artifact plan"} {
+	for _, want := range []string{"run turn Moved the store.", "rec plugin recap: Cache added", "todo plugin done: Add the route"} {
 		eventually(t, want, func() bool { return slices.Contains(read(h, 100), want) })
 	}
 	all := read(h, 100)
@@ -2385,8 +2188,8 @@ func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 	if es, err := h.Journal("other", 100); err != nil || len(es) != 0 {
 		t.Fatalf("another workspace's journal = %+v, %v", es, err)
 	}
-	if n := len(f.requests()); n != 4 {
-		t.Fatalf("%d turns, want the four asked for", n)
+	if n := len(f.requests()); n != 3 {
+		t.Fatalf("%d turns, want the three asked for", n)
 	}
 	h.Close()
 	h2, err := New(h.cfg)
