@@ -14,7 +14,7 @@ an agent resumes is its `Conversation`. Data an older neoharness wrote with
 
 `defaults.lua`, `init.lua` and the plugins run only in the server, in one Lua
 state. The TUI has no Lua: the server sends it the binds, colors, options and
-start-up commands as data (`model.PluginUI`, made by `internal/luaapi/ui.go`). A bind
+start-up commands as data (`protocol.PluginUI`, made by `internal/luaapi/ui.go`). A bind
 to a function runs in the server; the key waits up to 200 ms for the reply, so
 the next key sees what it did. The built-in plugins are in
 [`plugins/`](../plugins); a file of the same name in `~/.neoharness/plugins`
@@ -279,10 +279,6 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/workspaces/<workspace>/costs.jsonl                   one line per paid turn: when, session, model, cost
 ~/.neoharness/workspaces/<workspace>/journal.jsonl                 the journal: what happened to its sessions
 ```
-
-The server was called the hub before. A server still takes `hub.lock` as
-well, so it never runs beside a server of an older neoharness, and clients
-look for `hub.sock` when `server.sock` does not answer.
 
 `GET /cost?workspace=<name>` adds up what a workspace cost; with no name,
 every workspace. The totals per session count every turn. The days, the

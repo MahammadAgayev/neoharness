@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/MahammadAgayev/neoharness/internal/luaapi"
-	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
 	"github.com/MahammadAgayev/neoharness/internal/server/mcpserver"
@@ -32,13 +32,13 @@ type serverScripts struct {
 	current atomic.Pointer[luaRuntime]
 }
 
-func (s *serverScripts) Actions() []model.Action { return s.current.Load().Actions() }
+func (s *serverScripts) Actions() []protocol.Action { return s.current.Load().Actions() }
 
 func (s *serverScripts) Call(ctx script.Ctx, name string, args map[string]any) (any, error) {
 	return s.current.Load().Call(ctx, name, args)
 }
 
-func (s *serverScripts) TurnContext(ctx context.Context, target model.PluginTarget) []string {
+func (s *serverScripts) TurnContext(ctx context.Context, target protocol.PluginTarget) []string {
 	return s.current.Load().TurnContext(ctx, target)
 }
 

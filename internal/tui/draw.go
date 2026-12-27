@@ -1,0 +1,923 @@
+package tui
+
+import (
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/uniseg"
+
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
+)
+
+// scrollOff keeps this many lines visible around the cursor.
+const scrollOff = 8
+
+// margin keeps the windows off the terminal's edges: this many columns at
+// the left and right.
+const margin = 2
+
+// chromeRows are the rows on top of each pane, over its text: none, as in
+// Vim. A pane's status line is its last row.
+const chromeRows = 0
+
+// The prompt grows to maxPromptLines before it scrolls.
+const maxPromptLines = 12
+
+func (a *App) draw() {
+	s := a.s
+	s.Clear()
+	W, H := s.Size()
+	if W < 20 || H < 6 {
+		a.put(0, 0, W, "neoharness: window too small", a.th.Alert)
+		s.Show()
+		return
+	}
+	a.cursorX, a.cursorY = -1, -1
+	if a.cur.Buf.Kind == KindChat {
+		a.lastChat = a.cur
+	}
+	now := a.now()
+	a.spin = phase(now, spinEvery)
+	sep := func(x, y, h int) {
+		for i := 0; i < h; i++ {
+			s.SetContent(x, y+i, '│', nil, a.th.Separator)
+		}
+	}
+	live := false
+	// A blank row on top keeps the panes off the terminal's edge; the last
+	// row is the command line.
+	area := Rect{margin, 1, W - 2*margin, H - 2}
+	a.root.layout(area, sep)
+	// Which sessions are on screen changes with every window command, so the
+	// list is redrawn here rather than after each of them. Its rows fit the
+	// width the layout gives.
+	a.renderSessions()
+	a.bindDiff()
+	for _, w := range a.root.windows() {
+		a.drawWindow(w, w == a.cur)
+		live = live || w.Buf.Live()
+	}
+	// The lead window may have scrolled while it was drawn.
+	for _, w := range a.bindDiff() {
+		a.drawWindow(w, false)
+	}
+	if a.picker != nil {
+		a.drawPicker(W, H)
+	}
+	a.drawGlobal(W, H)
+	a.setTitle()
+	a.sendRexStatus()
+
+	if a.cursorX >= 0 {
+		s.ShowCursor(a.cursorX, a.cursorY)
+	} else {
+		s.HideCursor()
+	}
+	// The cursor is a block in Normal and Visual, and a line in Insert, as
+	// in Vim.
+	s.bar = a.mode == modeInsert
+	s.Show()
+	a.frames++
+	a.lastFrame, a.dirty = now, false
+	a.scheduleNext(now, live)
+}
+
+// put draws text from x, clipped at maxX, and returns where it stopped.
+func (a *App) put(x, y, maxX int, text string, st tcell.Style) int {
+	return (viewport{a.s, Rect{x, y, maxX - x, 1}}).text(x, y, text, st)
+}
+
+func (a *App) fill(x, y, maxX int, st tcell.Style) {
+	for ; x < maxX; x++ {
+		a.s.SetContent(x, y, ' ', nil, st)
+	}
+}
+
+// promptGap is the padding below a chat's draft, above the status line.
+const promptGap = 1
+
+func (a *App) drawWindow(w *Window, focused bool) {
+	r := w.rect
+	if r.W < 4 || r.H < chromeRows+3 {
+		return
+	}
+	a.renderPluginView(w, focused)
+	a.loadHistory(w)
+	a.drawStatus(w, r.Y+r.H-1, focused)
+	g := a.layout(w, focused)
+	lines, below := a.placeView(w, a.textWidth(w), g.h)
+	if len(lines) == 0 && w.Buf.history.request != nil {
+		a.put(r.X, g.top, r.X+r.W, "reading history…", a.th.Fg3)
+	}
+	a.drawText(w, focused, lines, g, below)
+	a.drawPrompt(w, focused, g)
+	if w.Buf.Kind == KindChat {
+		a.drawFloats(w, g.top, g.cardBottom)
+	}
+	if focused && a.menu != nil {
+		a.drawMenu(w, g.top, g.promptTop)
+	}
+}
+
+// loadHistory asks for the older part of a chat that a window shows, or of
+// the chat a subagent's window belongs to.
+func (a *App) loadHistory(w *Window) {
+	b := w.Buf
+	if b.Kind == KindChat {
+		if w.linesBuf != b {
+			b.history.failed = false
+		}
+		a.fetchHistory(b)
+	} else if b.Kind == KindTool && b.Workspace == a.workspace && strings.HasPrefix(b.Name, subagentPrefix) {
+		a.fetchHistory(a.chat(b.Session))
+	}
+}
+
+// winRows is where the parts of a window go, as screen rows.
+type winRows struct {
+	top, h      int // the text: its first row and its height
+	promptTop   int
+	cardBottom  int
+	prompt      []Line
+	promptCur   int // the row of the Normal cursor in prompt, or -1
+	promptFirst int // the prompt row prompt[0] shows
+}
+
+// layout cuts a window into its text, the card above the prompt, and the
+// prompt, the last rows of a chat window, under the stream.
+func (a *App) layout(w *Window, focused bool) winRows {
+	b := w.Buf
+	bottom := w.rect.Y + w.rect.H - 1
+	g := winRows{top: w.rect.Y + chromeRows, promptTop: bottom, promptCur: -1}
+	if b.Prompt != nil {
+		g.prompt, g.promptCur, g.promptFirst = a.promptLines(w, focused)
+		g.promptTop = bottom - promptGap - len(g.prompt)
+	}
+	textBottom := g.promptTop
+	a.syncPromptDock(w, focused)
+	// The transcript ends above the card, so the card hides none of it. A
+	// blank row parts the card from the chat above and the prompt below.
+	g.cardBottom = textBottom - 1
+	if title, body, _ := a.card(w); title != "" && textBottom-len(body)-2 > g.top {
+		textBottom -= len(body) + 2
+	} else if b.Prompt != nil {
+		// A blank row parts the prompt from the chat or its dock.
+		textBottom--
+	}
+	g.h = max(textBottom-g.top, 1)
+	w.textH = g.h
+	return g
+}
+
+// placeView wraps the text to tw cells and puts the view of h rows where the
+// cursor, Follow and a change of width say. It returns the rows, and whether
+// lines came below the view while you read above.
+func (a *App) placeView(w *Window, tw, h int) (lines []Line, below bool) {
+	b := w.Buf
+	lines = w.displayLines(tw, a.th, a.spin)
+	n := len(lines)
+	w.linesN = n
+	// With the cursor in the prompt, the transcript keeps its own place.
+	cur := &w.Cur
+	if w.inPrompt {
+		cur = &w.chatCur
+	}
+	// A selection in the transcript holds it still: new lines would move its
+	// end and scroll the window under the person.
+	follow := w.Follow && (w.vmode == 0 || w.inPrompt)
+	if w.linesW > 0 && w.linesW != tw && w.linesBuf == b && !follow {
+		// The rows wrapped again, so the same row number is other text.
+		row := *cur - w.Top
+		*cur = sameText(w.displayLines(w.linesW, a.th, a.spin), lines, *cur)
+		w.Top = *cur - row
+		lines = w.displayLines(tw, a.th, a.spin)
+	}
+	w.linesW, w.linesBuf = tw, b
+	if n == 0 {
+		*cur = 0
+	} else if follow || *cur >= n {
+		*cur = n - 1
+	}
+	off := min(scrollOff, h/2)
+	if *cur < w.Top+off {
+		w.Top = max(*cur-off, 0)
+	}
+	if *cur >= w.Top+h-off {
+		w.Top = *cur - h + off + 1
+	}
+	w.Top = max(min(w.Top, n-h), 0)
+	if follow {
+		w.Top = max(n-h, 0)
+	}
+	// What came while you read above says so in the row over the prompt.
+	if w.seen == nil {
+		w.seen = map[*Buffer]int{}
+	}
+	if w.Top+h >= n {
+		w.seen[b] = b.grew
+	} else {
+		below = b.Prompt != nil && b.grew > w.seen[b]
+	}
+	// The dock stays above the prompt when the chat is short.
+	w.dockFrom, w.dockGap = n, 0
+	for i := n - 1; i >= 0 && lines[i].Dock; i-- {
+		w.dockFrom = i
+	}
+	if rows := n - w.Top; rows < h && w.dockFrom < n {
+		w.dockGap = h - rows
+	}
+	return lines, below
+}
+
+// drawText draws the rows of the view, the rail and the Normal cursor.
+func (a *App) drawText(w *Window, focused bool, lines []Line, g winRows, below bool) {
+	r, b := w.rect, w.Buf
+	right, n, rail := r.X+r.W, len(lines), railWidth(w)
+	editing := b.Edit != nil && focused && a.mode == modeInsert
+	showCursor := focused && !w.inPrompt && (a.mode == modeNormal || a.mode == modeVisual) || editing
+	vl1, vl2 := -1, -1
+	if w.vmode != 0 && focused {
+		vl1, vl2 = min(w.vLine, w.Cur), max(w.vLine, w.Cur)
+	}
+	c := viewport{a.s, Rect{r.X, g.top, r.W, g.h}}
+	for i := 0; i < g.h && w.Top+i < n; i++ {
+		li := w.Top + i
+		y := g.top + i
+		if li >= w.dockFrom {
+			y += w.dockGap
+		}
+		l := lines[li]
+		var bg *tcell.Style
+		if showCursor && li == w.Cur && w.vmode == 0 || l.Tint {
+			bg = &a.th.CursorLine
+		}
+		inSel := li >= vl1 && li <= vl2
+		spans := l.Spans
+		p := rowPaint{bg: bg, matches: a.matchCols(w, li, l), curCol: -1}
+		if li == w.Cur {
+			p.curCol = w.Col
+		}
+		if inSel {
+			p.sel = func(col int) bool { return a.selected(w, li, col, l) }
+		}
+		x, cut := a.drawRow(c, r.X+rail, y, append(clone(l.Prefix), spans...), p)
+		if bg != nil {
+			a.fill(x, y, right, a.th.CursorLine)
+		} else if inSel && w.vmode == 'V' {
+			a.fill(x, y, right, a.th.Selection)
+		}
+		// A row that does not fit says so, as Neovim's listchars extends.
+		if cut {
+			st := a.th.Fg3
+			if bg != nil {
+				st = overlay(st, *bg)
+			}
+			a.put(right-1, y, right, "…", st)
+		}
+		if showCursor && li == w.Cur {
+			a.cursorX, a.cursorY = r.X+rail+min(w.Col, r.W-rail-1), y
+			// The caret of the prompt: you type here.
+			if editing {
+				a.put(r.X+rail, y, right, "›", overlay(a.th.Accent, a.th.CursorLine))
+			}
+		}
+	}
+	if showCursor && n == 0 && b.Prompt == nil {
+		a.cursorX, a.cursorY = r.X+rail, g.top
+	}
+	if rail > 0 {
+		a.drawRail(w, lines, g.top, g.h)
+	}
+	if below {
+		// The blank row under the text, so it moves nothing.
+		x := a.put(r.X+rail, g.top+g.h, right, "  ↓ ", a.th.Run)
+		a.put(x, g.top+g.h, right, "more below", a.th.Fg3)
+	}
+}
+
+// drawPrompt draws the prompt rows, each over its background.
+func (a *App) drawPrompt(w *Window, focused bool, g winRows) {
+	if w.Buf.Prompt == nil {
+		return
+	}
+	r := w.rect
+	right := r.X + r.W
+	promptBG := a.th.Base
+	if focused && (a.mode == modeInsert || w.inPrompt) && !a.th.NoColor {
+		promptBG = a.th.CursorLine
+	}
+	selecting := w.inPrompt && w.vmode != 0 && focused
+	for i, l := range g.prompt {
+		y := g.promptTop + i
+		bg := promptBG
+		if i == g.promptCur {
+			bg = a.th.StatusLine
+		}
+		a.fill(r.X, y, right, bg)
+		for k := range l.Prefix {
+			l.Prefix[k].Style = overlay(l.Prefix[k].Style, bg)
+		}
+		for k := range l.Spans {
+			l.Spans[k].Style = overlay(l.Spans[k].Style, bg)
+		}
+		p := rowPaint{curCol: -1}
+		if row := g.promptFirst + i; selecting && row >= min(w.vLine, w.Cur) && row <= max(w.vLine, w.Cur) {
+			p.sel = func(col int) bool { return a.selected(w, row, col, l) }
+		}
+		a.drawRow(viewport{a.s, Rect{r.X, y, r.W, 1}}, r.X, y, append(clone(l.Prefix), l.Spans...), p)
+	}
+}
+
+// rowPaint is how drawRow colors a row.
+type rowPaint struct {
+	bg      *tcell.Style       // under every cell, as the cursor line
+	sel     func(col int) bool // the cells in the selection; nil for none
+	matches [][2]int           // the cell ranges a search matches
+	curCol  int                // where the match under the cursor starts, or -1
+}
+
+// drawRow draws spans from x, a grapheme at a time, until the viewport's
+// right edge. It returns where it ended and whether the row did not fit.
+func (a *App) drawRow(c viewport, x, y int, spans []Span, p rowPaint) (int, bool) {
+	right := c.bounds.X + c.bounds.W
+	col, cut := 0, false
+	for _, sp := range spans {
+		g := uniseg.NewGraphemes(sp.Text)
+		for g.Next() {
+			gw := g.Width()
+			if gw == 0 {
+				continue
+			}
+			if x+gw > right {
+				cut = true
+				break
+			}
+			st := sp.Style
+			if p.bg != nil {
+				st = overlay(st, *p.bg)
+			}
+			if p.sel != nil && p.sel(col) {
+				st = overlay(st, a.th.Selection)
+			}
+			for _, m := range p.matches {
+				switch {
+				case col < m[0] || col >= m[1]:
+				case m[0] == p.curCol:
+					st = a.th.CurSearch
+				default:
+					st = overlay(st, a.th.Search)
+				}
+			}
+			c.grapheme(x, y, gw, g.Runes(), st)
+			x += gw
+			col += gw
+		}
+	}
+	return x, cut
+}
+
+// railWidth is the left gutter of a Markdown window, where the outline rail
+// goes. Narrow windows keep their columns for the text.
+func railWidth(w *Window) int {
+	if w.Buf.Edit == nil || w.Buf.Edit.plain || w.Buf.Edit.diff != nil || w.rect.W < 60 {
+		return 0
+	}
+	return 5
+}
+
+// drawRail draws the outline of a document in its gutter: a dash per heading,
+// longer for higher levels, the cursor's section heavier and brighter.
+func (a *App) drawRail(w *Window, lines []Line, top, h int) {
+	var heads []int
+	cur := 0
+	for i, l := range lines {
+		if l.Head == 0 {
+			continue
+		}
+		if i <= w.Cur {
+			cur = len(heads)
+		}
+		heads = append(heads, i)
+	}
+	if len(heads) < 2 {
+		return
+	}
+	rows := min(len(heads), h)
+	first := max(min(cur-rows/2, len(heads)-rows), 0)
+	y := top + (h-rows)/2
+	for i := first; i < first+rows; i++ {
+		dash, st := "─", a.th.Fg3
+		if i == cur {
+			dash, st = "━", a.th.Fg2
+		}
+		a.put(w.rect.X+1, y+i-first, w.rect.X+railWidth(w), strings.Repeat(dash, max(4-lines[heads[i]].Head, 1)), st)
+	}
+}
+
+// drawMenu draws the completion popup just above the prompt.
+func (a *App) drawMenu(w *Window, top, bottom int) {
+	m := a.menu
+	r := w.rect
+	rows := min(len(m.items), menuRows, bottom-top-2)
+	if rows < 1 {
+		return
+	}
+	bw := 0
+	for _, it := range m.items {
+		bw = max(bw, width(it.glyph.Text+it.label))
+		if it.note != "" {
+			bw = max(bw, width(it.glyph.Text+it.label)+2+min(width(it.note), 40))
+		}
+	}
+	bw = min(bw+4, r.W-4, 72)
+	if bw < 12 {
+		return
+	}
+	x0, y0 := r.X+2, bottom-rows-2
+	th := a.th
+	a.box(x0, y0, bw, rows+2, "", th.Accent)
+	start := max(m.sel-rows+1, 0)
+	for i := 0; i < rows && start+i < len(m.items); i++ {
+		y := y0 + 1 + i
+		it := m.items[start+i]
+		glyphSt, st := it.glyph.Style, th.Fg2
+		if start+i == m.sel {
+			a.fill(x0+1, y, x0+bw-1, th.CursorLine)
+			glyphSt, st = overlay(glyphSt, th.CursorLine), overlay(th.Fg.Bold(true), th.CursorLine)
+		}
+		x := a.put(x0+2, y, x0+bw-2, it.glyph.Text, glyphSt)
+		x = a.put(x, y, x0+bw-2, truncate(it.label, x0+bw-2-x), st)
+		if it.note != "" && x+3 < x0+bw-2 {
+			note := th.Fg3
+			if start+i == m.sel {
+				note = overlay(note, th.CursorLine)
+			}
+			a.put(x+2, y, x0+bw-2, truncate(it.note, x0+bw-2-x-2), note)
+		}
+	}
+}
+
+func (a *App) selected(w *Window, li, col int, l Line) bool {
+	if w.vmode == 'V' {
+		return true
+	}
+	if w.vmode == vBlock {
+		return col >= min(w.vCol, w.Col) && col <= max(w.vCol, w.Col)
+	}
+	l1, c1, l2, c2 := w.vLine, w.vCol, w.Cur, w.Col
+	if l2 < l1 || l2 == l1 && c2 < c1 {
+		l1, c1, l2, c2 = l2, c2, l1, c1
+	}
+	if li == l1 && col < c1 {
+		return false
+	}
+	if li == l2 && col > c2 {
+		return false
+	}
+	return true
+}
+
+// matchCols is where the search being typed matches row li of w, as
+// columns from the start of the row, its prefix included.
+func (a *App) matchCols(w *Window, li int, l Line) [][2]int {
+	if a.mode != modeCommand || a.inc == nil || a.inc.w != w || a.inc.re == nil {
+		return nil
+	}
+	text, pw := l.Text(), l.prefixWidth()
+	var cols [][2]int
+	for _, m := range a.inc.re.FindAllStringIndex(text, -1) {
+		if m[1] > m[0] {
+			cols = append(cols, [2]int{pw + width(text[:m[0]]), pw + width(text[:m[1]])})
+		}
+	}
+	return cols
+}
+
+// sameText is the row of lines that shows the text row i of old showed:
+// the same block, as far into it.
+func sameText(old, lines []Line, i int) int {
+	if i < 0 || i >= len(old) {
+		return i
+	}
+	blk := old[i].Block
+	from, to := i, i
+	for from > 0 && old[from-1].Block == blk {
+		from--
+	}
+	for to+1 < len(old) && old[to+1].Block == blk {
+		to++
+	}
+	first := slices.IndexFunc(lines, func(l Line) bool { return l.Block == blk })
+	if first < 0 {
+		return i
+	}
+	last := first
+	for last+1 < len(lines) && lines[last+1].Block == blk {
+		last++
+	}
+	return first + (i-from)*(last-first+1)/(to-from+1)
+}
+
+// promptLines renders the prompt and places the cursor in it. It returns
+// the row of the Normal cursor, -1 when there is none, and the prompt row
+// the first line shows, as long prompts scroll.
+func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
+	p := w.Buf.Prompt
+	writing := focused && a.mode == modeInsert
+	bottom := w.rect.Y + w.rect.H - 1 - promptGap
+	a.fitPrompt(w)
+	rows := a.promptRows(w, a.textWidth(w))
+	if p.empty() {
+		// An empty prompt says who you write to.
+		rows[0].Spans = []Span{{"write to " + w.Buf.Session, a.th.Fg3}}
+	}
+	// The cursor's row: where you type, or the Normal cursor in the prompt.
+	row, col := -1, 0
+	switch {
+	case writing:
+		row, col = p.rowCol(rows, p.cursor())
+	case focused && w.inPrompt && (a.mode == modeNormal || a.mode == modeVisual):
+		row, col = min(w.Cur, len(rows)-1), w.Col
+	}
+	limit := min(maxPromptLines, max(w.rect.H-chromeRows-4, 1))
+	hidden := max(len(rows)-limit, 0)
+	if row >= 0 && row < hidden {
+		hidden = row
+	}
+	lines := rows[hidden:min(hidden+limit, len(rows))]
+	mark := a.th.Fg3
+	if writing {
+		mark = a.th.Accent
+	}
+	lines[0].Prefix = []Span{{a.th.promptMarker(), mark}}
+	if row < 0 {
+		return lines, -1, hidden
+	}
+	a.cursorX = w.rect.X + min(col, w.rect.W-1)
+	a.cursorY = bottom - len(lines) + row - hidden
+	if a.mode != modeNormal {
+		return lines, -1, hidden
+	}
+	return lines, row - hidden, hidden
+}
+
+// drawStatus draws a pane's status line, its last row, as a bar: its name
+// and state on the left, the chat's queue, branch, model and context on the
+// right. The pane with focus has a brighter bar, its name in bold and its
+// meta in color, as Vim's StatusLine; the others are quieter, StatusLineNC.
+func (a *App) drawStatus(w *Window, y int, focused bool) {
+	r := w.rect
+	right := r.X + r.W
+	b := w.Buf
+	th := a.th
+	bar := th.StatusLineNC
+	if focused {
+		bar = th.StatusLine
+	}
+	a.fill(r.X, y, right, bar)
+	put := func(x int, text string, st tcell.Style) int { return a.put(x, y, right, text, overlay(st, bar)) }
+	v := a.sessions[b.Session]
+	if b.Kind == KindChat && a.pluginStatusLine(Rect{r.X + 1, y, r.W - 2, 1}, v, focused, bar) {
+		return
+	}
+	dim := th.Fg3
+	// color is a meta part's own color in the pane with focus.
+	color := func(st tcell.Style) tcell.Style {
+		if focused {
+			return st
+		}
+		return dim
+	}
+	x := r.X + 1
+	// The workspace shows only for a pane of another one; the command line
+	// names this one.
+	if b.Workspace != "" && b.Workspace != a.workspace {
+		x = put(x, b.Workspace+" · ", th.Run)
+	}
+	name, nameSt := bufTitle(b), th.Fg2
+	if e := b.Edit; e != nil && e.Dirty {
+		name += " [+]"
+	}
+	if focused {
+		nameSt = th.Fg.Bold(true)
+	}
+	x = put(x, name, nameSt) + 2
+	if b.Kind != KindChat {
+		return
+	}
+	glyphSt := th.state(v.State)
+	// What needs the person keeps its color in every pane.
+	if !focused && v.State != protocol.StateWaiting && v.State != protocol.StateFailed {
+		glyphSt = dim
+	}
+	x = put(x, a.glyph(v.State)+" ", glyphSt)
+	put(x, viewLabel(v), color(th.Fg2))
+}
+
+func bufTitle(b *Buffer) string {
+	switch b.Kind {
+	case KindChat:
+		return b.Session
+	case KindSessions:
+		return "sessions"
+	case KindAllSessions:
+		return "every session"
+	case KindMessages:
+		return "messages"
+	case KindHelp:
+		return "help"
+	case KindCost:
+		if b.Workspace == "" {
+			return "cost of every project"
+		}
+		return "cost"
+	case KindFile:
+		return b.Edit.Name
+	case KindPlugin:
+		return b.Session + " " + b.pluginTitle
+	case KindTool:
+		return b.Title
+	case KindGit:
+		return "diff"
+	}
+	return b.Name
+}
+
+// drawFloats draws the permission and paused cards over a chat window.
+// card is the box a waiting chat shows above its prompt: its title and
+// rows, and its width. No title, no card.
+func (a *App) card(w *Window) (title string, body [][]Span, bw int) {
+	v, ok := a.sessions[w.Buf.Session]
+	if w.Buf.Kind != KindChat || !ok {
+		return
+	}
+	bw = a.textWidth(w)
+	if bw < 20 {
+		return
+	}
+	if v.State != protocol.StateWaiting {
+		return
+	}
+	th := a.th
+	switch {
+	case v.Permission != nil:
+		title = "permission"
+		body = [][]Span{{{v.Permission.Tool, th.Fg2}}}
+		if from := v.Permission.From; from != "" {
+			body[0] = append(body[0], Span{" · from " + truncate(from, bw-width(v.Permission.Tool)-10), th.Fg3})
+		}
+		var rows [][]Span
+		for _, l := range strings.Split(v.Permission.Detail, "\n") {
+			for _, r := range wrap([]Span{{l, th.Fg}}, bw-2, nil, nil) {
+				rows = append(rows, r.Spans)
+			}
+		}
+		if len(rows) > commandRows {
+			rows = rows[:commandRows]
+			rows[commandRows-1] = append(clone(rows[commandRows-1]), Span{" …", th.Fg3})
+		}
+		body = append(body, rows...)
+		// What "always" would allow is part of the decision, not a key hint.
+		hint := "<Space>a allow · x deny"
+		if sc := v.Permission.Scope; sc != "" {
+			body = append(body, []Span{{"always: " + truncate(sc, bw-10), th.Fg3}})
+			hint = "<Space>a allow · A always · x deny"
+		}
+		body = append(body, []Span{{truncate(hint, bw-2), th.Fg3}})
+	case v.Waiting == "paused":
+		title = "paused"
+		body = [][]Span{{{"paused", th.Fg2}}, {{"write to continue", th.Fg3}}}
+	}
+	return title, body, bw
+}
+
+// commandRows is the most rows of a command the card shows.
+const commandRows = 8
+
+// drawFloats draws the card in the rows the transcript left for it, just
+// above bottom.
+func (a *App) drawFloats(w *Window, top, bottom int) {
+	title, body, bw := a.card(w)
+	if title == "" {
+		return
+	}
+	// One blank row parts the card from the chat above it.
+	y0 := bottom - len(body)
+	if y0-1 <= top {
+		return
+	}
+	x0 := w.rect.X
+	for i, spans := range body {
+		a.fill(x0, y0+i, x0+bw, a.th.Base)
+		x := a.put(x0, y0+i, x0+bw, "┃ ", a.th.Wait)
+		for _, sp := range spans {
+			x = a.put(x, y0+i, x0+bw, sp.Text, sp.Style)
+		}
+	}
+}
+
+// box draws a rounded border and clears its inside to the terminal's own
+// background, so floats stay transparent.
+func (a *App) box(x, y, w, h int, title string, st tcell.Style) {
+	wScreen, hScreen := a.s.Size()
+	(viewport{a.s, Rect{W: wScreen, H: hScreen}}).box(Rect{x, y, w, h}, title, st, a.th.Base)
+}
+
+func (a *App) drawPicker(W, H int) {
+	p := a.picker
+	bw := min(W-8, 84)
+	labelW, details := 0, false
+	for _, it := range p.items {
+		labelW = max(labelW, width(it.label))
+		details = details || it.detail != ""
+	}
+	// Without details, as in an outline, the label has the whole row.
+	switch {
+	case details:
+		labelW = min(labelW, bw/3)
+	default:
+		labelW = min(labelW, bw-6)
+	}
+	maxH := 22
+	bh := min(H-6, maxH)
+	if p.all > 0 {
+		bh = min(bh, p.all+4)
+	}
+	x0, y0 := (W-bw)/2, (H-bh)/3
+	area := Rect{x0, y0, bw, bh}
+	node := renderNode{bounds: area, paint: func(c viewport) { paintPicker(c, area, p, a.th, labelW) }}
+	node.draw(viewport{a.s, Rect{W: W, H: H}})
+	a.cursorX, a.cursorY = min(x0+4+width(string(p.text[:p.cur])), x0+bw-2), y0+1
+}
+
+func paintPicker(c viewport, area Rect, p *picker, th *Theme, labelW int) {
+	x0, y0, bw, bh := area.X, area.Y, area.W, area.H
+	c.box(area, p.title, th.Accent, th.Base)
+	inner := x0 + bw - 2
+	body := c.clip(Rect{x0 + 1, y0 + 1, bw - 3, bh - 2})
+	qx := body.text(x0+2, y0+1, "› ", th.Accent)
+	body.text(qx, y0+1, string(p.text), th.Fg)
+	count := fmt.Sprintf("%d", len(p.items))
+	body.text(inner-width(count), y0+1, count, th.Fg3)
+	c.fill(Rect{x0 + 1, y0 + 2, bw - 2, 1}, '─', th.Separator)
+	rows := bh - 4
+	start := max(p.sel-rows+1, 0)
+	y := y0 + 3
+	for i := start; i < len(p.items) && y < y0+3+rows; i++ {
+		it := p.items[i]
+		selected := i == p.sel
+		sel := func(st tcell.Style) tcell.Style {
+			if selected {
+				return overlay(st, th.CursorLine)
+			}
+			return st
+		}
+		if selected {
+			c.fill(Rect{x0 + 1, y, bw - 2, 1}, ' ', th.CursorLine)
+		}
+		glyphSt, labelSt := it.glyph.Style, th.Fg2
+		if selected {
+			labelSt = th.Fg.Bold(true)
+		}
+		if it.done {
+			glyphSt, labelSt = th.Fg3, th.Fg3
+		}
+		x := body.text(x0+2, y, it.glyph.Text+" ", sel(glyphSt))
+		dx := body.text(x, y, pad(truncate(it.label, labelW), labelW+2), sel(labelSt))
+		body.text(dx, y, truncate(flatten(it.detail), inner-dx), sel(th.Fg3))
+		y++
+	}
+	if len(p.items) == 0 {
+		body.text(x0+2, y0+3, "no matches", th.Fg3)
+	}
+}
+
+func (a *App) drawGlobal(W, H int) {
+	y := H - 1
+	th := a.th
+	if a.mode == modeCommand {
+		x := a.put(0, y, W, string(a.cmd.prefix), th.Accent)
+		a.put(x, y, W, string(a.cmd.text), th.Fg)
+		a.cursorX, a.cursorY = x+width(string(a.cmd.text[:a.cmd.cur])), y
+		if c := a.cmd; c.comp != nil {
+			hint := strings.Join(c.comp, "  ")
+			a.put(max(W-width(hint)-1, x+len(c.text)+4), y, W, truncate(hint, W/2), th.Fg3)
+		}
+		return
+	}
+	// Right side: keys typed so far, as Vim's showcmd, then the project and
+	// what waits and runs in it.
+	var right []Span
+	if a.recordInto != 0 {
+		right = append(right, Span{"recording @" + string(a.recordInto) + "  ", th.Fg3})
+	}
+	if len(a.pending) > 0 || a.count > 0 {
+		show := strings.Join(a.pending, "")
+		if a.count > 0 {
+			show = fmt.Sprintf("%d%s", a.count, show)
+		}
+		right = append(right, Span{show + "  ", th.Fg3})
+	}
+	if a.workspace != "" {
+		right = append(right, Span{a.workspace, th.Fg2})
+	}
+	running := 0
+	for _, v := range a.sessions {
+		if v.State == protocol.StateRunning {
+			running++
+		}
+	}
+	if n := len(a.waits); n > 0 {
+		right = append(right, Span{fmt.Sprintf("  ◆ %d waiting", n), th.Wait})
+	}
+	if running > 0 {
+		right = append(right, Span{fmt.Sprintf("  ● %d running", running), th.Run})
+	}
+	rx := W - margin
+	for _, sp := range right {
+		rx -= width(sp.Text)
+	}
+	for x, i := rx, 0; i < len(right); i++ {
+		x = a.put(x, y, W, right[i].Text, right[i].Style)
+	}
+
+	x := margin + 1
+	if a.offline {
+		x = a.put(x, y, W, "● offline  ", th.Alert)
+	}
+	// Other modes show themselves: the colored caret in Insert, the
+	// command line, the picker box. Visual needs a word to tell v, V and <C-v> apart.
+	if a.mode == modeVisual {
+		label := "visual"
+		switch a.cur.vmode {
+		case 'V':
+			label = "v-line"
+		case vBlock:
+			label = "v-block"
+		}
+		x = a.put(x, y, W, label, th.Fg3) + 2
+	}
+	a.put(x, y, rx-1, truncate(a.notice, rx-x-2), a.noticeSt)
+}
+
+// setTitle names the project in the terminal's tab, and marks it while
+// something in it waits for the person, so another tab shows it too.
+func (a *App) setTitle() {
+	t := a.workspace
+	if len(a.waits) > 0 {
+		t = "◆ " + t
+	}
+	if t != a.title {
+		a.title = t
+		a.s.SetTitle(t)
+	}
+}
+
+// elapsed is a time in whole minutes, so it changes once a minute and no
+// seconds tick at the edge of the eye.
+func elapsed(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	}
+	return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+}
+
+// ago is a board row's time: one unit, at most three columns, so the
+// column stays even.
+func ago(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
+}
+
+// agoTurns is when ago(now-since) next changes.
+func agoTurns(since, now time.Time) time.Time {
+	d, unit := now.Sub(since), time.Minute
+	switch {
+	case d >= 24*time.Hour:
+		unit = 24 * time.Hour
+	case d >= time.Hour:
+		unit = time.Hour
+	}
+	return since.Add((d/unit + 1) * unit)
+}
+
+func shortHome(p string) string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" && strings.HasPrefix(p, home) {
+		return "~" + strings.TrimPrefix(p, home)
+	}
+	return p
+}

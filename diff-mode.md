@@ -9,11 +9,11 @@ renderer: inline hunks, word marks, folds, `]c [c gf ga`.
 | Part | State |
 |---|---|
 | Work tree view: unstaged, staged, untracked, diffs inline, word marks | done, `5add81e` `de064b3` |
-| Live refresh after each tool call of a session; the cursor and a Visual selection hold their lines | done, `de064b3`; run on a scratch hub with a real agent |
+| Live refresh after each tool call of a session; the cursor and a Visual selection hold their lines | done, `de064b3`; run on a scratch server with a real agent |
 | `s u - X` on a file, a hunk or Visual lines; `=`; `cc` `ca`; `ga` | done, `c16633a` |
 | `bind(..., { ft = "diff" })`: binds for one filetype | done, `8f39592` |
 | `:diff` for the work tree; `:diff turn` for the turn diff | done |
-| Phase 1: `:diff <rev>` `a..b` `a...b` `@` `<branch>`, read-only ranges, header, `gf` at the head, `ga` `:note` `:send` `:notes` | done; run on a scratch hub, a note sent to a real agent |
+| Phase 1: `:diff <rev>` `a..b` `a...b` `@` `<branch>`, read-only ranges, header, `gf` at the head, `ga` `:note` `:send` `:notes` | done; run on a scratch server, a note sent to a real agent |
 | Phase 2: `:diff #N`, `:stack`, `]p` `[p`, `gx`, checks and review in the header; git-only stack without `gh` or when it fails | done; `gh` tested with a fake, as `gh` gave HTTP 502 here |
 | Phase 3 | plan |
 
@@ -122,7 +122,7 @@ Cost: one `git diff a..b` into the existing `parseDiff`, plus the header and the
 
 - Review threads as muted lines under their line, folded; `zo` opens them. Read-only.
 - Rows per commit in a range.
-- The session that wrote a hunk, muted at the end of its header, from the hub's tool calls. For a range, from commit trailers. Unknown shows nothing.
+- The session that wrote a hunk, muted at the end of its header, from the server's tool calls. For a range, from commit trailers. Unknown shows nothing.
 
 ## Not now
 

@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
@@ -159,7 +159,7 @@ func stopServer(c *serverapi.Client) error {
 		return errors.New("no server is running")
 	}
 	if err := c.StopServer(); err != nil {
-		return fmt.Errorf("%w; a server of an older neoharness stops when the neoharness that runs it closes", err)
+		return err
 	}
 	// The socket goes before the lock is free, so a server started right away
 	// would find it taken. Wait for the process to go.
@@ -182,7 +182,7 @@ func printStatus(c *serverapi.Client) error {
 	}
 	running := 0
 	for _, w := range ws {
-		running += w.Counts[model.StateRunning]
+		running += w.Counts[protocol.StateRunning]
 	}
 	fmt.Printf("server   pid %d, up %s\n", info.PID, time.Since(info.Started).Round(time.Second))
 	fmt.Printf("socket   %s\n", c.Socket())

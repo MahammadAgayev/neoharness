@@ -346,6 +346,9 @@ neoharness --help          list the commands
 neoharness server --help   list the server commands
 ```
 
+When upgrading from a build with older local API routes, stop the server
+with the old binary before replacing it. Then start the new build.
+
 - After `server stop`, an open TUI says the server stopped and waits. It does not
   start a new one; `server start` brings it back. If the server goes away by
   itself, the TUI starts a new one.

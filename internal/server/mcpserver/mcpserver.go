@@ -1,0 +1,319 @@
+// Package mcpserver exposes the server to agent sessions as the `neoharness` MCP
+// server: status, messaging, transcripts, the journal and permission
+// prompts.
+//
+// Every session sends its session's token as a bearer token, and the token
+// alone decides who is calling. Tools act on the caller's own workspace and
+// session, so no tool takes a workspace argument and a session cannot speak for
+// another one.
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/MahammadAgayev/neoharness/internal/oneline"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/server"
+	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+)
+
+type PluginTools interface {
+	Tools() []protocol.PluginTool
+	CallTool(context.Context, protocol.PluginTarget, string, map[string]any) (any, error)
+}
+
+// Handler serves MCP over streamable HTTP. A nil prompt omits the permission tool.
+func Handler(h *server.Server, prompt agent.PermissionPrompt, plugins ...PluginTools) http.Handler {
+	var mu sync.Mutex
+	servers := map[string]*mcp.Server{}
+
+	mcpHandler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		token := bearer(r)
+		id, ok := h.Identify(token)
+		if !ok {
+			return nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if s, ok := servers[token]; ok {
+			return s
+		}
+		s := newServer(h, id, prompt, plugins)
+		servers[token] = s
+		return s
+	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := h.Identify(bearer(r)); !ok {
+			http.Error(w, "unknown token", http.StatusUnauthorized)
+			return
+		}
+		mcpHandler.ServeHTTP(w, r)
+	})
+}
+
+func bearer(r *http.Request) string {
+	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+
+type empty struct{}
+
+type sendIn struct {
+	To   string `json:"to" jsonschema:"session name"`
+	Text string `json:"text" jsonschema:"the message"`
+}
+
+type wakeIn struct {
+	Minutes int    `json:"minutes" jsonschema:"minutes from now, up to 1440; 0 cancels the wake-up"`
+	Note    string `json:"note,omitempty" jsonschema:"what to check then; the wake-up message holds it"`
+}
+
+type readIn struct {
+	Name  string `json:"name" jsonschema:"session to read"`
+	Tail  int    `json:"tail" jsonschema:"how many of its last events to return, 1 to 200"`
+	Query string `json:"query,omitempty" jsonschema:"only events that contain this text; empty for all"`
+}
+
+type permissionIn struct {
+	ToolName  string         `json:"tool_name"`
+	Input     map[string]any `json:"input"`
+	ToolUseID string         `json:"tool_use_id,omitempty"`
+}
+
+func newServer(h *server.Server, id server.Identity, prompt agent.PermissionPrompt, plugins []PluginTools) *mcp.Server {
+	s := mcp.NewServer(&mcp.Implementation{Name: "neoharness", Version: "1"}, nil)
+	p, me := id.Workspace, id.Session
+
+	mcp.AddTool(s, &mcp.Tool{Name: "whoami", Description: "Your name, workspace and location."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, any, error) {
+			v, err := h.Whoami(p, me)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(fmt.Sprintf("You are the session %s in workspace %s, running in %s.", v.Name, v.Workspace, v.Location)), nil, nil
+		})
+
+	mcp.AddTool(s, &mcp.Tool{Name: "workspace_status", Description: "Every session in the workspace: state, last progress report, last update."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, any, error) {
+			vs, err := h.Sessions(p)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(Status(vs, me, time.Now())), nil, nil
+		})
+
+	mcp.AddTool(s, &mcp.Tool{Name: "send_message", Description: "Send a message to a session. It arrives as their next turn; replies come back to you the same way."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*mcp.CallToolResult, any, error) {
+			if err := h.Send(p, me, in.To, in.Text); err != nil {
+				return nil, nil, err
+			}
+			return text("Sent to " + in.To + "."), nil, nil
+		})
+
+	mcp.AddTool(s, &mcp.Tool{Name: "wake_me", Description: "Be woken after some minutes with a message that holds your note. Nothing else wakes you once your turn ends. Use it when you start work that outlives your turn, such as a long benchmark, then end your turn. A new call replaces the old wake-up."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in wakeIn) (*mcp.CallToolResult, any, error) {
+			if err := h.WakeMe(p, me, time.Duration(in.Minutes)*time.Minute, in.Note); err != nil {
+				return nil, nil, err
+			}
+			if in.Minutes == 0 {
+				return text("No wake-up."), nil, nil
+			}
+			return text(fmt.Sprintf("You will be woken in %d minutes.", in.Minutes)), nil, nil
+		})
+
+	for _, library := range plugins {
+		for _, tool := range library.Tools() {
+			switch tool.Name {
+			case "whoami", "workspace_status", "send_message",
+				"wake_me", "permission_prompt", "read_session", "read_journal":
+				continue
+			}
+			s.AddTool(&mcp.Tool{Name: tool.Name, Description: tool.Description, InputSchema: tool.Schema},
+				func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+					args := map[string]any{}
+					if len(req.Params.Arguments) != 0 {
+						if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
+							return nil, err
+						}
+					}
+					target := protocol.PluginTarget{Project: p, Session: me}
+					v, err := library.CallTool(ctx, target, tool.Name, args)
+					if err != nil {
+						return nil, err
+					}
+					if s, ok := v.(string); ok {
+						return text(s), nil
+					}
+					value, err := json.Marshal(v)
+					if err != nil {
+						return nil, err
+					}
+					return text(string(value)), nil
+				})
+		}
+	}
+
+	if prompt != nil {
+		mcp.AddTool(s, &mcp.Tool{Name: "permission_prompt", Description: "Used by the agent CLI to ask the person for permission. Do not call it yourself."},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in permissionIn) (*mcp.CallToolResult, any, error) {
+				input, _ := json.Marshal(in.Input)
+				v, err := h.Whoami(p, me)
+				if err != nil {
+					return nil, nil, err
+				}
+				ok, msg := true, ""
+				if q, ask := prompt.Ask(in.ToolName, input, v.Location.Dir); ask {
+					q.Call = in.ToolUseID
+					ok, msg = h.Permission(ctx, p, me, q)
+				}
+				return text(prompt.Reply(ok, msg, input)), nil, nil
+			})
+	}
+
+	mcp.AddTool(s, &mcp.Tool{Name: "read_session", Description: "Read the transcript of a session in this workspace: messages, replies, and tool calls, oldest first. Ask for only as much as you need."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
+			evs, err := h.ReadSession(p, in.Name, in.Tail, in.Query)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(Transcript(evs)), nil, nil
+		})
+
+	mcp.AddTool(s, &mcp.Tool{Name: "read_journal", Description: "Read recent workspace activity."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, any, error) {
+			es, err := h.Journal(p, journalTail)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(Journal(es)), nil, nil
+		})
+
+	return s
+}
+
+// journalTail is how many entries read_journal returns.
+const journalTail = 20
+
+// Journal renders journal entries as plain text, one per line.
+func Journal(es []protocol.JournalEntry) string {
+	if len(es) == 0 {
+		return "No activity yet."
+	}
+	var b strings.Builder
+	for _, e := range es {
+		what := e.Kind
+		switch {
+		case e.Kind == protocol.JournalPlugin:
+			what = e.Text
+		case e.Text != "":
+			what += ": " + e.Text
+		}
+		fmt.Fprintf(&b, "%s %s %s\n", e.At.Local().Format("Jan 2 15:04"), e.Session, oneline.Cut(what, 200))
+	}
+	return b.String()
+}
+
+// Status renders workspace_status as plain text, one session per line.
+func Status(vs []protocol.SessionView, me string, now time.Time) string {
+	var b strings.Builder
+	for _, v := range vs {
+		name := v.Name
+		if name == me {
+			name += " (you)"
+		}
+		fmt.Fprintf(&b, "- %s: %s", name, v.State)
+		if v.Queued > 0 {
+			fmt.Fprintf(&b, ", %d queued", v.Queued)
+		}
+		if v.Waiting != "" {
+			fmt.Fprintf(&b, ", waiting on: %s", v.Waiting)
+		}
+		fmt.Fprintf(&b, " | updated %s ago\n", now.Sub(v.UpdatedAt).Round(time.Second))
+	}
+	return b.String()
+}
+
+// Transcript renders events as plain text, one per line.
+func Transcript(evs []protocol.Event) string {
+	if len(evs) == 0 {
+		return "No events."
+	}
+	var b strings.Builder
+	tools := map[string]string{}
+	started := map[string]bool{}
+	for _, e := range evs {
+		// A subagent's own work is not the session's; its start and end are.
+		if e.Parent != "" {
+			continue
+		}
+		if s := e.Subagent; e.Kind == protocol.EventSubagent {
+			if s == nil || s.State == protocol.SubagentRunning && started[e.ID] {
+				continue
+			}
+			started[e.ID] = true
+			fmt.Fprintf(&b, "%s subagent %s ", e.At.Format("15:04"), s.Name)
+			if s.State == protocol.SubagentRunning {
+				b.WriteString("started\n")
+			} else {
+				fmt.Fprintf(&b, "%s: %s\n", s.State, oneline.First(s.Summary))
+			}
+			continue
+		}
+		fmt.Fprintf(&b, "%s ", e.At.Format("15:04"))
+		switch e.Kind {
+		case protocol.EventMessage:
+			fmt.Fprintf(&b, "message from %s: %s", e.From, e.Text)
+		case protocol.EventText:
+			fmt.Fprintf(&b, "reply: %s", e.Text)
+		case protocol.EventTool:
+			if e.Exit != 0 {
+				b.WriteString("the tool call failed")
+				if t := tools[e.ID]; t != "" {
+					fmt.Fprintf(&b, ": %s", t)
+				}
+				if e.Text != "" {
+					fmt.Fprintf(&b, ": %s", e.Text)
+				}
+				break
+			}
+			if e.ID != "" {
+				tools[e.ID] = e.Tool
+			}
+			fmt.Fprintf(&b, "tool %s: %s", e.Tool, e.Detail)
+		case protocol.EventPermission:
+			fmt.Fprintf(&b, "permission asked for %s: %s", e.Tool, e.Detail)
+		case protocol.EventAnswer:
+			fmt.Fprintf(&b, "permission for %s: %s", e.Tool, e.Text)
+		case protocol.EventTurnEnd:
+			fmt.Fprintf(&b, "turn ended, %d tool calls", e.Tools)
+		case protocol.EventArtifact:
+			if e.From == protocol.User {
+				fmt.Fprintf(&b, "the person edited artifact %s, version %d", e.Detail, e.Version)
+			} else {
+				fmt.Fprintf(&b, "wrote artifact %s (%q), version %d", e.Detail, e.Text, e.Version)
+			}
+		case protocol.EventShell:
+			if e.Text == "" && e.Exit == 0 {
+				fmt.Fprintf(&b, "the person started ! %s", e.Detail)
+			} else {
+				fmt.Fprintf(&b, "the person ran ! %s, exit %d", e.Detail, e.Exit)
+			}
+		default:
+			fmt.Fprintf(&b, "%s: %s", e.Kind, e.Text)
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func text(s string) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}}
+}

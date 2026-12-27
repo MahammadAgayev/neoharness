@@ -46,13 +46,16 @@ to this repository. The built-in Lua plugins live in `plugins/`.
 | Package directory | What it does |
 |---|---|
 | `cmd/neoharness` | CLI: starts the server, opens the TUI, and runs the `server` and `!` commands |
-| `internal/model` | shared data types |
+| `internal/protocol` | shared data: session views, updates, transcript entries, and plugin messages |
+| `internal/options` | workspace option definitions, validation, and display values |
+| `internal/actionargs` | parse and check arguments to actions |
+| `internal/signals` | turn session updates into named events for Lua and `neoharness events` |
 | `internal/serverapi` | the local API client and the request paths it shares with the server |
 | `internal/linediff` | line diff for file conflict views and tool output |
 | `internal/luaapi` | the `neoharness` Lua table and conversion of Lua values to Go and TUI configuration data |
 | `internal/render` | runs an optional renderer in its own Lua state; `internal/tui/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships as a Neovim plugin |
 | `internal/oneline` | one line of a text: its first line, or all of it cut to a length |
-| `internal/server` | the core: queues, turns, state, routing, permissions, slash commands |
+| `internal/server` | owns workspace and session behavior; `session.go` decides session transitions, and the server runs turns, saves state, and publishes updates |
 | `internal/server/workspace` | disk storage of workspaces, sessions and transcripts |
 | `internal/server/apiserver` | handles requests from `internal/serverapi` |
 | `internal/server/mcpserver` | MCP tools to server methods |
@@ -64,6 +67,10 @@ to this repository. The built-in Lua plugins live in `plugins/`.
 | `internal/tui` | the terminal UI |
 | `internal/tui/internal/md` | Markdown headings and code fences for the file editor |
 
+`server.session` decides whether a message can reopen a session. The server
+holds the lock, cancels work when needed, and saves and publishes the result.
+`workspace.Session` is the saved record; `protocol.SessionView` is what clients see.
+
 Import rules, checked in `cmd/neoharness/architecture_test.go`:
 
 - The TUI and server cannot import each other. Shared packages cannot
@@ -72,8 +79,8 @@ Import rules, checked in `cmd/neoharness/architecture_test.go`:
 - Only `cmd/neoharness` imports an adapter (`internal/server/agent/<kind>`).
   An adapter can use the agent interface, `agentproc`, `procgroup`, `linediff`,
   and `oneline`.
-- `model` and `linediff` are leaves. `workspace` and `serverapi` import only
-  `model`.
+- `protocol`, `actionargs`, and `linediff` are leaves. `workspace`,
+  `serverapi`, `options`, and `signals` import only `protocol` from this repository.
 
 Keep Claude-specific code in `internal/server/agent/claude`. The server and the TUI see
 only neutral fields.

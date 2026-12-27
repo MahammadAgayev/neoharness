@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
-// TestMain lets the test binary stand in for neoharness: spawnHub starts
+// TestMain lets the test binary stand in for neoharness: spawnServer starts
 // os.Executable, which here is this binary.
 func TestMain(m *testing.M) {
 	if os.Getenv("NEOHARNESS_TEST_MAIN") == "1" {
@@ -46,10 +46,10 @@ func TestBinaryVersionAsksTheBinaryOnDisk(t *testing.T) {
 	}
 }
 
-// TestHubRunsApartFromItsClients starts the server as the first neoharness does,
+// TestServerRunsApartFromItsClients starts the server as the first neoharness does,
 // checks that it is a process of its own that a second client shares, and
 // stops it as `neoharness server stop` does.
-func TestHubRunsApartFromItsClients(t *testing.T) {
+func TestServerRunsApartFromItsClients(t *testing.T) {
 	home := shortHome(t)
 	t.Setenv("NEOHARNESS_HOME", home)
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
@@ -86,12 +86,12 @@ func TestHubRunsApartFromItsClients(t *testing.T) {
 	if _, err := os.Stat(serverapi.SocketPath()); !os.IsNotExist(err) {
 		t.Fatalf("the socket is still there: %v", err)
 	}
-	last := model.Update{}
+	last := protocol.Update{}
 	for u := range updates {
 		last = u
 	}
-	if last.Kind != model.UpdateStopped {
-		t.Fatalf("last update = %q, want %q", last.Kind, model.UpdateStopped)
+	if last.Kind != protocol.UpdateStopped {
+		t.Fatalf("last update = %q, want %q", last.Kind, protocol.UpdateStopped)
 	}
 	if err := stopServer(c); err == nil || err.Error() != "no server is running" {
 		t.Fatalf("stop with no server = %v", err)
@@ -165,7 +165,7 @@ func TestEveryTUIGetsTheBindsAndAFailedReloadKeepsThem(t *testing.T) {
 	}
 	t.Cleanup(stop)
 	tuis := []*serverapi.Client{serverapi.New(serverapi.SocketPath()), serverapi.New(serverapi.SocketPath())}
-	has := func(ui model.PluginUI, key string) bool {
+	has := func(ui protocol.PluginUI, key string) bool {
 		for _, b := range ui.Binds {
 			if b.Key == key {
 				return true
@@ -173,7 +173,7 @@ func TestEveryTUIGetsTheBindsAndAFailedReloadKeepsThem(t *testing.T) {
 		}
 		return false
 	}
-	var updates []<-chan model.Update
+	var updates []<-chan protocol.Update
 	for _, c := range tuis {
 		ui, err := c.Plugins()
 		if err != nil || !has(ui, "gQ") || !has(ui, "<leader>s") || ui.Options["leader"] != " " {
@@ -191,7 +191,7 @@ func TestEveryTUIGetsTheBindsAndAFailedReloadKeepsThem(t *testing.T) {
 	}
 	for i, ch := range updates {
 		for u := range ch {
-			if u.Kind == model.UpdatePlugins {
+			if u.Kind == protocol.UpdatePlugins {
 				if !has(*u.Plugins, "gW") {
 					t.Fatalf("TUI %d got the old binds after a reload", i)
 				}
@@ -224,7 +224,7 @@ func TestABrokenInitLuaAtStartLeavesTheDefaultBindsAndShowsTheError(t *testing.T
 	if err != nil || !strings.Contains(ui.Error, "init.lua") || len(ui.Binds) < 10 || ui.Options["leader"] != " " {
 		t.Fatalf("the TUI should get the default binds and the error: %+v, %v", ui, err)
 	}
-	if !slices.ContainsFunc(ui.Binds, func(b model.PluginBind) bool { return b.Key == "gQ" && b.From == model.BindInit }) {
+	if !slices.ContainsFunc(ui.Binds, func(b protocol.PluginBind) bool { return b.Key == "gQ" && b.From == protocol.BindInit }) {
 		t.Fatalf("what init.lua bound before the error should stay: %+v", ui.Binds)
 	}
 	data, err := os.ReadFile(filepath.Join(home, "server.log"))
@@ -304,7 +304,7 @@ neoharness.log("error", "error probe")
 
 // Two servers with homes of their own run side by side, and a second one on the
 // same home is refused: both would write the same sessions.
-func TestOneHubPerHome(t *testing.T) {
+func TestOneServerPerHome(t *testing.T) {
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
 	first, second := shortHome(t), shortHome(t)
 	var clients []*serverapi.Client
@@ -329,7 +329,7 @@ func TestOneHubPerHome(t *testing.T) {
 
 // Many neoharness started at once share one server, and a broken init.lua says
 // why in one line and leaves the running server alone.
-func TestHubStart(t *testing.T) {
+func TestServerStart(t *testing.T) {
 	home := shortHome(t)
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
 	t.Setenv("NEOHARNESS_HOME", home)
@@ -376,29 +376,25 @@ func shortHome(t *testing.T) string {
 	return dir
 }
 
-// A server from before the rename holds hub.lock and listens on hub.sock:
-// a new one does not start beside it, and clients still find it.
-func TestAnOlderServerIsFoundAndNotDoubled(t *testing.T) {
+func TestServerDoesNotReplaceAListeningSocket(t *testing.T) {
 	home := shortHome(t)
 	t.Setenv("NEOHARNESS_HOME", home)
-	lock, err := lockHome(filepath.Join(home, "hub.lock"))
+	socket := filepath.Join(home, "server.sock")
+	ln, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := startServer(func() {}); err == nil || !strings.Contains(err.Error(), "older neoharness") {
-		t.Fatalf("beside an older server: err = %v", err)
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("[]")) })}
+	defer srv.Close()
+	go srv.Serve(ln)
+	if stop, err := startServer(func() {}); err == nil || !strings.Contains(err.Error(), "another server") {
+		if stop != nil {
+			stop()
+		}
+		t.Fatalf("beside a listening server: err = %v", err)
 	}
-	lock.Close()
-	ln, err := net.Listen("unix", serverapi.LegacySocketPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("[]")) }))
-	if err := serverapi.Find().Ping(); err != nil {
-		t.Fatalf("the older server is not found: %v", err)
-	}
-	if got := serverapi.Find().Socket(); got != serverapi.LegacySocketPath() {
-		t.Fatalf("socket %q", got)
+	c := serverapi.Find()
+	if err := c.Ping(); err != nil || c.Socket() != socket {
+		t.Fatalf("client socket %q, ping error %v", c.Socket(), err)
 	}
 }

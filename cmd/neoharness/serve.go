@@ -50,24 +50,15 @@ func startServer(asked func()) (stop func(), err error) {
 	if levelErr != nil {
 		logger.Error("invalid NEOHARNESS_LOG_LEVEL; using error", "value", levelName)
 	}
-	// Two servers on one home would write over each other's sessions. The
-	// lock of a neoharness from before the rename is held too, so an older
-	// server and this one never run together.
+	// Two servers on one home would write over each other's sessions.
 	lock, err := lockHome(filepath.Join(filepath.Dir(sock), "server.lock"))
 	if err != nil {
 		logFile.Close()
 		return nil, fmt.Errorf("another server runs on %s: %w", filepath.Dir(sock), err)
 	}
-	oldLock, err := lockHome(filepath.Join(filepath.Dir(sock), "hub.lock"))
-	if err != nil {
-		lock.Close()
-		logFile.Close()
-		return nil, fmt.Errorf("the server of an older neoharness runs on %s: neoharness server stop stops it: %w", filepath.Dir(sock), err)
-	}
 	defer func() {
 		if err != nil {
 			lock.Close()
-			oldLock.Close()
 		}
 	}()
 
@@ -102,18 +93,14 @@ func startServer(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 	port := mcpLn.Addr().(*net.TCPAddr).Port
-	// An older server holds no lock, but it answers.
-	for _, s := range []string{sock, serverapi.LegacySocketPath()} {
-		if serverapi.New(s).Ping() == nil {
-			mcpLn.Close()
-			logFile.Close()
-			return nil, fmt.Errorf("another server runs on %s", filepath.Dir(sock))
-		}
+	if serverapi.New(sock).Ping() == nil {
+		mcpLn.Close()
+		logFile.Close()
+		return nil, fmt.Errorf("another server runs on %s", filepath.Dir(sock))
 	}
 	// A socket file left here belongs to a server that died without
 	// cleaning up.
 	_ = os.Remove(sock)
-	_ = os.Remove(serverapi.LegacySocketPath())
 	apiLn, err := net.Listen("unix", sock)
 	if err != nil {
 		mcpLn.Close()
@@ -181,7 +168,6 @@ func startServer(asked func()) (stop func(), err error) {
 		stopLogging()
 		_ = os.Remove(sock)
 		lock.Close()
-		oldLock.Close()
 		logFile.Close()
 	}, nil
 }

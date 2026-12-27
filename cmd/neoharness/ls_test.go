@@ -5,25 +5,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
 func TestLsShowsEveryProjectAndItsSessions(t *testing.T) {
 	now := time.Date(2026, 12, 25, 20, 0, 0, 0, time.UTC)
 	home := "/Users/me"
-	ws := []model.WorkspaceView{
+	ws := []protocol.WorkspaceView{
 		{Name: "ops", Pin: "/srv/ops", LastUsed: now.Add(-3 * 24 * time.Hour)},
 		{Name: "neoharness", Pin: "/Users/me/src/neoharness", LastUsed: now},
 	}
-	sessions := map[string][]model.SessionView{
+	sessions := map[string][]protocol.SessionView{
 		"neoharness": {
-			{Name: "main", State: model.StateIdle, UpdatedAt: now.Add(-2 * time.Hour)},
-			{Name: "todov2", State: model.StateRunning, UpdatedAt: now.Add(-20 * time.Second)},
-			{Name: "api", State: model.StateWaiting, Waiting: "which one?", UpdatedAt: now.Add(-5 * time.Minute)},
-			{Name: "old", State: model.StateResolved},
-			{Name: "older", State: model.StateResolved},
+			{Name: "main", State: protocol.StateIdle, UpdatedAt: now.Add(-2 * time.Hour)},
+			{Name: "todov2", State: protocol.StateRunning, UpdatedAt: now.Add(-20 * time.Second)},
+			{Name: "api", State: protocol.StateWaiting, Waiting: "which one?", UpdatedAt: now.Add(-5 * time.Minute)},
+			{Name: "old", State: protocol.StateResolved},
+			{Name: "older", State: protocol.StateResolved},
 		},
-		"ops": {{Name: "main", State: model.StateIdle, UpdatedAt: now.Add(-3 * 24 * time.Hour)}},
+		"ops": {{Name: "main", State: protocol.StateIdle, UpdatedAt: now.Add(-3 * 24 * time.Hour)}},
 	}
 	var b strings.Builder
 	listSessions(&b, ws, sessions, home, now)

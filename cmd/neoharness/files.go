@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/procgroup"
 )
 
@@ -41,7 +41,7 @@ const walk = `find . -maxdepth 6 -type f -not -path '*/.*' -not -path '*/node_mo
 
 // listFiles lists a location's files for `@`, or with a query only those
 // whose path holds it. many says the folder has too many to list: search it.
-func listFiles(ctx context.Context, l model.Location, query string) (paths []string, many bool, err error) {
+func listFiles(ctx context.Context, l protocol.Location, query string) (paths []string, many bool, err error) {
 	var out string
 	if query == "" {
 		out, err = runIn(ctx, l, listScript, strconv.Itoa(fileLimit))
@@ -64,14 +64,14 @@ func listFiles(ctx context.Context, l model.Location, query string) (paths []str
 
 // gitBranch reads the branch of a location, or the short commit when HEAD is
 // detached. Outside a repository it is empty.
-func gitBranch(ctx context.Context, l model.Location) (string, error) {
+func gitBranch(ctx context.Context, l protocol.Location) (string, error) {
 	out, err := runIn(ctx, l, `git branch --show-current 2>/dev/null | grep . || git rev-parse --short HEAD 2>/dev/null || true`)
 	return strings.TrimSpace(out), err
 }
 
 // runShell runs a `!` command in a location's folder, in the user's shell
 // there ($SHELL, so zsh globs and the like work).
-func runShell(ctx context.Context, l model.Location, command string) (string, int, error) {
+func runShell(ctx context.Context, l protocol.Location, command string) (string, int, error) {
 	args := []string{"sh", "-c", `exec "${SHELL:-sh}" -c "$0"`, command}
 	if sh := localShell(); sh != "" {
 		args[0] = sh
@@ -93,7 +93,7 @@ func runShell(ctx context.Context, l model.Location, command string) (string, in
 }
 
 // runIn runs a shell script in a location's folder. The script sees args as $1, $2 and on.
-func runIn(ctx context.Context, l model.Location, script string, args ...string) (string, error) {
+func runIn(ctx context.Context, l protocol.Location, script string, args ...string) (string, error) {
 	sh := localShell()
 	if sh == "" {
 		return "", errors.New("no sh found: install Git for Windows")

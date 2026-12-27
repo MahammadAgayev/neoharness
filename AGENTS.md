@@ -43,7 +43,7 @@ tcell simulation screen. A bug fix starts with a test that fails without it.
 - When a key, command, setting or prompt changes, update `:help`
   (`internal/tui/cmdline.go`) and the docs in the same commit. A `:` command
   is one entry in `internal/tui/excmds.go`, and a `:setlocal` option one in
-  `internal/model/options.go`; tests fail when `:help` misses either.
+  `internal/options/options.go`; tests fail when `:help` misses either.
 
 ## TUI design rules
 

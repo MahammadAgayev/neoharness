@@ -13,8 +13,10 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/signals"
 )
 
 // serverClient is the running server's client; these commands start no server.
@@ -41,10 +43,10 @@ func cmdDo(args []string) error {
 		return err
 	}
 	var types map[string]string
-	if i := slices.IndexFunc(acts, func(a model.Action) bool { return a.Name == args[0] }); i >= 0 {
+	if i := slices.IndexFunc(acts, func(a protocol.Action) bool { return a.Name == args[0] }); i >= 0 {
 		types = acts[i].Args
 	}
-	in, err := model.ParseArgs(args[1:], types)
+	in, err := actionargs.Parse(args[1:], types)
 	if err != nil {
 		return err
 	}
@@ -65,11 +67,11 @@ func cmdDo(args []string) error {
 
 // projectOf is the project pinned to dir, or "". The server pins the path
 // with its links followed, as /var is /private/var on macOS.
-func projectOf(ws []model.WorkspaceView, dir string) string {
+func projectOf(ws []protocol.WorkspaceView, dir string) string {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}
-	if i := slices.IndexFunc(ws, func(w model.WorkspaceView) bool { return w.Pin == dir }); i >= 0 {
+	if i := slices.IndexFunc(ws, func(w protocol.WorkspaceView) bool { return w.Pin == dir }); i >= 0 {
 		return ws[i].Name
 	}
 	return ""
@@ -89,7 +91,7 @@ func cmdActions() error {
 	return nil
 }
 
-func listActions(out io.Writer, acts []model.Action) {
+func listActions(out io.Writer, acts []protocol.Action) {
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "NAME\tWHERE\tARGS\tTITLE")
 	for _, a := range acts {
@@ -97,12 +99,7 @@ func listActions(out io.Writer, acts []model.Action) {
 		for _, k := range slices.Sorted(maps.Keys(a.Args)) {
 			args = append(args, k+":"+a.Args[k])
 		}
-		where := a.Where
-		// "hub" is the server's name on the wire, from before the rename.
-		if where == "hub" {
-			where = "server"
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", a.Name, where, strings.Join(args, " "), a.Title)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", a.Name, a.Where, strings.Join(args, " "), a.Title)
 	}
 	tw.Flush()
 }
@@ -119,7 +116,7 @@ func cmdEvents(asJSON bool) error {
 	if err != nil {
 		return err
 	}
-	var tr model.SignalTracker
+	var tr signals.Tracker
 	ws, err := c.Workspaces()
 	if err != nil {
 		return err
@@ -137,7 +134,7 @@ func cmdEvents(asJSON bool) error {
 	return nil
 }
 
-func printSignal(out io.Writer, s model.Signal, asJSON bool) {
+func printSignal(out io.Writer, s signals.Signal, asJSON bool) {
 	if asJSON {
 		b, _ := json.Marshal(s)
 		fmt.Fprintln(out, string(b))
@@ -148,7 +145,7 @@ func printSignal(out io.Writer, s model.Signal, asJSON bool) {
 		line += "/" + s.Session
 	}
 	switch {
-	case s.Name == model.SignalState:
+	case s.Name == signals.StateChanged:
 		old := string(s.Old)
 		if old == "" {
 			old = "new"

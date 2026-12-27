@@ -11,7 +11,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
@@ -26,7 +26,7 @@ func cmdLs() error {
 	if err != nil {
 		return err
 	}
-	sessions := map[string][]model.SessionView{}
+	sessions := map[string][]protocol.SessionView{}
 	for _, w := range ws {
 		if sessions[w.Name], err = c.Sessions(w.Name); err != nil {
 			return err
@@ -39,13 +39,13 @@ func cmdLs() error {
 
 // listSessions writes the projects, the last used first, each with its
 // sessions and their state. Resolved sessions are only counted.
-func listSessions(out io.Writer, ws []model.WorkspaceView, sessions map[string][]model.SessionView, home string, now time.Time) {
+func listSessions(out io.Writer, ws []protocol.WorkspaceView, sessions map[string][]protocol.SessionView, home string, now time.Time) {
 	if len(ws) == 0 {
 		fmt.Fprintln(out, "no projects yet")
 		return
 	}
 	ws = slices.Clone(ws)
-	slices.SortStableFunc(ws, func(a, b model.WorkspaceView) int { return b.LastUsed.Compare(a.LastUsed) })
+	slices.SortStableFunc(ws, func(a, b protocol.WorkspaceView) int { return b.LastUsed.Compare(a.LastUsed) })
 	for i, w := range ws {
 		if i > 0 {
 			fmt.Fprintln(out)
@@ -58,7 +58,7 @@ func listSessions(out io.Writer, ws []model.WorkspaceView, sessions map[string][
 		tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 		resolved := 0
 		for _, v := range sessions[w.Name] {
-			if v.State == model.StateResolved {
+			if v.State == protocol.StateResolved {
 				resolved++
 				continue
 			}
@@ -76,8 +76,8 @@ func listSessions(out io.Writer, ws []model.WorkspaceView, sessions map[string][
 }
 
 // waitingFor is what a waiting session waits for, in one short line.
-func waitingFor(v model.SessionView) string {
-	if v.State != model.StateWaiting {
+func waitingFor(v protocol.SessionView) string {
+	if v.State != protocol.StateWaiting {
 		return ""
 	}
 	why := v.Waiting

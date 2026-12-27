@@ -6,20 +6,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/signals"
 )
 
 func TestActionsAndSignalsPrintOneLineEach(t *testing.T) {
 	var b strings.Builder
-	listActions(&b, []model.Action{{Name: "review", Where: "hub", Title: "Review a PR", Args: map[string]string{"pr": "number", "note": "string?"}}})
+	listActions(&b, []protocol.Action{{Name: "review", Where: "server", Title: "Review a PR", Args: map[string]string{"pr": "number", "note": "string?"}}})
 	if got := b.String(); !strings.Contains(got, "review  server  note:string? pr:number  Review a PR") {
 		t.Fatalf("actions:\n%s", got)
 	}
 	b.Reset()
-	printSignal(&b, model.Signal{Name: model.SignalState, Project: "demo", Session: "api", Old: model.StateRunning, New: model.StateIdle}, false)
-	printSignal(&b, model.Signal{Name: model.SignalState, Project: "demo", Session: "new", New: model.StateIdle}, false)
-	printSignal(&b, model.Signal{Name: model.SignalWaiting, Project: "demo", Session: "api", Why: "a review"}, false)
-	printSignal(&b, model.Signal{Name: model.SignalTurnDone, Project: "demo", Session: "api", Why: "done"}, true)
+	printSignal(&b, signals.Signal{Name: signals.StateChanged, Project: "demo", Session: "api", Old: protocol.StateRunning, New: protocol.StateIdle}, false)
+	printSignal(&b, signals.Signal{Name: signals.StateChanged, Project: "demo", Session: "new", New: protocol.StateIdle}, false)
+	printSignal(&b, signals.Signal{Name: signals.Waiting, Project: "demo", Session: "api", Why: "a review"}, false)
+	printSignal(&b, signals.Signal{Name: signals.TurnDone, Project: "demo", Session: "api", Why: "done"}, true)
 	want := "session.state  demo/api  running → idle\nsession.state  demo/new  new → idle\nsession.waiting  demo/api  a review\n" +
 		`{"name":"turn.done","project":"demo","session":"api","why":"done"}` + "\n"
 	if b.String() != want {
@@ -34,7 +35,7 @@ func TestDoFindsTheProjectThroughASymlink(t *testing.T) {
 		t.Skip(err)
 	}
 	pin, _ := filepath.EvalSymlinks(real)
-	ws := []model.WorkspaceView{{Name: "other", Pin: "/elsewhere"}, {Name: "demo", Pin: pin}}
+	ws := []protocol.WorkspaceView{{Name: "other", Pin: "/elsewhere"}, {Name: "demo", Pin: pin}}
 	if got := projectOf(ws, link); got != "demo" {
 		t.Fatalf("projectOf(%s) = %q, want demo", link, got)
 	}
