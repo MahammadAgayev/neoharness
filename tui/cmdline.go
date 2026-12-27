@@ -507,6 +507,7 @@ func (a *App) helpBuf() *Buffer {
 		row(":wq  :q!", "save and close, drop the changes and close"),
 		row("<CR>", "in a list item, the next item (Insert)"),
 		row(":w!  :e!", "save over a newer version, take the newer version"),
+		row(":e <path>", "open a text file; :w creates it if missing; :w! saves over a disk change"),
 		row("]c [c  do dp", "after a :w that a newer version refused: next / previous change, take it"),
 		row(":diffoff  :q", "end the diff (:q in the newer version's window)"),
 		row("x s r J  dd cc D C", "change in Normal"),

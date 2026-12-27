@@ -27,6 +27,7 @@ const (
 	KindMessages
 	KindHelp
 	KindArtifact
+	KindFile
 	// KindDiff is the newer version of an artifact beside its source in
 	// diff mode.
 	KindDiff

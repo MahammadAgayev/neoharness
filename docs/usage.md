@@ -223,6 +223,13 @@ and system notification in **Settings → Notifications → Program Activity**.
 
 ## Artifacts
 
+Use `:e <path>` to open a local text file. Relative paths start in the project
+folder. Absolute paths and `~/` also work. Markdown files use the artifact
+editor's preview; other files show plain text. `:w` creates a missing file.
+If the disk changed, `:w` shows a side-by-side diff. Use `:w!` to overwrite
+the file or `:e!` to take the disk version. Files must be UTF-8 text and at
+most 1 MB.
+
 Artifacts are markdown documents that agents write for you: plans, designs,
 reports. They belong to the project, and every session can read them.
 

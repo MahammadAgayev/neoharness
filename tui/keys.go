@@ -299,7 +299,7 @@ func (a *App) macro(m string, r rune, n int) {
 
 // repeat is `.`: it types the last change in an artifact again.
 func (a *App) repeat() {
-	if a.cur.Buf.Kind != KindArtifact && !a.cur.inPrompt || len(a.lastChange) == 0 {
+	if a.cur.Buf.Edit == nil && !a.cur.inPrompt || len(a.lastChange) == 0 {
 		return
 	}
 	a.replaying = true
@@ -404,7 +404,7 @@ func (a *App) textWidth(w *Window) int {
 	tw := max(w.rect.W-1-railWidth(w), 8)
 	// textwidth counts the text, not the 2-column gutter of a chat or the
 	// margin of an artifact.
-	if k := w.Buf.Kind; k == KindChat || k == KindArtifact {
+	if w.Buf.Kind == KindChat || w.Buf.Edit != nil {
 		i := slices.IndexFunc(a.workspaces, func(p model.WorkspaceView) bool { return p.Name == a.workspace })
 		if i >= 0 && a.workspaces[i].TextWidth > 0 {
 			tw = min(tw, a.workspaces[i].TextWidth+2)

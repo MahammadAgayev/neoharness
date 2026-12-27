@@ -22,8 +22,10 @@ import (
 // The lines show rendered, and the cursor's line raw, as in Obsidian's live
 // preview; in Visual every selected line shows raw.
 type Editor struct {
-	Name string
-	Src  [][]rune
+	Name  string
+	Src   [][]rune
+	file  *fileSource
+	plain bool
 	// art is the newest version the server has; Base is the version the text
 	// is from, or the last one saved.
 	art       model.Artifact
@@ -486,7 +488,7 @@ func (e *Editor) render(w int, th *Theme) []Line {
 		e.cache, e.cacheW, e.cacheR, e.cacheShown = out, w, e.rev, [2]int{e.shown, e.shownTo}
 		return out
 	}
-	if e.decoW != w || e.decoR != e.rev {
+	if !e.plain && (e.decoW != w || e.decoR != e.rev) {
 		if e.decoW != w || e.memo == nil {
 			e.memo = map[string][]Line{}
 		}
@@ -501,12 +503,12 @@ func (e *Editor) render(w int, th *Theme) []Line {
 		switch isCode := code.Next(s); {
 		case isCode && wasCode != code.Open():
 			st = th.Fg3 // a fence line
-		case !isCode:
+		case !e.plain && !isCode:
 			if head, _ = md.Heading(s); head > 0 {
 				st = headingStyle(th, head)
 			}
 		}
-		if !e.isRaw(i) {
+		if !e.plain && !e.isRaw(i) {
 			for _, row := range e.deco[i] {
 				row.Src = i + 1
 				out = append(out, row)
@@ -535,6 +537,9 @@ func (e *Editor) render(w int, th *Theme) []Line {
 
 // meta is the line about the artifact above its text.
 func (e *Editor) meta() string {
+	if e.file != nil {
+		return e.file.path
+	}
 	m := fmt.Sprintf("◇ %s", e.Name)
 	if e.art.Session != "" {
 		m += " · by " + e.art.Session
@@ -700,6 +705,19 @@ func (a *App) settle(w *Window) {
 // dropEdit is :q! and :e!: the changes go, and the newest version shows.
 func (a *App) dropEdit() {
 	b := a.cur.Buf
+	if f := b.Edit.file; f != nil {
+		disk, err := readLocalFile(f.path)
+		if err != nil {
+			a.notify(err.Error(), a.th.Alert)
+			return
+		}
+		a.closeDiff(b.Edit)
+		e := newEditor(b.Edit.Name, disk.text(), 0)
+		f.base, e.file, e.plain = disk, f, b.Edit.plain
+		b.Edit = e
+		a.toWindow(a.cur)
+		return
+	}
 	b.Edit.Dirty = false
 	a.closeDiff(b.Edit)
 	if _, ok := a.loadArtifact(b); ok {
@@ -738,6 +756,13 @@ func (a *App) newPage(e *Editor, name string) {
 func (a *App) saveEdit(force bool) bool {
 	b := a.cur.Buf
 	e := b.Edit
+	if e.file != nil {
+		if err := a.saveFile(e, force); err != nil {
+			a.notify(err.Error(), a.th.Alert)
+			return false
+		}
+		return e.diff == nil
+	}
 	art, text, err := a.c.EditArtifact(b.Workspace, b.Artifact, e.Text(), e.saved, e.Base, force)
 	if err != nil && e.art.Version > e.Base && !force && e.diff == nil {
 		a.openDiff(a.cur, err)

@@ -43,7 +43,11 @@ func (e *Editor) renderDiff(avail int, th *Theme, margin []Span) []Line {
 	d.hunks, d.starts = nil, nil
 	fill := Span{strings.Repeat("╱", avail), th.Separator}
 	out := []Line{{}, {Prefix: margin, Spans: []Span{{e.meta(), th.Fg3}}}, {}}
-	theirs := []Line{{}, {Prefix: margin, Spans: []Span{{fmt.Sprintf("◇ v%d · by %s · read-only", d.version, d.session), th.Fg3}}}, {}}
+	label := "on disk · read-only"
+	if e.file == nil {
+		label = fmt.Sprintf("◇ v%d · by %s · read-only", d.version, d.session)
+	}
+	theirs := []Line{{}, {Prefix: margin, Spans: []Span{{label, th.Fg3}}}, {}}
 	rows := func(s string, src, at int, st Span) []Line {
 		var ls []Line
 		r := []rune(strings.ReplaceAll(s, "\t", " "))
@@ -128,18 +132,24 @@ func (a *App) openDiff(w *Window, refused error) {
 		a.notify(refused.Error(), a.th.Alert)
 		return
 	}
-	tb := newBuffer(fmt.Sprintf("neoharness://%s/%s@v%d", b.Workspace, b.Artifact, art.Version), KindDiff)
+	e.art, e.Base, e.saved = art, art.Version, text
+	a.showDiff(w, fmt.Sprintf("neoharness://%s/%s@v%d", b.Workspace, b.Artifact, art.Version), text, diffMode{version: art.Version, session: art.Session})
+	a.notify(fmt.Sprintf("v%d changed the lines you edited · do takes its change, ]c [c move, :w saves yours", art.Version), a.th.Wait)
+}
+
+func (a *App) showDiff(w *Window, title, text string, diff diffMode) {
+	e := w.Buf.Edit
+	tb := newBuffer(title, KindDiff)
 	tb.diffOf = e
 	tw := newWindow(tb)
 	tw.Follow = false
-	e.diff = &diffMode{theirs: strings.Split(text, "\n"), version: art.Version, session: art.Session, buf: tb, win: tw}
-	e.art, e.Base, e.saved = art, art.Version, text
+	diff.theirs, diff.buf, diff.win = strings.Split(text, "\n"), tb, tw
+	e.diff = &diff
 	e.cacheW = 0
 	a.root.splitWindow(w, tw, true)
 	a.equalAlways(true)
 	a.cur = w
 	a.toWindow(w)
-	a.notify(fmt.Sprintf("v%d changed the lines you edited · do takes its change, ]c [c move, :w saves yours", art.Version), a.th.Wait)
 }
 
 // closeDiff ends diff mode: the newer version's window closes.

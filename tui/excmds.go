@@ -66,6 +66,14 @@ func exCmds() []exCmd {
 		{Names: []string{"e", "edit"}, Bang: true, Run: func(a *App, c exCall) {
 			edit := a.cur.Buf.Edit
 			switch {
+			case len(c.Args) > 0:
+				a.openFile(strings.TrimSpace(c.Line[len(strings.Fields(c.Line)[0]):]), 0)
+			case edit != nil && edit.file != nil && !c.Bang:
+				if edit.Dirty {
+					a.notify("no write since the last change · :w saves, :e! drops it", a.th.Wait)
+				} else {
+					a.dropEdit()
+				}
 			case c.Bang:
 				if edit != nil {
 					a.dropEdit()

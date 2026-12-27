@@ -386,7 +386,7 @@ func (a *App) drawRow(c viewport, x, y int, spans []Span, p rowPaint) (int, bool
 // railWidth is the left gutter of an artifact window, where the outline rail
 // goes. Narrow windows keep their columns for the text.
 func railWidth(w *Window) int {
-	if w.Buf.Kind != KindArtifact || w.rect.W < 60 || w.Buf.Edit != nil && w.Buf.Edit.diff != nil {
+	if w.Buf.Edit == nil || w.Buf.Edit.plain || w.Buf.Edit.diff != nil || w.rect.W < 60 {
 		return 0
 	}
 	return 5
@@ -640,6 +640,8 @@ func bufTitle(b *Buffer) string {
 		return "cost"
 	case KindArtifact:
 		return b.Artifact
+	case KindFile:
+		return b.Edit.Name
 	case KindPlugin:
 		return b.Session + " " + b.pluginTitle
 	case KindTool:

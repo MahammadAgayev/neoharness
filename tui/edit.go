@@ -148,7 +148,7 @@ func (a *App) fitPrompt(w *Window) {
 // insert starts Insert, in an artifact or a prompt.
 func (a *App) insert(k rune) {
 	w := a.cur
-	if w.Buf.Kind != KindArtifact {
+	if w.Buf.Edit == nil {
 		if w.Buf.Prompt == nil {
 			a.notify("this buffer is read-only; i writes in a session", a.th.Fg3)
 			return

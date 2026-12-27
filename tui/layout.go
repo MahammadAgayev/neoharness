@@ -117,7 +117,7 @@ func (w *Window) swap(b *Buffer) {
 	}
 	w.Top, w.Cur, w.Col = 0, 0, 0
 	// A chat follows its end; help and artifacts read from the top.
-	w.Follow = b.Kind != KindHelp && b.Kind != KindArtifact
+	w.Follow = b.Kind != KindHelp && b.Kind != KindArtifact && b.Kind != KindFile
 }
 
 // forget drops a buffer that is gone from the window's history.
