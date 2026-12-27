@@ -24,7 +24,7 @@ func (h *Server) AskConversation(ctx context.Context, target model.PluginTarget,
 		h.mu.Unlock()
 		return nil, errors.New("unavailable")
 	}
-	if th.askCancel != nil || th.progress != nil {
+	if th.askCancel != nil {
 		h.mu.Unlock()
 		return nil, errors.New("busy")
 	}
@@ -89,10 +89,16 @@ func (h *Server) AskConversation(ctx context.Context, target model.PluginTarget,
 		return nil, errors.New("timeout")
 	case askCtx.Err() != nil || th.deleted || th.t.Resolved || target.Turn != "" && (th.run == nil || th.run.id != target.Turn):
 		return nil, errors.New("ended")
-	case errors.Is(err, agent.ErrProgressUnavailable):
+	case errors.Is(err, agent.ErrAskUnavailable):
 		return nil, errors.New("unavailable")
 	case err != nil:
 		return nil, err
 	}
 	return result.JSON, nil
+}
+
+func (th *session) cancelAsk() {
+	if th.askCancel != nil {
+		th.askCancel()
+	}
 }

@@ -122,6 +122,7 @@ func (h *Server) clear(ws *space, th *session) error {
 	}
 	t := th.t
 	th.resetConversation()
+	h.pluginEvent(ws, th, "session.cleared", map[string]any{"why": "clear"})
 	t.Context, t.Summary = 0, ""
 	t.Queue = []workspace.Message{}
 	t.AgentTurns = 0

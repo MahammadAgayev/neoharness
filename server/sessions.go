@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
-	"github.com/MahammadAgayev/neoharness/api/oneline"
 	"github.com/MahammadAgayev/neoharness/server/agent"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
@@ -228,6 +227,7 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 	}
 	h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Opened by " + by + " in " + l.String()})
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalOpened, Text: by})
+	h.pluginEvent(ws, th, "session.opened", map[string]any{"by": by})
 	if strings.TrimSpace(brief) != "" {
 		h.enqueue(ws, th, by, brief)
 	}
@@ -274,7 +274,7 @@ func (h *Server) Resolve(workspaceName, by, name string) error {
 	}
 	t := th.t
 	t.Resolved = true
-	th.cancelProgress()
+	th.cancelAsk()
 	t.Queue = []workspace.Message{}
 	t.WakeAt, t.WakeNote = time.Time{}, ""
 	h.armWake(ws, th)
@@ -282,6 +282,7 @@ func (h *Server) Resolve(workspaceName, by, name string) error {
 	h.denyAll(ws, th, "the session was resolved")
 	h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Resolved by " + by})
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalResolved, Text: by})
+	h.pluginEvent(ws, th, "session.resolved", map[string]any{"by": by})
 	h.changed(ws, th)
 	return nil
 }
@@ -296,7 +297,7 @@ func (h *Server) Delete(workspaceName, name string) error {
 		return err
 	}
 	th.deleted = true
-	th.cancelProgress()
+	th.cancelAsk()
 	th.t.Queue = nil
 	if th.wake != nil {
 		th.wake.Stop()
@@ -410,20 +411,4 @@ func (h *Server) compactReopened(ws *space, th *session) {
 		h.note(ws, th, model.JournalEntry{Kind: model.JournalPaused, Text: q})
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Paused: " + q + "."})
 	}
-}
-
-// Recap keeps where a session's work stands, for the person to read when
-// they come back, and for the coordinator's board.
-func (h *Server) Recap(workspaceName, name, text string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ws, th, err := h.lookup(workspaceName, name)
-	if err != nil {
-		return err
-	}
-	th.t.Recap, th.t.RecapAt = oneline.Cut(text, replyLimit), time.Now().UTC()
-	th.recapped = true
-	h.note(ws, th, model.JournalEntry{Kind: model.JournalRecap, Text: th.t.Recap})
-	h.changed(ws, th)
-	return nil
 }

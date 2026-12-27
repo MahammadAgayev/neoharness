@@ -147,6 +147,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 	case res.Lost:
 		// The agent never saw these messages.
 		th.resetConversation()
+		h.pluginEvent(ws, th, "session.cleared", map[string]any{"why": "lost"})
 		t.Queue = append(batch, t.Queue...)
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: "The agent has no record of this conversation, so a new one starts."})
 	case res.ExitCode != 0:
@@ -162,6 +163,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 		case compact:
 			t.Summary = strings.TrimSpace(res.Text)
 			th.resetConversation()
+			h.pluginEvent(ws, th, "session.cleared", map[string]any{"why": "compact"})
 			t.Context = 0
 			th.autoTried = false
 			h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Compacted. The next message starts a new conversation from the summary above."})
@@ -196,6 +198,11 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 }
 
 func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
+	if !th.started {
+		for _, msg := range th.t.InFlight {
+			h.pluginEvent(ws, th, "message.sent", map[string]any{"from": msg.From, "text": msg.Text})
+		}
+	}
 	th.started = true
 	// The context grows during a turn; the status line follows it in steps of
 	// 1% of the window, and the turn's end sets the exact number. The window
@@ -206,6 +213,7 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 	}
 	switch e.Kind {
 	case agent.KindToolStart:
+		h.pluginEvent(ws, th, "tool.start", map[string]any{"id": e.ID, "tool": e.Tool, "detail": e.Detail})
 		if e.Parent != "" && e.ID != "" {
 			if th.subCalls == nil {
 				th.subCalls = map[string]string{}
@@ -214,8 +222,10 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 		}
 		h.event(ws, th, model.Event{Kind: model.EventTool, Tool: e.Tool, Detail: e.Detail, ID: e.ID, Parent: e.Parent})
 	case agent.KindToolFailed:
+		h.pluginEvent(ws, th, "tool.done", map[string]any{"id": e.ID, "tool": e.Tool, "ok": false})
 		h.event(ws, th, model.Event{Kind: model.EventTool, ID: e.ID, Parent: e.Parent, Exit: 1, Text: e.Text})
 	case agent.KindToolDone:
+		h.pluginEvent(ws, th, "tool.done", map[string]any{"id": e.ID, "tool": e.Tool, "ok": true})
 		if th.deleted || e.ID == "" {
 			break
 		}
@@ -241,16 +251,6 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 		h.event(ws, th, done)
 	case agent.KindTodo:
 		h.pluginEvent(ws, th, "todo.changed", map[string]any{"id": e.ID, "text": e.Text, "state": e.State})
-		if h.cfg.NoTodos {
-			break
-		}
-		was := slices.IndexFunc(th.t.Todos, func(t model.Todo) bool { return t.ID == e.ID && t.State == model.TodoDone })
-		th.t.Todos = changeTodo(th.t.Todos, e, !th.todoTurn)
-		th.todoTurn = true
-		if i := slices.IndexFunc(th.t.Todos, func(t model.Todo) bool { return t.ID == e.ID }); i >= 0 && was < 0 && th.t.Todos[i].State == model.TodoDone {
-			h.note(ws, th, model.JournalEntry{Kind: model.JournalDone, Text: th.t.Todos[i].Text})
-		}
-		h.changed(ws, th)
 	case agent.KindBackground:
 		th.background = e.Background
 		h.changed(ws, th)
@@ -287,36 +287,4 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 	case agent.KindError:
 		h.event(ws, th, model.Event{Kind: model.EventError, Text: e.Text})
 	}
-}
-
-// changeTodo applies one change to a todo list. A change to an item the list
-// never had is dropped: it has no text to show.
-func changeTodo(todos []model.Todo, e agent.Event, newTurn bool) []model.Todo {
-	// Views already sent out share the old slice.
-	todos = slices.Clone(todos)
-	i := slices.IndexFunc(todos, func(t model.Todo) bool { return t.ID == e.ID })
-	// A done list stays on show until a later turn starts the next one.
-	if newTurn && i < 0 && e.Text != "" && !slices.ContainsFunc(todos, func(t model.Todo) bool { return t.State != model.TodoDone }) {
-		todos = nil
-	}
-	switch {
-	case e.State == agent.TodoRemoved:
-		if i >= 0 {
-			todos = slices.Delete(todos, i, i+1)
-		}
-	case i >= 0:
-		if e.Text != "" {
-			todos[i].Text = e.Text
-		}
-		if e.State != "" {
-			todos[i].State = model.TodoState(e.State)
-		}
-	case e.Text != "":
-		state := model.TodoState(e.State)
-		if state == "" {
-			state = model.TodoPending
-		}
-		todos = append(todos, model.Todo{ID: e.ID, Text: e.Text, State: state})
-	}
-	return todos
 }

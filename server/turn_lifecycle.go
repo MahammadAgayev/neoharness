@@ -13,22 +13,18 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
-// Prompt listeners use immutable turn inputs. They must not block the adapter.
-type promptListener func(*space, *session, *turnRun, agent.Agent, string, agent.Request, *agent.Prompt)
-
 // A run can wait on background work before it owns an active turn. Its
 // identity keeps output from an earlier run out of a newer one.
 type turnRun struct {
-	id       string
-	plugins  model.PluginState
-	prompt   atomic.Pointer[agent.Prompt]
-	ask      agent.AskRequest
-	agent    agent.Agent
-	ctx      context.Context
-	cancel   context.CancelCauseFunc
-	clock    *turnClock
-	compact  bool
-	progress *model.Progress
+	id      string
+	plugins model.PluginState
+	prompt  atomic.Pointer[agent.Prompt]
+	ask     agent.AskRequest
+	agent   agent.Agent
+	ctx     context.Context
+	cancel  context.CancelCauseFunc
+	clock   *turnClock
+	compact bool
 }
 
 func (h *Server) newTurnRun(th *session) *turnRun {
@@ -40,15 +36,15 @@ func (h *Server) newTurnRun(th *session) *turnRun {
 
 func (h *Server) beginTurn(ws *space, th *session, run *turnRun) {
 	th.started, th.interrupted, th.dropped = false, false, false
-	th.recapped, th.todoTurn = false, false
-	th.cancelProgress()
+	th.cancelAsk()
 	now := time.Now().UTC()
 	th.t.Turns = append(slices.DeleteFunc(th.t.Turns, func(at time.Time) bool { return now.Sub(at) > 24*time.Hour }), now)
 	run.clock = newTurnClock(h.cfg.TurnTimeout, func() { run.cancel(errTurnTimeout) })
 	th.holdTurnClock()
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalStarted})
 	h.changed(ws, th)
-	h.pluginEvent(ws, th, "turn.start", nil)
+	h.pluginEvent(ws, th, "turn.start", map[string]any{"turn": run.id,
+		"model": cmp.Or(th.t.ModelChoice, h.defaults(ws, th.t).Model), "agent": h.agentOf(ws, th.t)})
 }
 
 func (th *session) holdTurnClock() {
@@ -64,10 +60,11 @@ func (run *turnRun) interrupt() {
 }
 
 func (th *session) resetConversation() {
-	th.t.Conversation, th.t.Started, th.t.Todos = workspace.NewID(), false, nil
+	th.t.Conversation, th.t.Started = workspace.NewID(), false
 	th.t.ConversationPlugins = nil
+	th.pluginBoard = nil
 	th.pluginConversation = ""
-	th.cancelProgress()
+	th.cancelAsk()
 }
 
 func (h *Server) runAgent(ws *space, th *session, run *turnRun, req agent.Request) {
@@ -108,9 +105,6 @@ func (h *Server) runAgent(ws *space, th *session, run *turnRun, req agent.Reques
 				return
 			}
 		}
-		for _, listen := range h.promptListeners {
-			listen(ws, th, run, ag, agentName, req, e.Prompt)
-		}
 	}
 	h.wg.Add(1)
 	go func() {
@@ -123,7 +117,15 @@ func (h *Server) runAgent(ws *space, th *session, run *turnRun, req agent.Reques
 			return
 		}
 		if run.clock != nil {
-			h.pluginEvent(ws, th, "turn.end", nil)
+			why := "done"
+			switch {
+			case th.interrupted || th.t.Resolved || run.ctx.Err() == context.Canceled:
+				why = "stopped"
+			case err != nil || res.ExitCode != 0 || res.Lost || run.ctx.Err() != nil:
+				why = "failed"
+			}
+			h.pluginEvent(ws, th, "turn.done", map[string]any{"turn": run.id, "why": why,
+				"seconds": time.Since(th.t.Since).Seconds(), "cost": res.Cost, "reply": res.Text})
 		}
 		th.run = nil
 		run.clock.stop()

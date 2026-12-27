@@ -126,10 +126,6 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 		Subagents:     slices.Sorted(maps.Keys(th.subagents)),
 		Pending:       unshown(t.Queue),
 		Reply:         t.Reply,
-		Recap:         t.Recap,
-		RecapAt:       t.RecapAt,
-		Todos:         t.Todos,
-		Progress:      th.liveProgress(),
 		WakeAt:        t.WakeAt,
 		Model:         t.Model,
 		Context:       t.Context,
@@ -139,6 +135,10 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 		UpdatedAt:     t.UpdatedAt,
 		CreatedAt:     t.CreatedAt,
 	}
+	if th.run != nil && th.run.clock != nil {
+		v.Turn = th.run.id
+	}
+	v.Agent = h.agentOf(ws, t)
 	switch {
 	case len(th.perms) > 0:
 		p := th.perms[0].Permission
