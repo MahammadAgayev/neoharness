@@ -1364,10 +1364,6 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	if h.a.mode != modeNormal || mainWin.Buf.Session != "main" {
 		t.Fatalf("<Esc><C-o> should leave Visual and go back: mode %v, %q", h.a.mode, mainWin.Buf.Name)
 	}
-	h.press("<Space>", "p", "a", "<CR>")
-	if h.a.cur.Buf.Artifact != "design" || h.a.root != layout {
-		t.Fatal("<leader>pa should open the artifact in the window too")
-	}
 }
 
 // docRows renders an artifact as its window shows it in Normal mode, with
@@ -1542,10 +1538,6 @@ func TestArtifactNamesInAChatAreLinks(t *testing.T) {
 	h.press("<CR>")
 	if h.a.cur.Buf.Kind != KindArtifact || h.a.cur.Buf.Artifact != "cache-design" {
 		t.Fatalf("<CR> on the line should open the artifact; cur %q", h.a.cur.Buf.Name)
-	}
-	h.press("<C-w>", "h", "<Space>", "p", "a")
-	if h.a.picker == nil || h.a.picker.title != "artifacts" {
-		t.Fatal("<leader>pa should open the artifacts picker")
 	}
 }
 

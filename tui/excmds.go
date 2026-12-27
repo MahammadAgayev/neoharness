@@ -191,7 +191,6 @@ func exCmds() []exCmd {
 		{Names: []string{"allow"}, Run: func(a *App, c exCall) { a.answer(model.Allow, "") }},
 		{Names: []string{"always"}, Run: func(a *App, c exCall) { a.answer(model.Always, "") }},
 		{Names: []string{"deny"}, Run: func(a *App, c exCall) { a.answer(model.Deny, strings.Join(c.Args, " ")) }},
-		{Names: []string{"artifacts"}, Run: func(a *App, c exCall) { a.pickArtifacts() }},
 		{Names: []string{"help"}, Abbrev: []string{"h"}, Run: func(a *App, c exCall) { a.showHelp() }},
 	}
 }

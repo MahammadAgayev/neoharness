@@ -123,7 +123,7 @@ func newServer(h *server.Server, id server.Identity, prompt agent.PermissionProm
 			return text(Status(vs, me, time.Now()) + Artifacts(as)), nil, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "write_artifact", Description: "Write a markdown document for the person to read beside your chat. Only when the person asks for a document, or your task is to make one (a plan, design, or report); otherwise answer in the chat, even at length. Writing the same name again replaces it with a new version; send the whole document each time."},
+	mcp.AddTool(s, &mcp.Tool{Name: "write_artifact", Description: "The older way to write a document for the person: it replaces the whole document. Edit its file in the artifacts folder instead."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in artifactIn) (*mcp.CallToolResult, any, error) {
 			a, err := h.WriteArtifact(p, me, in.Name, in.Content)
 			if err != nil {

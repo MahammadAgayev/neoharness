@@ -3,12 +3,17 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/server/agent"
 	"github.com/MahammadAgayev/neoharness/server/script"
+	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
 func widgetText(v model.SessionView, place string) string {
@@ -138,6 +143,104 @@ func TestReloadedPluginsTakeTheirWidgetsWithThem(t *testing.T) {
 	e.Close()
 	testPlugins(t, h, ``)
 	widgetsHide(t, h, "statusline", firstSession)
+}
+
+func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
+	var dir string
+	prompts := make(chan string, 1)
+	f := &fake{}
+	f.script = func(_ context.Context, req agent.Request) agent.Result {
+		prompts <- req.Prompt
+		if req.Prompt == "write it" {
+			path := filepath.Join(dir, "plan.md")
+			req.OnEvent(agent.Event{Kind: agent.KindToolStart, Tool: "Write", ID: "1", Detail: path})
+			if err := os.WriteFile(path, []byte("# Plan\n\nfirst\n"), 0o644); err != nil {
+				t.Error(err)
+			}
+			req.OnEvent(agent.Event{Kind: agent.KindToolDone, Tool: "Write", ID: "1"})
+		}
+		return agent.Result{Text: "ok"}
+	}
+	h := newHub(t, f)
+	pinned(t, h, "demo")
+	dir = filepath.Join(workspace.Dir("demo"), "artifacts")
+	h.SetTurnContext(testPlugins(t, h, `neoharness.use("artifact")`).TurnContext)
+	say := func(session, text string) string {
+		t.Helper()
+		if err := h.Send("demo", model.User, session, text); err != nil {
+			t.Fatal(err)
+		}
+		got := <-prompts
+		stateIs(t, h, "demo", session, model.StateIdle)
+		return got
+	}
+	log := func(want string) {
+		t.Helper()
+		eventually(t, "git log is "+want, func() bool {
+			out, _ := exec.Command("git", "-C", dir, "log", "--format=%s").Output()
+			return strings.Join(strings.Fields(string(out)), " ") == want
+		})
+	}
+	if got := say(firstSession, "write it"); got != "write it" {
+		t.Fatalf("a session with no documents got %q", got)
+	}
+	log(firstSession)
+	if got := say(firstSession, "same"); got != "same" {
+		t.Fatalf("its own text came back as a change: %q", got)
+	}
+	path := filepath.Join(dir, "plan.md")
+	if err := os.WriteFile(path, []byte("# Plan\n\nsecond\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := say(firstSession, "go on")
+	for _, want := range []string{"plan.md changed since you last saw it", "-first\n+second", "go on"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("the prompt after an edit has no %q:\n%s", want, got)
+		}
+	}
+	log(firstSession + " " + firstSession)
+	if got := say(firstSession, "again"); got != "again" {
+		t.Fatalf("a change came twice: %q", got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := say(firstSession, "and now"); !strings.Contains(got, "plan.md is gone") {
+		t.Fatalf("the prompt after a delete = %q", got)
+	}
+}
+
+func TestArtifactsListsTheNewestDocumentFirst(t *testing.T) {
+	h := newHub(t, &fake{})
+	pinned(t, h, "demo")
+	e := testPlugins(t, h, `neoharness.use("artifact")`)
+	pick := func() model.UIReply {
+		t.Helper()
+		out, err := e.Call(script.Ctx{Project: "demo", Session: firstSession, UI: true}, "artifacts", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.(model.UIReply)
+	}
+	if r := pick(); r.Prompt != nil || len(r.Effects) != 1 || r.Effects[0].Notice != "no documents yet" {
+		t.Fatalf(":artifacts with none gave %+v", r)
+	}
+	dir := filepath.Join(workspace.Dir("demo"), "artifacts")
+	for i, text := range []string{"# The plan\n# Two\n", "no title\n"} {
+		path := filepath.Join(dir, []string{"plan.md", "notes.md"}[i])
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(time.Duration(i-5) * time.Hour)
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := pick()
+	if r.Prompt == nil || len(r.Prompt.Items) != 2 || r.Prompt.Items[0].ID != "notes.md" ||
+		r.Prompt.Items[1].ID != "plan.md" || r.Prompt.Items[1].Detail != "The plan" {
+		t.Fatalf(":artifacts gave %+v", r.Prompt)
+	}
 }
 
 func TestAPluginThatReturnsARendererGoesToTheTUI(t *testing.T) {

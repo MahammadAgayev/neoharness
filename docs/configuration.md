@@ -12,8 +12,8 @@ table.
 ### Plugins
 
 The built-in plugins are in [`plugins/`](../plugins): `statusline`,
-`markdown`, `progress`, `todo`, `recap` and `blocked`. Your own go
-in `~/.neoharness/plugins`. `defaults.lua` turns on the first two; `init.lua`
+`artifact`, `markdown`, `progress`, `todo`, `recap` and `blocked`. Your own go
+in `~/.neoharness/plugins`. `defaults.lua` turns on the first three; `init.lua`
 can clear the list and pick plugins:
 
 ```lua
@@ -32,7 +32,8 @@ turn gets a `turn.start` event with `ev.reattached = true` in the new
 runtime, so plugins can start their timers again. Agent and server settings
 read at startup still need `neoharness server restart`.
 
-`markdown` draws documents; without it they show their source.
+`artifact` tells agents where documents go, sends them later changes and adds
+`:artifacts`. `markdown` draws documents; without it they show their source.
 
 For manual estimates only, use
 `neoharness.use("progress", { every = false })`. `:progress` asks once.

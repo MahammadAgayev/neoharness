@@ -236,11 +236,21 @@ files or `ft = "markdown"` for Markdown files. Existing `ft = "artifact"`
 maps also work in Markdown files.
 
 Artifacts are markdown documents that agents write for you: plans, designs,
-reports. They belong to the project, and every session can read them.
+reports. They are plain files in the project's `artifacts` folder
+(`~/.neoharness/workspaces/<project>/artifacts`), so every session and every
+editor can change them.
 
-- `<leader>pa` picks one. `<CR>` on a `◇` line or on an artifact name in a
-  chat opens it too. It opens in the current window, and `<C-o>` goes back.
-- The open document reloads when an agent writes a new version.
+- `<leader>pa` or `:artifacts` picks one, the newest first. It opens in the
+  current window, and `<C-o>` goes back.
+- An agent changes only the lines it needs to, with its own edit tool.
+- An agent that read or wrote a document gets later changes to it, yours or
+  another session's, as a diff before its next message.
+- The folder is a git repository with a commit after each turn that changed a
+  document: `git log -p` there shows the history.
+
+Documents that agents wrote with the older `write_artifact` tool open from
+a `◇` line or their name in a chat, and keep their versions:
+
 - `:e`, or `i a I A o O`, shows the markdown source for editing. `:w` saves.
   If the agent wrote since, the server merges by blocks: changes to different
   paragraphs, lists, tables or code blocks both stay, and so do changes to

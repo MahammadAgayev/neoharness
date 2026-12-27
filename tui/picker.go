@@ -250,19 +250,6 @@ func (a *App) artifactItems() []pickItem {
 	return items
 }
 
-func (a *App) pickArtifacts() {
-	if a.workspace == "" {
-		a.notify(noProject, a.th.Fg3)
-		return
-	}
-	if len(a.artifacts) == 0 {
-		a.notify("no artifacts yet", a.th.Fg3)
-		return
-	}
-	items := a.artifactItems()
-	a.openPicker("artifacts", func(q string) []pickItem { return fuzzy(items, q) })
-}
-
 // pickSessions picks an open session of the project.
 func (a *App) pickSessions() {
 	if a.workspace == "" {

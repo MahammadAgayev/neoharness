@@ -22,17 +22,6 @@ You have these tools through the `neoharness` MCP server:
   message does. When you start work that outlives your turn, such as a long
   benchmark, call it and then end your turn. Do not say you will check later
   without it. A new call replaces the old wake-up; 0 cancels it.
-- `write_artifact(name, content)` writes a markdown document for the person
-  to read, beside your chat. Write one only when the person asks for a
-  document, or when your task is to make one (a plan, a design, a report).
-  Otherwise answer in the chat, even when the answer is long. Artifacts
-  belong to the workspace, so every session can read and update them. Start
-  the document with a `# title`. Writing the same name again replaces it
-  with a new version; send the whole document each time. Then reply in one
-  line about it; do not repeat it in the chat.
-  The person can edit your artifacts too. Their change comes as a diff in
-  front of your next message; keep it when you write the artifact again.
-- `read_artifact(name)` reads an artifact. `workspace_status()` lists them.
 - `read_session(name, tail)` reads another session's transcript, oldest
   first. Ask for only as much as you need.
 - `read_journal()` shows recent workspace activity.

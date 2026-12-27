@@ -367,12 +367,12 @@ func TestArtifactListShowsThePersonsEdit(t *testing.T) {
 }
 
 // TestThePromptNamesTheTools: the prompt names exactly the tools a session
-// gets.
+// gets, but for the older ones for artifacts.
 func TestThePromptNamesTheTools(t *testing.T) {
 	_, srv := setup(t)
 	var want []string
 	for _, n := range toolNames(t, connect(t, srv, token(t, "main"))) {
-		if n != "permission_prompt" {
+		if n != "permission_prompt" && !strings.HasSuffix(n, "_artifact") {
 			want = append(want, n)
 		}
 	}

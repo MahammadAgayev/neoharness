@@ -289,6 +289,12 @@ every workspace. The totals per session count every turn. The days, the
 models and the turns that cost the most come from the cost log, which
 began later, so they start at its first line (`since`).
 
+`plugins/artifact.lua` makes the artifacts folder a git repository. It stores
+each document in it as a session's tool call leaves it, and keeps the blob ids
+as that session's state. Before a turn it compares them with the files and
+puts the diffs before the message. The rest of this section is about the
+older `write_artifact` tool, which stays for one release.
+
 An artifact belongs to the session that wrote it last. The person's edit
 reaches that session as a diff before its next message. A save from version
 0 to a new name starts a document the person writes: the open session that
