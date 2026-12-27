@@ -33,6 +33,9 @@ func (w *waitingCall) start() {
 	w.thread.SetContext(ctx)
 	w.thread.G.CurrentThread = w.thread
 	e.waiting, e.active = w, w.call
+	if w.call.ui != nil {
+		w.call.ui.loadOptions(w.thread)
+	}
 }
 
 func (w *waitingCall) parent() context.Context {
@@ -45,6 +48,9 @@ func (w *waitingCall) parent() context.Context {
 func (w *waitingCall) release() {
 	e := w.engine
 	w.call = e.active
+	if w.call.ui != nil {
+		w.call.ui.unloadOptions()
+	}
 	w.cancel()
 	w.thread.G.CurrentThread = e.L
 	e.waiting, e.active = nil, pluginCall{}
@@ -67,6 +73,9 @@ func (e *Engine) runPlugin(call pluginCall, fn *lua.LFunction, args []lua.LValue
 		}
 		defer func() { e.inFlight-- }()
 		err := thread.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, args...)
+		if call.ui != nil {
+			call.ui.captureOptions()
+		}
 		if err != nil {
 			message, _, _ := strings.Cut(err.Error(), "\n")
 			if thread.Context().Err() == context.DeadlineExceeded {

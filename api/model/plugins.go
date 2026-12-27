@@ -123,6 +123,9 @@ type UIEffect struct {
 	Args   map[string]any `json:"args,omitempty"`
 }
 
+// UIOptionNames are the Lua options a running TUI can change.
+var UIOptionNames = []string{"leader", "equalalways", "compactwarn", "chat_layout", "prompt_marker"}
+
 // UIPrompt is ui.pick, or ui.input when Input is set. Token names it in the
 // answer.
 type UIPrompt struct {

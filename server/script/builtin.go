@@ -40,8 +40,9 @@ type Ctx struct {
 	Session string `json:"session,omitempty"`
 	Kind    string `json:"-"`
 	// UI says a TUI calls.
-	UI      bool            `json:"-"`
-	Request context.Context `json:"-"`
+	UI        bool            `json:"-"`
+	Request   context.Context `json:"-"`
+	UIOptions map[string]any  `json:"-"`
 }
 
 func (c Ctx) request() context.Context {

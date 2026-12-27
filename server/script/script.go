@@ -293,7 +293,7 @@ func (e *Engine) call(c Ctx, name string, args map[string]any) (any, error) {
 	}
 	var ui *uiCall
 	if c.UI {
-		ui = &uiCall{prompts: make(chan model.UIPrompt), done: make(chan outcome, 1)}
+		ui = &uiCall{prompts: make(chan model.UIPrompt), done: make(chan outcome, 1), uiConfig: uiConfig{startOptions: c.UIOptions}}
 	}
 	return e.runAndWait(c.request(), a.plugin, "command", model.PluginTarget{Project: c.Project, Session: c.Session}, a.fn, args, ui)
 }

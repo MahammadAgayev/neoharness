@@ -58,7 +58,12 @@ func bufFT(b *Buffer) string {
 }
 
 // opt is a neoharness.o option, nil when it is not set.
-func (a *App) opt(name string) any { return a.plugins.Options[name] }
+func (a *App) opt(name string) any {
+	if value, ok := a.plugins.liveOptions[name]; ok {
+		return value
+	}
+	return a.plugins.Options[name]
+}
 
 // option is a neoharness.o option that is on or off.
 func (a *App) option(name string) bool { return truthy(a.opt(name)) }

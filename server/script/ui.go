@@ -28,6 +28,7 @@ type outcome struct {
 // while the callback waits; the answer is a new request, which waits for
 // what the callback does next.
 type uiCall struct {
+	uiConfig
 	prompts chan model.UIPrompt
 	done    chan outcome
 	cancel  context.CancelFunc
@@ -190,6 +191,7 @@ func (e *Engine) effect(l *lua.LState, name string, effect model.UIEffect) int {
 	if e.active.ui == nil || e.reading {
 		return luaFailure(l, fmt.Errorf("%s needs a key or a command in a TUI", name))
 	}
+	e.active.ui.captureOptions()
 	e.active.ui.do(effect)
 	l.Push(lua.LTrue)
 	return 1

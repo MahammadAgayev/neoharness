@@ -152,8 +152,9 @@ neoharness.cmd("sessions")                                 -- runs after start
 
 `init.lua` runs in the server, and so does a function that a bind runs: a key
 that calls one waits up to 200 ms for it, so the next key sees what it did,
-and goes on when it is slower. `neoharness.cmd`, `notify` and `ui.select` in
-such a function act in the TUI that pressed the key. At load, `cmd` runs when
+and goes on when it is slower. `neoharness.cmd`, `notify`, `ui.select`, `hl`
+and changes to `neoharness.o` in such a function apply to the TUI that
+pressed the key. At load, `cmd` runs when
 the TUI starts and `notify` shows then.
 
 `neoharness.keymap.set(mode, lhs, rhs, opts)` and `keymap.del` are the old

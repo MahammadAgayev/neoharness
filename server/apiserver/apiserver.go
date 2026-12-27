@@ -51,7 +51,7 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 		if !decode(w, r, &in) {
 			return
 		}
-		out, err := acts.Call(script.Ctx{Project: in.Project, Session: in.Session, Kind: in.Kind, UI: in.UI, Request: r.Context()}, in.Name, in.Args)
+		out, err := acts.Call(script.Ctx{Project: in.Project, Session: in.Session, Kind: in.Kind, UI: in.UI, UIOptions: in.UIOptions, Request: r.Context()}, in.Name, in.Args)
 		if out == nil && in.Kind != "" {
 			out = json.RawMessage("null")
 		}

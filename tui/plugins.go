@@ -28,6 +28,7 @@ type pluginSet struct {
 	// and then init.lua, over them.
 	defaults, maps []mapOp
 	highlights     map[string]tcell.Style
+	liveOptions    map[string]any
 	oldServer      bool
 }
 
@@ -80,7 +81,7 @@ func (a *App) setPlugins(ui model.PluginUI) {
 		a.notify(ui.Error, a.th.Alert)
 	}
 	a.pluginsLoaded = true
-	a.plugins = pluginSet{PluginUI: ui, highlights: map[string]tcell.Style{}}
+	a.plugins = pluginSet{PluginUI: ui, highlights: map[string]tcell.Style{}, liveOptions: map[string]any{}}
 	a.th = newTheme(a.s.Colors())
 	a.highlights = nil
 	for name, group := range ui.Highlights {
@@ -126,6 +127,10 @@ func (a *App) setPlugins(ui model.PluginUI) {
 	}
 	// A plugin's binds go under init.lua's.
 	a.plugins.maps = append(a.plugins.maps, fromInit...)
+	a.refreshConfig()
+}
+
+func (a *App) refreshConfig() {
 	mark, _ := a.opt("prompt_marker").(string)
 	if strings.ContainsFunc(mark, unicode.IsControl) || width(mark) > 12 {
 		a.notify("prompt.marker needs printable text at most 12 cells wide", a.th.Alert)
@@ -135,6 +140,9 @@ func (a *App) setPlugins(ui model.PluginUI) {
 	a.buildMaps()
 	turns := a.useTurnLayout()
 	for _, b := range a.bufs {
+		if e := b.Edit; e != nil {
+			e.cacheW, e.decoW = 0, 0
+		}
 		for _, block := range b.blocks {
 			block.cache = nil
 		}
@@ -143,8 +151,6 @@ func (a *App) setPlugins(ui model.PluginUI) {
 		}
 		b.changedBlock(0)
 	}
-	// The commands run once the maps are in place, as Neovim runs init.lua
-	// before the first screen.
 	a.dirty = true
 }
 
@@ -195,6 +201,10 @@ func (a *App) callPlugin(call serverapi.Call, wait time.Duration) {
 		return
 	}
 	call.UI = true
+	call.UIOptions = make(map[string]any, len(model.UIOptionNames))
+	for _, name := range model.UIOptionNames {
+		call.UIOptions[name] = a.opt(name)
+	}
 	// 0: the key waits, 1: the reply came in time, 2: the key went on.
 	var state atomic.Int32
 	replied := make(chan evPluginReply, 1)
@@ -251,6 +261,21 @@ func (a *App) receivePluginReply(ev evPluginReply) {
 			path, _ := e.Args["path"].(string)
 			line, _ := e.Args["line"].(float64)
 			a.openFile(path, int(line))
+		case e.Action == "config.highlight":
+			group, _ := e.Args["group"].(string)
+			style, _ := e.Args["style"].(map[string]any)
+			if err := a.setHighlight(group, style); err != nil {
+				a.notify(err.Error(), a.th.Wait)
+			} else {
+				a.refreshConfig()
+			}
+		case e.Action == "config.options":
+			for _, name := range model.UIOptionNames {
+				if value, ok := e.Args[name]; ok {
+					a.plugins.liveOptions[name] = value
+				}
+			}
+			a.refreshConfig()
 		default:
 			if fn, ok := a.uiAction(e.Action, e.Args); ok {
 				fn()

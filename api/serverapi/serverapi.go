@@ -117,8 +117,9 @@ type (
 		// ui.back, or "answer" for a UIPrompt, whose token is Name.
 		Kind string `json:"kind,omitempty"`
 		// UI says a TUI calls, and takes a model.UIReply.
-		UI   bool           `json:"ui,omitempty"`
-		Args map[string]any `json:"args,omitempty"`
+		UI        bool           `json:"ui,omitempty"`
+		Args      map[string]any `json:"args,omitempty"`
+		UIOptions map[string]any `json:"uiOptions,omitempty"`
 	}
 	// Error is a failed call. Code says what kind of failure it is when a
 	// client may act on it: CodeNotFound, or empty for a bad request.

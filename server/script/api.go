@@ -31,6 +31,7 @@ end`
 // runs here when the TUI calls it.
 func (e *Engine) api() {
 	run := e.rec.Funcs()
+	run["hl"] = e.liveHighlight(run["hl"])
 	run["action"], run["call"], run["invoke"], run["notify"] = e.luaAction, e.luaCall, e.luaInvoke, e.luaPlainNotify
 	run["log"] = func(l *lua.LState) int {
 		level, text := "info", l.CheckString(1)
