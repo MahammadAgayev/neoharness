@@ -16,6 +16,7 @@ type pickItem struct {
 	glyph  Span
 	label  string
 	detail string
+	value  string // the ID returned by a Lua picker
 	// note is a muted line after the label in the completion popup; it is
 	// not matched.
 	note string
@@ -44,15 +45,15 @@ type picker struct {
 	// waits says the picker is the waits list, which follows the server.
 	waits  bool
 	grep   bool
-	cancel func()
-	accept func(string)
+	plugin *pluginPrompt
+	id     widgetID
 }
 
 func (a *App) openPicker(title string, source func(q string) []pickItem) {
-	if a.picker != nil && a.picker.cancel != nil {
+	if a.picker != nil && a.picker.plugin != nil {
 		a.closePicker()
 	}
-	a.picker = &picker{title: title, source: source}
+	a.picker = &picker{title: title, source: source, id: widgetID{generation: a.nextWidgetGeneration()}}
 	a.picker.items = source("")
 	a.picker.all = len(a.picker.items)
 	a.mode = modePicker
@@ -110,19 +111,7 @@ func (a *App) pickerKey(k string, ev *tcell.EventKey) {
 	case "<Esc>", "<C-c>":
 		a.closePicker()
 	case "<CR>":
-		var run func()
-		if p.accept != nil {
-			run = func() { p.accept(string(p.text)) }
-		} else if p.sel < len(p.items) {
-			run = p.items[p.sel].run
-		}
-		if run != nil {
-			p.cancel = nil
-		}
-		a.closePicker()
-		if run != nil {
-			run()
-		}
+		a.dispatchWidgetAction(widgetActionID{p.id, widgetAccept})
 	case "<C-d>":
 		if p.sel >= len(p.items) {
 			break
@@ -177,11 +166,27 @@ func (p *picker) refreshGrep() {
 }
 
 func (a *App) closePicker() {
-	if a.picker != nil && a.picker.cancel != nil {
-		a.picker.cancel()
+	if a.picker != nil {
+		a.dispatchWidgetAction(widgetActionID{a.picker.id, widgetCancel})
+		return
 	}
-	a.picker = nil
 	a.mode = modeNormal
+}
+
+func (a *App) finishPicker(action widgetActionID) bool {
+	p := a.picker
+	if p == nil || p.id != action.owner {
+		return false
+	}
+	a.picker, a.mode, a.dirty = nil, modeNormal, true
+	if p.plugin != nil {
+		p.completePluginPrompt(action.action == widgetAccept)
+	} else if action.action == widgetAccept && p.sel < len(p.items) {
+		if run := p.items[p.sel].run; run != nil {
+			run()
+		}
+	}
+	return true
 }
 
 func (a *App) sessionItems() []pickItem {

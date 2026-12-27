@@ -1,9 +1,7 @@
 package tui
 
-import "reflect"
-
 type promptDock struct {
-	plugins []Line
+	rows []Line
 }
 
 func (a *App) syncPromptDock(w *Window, focused bool) {
@@ -11,26 +9,26 @@ func (a *App) syncPromptDock(w *Window, focused bool) {
 	if b.Kind != KindChat || a.mode == modeInsert || a.mode == modeCommand {
 		return
 	}
-	rows := a.pluginLines("above_prompt", a.sessions[b.Session], a.textWidth(w), focused)
-	if !reflect.DeepEqual(rows, b.dock.plugins) {
-		b.dock.plugins, b.dirty = rows, true
-	}
+	width := a.textWidth(w)
+	w.dock.rows = a.pluginWidgets("above_prompt", a.sessions[b.Session], width, focused).lines(width)
 }
 
-func (d *promptDock) appendTo(out []Line, block, width int) []Line {
-	if len(d.plugins) == 0 {
+func (w *Window) displayLines(width int, th *Theme, spin int) []Line {
+	rows := w.Buf.Lines(width, th, spin)
+	// Two windows can have the same cached transcript and different widgets.
+	return w.dock.appendTo(rows, len(w.Buf.blocks))
+}
+
+func (d *promptDock) appendTo(out []Line, block int) []Line {
+	if len(d.rows) == 0 {
 		return out
 	}
-	out = append(out, Line{Block: block})
-	for _, row := range d.plugins {
-		wrapped := wrap(row.Spans, width, nil, nil)
-		if len(wrapped) == 0 {
-			wrapped = []Line{{}}
-		}
-		for _, line := range wrapped {
-			line.Item, line.Block, line.Dock = row.Item, block, true
-			out = append(out, line)
-		}
+	rows := make([]Line, 0, len(out)+1+len(d.rows))
+	rows = append(rows, out...)
+	rows = append(rows, Line{Block: block})
+	for _, line := range d.rows {
+		line.Block, line.Dock = block, true
+		rows = append(rows, line)
 	}
-	return out
+	return rows
 }

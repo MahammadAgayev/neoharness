@@ -1043,7 +1043,7 @@ func (a *App) dropEdit() {
 func (a *App) yankMotion(motion string, n int) {
 	w := a.cur
 	if motion == "ip" || motion == "ap" {
-		lines := w.Buf.Lines(a.textWidth(w), a.th, a.spin)
+		lines := w.displayLines(a.textWidth(w), a.th, a.spin)
 		if len(lines) == 0 {
 			return
 		}
@@ -1053,7 +1053,7 @@ func (a *App) yankMotion(motion string, n int) {
 		return
 	}
 	if motion == "j" || motion == "k" || motion == "G" || motion == "gg" {
-		count := len(w.Buf.Lines(a.textWidth(w), a.th, a.spin))
+		count := len(w.displayLines(a.textWidth(w), a.th, a.spin))
 		if from, to, ok := lineSpan(motion, w.Cur, n, count); ok {
 			a.yankLines(from, to)
 		}

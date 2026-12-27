@@ -160,7 +160,6 @@ type Buffer struct {
 	pending []model.Event
 	// working is set while the chat's session has a turn running.
 	working bool
-	dock    promptDock
 	// children are the events of each subagent, by the tool call that
 	// started it; they are its own work, not the chat's.
 	children map[string][]model.Event
@@ -285,7 +284,6 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 			out = append(out, l)
 		}
 	}
-	out = b.dock.appendTo(out, len(b.blocks), w)
 	b.lines, b.linesW, b.dirty = out, w, false
 	if layout != nil {
 		clear(layout.lines[min(len(out), len(layout.lines)):])

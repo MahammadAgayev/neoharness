@@ -86,7 +86,12 @@ func (ui *pluginUI) runCallback(root *lua.LState, job pluginJob, cb pluginCallba
 			defer ui.timerDone(job.timer)
 		}
 		ctx := pluginContext(thread, cb.plugin, req)
-		thread.SetField(ctx, "origin", lua.LString(job.kind))
+		origin := job.kind
+		if job.kind == "widget" {
+			origin = "key"
+		}
+		thread.SetField(ctx, "origin", lua.LString(origin))
+		thread.SetField(ctx, "expanded", lua.LBool(job.expanded))
 		if err := thread.CallByParam(lua.P{Fn: cb.fn, NRet: 1, Protect: true}, ctx, luaapi.ViaJSON(thread, job.args)); err != nil {
 			ui.post(evPluginFrame{err: fmt.Errorf("plugin %s: %w", cb.plugin, err)})
 		} else if out := lua.LVAsString(thread.Get(-1)); out != "" && job.kind != "event" {

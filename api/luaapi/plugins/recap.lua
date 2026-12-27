@@ -41,7 +41,7 @@ nh.action{ name = "recap", command = "recap", where = "tui", run = function(ctx)
   else nh.ui.notify("no recap yet") end
 end }
 
-nh.ui.slot{ name = "above_prompt", order = 10, on_close = function(ctx)
+nh.ui.widget{ place = "above_prompt", order = 10, on_close = function(ctx)
   local id = key(ctx)
   opened[id], dismissed[id] = nil, revision(ctx)
 end, render = function(ctx)

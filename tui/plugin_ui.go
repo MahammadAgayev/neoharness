@@ -15,6 +15,9 @@ type pluginJob struct {
 	view       model.SessionView
 	args       map[string]any
 	timer      *uiTimer
+	widget     widgetActionID
+	expanded   bool
+	turn       context.Context
 }
 
 type pluginBinding struct {
@@ -29,7 +32,7 @@ type pluginCallback struct {
 }
 
 type pluginUI struct {
-	slots       *[]pluginSlot
+	widgets     *[]luaWidget
 	commands    map[string]string
 	plugins     *luaapi.Plugins
 	post        func(evPluginFrame)
@@ -114,13 +117,13 @@ func (ui *pluginUI) api() map[string]lua.LGFunction {
 					return luaapi.Failure(l, fmt.Errorf("too many plugin views"))
 				}
 				ui.nextView++
-				i = len(*ui.slots)
-				*ui.slots = append(*ui.slots, pluginSlot{kind: fmt.Sprintf("view:panel-%d", ui.nextView), plugin: ui.active})
+				i = len(*ui.widgets)
+				*ui.widgets = append(*ui.widgets, luaWidget{id: i + 1, place: fmt.Sprintf("view:panel-%d", ui.nextView), plugin: ui.active})
 				ui.panels[key] = i
 			}
-			slot := &(*ui.slots)[i]
-			slot.render = fn
-			name := strings.TrimPrefix(slot.kind, "view:")
+			part := &(*ui.widgets)[i]
+			part.render = fn
+			name := strings.TrimPrefix(part.place, "view:")
 			ui.post(evPluginFrame{title: title, action: pluginJob{name: name, view: ui.job.view}})
 			l.Push(lua.LTrue)
 			return 1
@@ -215,25 +218,28 @@ func (ui *pluginUI) run(l *lua.LState, job pluginJob) {
 	}
 	switch job.kind {
 	case "timer":
-		if ui.timers[job.timer] {
+		if job.timer.ctx.Err() != nil {
+			ui.stopTimer(job.timer)
+		} else if ui.timers[job.timer] {
 			run(job.timer.cb)
 		}
-	case "turn-ended":
-		ui.cancelTimers(job.name)
+	case "timer-ended":
+		ui.stopTimer(job.timer)
 	case "event":
 		for _, cb := range ui.events[job.name] {
 			run(cb)
 		}
-	case "open", "close":
-		for _, slot := range *ui.slots {
-			if slot.plugin != job.name || slot.kind != "above_prompt" {
+	case "widget":
+		for _, part := range *ui.widgets {
+			if part.id != job.widget.owner.index {
 				continue
 			}
-			fn := slot.onOpen
-			if job.kind == "close" {
-				fn = slot.onClose
+			fn := part.onOpen
+			if job.widget.action == widgetClose {
+				fn = part.onClose
 			}
-			run(pluginCallback{slot.plugin, fn})
+			run(pluginCallback{part.plugin, fn})
+			break
 		}
 	default:
 		if spec, ok := ui.actionSpecs[strings.TrimPrefix(job.name, localAction)]; ok {
@@ -248,6 +254,10 @@ func (ui *pluginUI) run(l *lua.LState, job pluginJob) {
 
 func (a *App) pluginJob(job pluginJob) {
 	if a.plugins != nil {
+		turn := a.plugins.turns[job.view.Name]
+		if turn.id != "" && turn.id == job.view.Turn {
+			job.turn = turn.ctx
+		}
 		select {
 		case a.plugins.jobs <- job:
 		default:
@@ -285,6 +295,9 @@ func (a *App) receivePluginUI(frame evPluginFrame) {
 	}
 	if frame.prompt != nil {
 		a.openPluginPrompt(frame.prompt)
+	}
+	if frame.promptClosed != nil && a.picker != nil && a.picker.plugin == frame.promptClosed {
+		a.closePicker()
 	}
 	if frame.cmd != "" {
 		a.exec(frame.cmd)
@@ -338,11 +351,15 @@ func (a *App) closePluginRows(w *Window) bool {
 	if a.plugins == nil || w.Buf.Kind != KindChat {
 		return false
 	}
-	v := a.sessions[w.Buf.Session]
-	key := pluginFrameKey{"above_prompt", v.Workspace, v.Name, a.textWidth(w), w == a.cur}
-	frame := a.plugins.frames[key]
-	for _, name := range frame.closable {
-		a.pluginJob(pluginJob{kind: "close", name: name, view: v})
+	closed := false
+	seen := make(map[widgetActionID]bool)
+	for _, row := range w.dock.rows {
+		if row.widget == nil || seen[row.widget.close] {
+			continue
+		}
+		id := row.widget.close
+		seen[id] = true
+		closed = a.dispatchWidgetAction(id) || closed
 	}
-	return len(frame.closable) > 0
+	return closed
 }

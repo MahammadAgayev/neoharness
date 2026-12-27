@@ -88,20 +88,7 @@ func (a *App) draw() {
 
 // put draws text from x, clipped at maxX, and returns where it stopped.
 func (a *App) put(x, y, maxX int, text string, st tcell.Style) int {
-	g := uniseg.NewGraphemes(text)
-	for g.Next() {
-		gw := g.Width()
-		if gw == 0 {
-			continue
-		}
-		if x+gw > maxX {
-			break
-		}
-		r := g.Runes()
-		a.s.SetContent(x, y, r[0], r[1:], st)
-		x += gw
-	}
-	return x
+	return (viewport{a.s, Rect{x, y, maxX - x, 1}}).text(x, y, text, st)
 }
 
 func (a *App) fill(x, y, maxX int, st tcell.Style) {
@@ -155,7 +142,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	w.textH = h
 
 	tw := a.textWidth(w)
-	lines := b.Lines(tw, a.th, a.spin)
+	lines := w.displayLines(tw, a.th, a.spin)
 	if len(lines) == 0 && b.history.request != nil {
 		a.put(r.X, top, right, "reading history…", a.th.Fg3)
 	}
@@ -173,9 +160,9 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	if w.linesW > 0 && w.linesW != tw && w.linesBuf == b && !follow {
 		// The rows wrapped again, so the same row number is other text.
 		row := *cur - w.Top
-		*cur = sameText(b.Lines(w.linesW, a.th, a.spin), lines, *cur)
+		*cur = sameText(w.displayLines(w.linesW, a.th, a.spin), lines, *cur)
 		w.Top = *cur - row
-		lines = b.Lines(tw, a.th, a.spin)
+		lines = w.displayLines(tw, a.th, a.spin)
 	}
 	w.linesW, w.linesBuf = tw, b
 	if n == 0 {
@@ -219,6 +206,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	if w.vmode != 0 && focused {
 		vl1, vl2 = min(w.vLine, w.Cur), max(w.vLine, w.Cur)
 	}
+	textViewport := viewport{a.s, Rect{r.X, top, r.W, h}}
 	for i := 0; i < h && w.Top+i < n; i++ {
 		li := w.Top + i
 		y := top + i
@@ -266,8 +254,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 						st = overlay(st, a.th.Search)
 					}
 				}
-				rs := g.Runes()
-				a.s.SetContent(x, y, rs[0], rs[1:], st)
+				textViewport.grapheme(x, y, gw, g.Runes(), st)
 				x += gw
 				col += gw
 			}
@@ -458,13 +445,7 @@ func (a *App) matchCols(w *Window, li int, l Line) [][2]int {
 }
 
 func (a *App) drawLine(x, y, maxX int, l Line) int {
-	for _, sp := range l.Prefix {
-		x = a.put(x, y, maxX, sp.Text, sp.Style)
-	}
-	for _, sp := range l.Spans {
-		x = a.put(x, y, maxX, sp.Text, sp.Style)
-	}
-	return x
+	return (viewport{a.s, Rect{x, y, maxX - x, 1}}).line(x, y, l)
 }
 
 // sameText is the row of lines that shows the text row i of old showed:
@@ -577,23 +558,9 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	}
 	a.fill(r.X, y, right, bar)
 	put := func(x int, text string, st tcell.Style) int { return a.put(x, y, right, text, overlay(st, bar)) }
-	if b.Kind == KindChat {
-		if rows := a.pluginLines("statusline", a.sessions[b.Session], r.W-2, focused); len(rows) >= 2 {
-			x := r.X + 1
-			if len(rows[0].Spans) == 0 {
-				x = put(x, b.Session, th.Fg2)
-			}
-			for _, span := range rows[0].Spans {
-				x = put(x, span.Text, span.Style)
-			}
-			spans, rightWidth := fitStatus(rows[1], right-2-x)
-			if start := right - 1 - rightWidth; start > x {
-				for _, span := range spans {
-					start = put(start, span.Text, span.Style)
-				}
-			}
-			return
-		}
+	v := a.sessions[b.Session]
+	if b.Kind == KindChat && a.pluginStatusLine(Rect{r.X + 1, y, r.W - 2, 1}, v, focused, bar) {
+		return
 	}
 	dim := th.Fg3
 	// color is a meta part's own color in the pane with focus.
@@ -620,7 +587,6 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	if b.Kind != KindChat {
 		return
 	}
-	v := a.sessions[b.Session]
 	glyphSt := th.state(v.State)
 	// What needs the person keeps its color in every pane.
 	if !focused && v.State != model.StateWaiting && v.State != model.StateFailed {
@@ -735,24 +701,8 @@ func (a *App) drawFloats(w *Window, top, bottom int) {
 // box draws a rounded border and clears its inside to the terminal's own
 // background, so floats stay transparent.
 func (a *App) box(x, y, w, h int, title string, st tcell.Style) {
-	for i := y; i < y+h; i++ {
-		a.fill(x, i, x+w, a.th.Base)
-	}
-	for i := x + 1; i < x+w-1; i++ {
-		a.s.SetContent(i, y, '─', nil, st)
-		a.s.SetContent(i, y+h-1, '─', nil, st)
-	}
-	for i := y + 1; i < y+h-1; i++ {
-		a.s.SetContent(x, i, '│', nil, st)
-		a.s.SetContent(x+w-1, i, '│', nil, st)
-	}
-	a.s.SetContent(x, y, '╭', nil, st)
-	a.s.SetContent(x+w-1, y, '╮', nil, st)
-	a.s.SetContent(x, y+h-1, '╰', nil, st)
-	a.s.SetContent(x+w-1, y+h-1, '╯', nil, st)
-	if title != "" {
-		a.put(x+2, y, x+w-2, " "+title+" ", st)
-	}
+	wScreen, hScreen := a.s.Size()
+	(viewport{a.s, Rect{W: wScreen, H: hScreen}}).box(Rect{x, y, w, h}, title, st, a.th.Base)
 }
 
 func (a *App) drawPicker(W, H int) {
@@ -776,17 +726,22 @@ func (a *App) drawPicker(W, H int) {
 		bh = min(bh, p.all+4)
 	}
 	x0, y0 := (W-bw)/2, (H-bh)/3
-	th := a.th
-	a.box(x0, y0, bw, bh, p.title, th.Accent)
+	area := Rect{x0, y0, bw, bh}
+	node := renderNode{bounds: area, paint: func(c viewport) { paintPicker(c, area, p, a.th, labelW) }}
+	node.draw(viewport{a.s, Rect{W: W, H: H}})
+	a.cursorX, a.cursorY = min(x0+4+width(string(p.text[:p.cur])), x0+bw-2), y0+1
+}
+
+func paintPicker(c viewport, area Rect, p *picker, th *Theme, labelW int) {
+	x0, y0, bw, bh := area.X, area.Y, area.W, area.H
+	c.box(area, p.title, th.Accent, th.Base)
 	inner := x0 + bw - 2
-	qx := a.put(x0+2, y0+1, inner, "› ", th.Accent)
-	a.put(qx, y0+1, inner, string(p.text), th.Fg)
-	a.cursorX, a.cursorY = min(qx+width(string(p.text[:p.cur])), inner), y0+1
+	body := c.clip(Rect{x0 + 1, y0 + 1, bw - 3, bh - 2})
+	qx := body.text(x0+2, y0+1, "› ", th.Accent)
+	body.text(qx, y0+1, string(p.text), th.Fg)
 	count := fmt.Sprintf("%d", len(p.items))
-	a.put(inner-width(count), y0+1, inner, count, th.Fg3)
-	for i := x0 + 1; i < x0+bw-1; i++ {
-		a.s.SetContent(i, y0+2, '─', nil, th.Separator)
-	}
+	body.text(inner-width(count), y0+1, count, th.Fg3)
+	c.fill(Rect{x0 + 1, y0 + 2, bw - 2, 1}, '─', th.Separator)
 	rows := bh - 4
 	start := max(p.sel-rows+1, 0)
 	y := y0 + 3
@@ -800,7 +755,7 @@ func (a *App) drawPicker(W, H int) {
 			return st
 		}
 		if selected {
-			a.fill(x0+1, y, x0+bw-1, th.CursorLine)
+			c.fill(Rect{x0 + 1, y, bw - 2, 1}, ' ', th.CursorLine)
 		}
 		glyphSt, labelSt := it.glyph.Style, th.Fg2
 		if selected {
@@ -809,13 +764,13 @@ func (a *App) drawPicker(W, H int) {
 		if it.done {
 			glyphSt, labelSt = th.Fg3, th.Fg3
 		}
-		x := a.put(x0+2, y, inner, it.glyph.Text+" ", sel(glyphSt))
-		dx := a.put(x, y, inner, pad(truncate(it.label, labelW), labelW+2), sel(labelSt))
-		a.put(dx, y, inner, truncate(flatten(it.detail), inner-dx), sel(th.Fg3))
+		x := body.text(x0+2, y, it.glyph.Text+" ", sel(glyphSt))
+		dx := body.text(x, y, pad(truncate(it.label, labelW), labelW+2), sel(labelSt))
+		body.text(dx, y, truncate(flatten(it.detail), inner-dx), sel(th.Fg3))
 		y++
 	}
 	if len(p.items) == 0 {
-		a.put(x0+2, y0+3, inner, "no matches", th.Fg3)
+		body.text(x0+2, y0+3, "no matches", th.Fg3)
 	}
 }
 

@@ -12,7 +12,6 @@ import (
 
 type uiTimer struct {
 	cb     pluginCallback
-	turn   string
 	ctx    context.Context
 	cancel context.CancelFunc
 	repeat bool
@@ -33,23 +32,35 @@ func (ui *pluginUI) timer(repeat bool) lua.LGFunction {
 		job := pluginJob{kind: "timer"}
 		if ui.waiting != nil && ui.waiting.thread == l {
 			plugin, job.view = ui.active, ui.job.view
+			job.turn = ui.job.turn
 		}
 		if plugin == "" || len(ui.timers) >= 1024 {
 			return luaapi.Failure(l, errors.New("cannot start a UI timer here"))
 		}
-		turn := ""
+		parent := ui.ctx
 		if opts.RawGetString("life") == lua.LString("turn") {
-			turn = job.view.Turn
-			if turn == "" {
+			if job.view.Turn == "" {
 				return luaapi.Failure(l, errors.New("no active turn"))
 			}
+			if job.turn == nil || job.turn.Err() != nil {
+				return luaapi.Failure(l, errors.New("ended"))
+			}
+			parent = job.turn
 		}
-		ctx, cancel := context.WithCancel(ui.ctx)
-		t := &uiTimer{cb: pluginCallback{plugin, fn}, turn: turn, ctx: ctx, cancel: cancel, repeat: repeat, ready: make(chan struct{}, 1)}
+		ctx, cancel := context.WithCancel(parent)
+		t := &uiTimer{cb: pluginCallback{plugin, fn}, ctx: ctx, cancel: cancel, repeat: repeat, ready: make(chan struct{}, 1)}
 		ui.timers[t], job.timer = true, t
 		go func() {
 			timer := time.NewTimer(delay)
 			defer timer.Stop()
+			defer func() {
+				if ctx.Err() != nil {
+					select {
+					case ui.jobs <- pluginJob{kind: "timer-ended", timer: t}:
+					case <-ui.ctx.Done():
+					}
+				}
+			}()
 			for {
 				select {
 				case <-timer.C:
@@ -75,7 +86,7 @@ func (ui *pluginUI) timer(repeat bool) lua.LGFunction {
 		handle := l.NewTable()
 		handle.RawSetString("cancel", l.NewFunction(func(*lua.LState) int { ui.stopTimer(t); return 0 }))
 		handle.RawSetString("active", l.NewFunction(func(l *lua.LState) int {
-			l.Push(lua.LBool(ui.timers[t]))
+			l.Push(lua.LBool(ui.timers[t] && t.ctx.Err() == nil))
 			return 1
 		}))
 		l.Push(handle)
@@ -86,14 +97,6 @@ func (ui *pluginUI) timer(repeat bool) lua.LGFunction {
 func (ui *pluginUI) stopTimer(t *uiTimer) {
 	t.cancel()
 	delete(ui.timers, t)
-}
-
-func (ui *pluginUI) cancelTimers(turn string) {
-	for t := range ui.timers {
-		if turn == "" || t.turn == turn {
-			ui.stopTimer(t)
-		}
-	}
 }
 
 func (ui *pluginUI) timerDone(t *uiTimer) {

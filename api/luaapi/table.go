@@ -18,7 +18,7 @@ var Names = []string{
 	"use", "plugins.clear",
 	"state.get", "state.set", "after", "every",
 	"session.ask", "session.list", "session.view", "session.events", "session.open", "session.send", "session.stop", "session.resolve", "session.reopen",
-	"ui.slot",
+	"ui.widget",
 	"ui.open", "ui.redraw", "ui.pick", "ui.input",
 	"prompt", "tool",
 	"board", "journal",

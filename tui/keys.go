@@ -495,7 +495,7 @@ func (a *App) rows(w *Window) []Line {
 		a.fitPrompt(w)
 		return a.promptRows(w)
 	}
-	return w.Buf.Lines(a.textWidth(w), a.th, a.spin)
+	return w.displayLines(a.textWidth(w), a.th, a.spin)
 }
 
 func (a *App) moveTo(w *Window, i int) {
@@ -1400,7 +1400,7 @@ func (a *App) yankVisual() {
 	if w.vmode == 'V' {
 		a.yankLines(l1, l2)
 	} else {
-		lines := w.Buf.Lines(a.textWidth(w), a.th, a.spin)
+		lines := w.displayLines(a.textWidth(w), a.th, a.spin)
 		var parts []string
 		for i := l1; i <= l2 && i < len(lines); i++ {
 			pw := lines[i].prefixWidth()
@@ -1438,7 +1438,7 @@ func (a *App) yank() {
 }
 
 func (a *App) yankLines(l1, l2 int) {
-	lines := a.cur.Buf.Lines(a.textWidth(a.cur), a.th, a.spin)
+	lines := a.cur.displayLines(a.textWidth(a.cur), a.th, a.spin)
 	var parts []string
 	for i := l1; i <= l2 && i < len(lines); i++ {
 		parts = append(parts, strings.TrimRight(lines[i].Text(), " "))

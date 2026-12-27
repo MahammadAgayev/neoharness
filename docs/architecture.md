@@ -12,8 +12,10 @@ an agent resumes is its `Conversation`. Data an older neoharness wrote with
 `thread` names is moved to `session` names when the server starts
 (`server/workspace/migrate.go`).
 
-The TUI's prompt dock (`tui/dock.go`) wraps the rows that plugins return.
-The host sets the width and holds the rows still while typing.
+Lua returns rows and Go builds widgets from them. The widget tree
+(`tui/widget.go`) lays out and clips prepared rows. Widget action IDs
+route input to the matching Go widget or Lua callback. The prompt dock
+holds its widgets still while typing.
 
 Built-in Lua plugins are listed in [`plugins.lua`](../api/luaapi/plugins.lua).
 The server runs plugin events, timers and model questions on its Lua runtime;

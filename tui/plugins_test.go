@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -22,15 +23,29 @@ func (h *neoharness) usePlugins(config string) {
 	h.waitPlugin(func() bool { return p.commands != nil })
 }
 
+func (h *neoharness) useLocalPlugin(program string) {
+	h.t.Helper()
+	dir := h.t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "plugins"), 0o700); err != nil {
+		h.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plugins", "local.lua"), []byte(program), 0o600); err != nil {
+		h.t.Fatal(err)
+	}
+	path := filepath.Join(dir, "init.lua")
+	if err := os.WriteFile(path, []byte(`neoharness.use("local")`), 0o600); err != nil {
+		h.t.Fatal(err)
+	}
+	h.a.loadConfig(path)
+	h.t.Cleanup(h.a.plugins.close)
+	h.waitPlugin(func() bool { return h.a.plugins.commands != nil })
+}
+
 func TestPluginWaitsForPickerAndInputWithoutHoldingLua(t *testing.T) {
 	h := start(t)
 	defer h.s.Fini()
 	h.openDemo()
-	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "plugins"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	program := `
+	h.useLocalPlugin(`
 local nh = require("neoharness")
 nh.action{ name = "choose", command = "choose", where = "tui", run = function()
   nh.after(0, function() nh.log("timer ran while waiting") end, {side = "tui"})
@@ -38,19 +53,7 @@ nh.action{ name = "choose", command = "choose", where = "tui", run = function()
   assert(ok and choice == "blue")
   local value = nh.ui.input{ title = "enter a label", value = "cold" }
   nh.ui.notify(choice .. " " .. value)
-end }
-`
-	if err := os.WriteFile(filepath.Join(dir, "plugins", "choose.lua"), []byte(program), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, "init.lua")
-	if err := os.WriteFile(path, []byte(`neoharness.use("choose")`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	h.a.loadConfig(path)
-	p := h.a.plugins
-	defer p.close()
-	h.waitPlugin(func() bool { return p.commands["choose"] != "" })
+end }`)
 	h.press(":choose", "<CR>")
 	h.waitPlugin(func() bool { return h.a.picker != nil && h.a.notice == "timer ran while waiting" })
 	h.press("<CR>")
@@ -147,6 +150,119 @@ func TestTodoPluginOpensItsOwnLiveView(t *testing.T) {
 	wait(func() bool { return h.a.cur.Buf.Kind == KindPlugin && h.rowOf("● make a cut") >= 0 })
 }
 
+func TestLuaWidgetActionTargetsOnlyTheChosenWidget(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press(":b api-tests", "<CR>")
+	h.useLocalPlugin(`
+local nh = require("neoharness")
+local first, second = "first widget", "second widget"
+nh.ui.widget{ place = "above_prompt",
+  render = function() return {{first}} end,
+  on_open = function() first = "opened first widget" end,
+}
+nh.ui.widget{ place = "above_prompt",
+  render = function() return {{second}} end,
+  on_open = function() second = "opened second widget" end,
+}
+`)
+	h.waitPlugin(func() bool { return h.rowOf("second widget") >= 0 })
+	w := h.a.cur
+	for i, row := range h.a.rows(w) {
+		if row.Text() == "first widget" {
+			h.a.moveTo(w, i)
+			break
+		}
+	}
+	h.press("za")
+	h.waitPlugin(func() bool { return h.rowOf("opened first widget") >= 0 })
+	if h.rowOf("opened second widget") >= 0 {
+		t.Fatalf("opening one widget opened its sibling:\n%s", h.screen())
+	}
+}
+
+func TestLuaWidgetCloseUsesTheFocusedPane(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press(":b api-tests", "<CR>", "<C-w>v", "<C-w>h")
+	h.useLocalPlugin(`
+local nh = require("neoharness")
+nh.ui.widget{ place = "above_prompt",
+  render = function(ctx) if ctx.focused then return {{"focused widget"}} end end,
+  on_close = function() nh.ui.notify("closed focused widget") end,
+}
+nh.ui.widget{ place = "above_prompt",
+  render = function(ctx) if not ctx.focused then return {{"other pane widget"}} end end,
+  on_close = function() nh.ui.notify("closed other pane widget") end,
+}
+`)
+	h.waitPlugin(func() bool { return h.rowOf("focused widget") >= 0 && h.rowOf("other pane widget") >= 0 })
+	h.press("q")
+	h.waitPlugin(func() bool { return h.a.notice == "closed focused widget" || h.a.notice == "closed other pane widget" })
+	if h.a.notice != "closed focused widget" {
+		t.Fatalf("close dispatched to the other pane: %q", h.a.notice)
+	}
+}
+
+func TestLuaWidgetPickerRepaintsWithoutAKey(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.usePlugins("")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p := &pluginPrompt{title: "Plugin picker", done: make(chan *string, 1), ctx: ctx}
+	h.a.draw()
+	h.a.lastFrame = h.a.now().Add(-frameEvery)
+	h.a.step(evPluginFrame{worker: h.a.plugins, prompt: p})
+	h.see("Plugin picker")
+	cancel()
+	h.a.lastFrame = h.a.now().Add(-frameEvery)
+	h.a.step(evPluginFrame{worker: h.a.plugins, promptClosed: p})
+	if h.rowOf("Plugin picker") >= 0 {
+		t.Fatal("the closed picker stayed on the screen")
+	}
+}
+
+func TestLuaWidgetWaitsRespectTurnLifetime(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press(":b api-tests", "<CR>")
+	h.useLocalPlugin(`
+local nh = require("neoharness")
+nh.action{ name = "delay", command = "delay", where = "tui", run = function()
+  nh.ui.input{ title = "start after the reply" }
+  local timer, err = nh.every(1, function() end, {life = "turn", side = "tui"})
+  assert(not timer and err == "ended")
+  nh.ui.notify("the turn has ended")
+end }
+nh.on("turn.start", function()
+  nh.after(0, function()
+    nh.ui.input{ title = "input for this turn" }
+  end, {life = "turn", side = "tui"})
+end)
+`)
+	v := h.a.sessions["api-tests"]
+	v.Turn = "first"
+	h.a.onView(v)
+	h.press(":delay", "<CR>")
+	h.waitPlugin(func() bool { return h.a.picker != nil && h.a.picker.title == "start after the reply" })
+	v.Turn = ""
+	h.a.onView(v)
+	h.press("<CR>")
+	h.waitPlugin(func() bool { return h.a.notice == "the turn has ended" })
+
+	v.Turn = "second"
+	h.a.onView(v)
+	h.a.apply(model.Update{Kind: model.UpdatePluginEvent, PluginEvent: &model.PluginEvent{
+		PluginTarget: model.PluginTarget{Project: v.Workspace, Session: v.Name, Turn: v.Turn},
+		Name:         "turn.start",
+	}})
+	h.waitPlugin(func() bool { return h.a.picker != nil && h.a.picker.title == "input for this turn" })
+	v.Turn = ""
+	h.a.onView(v)
+	h.waitPlugin(func() bool { return h.a.picker == nil && h.a.mode == modeNormal })
+}
+
 func TestBareFooterAndConfiguredPromptMarker(t *testing.T) {
 	h := start(t)
 	defer h.s.Fini()
@@ -204,7 +320,7 @@ func TestAStuckPluginRendererLeavesThePromptUsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(plugins, "stuck.lua"), []byte(`
-		neoharness.ui.slot{ name = "above_prompt", render = function()
+		neoharness.ui.widget{ place = "above_prompt", render = function()
 			while true do end
 		end }
 	`), 0o600); err != nil {

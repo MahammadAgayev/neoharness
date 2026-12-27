@@ -32,7 +32,7 @@ read at startup still need `neoharness server restart`.
 
 Only `statusline` is on by default. For manual estimates only, use
 `neoharness.use("progress", { every = false })`. `:progress` asks once.
-Set `slot = "statusline"` to put the estimate in the footer. To change the
+Set `place = "statusline"` to put the estimate in the footer. To change the
 marker on drafts and sent messages:
 
 ```lua
@@ -55,13 +55,29 @@ name, and `state.get{ key }` reads it. Turn state is cleared at turn end;
 conversation state survives restarts but clears on a new conversation.
 Session state lasts until the session is deleted.
 
-`ui.slot{ name, render }` receives `ctx.view`, `ctx.state`, `ctx.width` and
-`ctx.focused`. Return rows of text and highlight groups for `above_prompt`,
-one row for `session_row`, or `left` and `right` rows for `statusline`.
+Register a widget in your plugin:
+
+```lua
+local nh = require("neoharness")
+nh.ui.widget{
+  place = "above_prompt",
+  order = 20,
+  render = function(ctx)
+    return {{{ text = ctx.session, hl = "Fg3" }}}
+  end,
+}
+```
+
+`render(ctx)` receives `ctx.view`, `ctx.state`, `ctx.width` and `ctx.focused`.
+Return rows of text and highlight groups for `above_prompt`, one row for
+`session_row`, or `left` and `right` rows for `statusline`. Widgets at the
+same place show in order, lowest first (`50` by default). For a read-only
+view, use `place = "view"` with `command` and `title`.
 For right-hand status spans, set a positive `rank` to let the host drop
 them when space runs out. The lowest positive rank goes first.
-Use `on_open` on an `above_prompt` slot to handle `za` or `<CR>` on its
-rows, and `on_close` to handle `q` or `<Esc>`. `ui.redraw()` refreshes
+Use `on_open` on an `above_prompt` widget to handle `za` or `<CR>` on its
+rows, and `on_close` to handle `q` or `<Esc>`. The renderer can read
+the fold's state in `ctx.expanded`. `ui.redraw()` refreshes
 rows after changing a Lua variable. `ui.open{ title, render }` opens a
 read-only buffer. `ui.pick{ title, items }` returns a choice's ID, and
 `ui.input{ title, value, placeholder }` returns a line of text. Both return
@@ -73,7 +89,7 @@ read-only buffer. `ui.pick{ title, items }` returns a choice's ID, and
 state. `journal{ text }` adds news that the board shows once. Set
 `summary = true` if the entry takes the place of the turn's reply on the board.
 Use `neoharness.hl("GroupName", { fg = "...", bold = true })` to define
-a highlight group for a slot. A group set in `init.lua` can override a
+a highlight group for a widget. A group set in `init.lua` can override a
 plugin's custom group of the same name.
 
 ### Settings and maps

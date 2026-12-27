@@ -82,7 +82,7 @@ nh.on("message.sent", function(ctx)
   end
   past[key(ctx)] = nh.json.encode(todos)
 end)
-nh.ui.slot{ name = "above_prompt", order = 20, on_open = toggle, render = function(ctx)
+nh.ui.widget{ place = "above_prompt", order = 20, on_open = toggle, render = function(ctx)
   local todo = summary(ctx)
   if not todo then return nil end
   local expanded = opened[key(ctx)]
@@ -92,7 +92,7 @@ nh.ui.slot{ name = "above_prompt", order = 20, on_open = toggle, render = functi
   table.insert(rows, 1, todo)
   return rows
 end }
-nh.ui.slot{ name = "session_row", render = summary }
+nh.ui.widget{ place = "session_row", render = summary }
 nh.bind("<leader>T", toggle, { ft = "chat" })
 nh.action{ name = "todo", command = "todo", title = "The whole todo list", where = "tui",
   run = function(ctx) nh.ui.open{ title = "todo", render = items } end }

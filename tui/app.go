@@ -102,10 +102,11 @@ func (evNotice) When() time.Time     { return time.Now() }
 
 // App is the whole UI.
 type App struct {
-	plugins *uiPlugins
-	s       *canvas
-	c       Client
-	th      *Theme
+	plugins          *uiPlugins
+	widgetGeneration uint64
+	s                *canvas
+	c                Client
+	th               *Theme
 	// openURL runs the system opener on a URL; tests replace it.
 	openURL func(command ...string) error
 	// runTTY runs a program on the terminal and waits; tests replace it.
@@ -567,6 +568,16 @@ func (a *App) resync() {
 		a.sessions[v.Name] = v
 		a.order = append(a.order, v.Name)
 		a.setChatView(a.chat(v.Name), v)
+		if a.plugins != nil {
+			a.plugins.trackTurn(v)
+		}
+	}
+	if a.plugins != nil {
+		for name := range a.plugins.turns {
+			if _, ok := a.sessions[name]; !ok {
+				a.plugins.endTurn(name)
+			}
+		}
 	}
 	a.renderSessions()
 	if a.artifacts, err = a.c.Artifacts(a.workspace); err != nil {
@@ -606,6 +617,9 @@ func (a *App) apply(u model.Update) {
 		}
 	case model.UpdatePluginEvent:
 		if ev := u.PluginEvent; ev != nil && ev.Project == a.workspace {
+			if a.plugins != nil && ev.Name == "turn.done" && a.plugins.turns[ev.Session].id == ev.Turn {
+				a.plugins.endTurn(ev.Session)
+			}
 			v := a.sessions[ev.Session]
 			v.Workspace, v.Name, v.Turn = ev.Project, ev.Session, ev.Turn
 			a.pluginEvent(ev.Name, v, ev.Data)
@@ -652,6 +666,9 @@ func (a *App) apply(u model.Update) {
 func (a *App) dropSession(name string) {
 	if _, ok := a.sessions[name]; !ok {
 		return
+	}
+	if a.plugins != nil {
+		a.plugins.endTurn(name)
 	}
 	delete(a.sessions, name)
 	a.order = slices.DeleteFunc(a.order, func(n string) bool { return n == name })
@@ -726,6 +743,9 @@ func (a *App) askDelete(name string) {
 func (a *App) onView(v model.SessionView) {
 	old, had := a.sessions[v.Name]
 	a.sessions[v.Name] = v
+	if a.plugins != nil {
+		a.plugins.trackTurn(v)
+	}
 	if !had {
 		a.order = append(a.order, v.Name)
 	}
@@ -736,9 +756,6 @@ func (a *App) onView(v model.SessionView) {
 	if v.State == model.StateWaiting && (old.State != v.State ||
 		v.Permission != nil && (old.Permission == nil || old.Permission.ID != v.Permission.ID)) {
 		a.pluginEvent("session.waiting", v, map[string]any{"why": viewLabel(v)})
-	}
-	if old.Turn != "" && old.Turn != v.Turn {
-		a.pluginJob(pluginJob{kind: "turn-ended", name: old.Turn})
 	}
 	// A turn that ended may have reported the session's first command list.
 	if had && old.State == model.StateRunning && v.State != model.StateRunning {
@@ -781,6 +798,14 @@ func (a *App) chat(session string) *Buffer {
 func (a *App) enterWorkspace(name string) {
 	if a.workspace != name {
 		a.rexDone, a.rexDoneSession = 0, ""
+		if a.plugins != nil {
+			for session := range a.plugins.turns {
+				a.plugins.endTurn(session)
+			}
+		}
+		if a.picker != nil && a.picker.plugin != nil {
+			a.closePicker()
+		}
 	}
 	a.workspace = name
 	a.sessionsBuf = newBuffer("neoharness://"+name+"/sessions", KindSessions)
@@ -1272,7 +1297,7 @@ func (a *App) renderSessions() {
 		if need != nil {
 			out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: need, Item: n, Tint: tint(n)})
 		}
-		for _, row := range a.pluginLines("session_row", v, boardW-3, false) {
+		for _, row := range a.pluginWidgets("session_row", v, boardW-3, false).lines(boardW - 3) {
 			if len(row.Spans) != 0 {
 				out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: row.Spans, Item: n, Tint: tint(n)})
 			}

@@ -27,6 +27,7 @@ type Window struct {
 	// last drawn for, to keep the cursor on its text when the width changes.
 	linesW   int
 	linesBuf *Buffer
+	dock     promptDock
 	// dockFrom is the first line of the prompt dock, and dockGap the rows
 	// drawn between it and the stream above, to keep it on the prompt.
 	dockFrom, dockGap int
@@ -106,6 +107,7 @@ func (w *Window) swap(b *Buffer) {
 	w.views[w.Buf] = view{w.Top, w.Cur, w.Col, w.Follow}
 	w.Alt = w.Buf
 	w.Buf = b
+	w.dock = promptDock{}
 	w.vmode = 0
 	if v, ok := w.views[b]; ok {
 		w.Top, w.Cur, w.Col, w.Follow = v.top, v.cur, v.col, v.follow

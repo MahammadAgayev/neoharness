@@ -45,8 +45,8 @@ local function row(ctx)
   }
 end
 
-if opts.slot == "statusline" then
-  nh.ui.slot{ name = "statusline", render = function(ctx)
+if opts.place == "statusline" then
+  nh.ui.widget{ place = "statusline", render = function(ctx)
     local progress = row(ctx)
     if progress then
       progress[1].text = " · " .. progress[1].text
@@ -54,9 +54,9 @@ if opts.slot == "statusline" then
     end
   end }
 else
-  nh.ui.slot{ name = "above_prompt", order = 30, render = function(ctx)
+  nh.ui.widget{ place = "above_prompt", order = 30, render = function(ctx)
     local progress = row(ctx)
     return progress and { progress }
   end }
-  nh.ui.slot{ name = "session_row", render = row }
+  nh.ui.widget{ place = "session_row", render = row }
 end

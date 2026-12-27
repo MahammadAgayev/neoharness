@@ -5,7 +5,7 @@ local colors = { running = "Run", waiting = "Wait", failed = "Alert" }
 
 nh.hl("StatuslineTitle", { bold = true })
 
-nh.ui.slot{ name = "statusline", order = 10, render = function(ctx)
+nh.ui.widget{ place = "statusline", order = 10, render = function(ctx)
   local state = ctx.view.state or "idle"
   local function ink(group) return ctx.focused and group or "Fg3" end
   local left = {

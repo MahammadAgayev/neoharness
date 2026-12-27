@@ -14,7 +14,7 @@ nh.on("turn.start", function()
   end, { life = "turn", side = "server" })
 end)
 
-nh.ui.slot{ name = "above_prompt", order = 40, render = function(ctx)
+nh.ui.widget{ place = "above_prompt", order = 40, render = function(ctx)
   local reason = ctx.state.reason
   return reason and { { { text = "blocked: " .. reason, hl = "Wait" } } }
 end }

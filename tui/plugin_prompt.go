@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 
 	"github.com/MahammadAgayev/neoharness/api/luaapi"
@@ -14,6 +15,7 @@ type pluginPrompt struct {
 	input        bool
 	choices      []pluginChoice
 	done         chan *string
+	ctx          context.Context
 }
 
 func (ui *pluginUI) prompt(input bool) lua.LGFunction {
@@ -24,7 +26,7 @@ func (ui *pluginUI) prompt(input bool) lua.LGFunction {
 		}
 		opts := l.CheckTable(1)
 		p := &pluginPrompt{title: lua.LVAsString(opts.RawGetString("title")),
-			value: lua.LVAsString(opts.RawGetString("value")), input: input, done: make(chan *string, 1)}
+			value: lua.LVAsString(opts.RawGetString("value")), input: input, done: make(chan *string, 1), ctx: w.context()}
 		if p.title == "" {
 			return luaapi.Failure(l, errors.New("the prompt needs a title"))
 		}
@@ -50,7 +52,8 @@ func (ui *pluginUI) prompt(input bool) lua.LGFunction {
 			ui.post(evPluginFrame{prompt: p})
 			select {
 			case value = <-p.done:
-			case <-w.context().Done():
+			case <-p.ctx.Done():
+				ui.post(evPluginFrame{promptClosed: p})
 			}
 		})
 		if value == nil {
@@ -63,19 +66,33 @@ func (ui *pluginUI) prompt(input bool) lua.LGFunction {
 
 func (a *App) openPluginPrompt(p *pluginPrompt) {
 	// A plugin should never replace the person's active prompt or picker.
-	if a.mode != modeNormal {
+	if a.mode != modeNormal || p.ctx.Err() != nil {
 		p.done <- nil
 		return
 	}
 	var rows []pickItem
 	for _, c := range p.choices {
-		rows = append(rows, pickItem{label: c.title, detail: c.detail, run: func() { p.done <- &c.id }})
+		rows = append(rows, pickItem{label: c.title, detail: c.detail, value: c.id})
 	}
 	a.openPicker(p.title, func(q string) []pickItem { return fuzzy(rows, q) })
-	a.picker.cancel = func() { p.done <- nil }
+	a.picker.plugin = p
+	a.dirty = true
 	if p.input {
 		a.picker.text = []rune(p.value)
 		a.picker.cur = len(a.picker.text)
-		a.picker.accept = func(text string) { p.done <- &text }
 	}
+}
+
+func (p *picker) completePluginPrompt(accept bool) {
+	var result *string
+	if accept && p.plugin.ctx.Err() == nil {
+		switch {
+		case p.plugin.input:
+			text := string(p.text)
+			result = &text
+		case p.sel < len(p.items):
+			result = &p.items[p.sel].value
+		}
+	}
+	p.plugin.done <- result
 }

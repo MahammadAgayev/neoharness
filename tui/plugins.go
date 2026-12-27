@@ -14,25 +14,26 @@ import (
 	lua "github.com/yuin/gopher-lua"
 )
 
-type pluginSlot struct {
-	kind, plugin string
-	order        int
-	render       *lua.LFunction
-	fold         bool
-	onOpen       *lua.LFunction
-	onClose      *lua.LFunction
+type luaWidget struct {
+	id            int
+	place, plugin string
+	order         int
+	render        *lua.LFunction
+	fold          bool
+	onOpen        *lua.LFunction
+	onClose       *lua.LFunction
 }
 
 type pluginFrameKey struct {
-	slot, project, session string
-	width                  int
-	focused                bool
+	place, project, session string
+	width                   int
+	focused                 bool
 }
 
 type pluginFrameRequest struct {
 	key      pluginFrameKey
 	view     model.SessionView
-	expanded map[string]bool
+	expanded map[int]bool
 	revision uint64
 	status   pluginStatus
 }
@@ -48,30 +49,36 @@ type pluginSpan struct {
 }
 type pluginRows [][]pluginSpan
 
+type luaWidgetFrame struct {
+	id          int
+	rows        pluginRows
+	open, close bool
+}
+
 type evPluginFrame struct {
-	worker     *uiPlugins
-	request    pluginFrameRequest
-	rows       pluginRows
-	err        error
-	views      map[string]string
-	commands   map[string]string
-	folds      map[int]string
-	highlights map[string]tcell.Style
-	binds      []pluginBinding
-	action     pluginJob
-	title      string
-	redraw     bool
-	notice     string
-	closable   []string
-	prompt     *pluginPrompt
-	cmd        string
-	requestUI  *pluginUICall
-	actions    map[string]model.Action
+	worker       *uiPlugins
+	request      pluginFrameRequest
+	widgets      []luaWidgetFrame
+	err          error
+	views        map[string]string
+	commands     map[string]string
+	highlights   map[string]tcell.Style
+	binds        []pluginBinding
+	action       pluginJob
+	title        string
+	redraw       bool
+	notice       string
+	prompt       *pluginPrompt
+	promptClosed *pluginPrompt
+	cmd          string
+	requestUI    *pluginUICall
+	actions      map[string]model.Action
 }
 
 func (evPluginFrame) When() time.Time { return time.Now() }
 
 type uiPlugins struct {
+	generation uint64
 	ctx        context.Context
 	close      context.CancelFunc
 	requests   chan pluginFrameRequest
@@ -80,16 +87,17 @@ type uiPlugins struct {
 	pending    map[pluginFrameKey]bool
 	views      map[string]string
 	commands   map[string]string
-	expanded   map[pluginFrameKey]map[string]bool
+	expanded   map[pluginFrameKey]map[int]bool
 	reported   map[string]bool
 	highlights map[string]tcell.Style
 	binds      []mapOp
 	revision   uint64
 	actions    map[string]model.Action
+	turns      map[string]pluginTurn
 }
 
 func (a *App) startPlugins(selection *luaapi.Plugins) {
-	if a.picker != nil && a.picker.cancel != nil {
+	if a.picker != nil && a.picker.plugin != nil {
 		a.closePicker()
 	}
 	if selection.Empty() {
@@ -108,8 +116,12 @@ func (a *App) startPlugins(selection *luaapi.Plugins) {
 		return
 	}
 	p := &uiPlugins{requests: make(chan pluginFrameRequest, 32), jobs: make(chan pluginJob, 64), frames: map[pluginFrameKey]evPluginFrame{},
-		pending: map[pluginFrameKey]bool{}, expanded: map[pluginFrameKey]map[string]bool{}, reported: map[string]bool{}}
+		pending: map[pluginFrameKey]bool{}, expanded: map[pluginFrameKey]map[int]bool{}, reported: map[string]bool{},
+		generation: a.nextWidgetGeneration(), turns: map[string]pluginTurn{}}
 	p.ctx, p.close = context.WithCancel(context.Background())
+	for _, view := range a.sessions {
+		p.trackTurn(view)
+	}
 	if a.plugins != nil {
 		a.plugins.close()
 	}
@@ -125,11 +137,11 @@ func (a *App) startPlugins(selection *luaapi.Plugins) {
 
 func (p *uiPlugins) run(l *lua.LState, plugins *luaapi.Plugins, post func(evPluginFrame), trueColor, noColor bool, d doer) {
 	defer l.Close()
-	var slots []pluginSlot
+	var widgets []luaWidget
 	views := map[string]string{}
 	commands := map[string]string{}
 	highlights := map[string]tcell.Style{}
-	ui := pluginUI{slots: &slots, commands: commands, plugins: plugins, post: post,
+	ui := pluginUI{widgets: &widgets, commands: commands, plugins: plugins, post: post,
 		ctx: p.ctx, client: d, jobs: p.jobs, resume: make(chan *uiWait)}
 	run := ui.api()
 	run["hl"] = func(l *lua.LState) int {
@@ -146,16 +158,16 @@ func (p *uiPlugins) run(l *lua.LState, plugins *luaapi.Plugins, post func(evPlug
 		}
 		return 0
 	}
-	run["ui.slot"] = func(l *lua.LState) int {
+	run["ui.widget"] = func(l *lua.LState) int {
 		spec := l.CheckTable(1)
-		kind := lua.LVAsString(spec.RawGetString("name"))
+		place := lua.LVAsString(spec.RawGetString("place"))
 		render, ok := spec.RawGetString("render").(*lua.LFunction)
 		name := plugins.Name()
 		if name == "" || !ok {
-			l.RaiseError("ui.slot needs a name and a render function at plugin startup")
+			l.RaiseError("ui.widget needs a place and a render function at plugin startup")
 			return 0
 		}
-		switch kind {
+		switch place {
 		case "above_prompt", "session_row", "statusline":
 		case "view":
 			command := lua.LVAsString(spec.RawGetString("command"))
@@ -163,10 +175,10 @@ func (p *uiPlugins) run(l *lua.LState, plugins *luaapi.Plugins, post func(evPlug
 				l.RaiseError("a view needs a command name")
 				return 0
 			}
-			kind = "view:" + command
+			place = "view:" + command
 			views[command] = lua.LVAsString(spec.RawGetString("title"))
 		default:
-			l.RaiseError("unknown slot %q", kind)
+			l.RaiseError("unknown widget place %q", place)
 			return 0
 		}
 		order := 50
@@ -175,7 +187,7 @@ func (p *uiPlugins) run(l *lua.LState, plugins *luaapi.Plugins, post func(evPlug
 		}
 		open, _ := spec.RawGetString("on_open").(*lua.LFunction)
 		close, _ := spec.RawGetString("on_close").(*lua.LFunction)
-		slots = append(slots, pluginSlot{kind: kind, plugin: name, order: order, render: render,
+		widgets = append(widgets, luaWidget{id: len(widgets) + 1, place: place, plugin: name, order: order, render: render,
 			fold: lua.LVAsBool(spec.RawGetString("fold")), onOpen: open, onClose: close})
 		return 0
 	}
@@ -191,13 +203,12 @@ func (p *uiPlugins) run(l *lua.LState, plugins *luaapi.Plugins, post func(evPlug
 		post(evPluginFrame{err: err})
 	}
 	post(evPluginFrame{views: views, commands: commands, highlights: highlights, binds: ui.binds, actions: ui.actionSpecs})
-	slices.SortStableFunc(slots, func(a, b pluginSlot) int {
+	slices.SortStableFunc(widgets, func(a, b luaWidget) int {
 		return a.order - b.order
 	})
 	for {
 		select {
 		case <-p.ctx.Done():
-			ui.cancelTimers("")
 			for ui.running > 0 {
 				(<-ui.resume).resume()
 			}
@@ -208,38 +219,17 @@ func (p *uiPlugins) run(l *lua.LState, plugins *luaapi.Plugins, post func(evPlug
 			ui.run(l, job)
 		case req := <-p.requests:
 			frame := evPluginFrame{request: req}
-			for _, slot := range slots {
-				if slot.kind != req.key.slot {
+			for _, part := range widgets {
+				if part.place != req.key.place {
 					continue
 				}
-				rows, err := renderSlot(l, call, slot, req)
+				rows, err := renderLuaWidget(l, call, part, req)
 				if err != nil {
-					frame.err = fmt.Errorf("plugin %s: %w", slot.plugin, err)
+					frame.err = fmt.Errorf("plugin %s: %w", part.plugin, err)
 				} else if len(rows) != 0 {
-					if slot.kind == "statusline" {
-						if frame.rows == nil {
-							frame.rows = make(pluginRows, 2)
-						}
-						for i, row := range rows {
-							frame.rows[i] = append(frame.rows[i], row...)
-						}
-						continue
-					}
-					if len(frame.rows) != 0 && slot.kind == "above_prompt" {
-						frame.rows = append(frame.rows, nil)
-					}
-					if slot.onClose != nil {
-						frame.closable = append(frame.closable, slot.plugin)
-					}
-					if (slot.fold || slot.onOpen != nil) && slot.kind == "above_prompt" {
-						if frame.folds == nil {
-							frame.folds = map[int]string{}
-						}
-						for i := range rows {
-							frame.folds[len(frame.rows)+i] = slot.plugin
-						}
-					}
-					frame.rows = append(frame.rows, rows...)
+					frame.widgets = append(frame.widgets, luaWidgetFrame{
+						id: part.id, rows: rows, open: part.fold || part.onOpen != nil, close: part.onClose != nil,
+					})
 				}
 			}
 			post(frame)
@@ -250,7 +240,7 @@ func (p *uiPlugins) run(l *lua.LState, plugins *luaapi.Plugins, post func(evPlug
 func pluginContext(l *lua.LState, plugin string, req pluginFrameRequest) lua.LValue {
 	ctx := luaapi.ViaJSON(l, map[string]any{
 		"project": req.key.project, "session": req.key.session, "width": req.key.width, "focused": req.key.focused, "view": req.view,
-		"expanded": req.expanded[plugin], "turn": req.view.Turn,
+		"expanded": false, "turn": req.view.Turn,
 		"state_label": req.status.state, "glyph": req.status.glyph, "elapsed": req.status.elapsed,
 		"wake": req.status.wake, "context_warn": req.status.warn,
 	})
@@ -269,10 +259,11 @@ func pluginContext(l *lua.LState, plugin string, req pluginFrameRequest) lua.LVa
 	return ctx
 }
 
-func renderSlot(l *lua.LState, call func(time.Duration, func() error) error, slot pluginSlot, req pluginFrameRequest) (rows pluginRows, err error) {
-	ctx := pluginContext(l, slot.plugin, req)
+func renderLuaWidget(l *lua.LState, call func(time.Duration, func() error) error, part luaWidget, req pluginFrameRequest) (rows pluginRows, err error) {
+	ctx := pluginContext(l, part.plugin, req)
+	l.SetField(ctx, "expanded", lua.LBool(req.expanded[part.id]))
 	err = call(20*time.Millisecond, func() error {
-		if err := l.CallByParam(lua.P{Fn: slot.render, NRet: 1, Protect: true}, ctx); err != nil {
+		if err := l.CallByParam(lua.P{Fn: part.render, NRet: 1, Protect: true}, ctx); err != nil {
 			return err
 		}
 		value := l.Get(-1)
@@ -281,11 +272,11 @@ func renderSlot(l *lua.LState, call func(time.Duration, func() error) error, slo
 		if !ok {
 			return nil
 		}
-		if slot.kind == "above_prompt" || strings.HasPrefix(slot.kind, "view:") {
+		if part.place == "above_prompt" || strings.HasPrefix(part.place, "view:") {
 			for i := 1; i <= min(20, t.Len()); i++ {
 				rows = append(rows, readPluginRow(t.RawGetInt(i)))
 			}
-		} else if slot.kind == "statusline" {
+		} else if part.place == "statusline" {
 			rows = append(rows, readPluginRow(t.RawGetString("left")), readPluginRow(t.RawGetString("right")))
 		} else {
 			rows = append(rows, readPluginRow(t))
@@ -346,7 +337,7 @@ func (a *App) receivePluginFrame(frame evPluginFrame) {
 		p.highlights = frame.highlights
 	}
 	a.receivePluginUI(frame)
-	if key := frame.request.key; key.slot != "" {
+	if key := frame.request.key; key.place != "" {
 		delete(p.pending, key)
 		if len(p.frames) >= 512 {
 			clear(p.frames)
@@ -396,55 +387,32 @@ func (a *App) renderPluginView(w *Window, focused bool) {
 		return
 	}
 	width := a.textWidth(w)
-	var rows []Line
-	for _, row := range a.pluginLines("view:"+b.pluginView, a.sessions[b.Session], width, focused) {
-		if len(row.Spans) == 0 {
-			rows = append(rows, Line{})
-		} else {
-			rows = append(rows, wrap(row.Spans, width, nil, nil)...)
-		}
-	}
+	rows := a.pluginWidgets("view:"+b.pluginView, a.sessions[b.Session], width, focused).lines(width)
 	if !reflect.DeepEqual(rows, b.lines) {
 		b.SetLines(rows)
 	}
 }
 
-const pluginFoldPrefix = "\x00plugin.fold:"
-
 func (a *App) togglePluginFold(w *Window) bool {
-	plugin, ok := strings.CutPrefix(a.line(w).Item, pluginFoldPrefix)
-	if !ok || a.plugins == nil {
-		return false
-	}
-	p := a.plugins
-	v := a.sessions[w.Buf.Session]
-	k := pluginFrameKey{slot: "above_prompt", project: v.Workspace, session: v.Name}
-	next := make(map[string]bool)
-	for key, open := range p.expanded[k] {
-		next[key] = open
-	}
-	next[plugin] = !next[plugin]
-	p.expanded[k] = next
-	a.pluginJob(pluginJob{kind: "open", name: plugin, view: v})
-	a.dirty = true
-	return true
+	actions := a.line(w).widget
+	return actions != nil && a.dispatchWidgetAction(actions.open)
 }
 
-func (a *App) pluginLines(slot string, v model.SessionView, w int, focused bool) []Line {
+func (a *App) pluginFrame(place string, v model.SessionView, w int, focused bool) evPluginFrame {
 	p := a.plugins
 	if p == nil || v.Name == "" || w < 1 {
-		return nil
+		return evPluginFrame{}
 	}
-	k := pluginFrameKey{slot, v.Workspace, v.Name, w, focused}
+	k := pluginFrameKey{place, v.Workspace, v.Name, w, focused}
 	var status pluginStatus
-	if slot == "statusline" {
+	if place == "statusline" {
 		warn, _ := a.opt("compactwarn").(lua.LNumber)
 		status = pluginStatus{state: viewLabel(v), glyph: a.glyph(v.State), wake: wakeLabel(v), warn: int(warn)}
 		if !v.Since.IsZero() && v.State != model.StateIdle {
 			status.elapsed = elapsed(a.now().Sub(v.Since))
 		}
 	}
-	expanded := p.expanded[pluginFrameKey{slot: slot, project: v.Workspace, session: v.Name}]
+	expanded := p.expanded[pluginFrameKey{place: place, project: v.Workspace, session: v.Name}]
 	current, ok := p.frames[k]
 	if !ok || current.request.revision != p.revision || current.request.status != status ||
 		!reflect.DeepEqual(current.request.view, v) || !reflect.DeepEqual(current.request.expanded, expanded) {
@@ -456,28 +424,52 @@ func (a *App) pluginLines(slot string, v model.SessionView, w int, focused bool)
 			}
 		}
 		if !reflect.DeepEqual(current.request.view.Plugins, v.Plugins) {
-			return nil
+			return evPluginFrame{}
 		}
 	}
-	var rows []Line
-	for i, row := range current.rows {
-		var spans []Span
-		var ranks []int
-		for _, span := range row {
-			st := a.th.Fg2
-			if group := a.highlight(span.highlight); group != nil {
-				st = *group
-			}
-			spans = append(spans, Span{span.text, st})
-			if slot == "statusline" {
-				ranks = append(ranks, span.rank)
-			}
+	return current
+}
+
+func (a *App) pluginLine(row []pluginSpan, ranked bool) Line {
+	var line Line
+	for _, span := range row {
+		st := a.th.Fg2
+		if group := a.highlight(span.highlight); group != nil {
+			st = *group
 		}
-		line := Line{Spans: spans, Ranks: ranks}
-		if plugin := current.folds[i]; plugin != "" {
-			line.Item = pluginFoldPrefix + plugin
+		line.Spans = append(line.Spans, Span{span.text, st})
+		if ranked {
+			line.Ranks = append(line.Ranks, span.rank)
 		}
-		rows = append(rows, line)
 	}
-	return rows
+	return line
+}
+
+func (a *App) pluginWidgets(place string, v model.SessionView, width int, focused bool) widgetStack {
+	frame := a.pluginFrame(place, v, width, focused)
+	var stack widgetStack
+	if place == "above_prompt" {
+		stack.gap = 1
+	}
+	for _, part := range frame.widgets {
+		var actions *widgetActions
+		if place == "above_prompt" && (part.open || part.close) {
+			id := widgetID{frame.worker.generation, part.id, v.Workspace, v.Name}
+			actions = &widgetActions{}
+			if part.open {
+				actions.open = widgetActionID{id, widgetOpen}
+			}
+			if part.close {
+				actions.close = widgetActionID{id, widgetClose}
+			}
+		}
+		block := textBlock{wrap: place != "session_row"}
+		for _, row := range part.rows {
+			line := a.pluginLine(row, false)
+			line.widget = actions
+			block.rows = append(block.rows, line)
+		}
+		stack.children = append(stack.children, block)
+	}
+	return stack
 }

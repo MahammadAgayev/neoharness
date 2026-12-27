@@ -304,7 +304,7 @@ func (a *App) seek(q string, d int, report bool) bool {
 		a.toWindow(w)
 		return true
 	}
-	lines := w.Buf.Lines(a.textWidth(w), a.th, a.spin)
+	lines := w.displayLines(a.textWidth(w), a.th, a.spin)
 	for step := 1; step <= len(lines); step++ {
 		i := ((w.Cur+d*step)%len(lines) + len(lines)) % len(lines)
 		text := lines[i].Text()
@@ -482,6 +482,7 @@ func (a *App) helpBuf() *Buffer {
 		row(":todo [name]", "with the todo plugin on, open the task list; <C-o> goes back"),
 		row(":progress [name]", "with the progress plugin on, ask once for an estimate"),
 		row(":reload", "reload Lua and plugins; restart for agent settings"),
+		row("ui.widget{ place, render }", "Lua widgets for above_prompt, session_row or statusline"),
 		row(":do <action> [k=v]", "run an action, as neoharness do from the shell; neoharness actions lists them"),
 		row(":cost  :cost all", "what this project, or every project, cost: by day, session and model; <CR> opens a session"),
 		row(":q  :qa", "close window, quit; the server and its turns run on"),
