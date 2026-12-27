@@ -42,11 +42,16 @@ type picker struct {
 	// all is how many rows the picker has before a query; its box fits them.
 	all int
 	// waits says the picker is the waits list, which follows the server.
-	waits bool
-	grep  bool
+	waits  bool
+	grep   bool
+	cancel func()
+	accept func(string)
 }
 
 func (a *App) openPicker(title string, source func(q string) []pickItem) {
+	if a.picker != nil && a.picker.cancel != nil {
+		a.closePicker()
+	}
 	a.picker = &picker{title: title, source: source}
 	a.picker.items = source("")
 	a.picker.all = len(a.picker.items)
@@ -106,8 +111,13 @@ func (a *App) pickerKey(k string, ev *tcell.EventKey) {
 		a.closePicker()
 	case "<CR>":
 		var run func()
-		if p.sel < len(p.items) {
+		if p.accept != nil {
+			run = func() { p.accept(string(p.text)) }
+		} else if p.sel < len(p.items) {
 			run = p.items[p.sel].run
+		}
+		if run != nil {
+			p.cancel = nil
 		}
 		a.closePicker()
 		if run != nil {
@@ -167,6 +177,9 @@ func (p *picker) refreshGrep() {
 }
 
 func (a *App) closePicker() {
+	if a.picker != nil && a.picker.cancel != nil {
+		a.picker.cancel()
+	}
 	a.picker = nil
 	a.mode = modeNormal
 }
