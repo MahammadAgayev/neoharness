@@ -292,3 +292,88 @@ func (a *App) visualOp(e *Editor, p1, p2 pos, vmode rune, k string) bool {
 	}
 	return a.operate(e, k[0], stretch{p1, p2, false})
 }
+
+// rowText is the rows of w as text, for the motions and yanks of a buffer
+// with no text of its own.
+func (a *App) rowText(w *Window) *Editor {
+	e := &Editor{reg: &a.reg}
+	for _, l := range a.rows(w) {
+		e.Src = append(e.Src, []rune(strings.TrimRight(l.Text(), " ")))
+	}
+	p := a.cellPos(w, w.Cur, w.Col)
+	e.Line, e.Off = p.line, p.off
+	return e
+}
+
+// cellPos is the rune of w's row at a column.
+func (a *App) cellPos(w *Window, row, col int) pos {
+	rows := a.rows(w)
+	if row >= len(rows) {
+		return pos{}
+	}
+	return pos{row, runeAt([]rune(rows[row].Text()), max(col-rows[row].prefixWidth(), 0))}
+}
+
+// selectObject grows the selection to a text object of the cursor's row.
+func (a *App) selectObject(ia string, r rune) {
+	w := a.cur
+	e := a.rowText(w)
+	if r == 'p' {
+		s, _ := e.target('v', ia+"p", 1)
+		w.vLine, w.Cur, w.vmode = s.from.line, s.to.line, 'V'
+		return
+	}
+	row := &Editor{Src: e.Src[e.Line : e.Line+1], Off: e.Off}
+	s, ok := row.target('v', ia+string(r), 1)
+	if !ok || s.from == s.to || !strings.ContainsRune("w", r) && r > 127 {
+		return
+	}
+	pre, l := a.line(w).prefixWidth(), row.Src[0]
+	w.vLine, w.vCol = w.Cur, pre+width(string(l[:s.from.off]))
+	w.Col = pre + width(string(l[:s.to.off])) - 1
+	w.vmode = 'v'
+}
+
+// yankVisual yanks the selection of any buffer. A transcript or a document
+// has no text of its own, so it yanks from its rows.
+func (a *App) yankVisual() {
+	w := a.cur
+	switch {
+	case w.inPrompt || a.mode == modeVisual && w.Buf.Edit != nil:
+		a.editVisual("y")
+		return
+	case a.mode != modeVisual:
+		return
+	}
+	if w.vmode == vBlock {
+		a.yankBlock(w)
+	} else {
+		a.visualOp(a.rowText(w), a.cellPos(w, w.vLine, w.vCol), a.cellPos(w, w.Cur, w.Col), w.vmode, "y")
+	}
+	w.vmode = 0
+	a.mode = modeNormal
+}
+
+// yankBlock yanks the columns of a block in rows. It cuts by column, not by
+// rune, so a wide character counts for two, and stays out when it sticks
+// out of the block.
+func (a *App) yankBlock(w *Window) {
+	rows := a.rows(w)
+	l1, l2 := min(w.vLine, w.Cur), max(w.vLine, w.Cur)
+	c1, c2 := min(w.vCol, w.Col), max(w.vCol, w.Col)
+	var parts []string
+	for i := l1; i <= l2 && i < len(rows); i++ {
+		pre := rows[i].prefixWidth()
+		parts = append(parts, cellSlice(rows[i].Text(), max(c1-pre, 0), max(c2-pre+1, 0)))
+	}
+	a.reg = register{text: strings.Join(parts, "\n")}
+	a.clip(a.reg.text, l2-l1+1)
+}
+
+func (a *App) yank() {
+	if a.mode == modeVisual {
+		a.yankVisual()
+		return
+	}
+	a.editNormal("yy", 1)
+}

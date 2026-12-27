@@ -3,6 +3,8 @@ package tui
 import (
 	"slices"
 	"testing"
+
+	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
 func TestLAndHMoveOverAWideCharacterAtOnce(t *testing.T) {
@@ -68,5 +70,40 @@ func TestWhatAnOperatorTakes(t *testing.T) {
 		if ok != c.found || ok && got != c.want {
 			t.Errorf("%c%s at %v: got %+v %v, want %+v %v", c.op, c.m, c.at, got, ok, c.want, c.found)
 		}
+	}
+}
+
+func TestBlockYankInTheChatSelectsByColumn(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main",
+		Event: &model.Event{Kind: model.EventText, Text: "日本語abc\n\nxyzwabc\n"}})
+	h.a.draw()
+	w := h.a.cur
+	w.Cur, w.Col = 4, 2
+	h.press("<C-v>", "2j")
+	w.Col = 5
+	h.press("y")
+	// A wide character is two columns: the block is columns 2 to 5 of each row.
+	if got := h.a.reg.text; got != "日本\n\nxyzw" {
+		t.Fatalf("<C-v> 2j y over columns 2 to 5 yanked %q", got)
+	}
+}
+
+func TestAYankInTheChatTakesItsCount(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("gg", "2yy")
+	if got := h.a.reg.text; got != "split the session store out\n" || !h.a.reg.lines {
+		t.Fatalf("2yy yanked %q", got)
+	}
+}
+
+func TestLeaderYInThePromptYanksThePromptLine(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("i", "one", "<S-CR>", "two", "<Esc>", "<Space>y")
+	if got := h.a.reg.text; got != "two" || !h.a.reg.lines {
+		t.Fatalf("<leader>y in the prompt yanked %q", got)
 	}
 }

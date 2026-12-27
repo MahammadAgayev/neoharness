@@ -393,88 +393,6 @@ func aroundWord(rs []rune, i int) (int, int) {
 	return a, b
 }
 
-// span is where an operator's motion reaches on the cursor line, from..to
-// with to not included.
-func (e *Editor) span(op byte, motion string, n int) (int, int, bool) {
-	l, i := e.Src[e.Line], e.Off
-	switch motion {
-	case "w":
-		// cw stops at the end of the word, as Vim does.
-		if op == 'c' && i < len(l) && runeClass(l[i]) != 0 {
-			_, end := innerWord(l, i)
-			for range n - 1 {
-				end = wordEnd(l, end-1) + 1
-			}
-			return i, end, true
-		}
-		end := i
-		for range n {
-			end = wordFwd(l, end)
-		}
-		return i, end, true
-	case "e":
-		end := i
-		for range n {
-			end = wordEnd(l, end)
-		}
-		return i, min(end+1, len(l)), true
-	case "b":
-		from := i
-		for range n {
-			from = wordBack(l, from)
-		}
-		return from, i, true
-	case "$":
-		return i, len(l), true
-	case "0":
-		return 0, i, true
-	case "^":
-		f := firstNonBlank(l)
-		return min(f, i), max(f, i), true
-	case "iw":
-		a, b := innerWord(l, i)
-		return a, b, true
-	case "aw":
-		a, b := aroundWord(l, i)
-		return a, b, true
-	}
-	if motion == "%" {
-		j, ok := matchBracket(l, i)
-		if !ok {
-			return 0, 0, false
-		}
-		return min(i, j), max(i, j) + 1, true
-	}
-	if rs := []rune(motion); len(rs) == 2 && strings.ContainsRune("fFtT", rs[0]) {
-		j, ok := findRune(l, i, byte(rs[0]), rs[1], max(n, 1), false)
-		switch {
-		case !ok:
-			return 0, 0, false
-		case rs[0] == 'f' || rs[0] == 't':
-			return i, j + 1, true
-		}
-		return j, i, true
-	}
-	if len(motion) == 2 && (motion[0] == 'i' || motion[0] == 'a') {
-		if pair, ok := textObjects[motion[1]]; ok {
-			var a, b int
-			if pair[0] == pair[1] {
-				a, b, ok = quoted(l, i, pair[0])
-			} else {
-				a, b, ok = bracketed(l, i, pair[0], pair[1])
-			}
-			if !ok {
-				return 0, 0, false
-			}
-			if motion[0] == 'i' {
-				return a + 1, b, true
-			}
-			return a, b + 1, true
-		}
-	}
-	return 0, 0, false
-}
-
 // paragraph is ip (around false) or ap over n lines from line i: the run of
 // lines that are blank or not, like line i; ap adds the blank lines after
 // it, or before it when none follow.
@@ -525,43 +443,6 @@ func quoted(l []rune, i int, q rune) (int, int, bool) {
 	for k := 0; k+1 < len(at); k += 2 {
 		if i <= at[k+1] {
 			return at[k], at[k+1], true
-		}
-	}
-	return 0, 0, false
-}
-
-// bracketed finds the open and close bracket around i on the line.
-func bracketed(l []rune, i int, open, close rune) (int, int, bool) {
-	if len(l) == 0 {
-		return 0, 0, false
-	}
-	i = min(i, len(l)-1)
-	a := -1
-	if l[i] == close {
-		i--
-	}
-	for depth := 0; i >= 0; i-- {
-		if l[i] == close {
-			depth++
-		} else if l[i] == open {
-			if depth == 0 {
-				a = i
-				break
-			}
-			depth--
-		}
-	}
-	if a < 0 {
-		return 0, 0, false
-	}
-	for depth, k := 0, a+1; k < len(l); k++ {
-		if l[k] == open {
-			depth++
-		} else if l[k] == close {
-			if depth == 0 {
-				return a, k, true
-			}
-			depth--
 		}
 	}
 	return 0, 0, false
@@ -933,38 +814,6 @@ func (a *App) dropEdit() {
 	}
 }
 
-// yankMotion is y with a motion or text object where there is no source
-// (a document, a chat): it yanks from the screen row, and ip ap whole rows.
-func (a *App) yankMotion(motion string, n int) {
-	w := a.cur
-	if motion == "ip" || motion == "ap" {
-		lines := w.displayLines(a.textWidth(w), a.th, a.spin)
-		if len(lines) == 0 {
-			return
-		}
-		blank := func(i int) bool { return strings.TrimSpace(lines[i].Text()) == "" }
-		from, to := paragraph(len(lines), w.Cur, motion == "ap", blank)
-		a.yankLines(from, to)
-		return
-	}
-	if motion == "j" || motion == "k" || motion == "G" || motion == "gg" {
-		count := len(w.displayLines(a.textWidth(w), a.th, a.spin))
-		if from, to, ok := lineSpan(motion, w.Cur, n, count); ok {
-			a.yankLines(from, to)
-		}
-		return
-	}
-	l := a.line(w)
-	text := []rune(l.Text())
-	row := &Editor{Src: [][]rune{text}, Off: runeAt(text, max(w.Col-l.prefixWidth(), 0))}
-	from, to, ok := row.span('y', motion, max(n, 1))
-	if !ok || to <= from {
-		return
-	}
-	a.reg = register{text: string(row.Src[0][from:to])}
-	a.clip(a.reg.text, 1)
-}
-
 // newPage makes a page, unless it is there already, and links it at the
 // cursor in code, as the agents write a link to an artifact.
 func (a *App) newPage(e *Editor, name string) {
@@ -1079,23 +928,6 @@ func (a *App) takeBack(w *Window) bool {
 	return true
 }
 
-// lineSpan is the lines from..to that a linewise motion goes over from line
-// at, in a text of count lines. j and k past the edge go nowhere, as in Vim.
-func lineSpan(motion string, at, n, count int) (from, to int, ok bool) {
-	n = max(n, 1)
-	switch motion {
-	case "j":
-		return at, min(at+n, count-1), at < count-1
-	case "k":
-		return max(at-n, 0), at, at > 0
-	case "G":
-		return at, count - 1, true
-	case "gg":
-		return 0, at, true
-	}
-	return 0, 0, false
-}
-
 // editNormal runs a Normal key that changes the source: x D dd p P u <C-r>
 // J s S C cc r, and an operator (d c y) with a motion (w e b $ 0 ^ iw aw,
 // and the lines of j k G gg).
@@ -1115,7 +947,7 @@ func (a *App) editNormal(k string, n int) {
 			return
 		}
 		if k[0] == 'y' {
-			a.yankMotion(k[1:], n)
+			a.editOp(a.rowText(w), k, n)
 		}
 		if k == "p" || k == "P" {
 			a.putPrompt()

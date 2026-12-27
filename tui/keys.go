@@ -213,7 +213,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		":":          func(int) { a.startCmd(':') },
 		"n":          func(int) { a.findNext(a.searchDir()); center(w()) },
 		"N":          func(int) { a.findNext(-a.searchDir()); center(w()) },
-		"yy":         func(n int) { a.yy(n) },
+		"yy":         func(n int) { a.editNormal("yy", n) },
 		"y":          func(int) { a.yankVisual() },
 		"v":          func(int) { a.visual('v') },
 		"V":          func(int) { a.visual('V') },
@@ -297,15 +297,6 @@ func (a *App) normalBindings() map[string]func(n int) {
 	return binds
 }
 
-// yy yanks the line; in an artifact's source, into the register too.
-func (a *App) yy(n int) {
-	if a.cur.Buf.Edit != nil || a.cur.inPrompt {
-		a.editNormal("yy", n)
-		return
-	}
-	a.yankLines(a.cur.Cur, a.cur.Cur)
-}
-
 // maxMacroDepth stops a macro that plays itself.
 const maxMacroDepth = 100
 
@@ -354,7 +345,7 @@ func (a *App) repeat() {
 
 func (a *App) normalKey(k string) {
 	if a.mode == modeVisual && len(a.pending) == 0 && (k == "i" || k == "a") {
-		a.waiting = func(r rune) { a.selectObject(k, string(r)) }
+		a.waiting = func(r rune) { a.selectObject(k, r) }
 		return
 	}
 	if len(a.pending) == 0 && len(k) == 1 && unicode.IsDigit(rune(k[0])) && (k != "0" || a.count > 0) {
@@ -590,57 +581,6 @@ func (a *App) mark(m string, r rune) {
 		w.Col = a.line(w).prefixWidth()
 	}
 	a.clampCol(w)
-}
-
-// selectObject is a text object in Visual (iw aw i( a" …): it selects it on
-// the screen row.
-func (a *App) selectObject(ia, k string) {
-	w := a.cur
-	l := a.line(w)
-	pre := l.prefixWidth()
-	cells := []rune(l.Text())
-	i := runeAt(cells, max(w.Col-pre, 0))
-	var from, to int
-	ok := true
-	if k == "p" {
-		lines := a.rows(w)
-		blank := func(i int) bool { return strings.TrimSpace(lines[i].Text()) == "" }
-		if len(lines) == 0 {
-			return
-		}
-		w.vLine, w.Cur = paragraph(len(lines), w.Cur, ia == "a", blank)
-		w.vmode = 'V'
-		return
-	}
-	switch obj := []rune(k); {
-	case k == "w" && ia == "i":
-		from, to = innerWord(cells, i)
-	case k == "w":
-		from, to = aroundWord(cells, i)
-	case len(obj) == 1 && obj[0] < 128:
-		pair, known := textObjects[byte(obj[0])]
-		if !known {
-			return
-		}
-		if pair[0] == pair[1] {
-			from, to, ok = quoted(cells, i, pair[0])
-		} else {
-			from, to, ok = bracketed(cells, i, pair[0], pair[1])
-		}
-		if ia == "i" {
-			from++
-		} else {
-			to++
-		}
-	default:
-		return
-	}
-	if !ok || to <= from {
-		return
-	}
-	w.vLine, w.vCol = w.Cur, pre+width(string(cells[:from]))
-	w.Col = pre + width(string(cells[:to])) - 1
-	w.vmode = 'v'
 }
 
 // findRune is where f F t T with r land from i, the nth match: f on it, t
@@ -1207,73 +1147,6 @@ func (a *App) visual(m rune) {
 	}
 	w.vmode = m
 	a.mode = modeVisual
-}
-
-func (a *App) yankVisual() {
-	w := a.cur
-	if w.inPrompt {
-		a.editVisual("y")
-		return
-	}
-	if a.mode != modeVisual {
-		return
-	}
-	if w.Buf.Edit != nil {
-		a.editVisual("y")
-		return
-	}
-	l1, c1, l2, c2 := w.vLine, w.vCol, w.Cur, w.Col
-	if l2 < l1 || l2 == l1 && c2 < c1 {
-		l1, c1, l2, c2 = l2, c2, l1, c1
-	}
-	if w.vmode == 'V' {
-		a.yankLines(l1, l2)
-	} else {
-		lines := w.displayLines(a.textWidth(w), a.th, a.spin)
-		var parts []string
-		for i := l1; i <= l2 && i < len(lines); i++ {
-			pw := lines[i].prefixWidth()
-			from, to := 0, 1<<20
-			if i == l1 {
-				from = max(c1-pw, 0)
-			}
-			if i == l2 {
-				to = max(c2-pw+1, 0)
-			}
-			if w.vmode == vBlock {
-				from, to = max(min(c1, c2)-pw, 0), max(max(c1, c2)-pw+1, 0)
-			}
-			parts = append(parts, cellSlice(lines[i].Text(), from, to))
-		}
-		a.reg = register{text: strings.Join(parts, "\n")}
-		a.clip(a.reg.text, l2-l1+1)
-	}
-	w.vmode = 0
-	a.mode = modeNormal
-}
-
-// yank is <leader>y: the selection in Visual, else the line. y already goes
-// to the system clipboard, so this is y for Neovim fingers.
-func (a *App) yank() {
-	if a.mode == modeVisual {
-		a.yankVisual()
-		return
-	}
-	if a.cur.Buf.Edit != nil {
-		a.editNormal("yy", 1)
-		return
-	}
-	a.yankLines(a.cur.Cur, a.cur.Cur)
-}
-
-func (a *App) yankLines(l1, l2 int) {
-	lines := a.cur.displayLines(a.textWidth(a.cur), a.th, a.spin)
-	var parts []string
-	for i := l1; i <= l2 && i < len(lines); i++ {
-		parts = append(parts, strings.TrimRight(lines[i].Text(), " "))
-	}
-	a.reg = register{text: strings.Join(parts, "\n"), lines: true}
-	a.clip(a.reg.text, l2-l1+1)
 }
 
 // putPrompt is p and P in a chat: the register goes into the prompt, the
