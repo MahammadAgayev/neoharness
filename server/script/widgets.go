@@ -22,10 +22,6 @@ type luaWidget struct {
 
 type sessionKey struct{ project, session string }
 
-type widgetHost interface {
-	SetWidgets(project, session string, widgets []model.Widget)
-}
-
 func validCommand(name string) bool {
 	return name != "" && strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789_-") == ""
 }
@@ -100,8 +96,7 @@ func (e *Engine) drawWidgets(k sessionKey) {
 	delete(e.stale, k)
 	view, ok := e.views[k]
 	e.drawMu.Unlock()
-	host, hosted := e.h.(widgetHost)
-	if !ok || !hosted {
+	if !ok {
 		return
 	}
 	view.Widgets = nil
@@ -117,13 +112,13 @@ func (e *Engine) drawWidgets(k sessionKey) {
 			if !e.reported[text] {
 				e.reported[text] = true
 				e.log("%s", text)
-				e.notice(k.project, text)
+				e.h.PluginNotice(k.project, text)
 			}
 		} else if len(drawn.Rows)+len(drawn.Right) > 0 {
 			out = append(out, drawn)
 		}
 	}
-	host.SetWidgets(k.project, k.session, out)
+	e.h.SetWidgets(k.project, k.session, out)
 }
 
 func (e *Engine) renderWidget(w luaWidget, k sessionKey, view model.SessionView) (rows [][]model.WidgetSpan, right []model.WidgetSpan, err error) {

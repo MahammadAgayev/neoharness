@@ -1,6 +1,7 @@
 package script
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 
 // fakeHub records what the actions asked of it.
 type fakeHub struct {
+	Server
 	mu       sync.Mutex
 	calls    []string
 	updates  chan model.Update
@@ -19,6 +21,11 @@ type fakeHub struct {
 }
 
 func newFake() *fakeHub { return &fakeHub{updates: make(chan model.Update, 8)} }
+
+func (f *fakeHub) PluginContext(t model.PluginTarget) model.PluginTarget { return t }
+func (f *fakeHub) PluginTurnContext(model.PluginTarget) context.Context  { return context.Background() }
+func (f *fakeHub) SetWidgets(string, string, []model.Widget)             {}
+func (f *fakeHub) PluginNotice(string, string)                           {}
 
 func (f *fakeHub) did(s string) error {
 	f.mu.Lock()

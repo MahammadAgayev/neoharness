@@ -3,13 +3,26 @@ package script
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	lua "github.com/yuin/gopher-lua"
 )
+
+// compatLua keeps two old names. system is exec in a timer: it stops after
+// an hour and keeps 1 MB of output, as exec does.
+const compatLua = `
+local nh = neoharness
+function nh.defer(ms, fn) nh.after(ms / 1000, fn) end
+function nh.system(argv, fn)
+	assert(type(argv) == "table" and #argv > 0, "system needs a command: { \"say\", \"done\" }")
+	nh.after(0, function()
+		local r, err = nh.exec(argv, { timeout = 3600 })
+		r = r or { code = -1, stdout = "", stderr = err }
+		if fn then fn(r) elseif r.code ~= 0 then error("system " .. argv[1] .. ": exit " .. r.code) end
+	end)
+end`
 
 // api makes the neoharness table init.lua sees in the server. The TUI's maps,
 // colors and options do nothing here; the TUI runs the same file for them.
@@ -40,7 +53,7 @@ func (e *Engine) api() {
 	for _, name := range []string{"session.list", "session.view", "session.events", "session.open", "session.send", "session.stop", "session.resolve", "session.reopen"} {
 		run[name] = func(l *lua.LState) int { return e.luaBuiltin(l, name, 1) }
 	}
-	maps.Copy(run, e.helpers())
+	run["on"] = e.luaOn
 	run["state.get"], run["state.set"] = e.luaStateGet, e.luaStateSet
 	run["after"], run["every"] = e.luaTimer(false), e.luaTimer(true)
 	run["session.ask"] = e.luaAsk
@@ -56,6 +69,9 @@ func (e *Engine) api() {
 			return 0
 		}
 	}, nil)
+	if err := e.L.DoString(compatLua); err != nil {
+		panic(err)
+	}
 }
 
 // luaAction is neoharness.action{ name, title, args, where, run }.

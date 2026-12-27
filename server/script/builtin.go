@@ -2,7 +2,9 @@ package script
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
@@ -21,6 +23,15 @@ type Server interface {
 	ReadArtifact(workspace, name string) (model.Artifact, string, error)
 	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
 	Subscribe() (<-chan model.Update, func())
+	ReadSession(workspace, name string, tail int, query string) ([]model.Event, error)
+	AskConversation(context.Context, model.PluginTarget, string, string, json.RawMessage, time.Duration) (json.RawMessage, error)
+	SetWidgets(project, session string, widgets []model.Widget)
+	PluginNotice(project, text string)
+	PluginJournal(model.PluginTarget, string) error
+	PluginState(target model.PluginTarget, plugin, key string) (json.RawMessage, error)
+	SetPluginState(target model.PluginTarget, plugin, key, life string, value json.RawMessage) error
+	PluginContext(model.PluginTarget) model.PluginTarget
+	PluginTurnContext(model.PluginTarget) context.Context
 }
 
 // Ctx is where an action runs from.
@@ -134,17 +145,11 @@ func builtins(h Server) map[string]builtin {
 			session(func(p, s string, _ map[string]any) (any, error) { return view(p, s) })},
 		{model.Action{Name: "session.events", Title: "recent transcript events", Args: with(on, "tail", "number?", "query", "string?")},
 			session(func(p, s string, args map[string]any) (any, error) {
-				reader, ok := h.(interface {
-					ReadSession(string, string, int, string) ([]model.Event, error)
-				})
-				if !ok {
-					return nil, fmt.Errorf("this server cannot read transcripts")
-				}
 				tail, _ := args["tail"].(float64)
 				if tail == 0 {
 					tail = 20
 				}
-				events, err := reader.ReadSession(p, s, int(tail), str(args, "query"))
+				events, err := h.ReadSession(p, s, int(tail), str(args, "query"))
 				if events == nil && err == nil {
 					events = []model.Event{}
 				}

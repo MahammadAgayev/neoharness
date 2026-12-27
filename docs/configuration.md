@@ -329,7 +329,11 @@ example `neoharness.session.view{}`.
 The server limits each span of Lua work to 5 seconds. A wait in `exec` or
 `session.ask` allows other callbacks to run. The TUI limits render calls
 to 20 ms and runs them away from the key loop. The old `system`, `defer`,
-and `ui.select` calls remain for existing configs.
+and `ui.select` calls remain for existing configs. `system(argv, fn)` is
+`exec` run from a timer: it does not wait, it stops the command after an
+hour, and it keeps the first 1 MB of each of stdout and stderr. `fn` gets a
+table with `code`, `stdout` and `stderr`; `code` is -1 and `stderr` the error
+when the command cannot start. `defer(ms, fn)` is `after(ms / 1000, fn)`.
 
 ## Environment
 

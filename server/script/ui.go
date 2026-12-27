@@ -164,14 +164,8 @@ func (e *Engine) luaNotify(l *lua.LState) int {
 	if e.reading {
 		return luaFailure(l, errReading)
 	}
-	e.notice(e.active.Project, text)
+	e.h.PluginNotice(e.active.Project, text)
 	return 0
-}
-
-func (e *Engine) notice(project, text string) {
-	if h, ok := e.h.(interface{ PluginNotice(project, text string) }); ok {
-		h.PluginNotice(project, text)
-	}
 }
 
 func (e *Engine) luaCmd(l *lua.LState) int {
@@ -206,7 +200,7 @@ func (e *Engine) back(project string, args map[string]any) {
 		}
 		e.drawMu.Unlock()
 		for _, s := range sessions {
-			e.firePlugin(&model.PluginEvent{PluginTarget: e.contextFor(model.PluginTarget{Project: project, Session: s}), Name: "ui.back", Data: args})
+			e.firePlugin(&model.PluginEvent{PluginTarget: e.h.PluginContext(model.PluginTarget{Project: project, Session: s}), Name: "ui.back", Data: args})
 		}
 	})
 }

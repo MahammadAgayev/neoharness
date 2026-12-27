@@ -1,10 +1,8 @@
 package script
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -13,10 +11,6 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 	lua "github.com/yuin/gopher-lua"
 )
-
-type askHost interface {
-	AskConversation(context.Context, model.PluginTarget, string, string, json.RawMessage, time.Duration) (json.RawMessage, error)
-}
 
 type question struct {
 	target  model.PluginTarget
@@ -31,41 +25,21 @@ func (e *Engine) luaAsk(l *lua.LState) int {
 		return luaFailure(l, errors.New("session.ask must run in a server plugin action, event or timer"))
 	}
 	args := l.CheckTable(1)
-	q := question{target: e.stateTarget(args), text: optionString(args, "prompt"), fields: map[string]string{}}
+	q := question{target: e.stateTarget(args), text: optionString(args, "prompt")}
 	if q.text == "" || len(q.text) > 32768 {
 		return luaFailure(l, errors.New("invalid question"))
 	}
-	props := map[string]map[string]string{}
-	required := []string{}
-	var schemaErr error
-	schema, ok := args.RawGetString("schema").(*lua.LTable)
+	fields, ok := args.RawGetString("schema").(*lua.LTable)
 	if !ok {
 		return luaFailure(l, errors.New("session.ask needs a schema table"))
 	}
-	schema.ForEach(func(k, v lua.LValue) {
-		name, spec := lua.LVAsString(k), lua.LVAsString(v)
-		kind := strings.TrimSuffix(spec, "?")
-		switch kind {
-		case "string", "number", "integer", "boolean":
-		default:
-			schemaErr = fmt.Errorf("unsupported type %q for %s", spec, name)
-			return
-		}
-		props[name] = map[string]string{"type": kind}
-		q.fields[name] = spec
-		if kind == spec {
-			required = append(required, name)
-		}
-	})
-	if schemaErr != nil {
-		return luaFailure(l, schemaErr)
+	var err error
+	if q.fields, q.schema, err = objectSchema(fields, questionTypes); err != nil {
+		return luaFailure(l, err)
 	}
-	if len(props) == 0 || len(props) > 32 {
+	if len(q.fields) == 0 || len(q.fields) > 32 {
 		return luaFailure(l, errors.New("schema must have 1 to 32 fields"))
 	}
-	q.schema, _ = json.Marshal(map[string]any{
-		"type": "object", "properties": props, "required": required, "additionalProperties": false,
-	})
 	q.timeout = 20 * time.Second
 	if n, ok := args.RawGetString("timeout").(lua.LNumber); ok {
 		if n <= 0 || n > 60 || math.IsNaN(float64(n)) {
@@ -73,14 +47,10 @@ func (e *Engine) luaAsk(l *lua.LState) int {
 		}
 		q.timeout = time.Duration(float64(n) * float64(time.Second))
 	}
-	host, ok := e.h.(askHost)
-	if !ok {
-		return luaFailure(l, errors.New("unavailable"))
-	}
 	plugin := e.active.name
 	wait := e.waiting
 	wait.release()
-	raw, err := host.AskConversation(wait.parent(), q.target, plugin, q.text, q.schema, q.timeout)
+	raw, err := e.h.AskConversation(wait.parent(), q.target, plugin, q.text, q.schema, q.timeout)
 	var answer map[string]any
 	if err == nil {
 		answer, err = q.validate(raw)

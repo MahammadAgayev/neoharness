@@ -275,21 +275,29 @@ func (e *Engine) call(c Ctx, name string, args map[string]any) (any, error) {
 	if err := model.CheckArgs(name, a.Args, args); err != nil {
 		return nil, err
 	}
-	parent, cancel := context.WithCancel(e.ctx)
-	done := make(chan outcome, 1)
 	var ui *uiCall
 	if c.UI {
-		ui = &uiCall{prompts: make(chan model.UIPrompt), done: done, cancel: cancel}
+		ui = &uiCall{prompts: make(chan model.UIPrompt), done: make(chan outcome, 1)}
+	}
+	return e.runAndWait(c.request(), a.plugin, "command", model.PluginTarget{Project: c.Project, Session: c.Session}, a.fn, args, ui)
+}
+
+// runAndWait runs fn for a request. With ui it returns at the first prompt
+// too, and fn goes on when the person answers.
+func (e *Engine) runAndWait(request context.Context, plugin, origin string, target model.PluginTarget, fn *lua.LFunction, args map[string]any, ui *uiCall) (any, error) {
+	parent, cancel := context.WithCancel(e.ctx)
+	done := make(chan outcome, 1)
+	if ui != nil {
+		ui.cancel, done = cancel, ui.done
 	} else {
 		defer cancel()
 	}
 	err := e.onLua(func() error {
-		if err := c.request().Err(); err != nil {
+		if err := request.Err(); err != nil {
 			return err
 		}
-		active := pluginCall{PluginTarget: e.contextFor(model.PluginTarget{Project: c.Project, Session: c.Session}),
-			name: a.plugin, origin: "command", parent: parent, ui: ui}
-		e.runPlugin(active, a.fn, []lua.LValue{active.luaContext(e.L), luaapi.ViaJSON(e.L, args)}, func(v lua.LValue, err error) {
+		call := pluginCall{PluginTarget: e.h.PluginContext(target), name: plugin, origin: origin, parent: parent, ui: ui}
+		e.runPlugin(call, fn, []lua.LValue{call.luaContext(e.L), luaapi.ViaJSON(e.L, args)}, func(v lua.LValue, err error) {
 			var value any
 			if err == nil {
 				value, err = luaapi.Result(v)
@@ -303,13 +311,13 @@ func (e *Engine) call(c Ctx, name string, args map[string]any) (any, error) {
 		return nil, err
 	}
 	if ui != nil {
-		return e.waitUI(c.request(), ui)
+		return e.waitUI(request, ui)
 	}
 	select {
 	case r := <-done:
 		return r.value, r.err
-	case <-c.request().Done():
-		return nil, c.request().Err()
+	case <-request.Done():
+		return nil, request.Err()
 	case <-e.done:
 		return nil, errStopped
 	}

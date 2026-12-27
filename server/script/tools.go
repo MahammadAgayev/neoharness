@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -35,31 +35,11 @@ func (e *Engine) luaTool(l *lua.LState) int {
 		l.ArgError(1, "tool is already registered: "+name)
 		return 0
 	}
-	props := map[string]map[string]string{}
-	args := map[string]string{}
-	required := []string{}
-	if t, ok := spec.RawGetString("args").(*lua.LTable); ok {
-		t.ForEach(func(k, v lua.LValue) {
-			key, kind := lua.LVAsString(k), lua.LVAsString(v)
-			help := ""
-			if x, ok := v.(*lua.LTable); ok {
-				kind, help = optionString(x, "type"), optionString(x, "description")
-			}
-			base := strings.TrimSuffix(kind, "?")
-			if base != "string" && base != "boolean" && base != "number" {
-				l.ArgError(1, "invalid argument type for "+key)
-				return
-			}
-			args[key] = kind
-			props[key] = map[string]string{"type": base, "description": help}
-			if base == kind {
-				required = append(required, key)
-			}
-		})
+	args, schema, err := objectSchema(spec.RawGetString("args"), toolTypes)
+	if err != nil {
+		l.ArgError(1, err.Error())
+		return 0
 	}
-	schema, _ := json.Marshal(map[string]any{
-		"type": "object", "properties": props, "required": required, "additionalProperties": false,
-	})
 	e.tools[name] = pluginTool{model.PluginTool{Name: name, Description: description, Schema: schema},
 		args, e.plugins.name, fn}
 	return 0
@@ -82,38 +62,42 @@ func (e *Engine) CallTool(ctx context.Context, target model.PluginTarget, name s
 	if err := model.CheckArgs(name, tool.args, args); err != nil {
 		return nil, err
 	}
-	type completion struct {
-		value any
-		err   error
-	}
-	result := make(chan completion, 1)
-	parent, cancel := context.WithCancel(e.ctx)
-	defer cancel()
-	stop := context.AfterFunc(ctx, cancel)
-	defer stop()
-	err := e.onLua(func() error {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		call := pluginCall{PluginTarget: e.contextFor(target), name: tool.plugin, origin: "tool", parent: parent}
-		e.runPlugin(call, tool.run, []lua.LValue{call.luaContext(e.L), luaapi.ViaJSON(e.L, args)}, func(v lua.LValue, err error) {
-			var value any
-			if err == nil {
-				value, err = luaapi.Result(v)
+	return e.runAndWait(ctx, tool.plugin, "tool", target, tool.run, args, nil)
+}
+
+// toolTypes are the argument types of a tool. model.CheckArgs only checks
+// that an argument is there, so a tool takes no type it cannot check; a
+// question also takes integer, which its answer is checked for.
+var (
+	toolTypes     = []string{"string", "boolean", "number"}
+	questionTypes = append(slices.Clone(toolTypes), "integer")
+)
+
+// objectSchema is a JSON schema for a table of name = "type", or
+// { type, description }; a type that ends in ? may be left out.
+func objectSchema(v lua.LValue, types []string) (kinds map[string]string, schema []byte, err error) {
+	kinds, props, required := map[string]string{}, map[string]map[string]string{}, []string{}
+	if t, ok := v.(*lua.LTable); ok {
+		t.ForEach(func(k, v lua.LValue) {
+			key, kind, help := lua.LVAsString(k), lua.LVAsString(v), ""
+			if x, ok := v.(*lua.LTable); ok {
+				kind, help = optionString(x, "type"), optionString(x, "description")
 			}
-			result <- completion{value, err}
+			base := strings.TrimSuffix(kind, "?")
+			if !slices.Contains(types, base) && err == nil {
+				err = fmt.Errorf("unsupported type %q for %s", kind, key)
+			}
+			kinds[key], props[key] = kind, map[string]string{"type": base}
+			if help != "" {
+				props[key]["description"] = help
+			}
+			if base == kind {
+				required = append(required, key)
+			}
 		})
-		return nil
+	}
+	schema, _ = json.Marshal(map[string]any{
+		"type": "object", "properties": props, "required": required, "additionalProperties": false,
 	})
-	if err != nil {
-		return nil, err
-	}
-	select {
-	case r := <-result:
-		return r.value, r.err
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-e.done:
-		return nil, errors.New("the script engine stopped")
-	}
+	return kinds, schema, err
 }

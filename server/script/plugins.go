@@ -24,15 +24,6 @@ type pluginCall struct {
 	ui           *uiCall
 }
 
-func (e *Engine) contextFor(target model.PluginTarget) model.PluginTarget {
-	if host, ok := e.h.(interface {
-		PluginContext(model.PluginTarget) model.PluginTarget
-	}); ok {
-		return host.PluginContext(target)
-	}
-	return target
-}
-
 func (c pluginCall) luaContext(l *lua.LState) lua.LValue {
 	t := luaapi.ViaJSON(l, c.PluginTarget).(*lua.LTable)
 	t.RawSetString("origin", lua.LString(c.origin))
@@ -75,11 +66,6 @@ func (e *Engine) firePlugin(ev *model.PluginEvent) {
 	}
 }
 
-type pluginStateHost interface {
-	PluginState(model.PluginTarget, string, string) (json.RawMessage, error)
-	SetPluginState(model.PluginTarget, string, string, string, json.RawMessage) error
-}
-
 func optionString(t *lua.LTable, key string) string {
 	return lua.LVAsString(t.RawGetString(key))
 }
@@ -116,15 +102,14 @@ func (e *Engine) stateTarget(args *lua.LTable) model.PluginTarget {
 
 func (e *Engine) luaStateGet(l *lua.LState) int {
 	args := l.CheckTable(1)
-	host, ok := e.h.(pluginStateHost)
-	if !ok || e.active.name == "" {
+	if e.active.name == "" {
 		return luaFailure(l, errors.New("state.get must run in a server plugin handler or action"))
 	}
 	plugin := optionString(args, "plugin")
 	if plugin == "" {
 		plugin = e.active.name
 	}
-	raw, err := host.PluginState(e.stateTarget(args), plugin, optionString(args, "key"))
+	raw, err := e.h.PluginState(e.stateTarget(args), plugin, optionString(args, "key"))
 	if err != nil {
 		return luaFailure(l, err)
 	}
@@ -140,8 +125,7 @@ func (e *Engine) luaStateGet(l *lua.LState) int {
 
 func (e *Engine) luaStateSet(l *lua.LState) int {
 	args := l.CheckTable(1)
-	host, ok := e.h.(pluginStateHost)
-	if !ok || e.active.name == "" || e.reading {
+	if e.active.name == "" || e.reading {
 		return luaFailure(l, errors.New("state.set must run in a server plugin handler or action"))
 	}
 	var raw json.RawMessage
@@ -152,7 +136,7 @@ func (e *Engine) luaStateSet(l *lua.LState) int {
 			return luaFailure(l, err)
 		}
 	}
-	if err := host.SetPluginState(e.stateTarget(args), e.active.name, optionString(args, "key"), optionString(args, "life"), raw); err != nil {
+	if err := e.h.SetPluginState(e.stateTarget(args), e.active.name, optionString(args, "key"), optionString(args, "life"), raw); err != nil {
 		return luaFailure(l, err)
 	}
 	l.Push(lua.LTrue)
@@ -199,18 +183,14 @@ func (e *Engine) luaTimer(repeat bool) lua.LGFunction {
 				stop()
 				return luaFailure(l, errors.New("no active turn"))
 			}
-			if h, ok := e.h.(interface {
-				PluginTurnContext(model.PluginTarget) context.Context
-			}); ok {
-				turn := h.PluginTurnContext(c.PluginTarget)
-				if turn == nil || turn.Err() != nil {
-					stop()
-					return luaFailure(l, errors.New("ended"))
-				}
-				detach := context.AfterFunc(turn, stop)
-				cancel := stop
-				stop = func() { detach(); cancel() }
+			turn := e.h.PluginTurnContext(c.PluginTarget)
+			if turn == nil || turn.Err() != nil {
+				stop()
+				return luaFailure(l, errors.New("ended"))
 			}
+			detach := context.AfterFunc(turn, stop)
+			cancel := stop
+			stop = func() { detach(); cancel() }
 		}
 		c.parent = timerCtx
 		t := &pluginTimer{engine: e, call: c, life: life, stop: stop}
