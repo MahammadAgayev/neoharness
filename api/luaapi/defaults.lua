@@ -36,8 +36,9 @@ require("neoharness.agents").setup({
 })
 
 -- Plugins, from ~/.neoharness/plugins or the built-in ones: statusline,
--- progress, todo, recap and blocked.
+-- markdown, progress, todo, recap and blocked.
 neoharness.use("statusline")
+neoharness.use("markdown") -- draws documents; without it they show as source
 
 local bind = neoharness.bind
 local hl = neoharness.hl

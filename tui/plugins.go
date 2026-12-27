@@ -16,6 +16,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/render"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
@@ -82,8 +83,18 @@ func (a *App) setPlugins(ui model.PluginUI) {
 	}
 	a.pluginsLoaded = true
 	a.plugins = pluginSet{PluginUI: ui, highlights: map[string]tcell.Style{}, liveOptions: map[string]any{}}
+	if a.th.Markdown != nil {
+		a.th.Markdown.Close()
+	}
 	a.th = newTheme(a.s.Colors())
 	a.highlights = nil
+	if src := ui.Renderers["markdown"]; src != "" {
+		md, err := render.New(src, width)
+		if err != nil {
+			a.notify("markdown renderer: "+err.Error(), a.th.Alert)
+		}
+		a.th.Markdown = md
+	}
 	for name, group := range ui.Highlights {
 		if a.th.NoColor {
 			break
@@ -148,6 +159,9 @@ func (a *App) refreshConfig() {
 		}
 		if b.Kind == KindChat {
 			b.turns = turns
+		}
+		if b.Edit != nil {
+			b.Edit.cacheW, b.Edit.decoW, b.Edit.view = 0, 0, docView{}
 		}
 		b.changedBlock(0)
 	}

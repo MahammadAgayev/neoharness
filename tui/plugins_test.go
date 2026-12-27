@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -43,7 +44,20 @@ func (h *neoharness) useConfig(src string, reply func(serverapi.Call) model.UIRe
 // binds and colors, and what src adds.
 func (a *App) useInit(src string) { a.setPlugins(luaapi.ReadUI("init.lua", src)) }
 
-func (f *fakeClient) Plugins() (model.PluginUI, error) { return luaapi.ReadUI("init.lua", ""), nil }
+func (f *fakeClient) Plugins() (model.PluginUI, error) {
+	ui := luaapi.ReadUI("init.lua", "")
+	ui.Renderers = map[string]string{"markdown": markdownLua}
+	return ui, nil
+}
+
+// markdownLua is the renderer the server sends with its defaults.
+var markdownLua = func() string {
+	b, err := os.ReadFile("../plugins/markdown.lua")
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}()
 
 func (h *neoharness) usePlugins(ui model.PluginUI, reply func(serverapi.Call) model.UIReply) *pluginHub {
 	if reply == nil {
@@ -305,5 +319,23 @@ func TestBareFooterAndConfiguredPromptMarker(t *testing.T) {
 	sentX, _ := h.at("> check alignment")
 	if promptX != sentX {
 		t.Fatalf("prompt marker at %d, sent marker at %d", promptX, sentX)
+	}
+}
+
+func TestADocumentShowsItsSourceWhenTheRendererFails(t *testing.T) {
+	h := editDemo(t, "# Title\n\n**bold**\n")
+	set := func(src string) string {
+		h.a.setPlugins(model.PluginUI{Renderers: map[string]string{"markdown": src}})
+		h.a.draw()
+		return h.screen()
+	}
+	if got := set(markdownLua); strings.Contains(got, "**bold**") || !strings.Contains(got, "bold") {
+		t.Fatalf("the document is not drawn:\n%s", got)
+	}
+	if got := set(`return { ft = "markdown", marks = function() error("oops") end }`); !strings.Contains(got, "**bold**") || !strings.Contains(h.a.cur.Buf.Edit.meta(), "shown as source: renderer:1: oops") {
+		t.Fatalf("a renderer that fails gave:\n%s", got)
+	}
+	if got := set(""); !strings.Contains(got, "**bold**") || strings.Contains(got, "shown as source") {
+		t.Fatalf("no renderer gave:\n%s", got)
 	}
 }

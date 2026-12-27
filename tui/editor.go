@@ -55,12 +55,12 @@ type Editor struct {
 	cacheW     int
 	cacheR     int
 	cacheShown [2]int
-	// deco are the rendered rows of each line at decoW, memo those of
-	// plain lines by their text.
+	// deco are the rendered rows of each line at decoW; nil without a
+	// renderer, and the source shows.
 	deco  [][]Line
 	decoW int
 	decoR int
-	memo  map[string][]Line
+	view  docView
 }
 
 type snapshot struct {
@@ -490,10 +490,7 @@ func (e *Editor) render(w int, th *Theme) []Line {
 		return out
 	}
 	if !e.plain && (e.decoW != w || e.decoR != e.rev) {
-		if e.decoW != w || e.memo == nil {
-			e.memo = map[string][]Line{}
-		}
-		e.deco, e.decoW, e.decoR = decorate(e.Src, w, th, e.memo), w, e.rev
+		e.deco, e.decoW, e.decoR = e.view.draw(e.Src, w, th), w, e.rev
 	}
 	out := []Line{{}, {Prefix: margin, Spans: []Span{{e.meta(), th.Fg3}}}, {}}
 	var code md.Fence
@@ -509,7 +506,7 @@ func (e *Editor) render(w int, th *Theme) []Line {
 				st = headingStyle(th, head)
 			}
 		}
-		if !e.plain && !e.isRaw(i) {
+		if e.deco != nil && !e.isRaw(i) {
 			for _, row := range e.deco[i] {
 				row.Src = i + 1
 				out = append(out, row)
@@ -538,6 +535,14 @@ func (e *Editor) render(w int, th *Theme) []Line {
 
 // meta is the line about the artifact above its text.
 func (e *Editor) meta() string {
+	if err := e.view.err; err != nil {
+		why, _, _ := strings.Cut(err.Error(), "\n")
+		return e.title() + " · shown as source: " + why
+	}
+	return e.title()
+}
+
+func (e *Editor) title() string {
 	if e.file != nil {
 		return e.file.path
 	}
@@ -671,7 +676,9 @@ func renderedOff(lines []Line, row, col int, src []rune) int {
 }
 
 // isRaw says line i shows raw.
-func (e *Editor) isRaw(i int) bool { return e.plain || e.diff != nil || i >= e.shown && i <= e.shownTo }
+func (e *Editor) isRaw(i int) bool {
+	return e.deco == nil || e.diff != nil || i >= e.shown && i <= e.shownTo
+}
 
 // settle keeps an artifact window's cursor on its place in the source after
 // a key. The rows change when another line turns raw; the Visual start moves

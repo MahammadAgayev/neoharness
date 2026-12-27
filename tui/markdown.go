@@ -39,14 +39,10 @@ type mdRenderer struct {
 	th    *Theme
 	w     int
 	out   []Line
-	doc   bool
 	depth int
 	// strip is an alert marker, like [!NOTE], to drop from the next
 	// paragraph.
 	strip string
-	// refs are a document's link reference definitions, [1]: url, given to
-	// each line it parses alone.
-	refs string
 }
 
 // alerts are GitHub's blockquote alerts: > [!NOTE] and the like.
@@ -289,18 +285,8 @@ func (r *mdRenderer) lines(n ast.Node) []string {
 // code read with its line breaks moved is harder to read than code cut off
 // at the window edge.
 func (r *mdRenderer) code(lines []string, lang string, first, rest []Span) {
-	indent := Span{"  ", r.th.Fg}
-	if r.doc {
-		// No background is painted, so a gutter marks where code starts and
-		// ends.
-		indent = Span{"│ ", r.th.Fg3}
-		if lang != "" {
-			r.out = append(r.out, Line{Prefix: first, Spans: []Span{{lang, r.th.Fg3.Italic(true)}}})
-			first = rest
-		}
-	}
 	for _, spans := range highlight(lines, lang, r.th) {
-		r.out = append(r.out, Line{Prefix: append(clone(first), indent), Spans: spans})
+		r.out = append(r.out, Line{Prefix: append(clone(first), Span{"  ", r.th.Fg}), Spans: spans})
 		first = rest
 	}
 }

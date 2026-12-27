@@ -11,6 +11,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/render"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
@@ -1374,6 +1375,10 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 func docRows(a model.Artifact, src string, w int, th *Theme) []Line {
 	e := newEditor(a.Name, src, a.Version)
 	e.art = a
+	var err error
+	if th.Markdown, err = render.New(markdownLua, width); err != nil {
+		panic(err)
+	}
 	return e.render(w, th)
 }
 

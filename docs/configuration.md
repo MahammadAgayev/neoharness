@@ -12,9 +12,9 @@ table.
 ### Plugins
 
 The built-in plugins are in [`plugins/`](../plugins): `statusline`,
-`progress`, `todo`, `recap` and `blocked`. Your own go in
-`~/.neoharness/plugins`. `defaults.lua` turns on `statusline`; `init.lua` can
-clear the list and pick plugins:
+`markdown`, `progress`, `todo`, `recap` and `blocked`. Your own go
+in `~/.neoharness/plugins`. `defaults.lua` turns on the first two; `init.lua`
+can clear the list and pick plugins:
 
 ```lua
 neoharness.plugins.clear()
@@ -32,7 +32,9 @@ turn gets a `turn.start` event with `ev.reattached = true` in the new
 runtime, so plugins can start their timers again. Agent and server settings
 read at startup still need `neoharness server restart`.
 
-Only `statusline` is on by default. For manual estimates only, use
+`markdown` draws documents; without it they show their source.
+
+For manual estimates only, use
 `neoharness.use("progress", { every = false })`. `:progress` asks once.
 Set `place = "statusline"` to put the estimate in the footer. To change the
 marker on drafts and sent messages:
@@ -120,6 +122,31 @@ can read with `read_journal`.
 Use `neoharness.hl("GroupName", { fg = "...", bold = true })` to define
 a highlight group for a widget. A group set in `init.lua` can override a
 plugin's custom group of the same name.
+
+### Renderers
+
+A plugin that returns a table with `ft` and `marks` is a renderer: it draws
+the files of that type. Today the TUI uses the one for `markdown`. To change
+the view, put your own `markdown.lua` in `~/.neoharness/plugins`:
+
+```lua
+local M = { ft = "markdown" }
+function M.marks(lines, width) -- a list of marks for each line
+  local out = {}
+  for i, s in ipairs(lines) do
+    local a, b = s:find("TODO", 1, true)
+    out[i] = a and { { col = a - 1, stop = b, hl = "Wait" } } or {}
+  end
+  return out
+end
+return M
+```
+
+The comment at the top of [`plugins/markdown.lua`](../plugins/markdown.lua)
+lists the kinds of marks. `M.width(s)` gives the cells of a text. The function
+runs in the TUI, in a Lua state with no `neoharness` table, files or commands,
+and has 1 second. If it fails, the document shows its source and the reason.
+The line with the cursor always shows its source.
 
 ### Settings and maps
 
