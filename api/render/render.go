@@ -15,7 +15,7 @@ import (
 // limit stops a renderer that does not end.
 const limit = time.Second
 
-// Mark is one mark on a line; plugins/markdown.lua says what each field does.
+// Mark is one mark on a line; the Neovim renderer lists the fields.
 type Mark struct {
 	Col, Stop        int
 	Hide             bool

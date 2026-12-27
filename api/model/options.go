@@ -26,7 +26,7 @@ type LocalOption struct {
 var LocalOptions = []LocalOption{
 	{Name: "sessions", Help: "the agent the sessions run", Agent: true},
 	{Name: "auto_compact", Help: "past this context %, a session compacts before its next turn; 0 never", Max: 100, Hints: []string{"90", "0"}},
-	{Name: "textwidth", Help: "the widest column of chats and artifacts, in characters; 0 the full width", Max: -1, Hints: []string{"0", "90"}},
+	{Name: "textwidth", Help: "the widest column of chats and files, in characters; 0 the full width", Max: -1, Hints: []string{"0", "90"}},
 }
 
 // LocalOptionNamed is the option called name.

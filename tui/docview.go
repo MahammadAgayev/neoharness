@@ -9,9 +9,8 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/render"
 )
 
-// docView draws the lines of one document with a plugin's renderer
-// (plugins/markdown.lua). Every source line keeps its own rows, so the cursor
-// is always on a real line of the source.
+// docView draws a file with a plugin's renderer. Each source line keeps its
+// own rows so the cursor can still point to the source.
 type docView struct {
 	rows map[*render.Line][]Line
 	w    int

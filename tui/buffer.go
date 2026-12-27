@@ -26,9 +26,8 @@ const (
 	KindChat
 	KindMessages
 	KindHelp
-	KindArtifact
 	KindFile
-	// KindDiff is the newer version of an artifact beside its source in
+	// KindDiff is the disk copy of a file beside its unsaved edits in
 	// diff mode.
 	KindDiff
 	// KindCost is what the project, or every project, cost.
@@ -98,7 +97,7 @@ type block struct {
 	needsYou bool
 	// options are a question's choices.
 	options []string
-	art     model.Artifact
+	art     *model.Event
 	tools   []toolCall
 	subs    []subRow
 	live    bool
@@ -132,13 +131,12 @@ type Buffer struct {
 	Kind                    BufKind
 	Workspace               string
 	Session                 string
-	Artifact                string
 	// Title names a KindTool buffer; changes are the rows where its
 	// changes start, for ]c and [c.
 	Title   string
 	changes []int
 	Prompt  *Prompt
-	// Edit is an artifact's source.
+	// Edit holds the source of an open file.
 	Edit *Editor
 	// diffOf is the source a KindDiff buffer is beside.
 	diffOf *Editor
@@ -188,39 +186,6 @@ func newChat(workspace, session string) *Buffer {
 }
 
 func chatName(workspace, session string) string { return "neoharness://" + workspace + "/" + session }
-
-func newArtifact(workspace, name string) *Buffer {
-	b := newBuffer(artifactName(workspace, name), KindArtifact)
-	b.Workspace, b.Artifact = workspace, name
-	return b
-}
-
-func artifactName(workspace, name string) string {
-	return "neoharness://" + workspace + "/artifacts/" + name
-}
-
-// SetDoc gives an artifact buffer the server's newest version. Unsaved changes
-// stay; :w merges them with it.
-func (b *Buffer) SetDoc(a model.Artifact, text string) {
-	e := b.Edit
-	switch {
-	case e == nil:
-		b.Edit = newEditor(a.Name, text, a.Version)
-	case !e.Dirty:
-		if text != e.Text() {
-			e.Src = nil
-			for _, l := range strings.Split(text, "\n") {
-				e.Src = append(e.Src, []rune(l))
-			}
-			e.rev++
-		}
-		e.Base, e.saved = a.Version, text
-	}
-	b.Edit.art = a
-	// The meta line changes; it is not a change of the text.
-	b.Edit.cacheW = 0
-	b.dirty = true
-}
 
 // SetLines replaces the buffer's content with fixed lines.
 func (b *Buffer) SetLines(lines []Line) {
@@ -636,7 +601,7 @@ func (b *Buffer) AddEvent(e model.Event) {
 		b.push(&block{kind: bShell, id: e.ID, text: e.Detail, live: true})
 	case model.EventArtifact:
 		b.endLive()
-		b.push(&block{kind: bArtifact, art: model.Artifact{Name: e.Detail, Title: e.Text, Version: e.Version, UserEdit: e.From == model.User}})
+		b.push(&block{kind: bArtifact, art: &e})
 	case model.EventClear:
 		b.blocks = nil
 		b.resetChatLayout()
@@ -765,11 +730,11 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 		in := []Span{{"      ", th.Fg}}
 		return append(wrap([]Span{{bl.text, th.Accent}}, w, pad, pad), wrap([]Span{{bl.text2, th.Fg2}}, w, in, in)...)
 	case bArtifact:
-		spans := []Span{{bl.art.Title, th.Fg}, {"  · artifact", th.Fg3}}
+		spans := []Span{{bl.art.Text, th.Fg}, {"  · artifact", th.Fg3}}
 		if bl.art.Version > 1 {
 			spans = append(spans, Span{" v" + strconv.Itoa(bl.art.Version), th.Fg3})
 		}
-		if bl.art.UserEdit {
+		if bl.art.From == model.User {
 			spans = append(spans, Span{" · edited by you", th.Fg3})
 		}
 		return wrap(spans, w, []Span{{"  ◇ ", th.Run}}, []Span{{"    ", th.Fg}})

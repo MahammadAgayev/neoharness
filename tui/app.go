@@ -33,9 +33,6 @@ type Client interface {
 	OpenFolder(dir string) (model.WorkspaceView, error)
 	SetLocal(name, option, agent string) error
 	Sessions(workspace string) ([]model.SessionView, error)
-	Artifacts(workspace string) ([]model.Artifact, error)
-	Artifact(workspace, name string) (model.Artifact, string, error)
-	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
 	OpenSession(workspace, name, brief string) error
 	Events(workspace, session string, tail int) ([]model.Event, error)
 	Tool(workspace, session, id string) (model.ToolResult, error)
@@ -126,7 +123,6 @@ type App struct {
 	workspace  string
 	sessions   map[string]model.SessionView
 	order      []string
-	artifacts  []model.Artifact
 	// stopping are the sessions the person stopped here, until their turn ends.
 	stopping map[string]bool
 
@@ -541,14 +537,6 @@ func (a *App) resync() {
 		a.setChatView(a.chat(v.Name), v)
 	}
 	a.renderSessions()
-	if a.artifacts, err = a.c.Artifacts(a.workspace); err != nil {
-		a.notify(err.Error(), a.th.Alert)
-	}
-	for _, b := range a.bufs {
-		if b.Kind == KindArtifact && b.Workspace == a.workspace {
-			a.loadArtifact(b)
-		}
-	}
 }
 
 func (a *App) apply(u model.Update) {
@@ -605,18 +593,6 @@ func (a *App) apply(u model.Update) {
 			a.refreshSubagent(u.Session, u.Event.Parent)
 		case u.Event.Kind == model.EventSubagent:
 			a.refreshSubagent(u.Session, u.Event.ID)
-		}
-	case model.UpdateArtifact:
-		if u.Workspace != a.workspace || u.Artifact == nil {
-			return
-		}
-		a.artifacts = slices.DeleteFunc(a.artifacts, func(x model.Artifact) bool { return x.Name == u.Artifact.Name })
-		a.artifacts = append([]model.Artifact{*u.Artifact}, a.artifacts...)
-		if b, ok := a.bufs[artifactName(a.workspace, u.Artifact.Name)]; ok {
-			a.loadArtifact(b)
-			if e := b.Edit; e != nil && e.Dirty && u.Artifact.Version != e.Base {
-				a.notify(fmt.Sprintf("%s wrote v%d while you edit · :w merges it, :e! takes it", u.Artifact.Session, u.Artifact.Version), a.th.Wait)
-			}
 		}
 	case model.UpdateDeleted:
 		if u.Workspace == a.workspace {
@@ -1025,17 +1001,6 @@ func (a *App) openLink() {
 		return
 	}
 	a.notify("opened "+url, a.th.Fg2)
-}
-
-// loadArtifact reads an artifact's text into its buffer.
-func (a *App) loadArtifact(b *Buffer) (model.Artifact, bool) {
-	art, text, err := a.c.Artifact(b.Workspace, b.Artifact)
-	if err != nil {
-		a.notify(err.Error(), a.th.Alert)
-		return art, false
-	}
-	b.SetDoc(art, text)
-	return art, true
 }
 
 // --- rendering lists ---

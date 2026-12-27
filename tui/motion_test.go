@@ -40,7 +40,7 @@ func TestYankInsideBracketsOverLinesMovesToItsStart(t *testing.T) {
 }
 
 func TestWhatAnOperatorTakes(t *testing.T) {
-	e := newEditor("", "foo (a, [b]) bar\n  {\n    x\n  }\n\nlast", 0)
+	e := newEditor("", "foo (a, [b]) bar\n  {\n    x\n  }\n\nlast")
 	for _, c := range []struct {
 		at    pos
 		op    byte

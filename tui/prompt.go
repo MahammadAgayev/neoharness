@@ -13,13 +13,13 @@ func (th *Theme) promptMarker() string {
 
 // The prompt is the end of a chat buffer, as in Neovim chat plugins: in
 // Normal mode the cursor goes into it with j or G and out with k or gg, and
-// the motions and changes of an artifact's source work on it. While the
+// file editing commands also work in the prompt. While the
 // cursor is there, Window.Cur and Col are a prompt row and column, and
 // chatCur, chatCol keep the place in the transcript.
 
 // promptRows are the prompt's screen rows: each line of the message wrapped
 // to textW cells. Src is the line, 1-based, and Off the rune where the row
-// starts, as in an artifact's rows. A wrapped row keeps its trailing space,
+// starts, as in a file's rows. A wrapped row keeps its trailing space,
 // so a column maps to one rune.
 func (a *App) promptRows(w *Window, textW int) []Line {
 	mark := width(a.th.promptMarker())

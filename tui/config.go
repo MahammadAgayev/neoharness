@@ -44,8 +44,6 @@ func bufFT(b *Buffer) string {
 		return "diff"
 	case KindChat:
 		return "chat"
-	case KindArtifact:
-		return "artifact"
 	case KindFile:
 		if b.Edit.plain {
 			return "file"

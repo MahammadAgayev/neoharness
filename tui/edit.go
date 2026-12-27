@@ -14,7 +14,7 @@ var noPos = pos{-1, 0}
 // promptText is an editor on a prompt's text, the cursor at its end. All of
 // it shows as source.
 func promptText(text string) *Editor {
-	e := newEditor("", text, 0)
+	e := newEditor("", text)
 	e.shown, e.shownTo = 0, math.MaxInt
 	e.toEnd()
 	return e
@@ -83,7 +83,7 @@ func (e *Editor) next() pos {
 
 var promptKeys = map[string]string{"<C-b>": "<Left>", "<C-f>": "<Right>", "<C-a>": "<Home>", "<C-e>": "<End>"}
 
-// editing is the text the cursor of w is in: an artifact's or a prompt's,
+// editing is the text the cursor of w is in: a file's or a prompt's,
 // nil in a transcript.
 func (a *App) editing(w *Window) *Editor {
 	e := w.Buf.Edit
@@ -145,7 +145,7 @@ func (a *App) fitPrompt(w *Window) {
 	w.promptW = tw
 }
 
-// insert starts Insert, in an artifact or a prompt.
+// insert starts Insert in a file or a prompt.
 func (a *App) insert(k rune) {
 	w := a.cur
 	if w.Buf.Edit == nil {

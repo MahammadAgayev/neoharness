@@ -208,7 +208,7 @@ func (a *App) openArtifactRow(l Line) bool {
 	if l.Block < 0 || l.Block >= len(b.blocks) || b.blocks[l.Block].kind != bArtifact {
 		return false
 	}
-	name := b.blocks[l.Block].art.Name
+	name := b.blocks[l.Block].art.Detail
 	if model.ValidName(b.Workspace) != nil || model.ValidName(name) != nil {
 		a.notify("invalid document link", a.th.Alert)
 		return true
@@ -244,7 +244,7 @@ func (a *App) openFilePath(path string, line int, mustExist bool) {
 	if b == nil {
 		b = newBuffer(path, KindFile)
 		b.Workspace = a.workspace
-		b.Edit = newEditor(filepath.Base(path), disk.text(), 0)
+		b.Edit = newEditor(filepath.Base(path), disk.text())
 		b.Edit.file = &fileSource{path: path, base: disk}
 		b.Edit.plain = !isMarkdown(path)
 		b.Edit.shown, b.Edit.shownTo = 0, 0
@@ -269,7 +269,7 @@ func (a *App) saveFile(e *Editor, force bool) error {
 	}
 	if !force && !disk.sameText(e.file.base) {
 		a.closeDiff(e)
-		a.showDiff(a.cur, target+" on disk", disk.text(), diffMode{})
+		a.showDiff(a.cur, target+" on disk", disk.text())
 		e.file.base = disk
 		a.notify("file changed on disk · do takes its change, ]c [c move, :w saves yours", a.th.Wait)
 		return nil
@@ -345,7 +345,7 @@ func (a *App) reloadFile(b *Buffer, disk fileSnapshot) {
 			positions[w] = a.posAt(w, w.Cur, w.Col)
 		}
 	}
-	next := newEditor(e.Name, disk.text(), 0)
+	next := newEditor(e.Name, disk.text())
 	next.file, next.plain = f, e.plain
 	b.Edit = next
 	setCursor := func(w *Window, p pos) {

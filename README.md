@@ -54,13 +54,33 @@ Claude Code is the default. To use OpenCode for work sessions, put this in
 require("neoharness").setup({ sessions = "opencode" })
 ```
 
-The task list, the status line and other parts are Lua
-[plugins](docs/configuration.md#plugins). In `init.lua`,
-`neoharness.use("todo", false)` turns one off, and `neoharness.plugins.clear()`
-gives a bare neoharness.
-
 Sessions in a project share its checkout, so give parallel edits separate files or use separate
 worktrees.
 
+## Lua plugins
+
+Built-in Lua plugins provide the full status line, task list, and recaps.
+The progress plugin asks for an estimate only when you run `:progress`,
+unless you turn on automatic estimates.
+
+Put your own Lua files in `~/.neoharness/plugins/`. For example, save a
+plugin as `mine.lua`, then choose what to load in `~/.neoharness/init.lua`:
+
+```lua
+neoharness.use("todo", false)  -- turn off a built-in plugin
+neoharness.use("mine")        -- load plugins/mine.lua
+```
+
+Run `:reload` to apply changes without restarting. For a bare setup, call
+`neoharness.plugins.clear()` before any `use` calls in `init.lua`.
+See the [plugin guide](docs/configuration.md#plugins) for options and examples
+of adding commands and widgets.
+
+Open Markdown files with `:e path.md`. They show as source unless you load a
+renderer plugin. The [Markdown renderer for Neovim](neovim-plugins/README.md) is a
+separate plugin. The [artifact plugin](plugins/wip/) is experimental and
+doesn't ship with neoharness.
+
+[Website](https://mahammadagayev.github.io/neoharness/) ·
 [Usage](docs/usage.md) · [Lua config and agent setup](docs/configuration.md) ·
 [Architecture](docs/architecture.md) · [Development](docs/development.md)

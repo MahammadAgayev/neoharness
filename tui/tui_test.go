@@ -31,14 +31,10 @@ type fakeClient struct {
 	resolved   []string
 	deleted    []string
 	locals     []string
-	docs       map[string]string
-	arts       []model.Artifact
 	many       func(query string) []string
 	queries    []string
-	// merged is what an edit from an old version merges to; empty refuses.
-	merged    string
-	waits     []model.Wait
-	dismissed []string
+	waits      []model.Wait
+	dismissed  []string
 
 	// images are what each Send carried, by the index of its sent line.
 	images map[int][][]byte
@@ -68,38 +64,6 @@ func (f *fakeClient) SetLocal(name, option, agent string) error {
 	return nil
 }
 func (f *fakeClient) Sessions(p string) ([]model.SessionView, error) { return f.sessions[p], nil }
-func (f *fakeClient) Artifacts(p string) ([]model.Artifact, error)   { return slices.Clone(f.arts), nil }
-func (f *fakeClient) Artifact(p, name string) (model.Artifact, string, error) {
-	for _, a := range f.arts {
-		if a.Name == name {
-			return a, f.docs[name], nil
-		}
-	}
-	return model.Artifact{}, "", fmt.Errorf("no artifact %q", name)
-}
-func (f *fakeClient) EditArtifact(p, name, text, baseText string, base int, force bool) (model.Artifact, string, error) {
-	i := slices.IndexFunc(f.arts, func(a model.Artifact) bool { return a.Name == name })
-	if i < 0 && base == 0 {
-		f.arts = append(f.arts, model.Artifact{Name: name, Version: 1, UserEdit: true})
-		f.docs[name] = text
-		return f.arts[len(f.arts)-1], text, nil
-	}
-	if i < 0 {
-		return model.Artifact{}, "", fmt.Errorf("no artifact %q", name)
-	}
-	if f.arts[i].Version != base && !force {
-		if f.merged == "" {
-			return f.arts[i], "", fmt.Errorf("v%d changed the lines you edited · :w! saves over it, :e! takes it", f.arts[i].Version)
-		}
-		text = f.merged
-	}
-	if f.docs[name] != text {
-		f.arts[i].Version++
-		f.arts[i].UserEdit = true
-		f.docs[name] = text
-	}
-	return f.arts[i], text, nil
-}
 func (f *fakeClient) OpenSession(p, name, brief string) error {
 	f.opened = append(f.opened, name)
 	f.briefs = append(f.briefs, brief)
@@ -1392,7 +1356,7 @@ func TestMissingArtifactRowStaysInChat(t *testing.T) {
 // docRows renders a Markdown file as its window shows it in Normal mode, with
 // no line under the cursor.
 func docRows(src string, w int, th *Theme) []Line {
-	e := newEditor("doc.md", src, 0)
+	e := newEditor("doc.md", src)
 	var err error
 	if th.Markdown, err = render.New(markdownLua, width); err != nil {
 		panic(err)

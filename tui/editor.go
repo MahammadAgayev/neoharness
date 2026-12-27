@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -13,7 +12,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
-// Editor holds the markdown source of an artifact: the buffer is the source,
+// Editor holds the source of a file or prompt: the buffer is the source,
 // as in Neovim. The cursor is a source line and a rune offset in it; the
 // window shows the lines soft-wrapped and keeps its own row and column, so
 // motions work as in any buffer. Edits read the window's position first and
@@ -27,12 +26,8 @@ type Editor struct {
 	file       *fileSource
 	plain      bool
 	screenRows bool
-	// art is the newest version the server has; Base is the version the text
-	// is from, or the last one saved.
-	art       model.Artifact
-	Base      int
-	Line, Off int
-	Dirty     bool
+	Line, Off  int
+	Dirty      bool
 	// saved is the text as last loaded or saved: undo back to it is clean.
 	saved string
 	// The lines from shown to shownTo show raw.
@@ -84,8 +79,8 @@ type register struct {
 	lines bool
 }
 
-func newEditor(name, text string, base int) *Editor {
-	e := &Editor{Name: name, Base: base, rev: 1, saved: text, shown: -1, shownTo: -1, want: -1, reg: &register{}}
+func newEditor(name, text string) *Editor {
+	e := &Editor{Name: name, rev: 1, saved: text, shown: -1, shownTo: -1, want: -1, reg: &register{}}
 	for _, l := range strings.Split(text, "\n") {
 		e.Src = append(e.Src, []rune(l))
 	}
@@ -474,7 +469,7 @@ func (e *Editor) find(re *regexp.Regexp, d int) (pos, bool) {
 
 // render shows the lines soft-wrapped to w cells: rendered, or raw with
 // headings in their colors. Headings are marked for
-// the outline rail. A meta line about the artifact is on top.
+// the outline rail. The path is shown above the file.
 func (e *Editor) render(w int, th *Theme) []Line {
 	margin := []Span{{"  ", th.Fg}}
 	if e.cacheW == w && e.cacheR == e.rev && e.cacheShown == [2]int{e.shown, e.shownTo} {
@@ -533,7 +528,7 @@ func (e *Editor) render(w int, th *Theme) []Line {
 	return out
 }
 
-// meta is the line about the artifact above its text.
+// meta is the line about the file above its text.
 func (e *Editor) meta() string {
 	if err := e.view.err; err != nil {
 		why, _, _ := strings.Cut(err.Error(), "\n")
@@ -546,21 +541,7 @@ func (e *Editor) title() string {
 	if e.file != nil {
 		return e.file.path
 	}
-	m := fmt.Sprintf("◇ %s", e.Name)
-	if e.art.Session != "" {
-		m += " · by " + e.art.Session
-	}
-	m += fmt.Sprintf(" · v%d", e.Base)
-	if e.art.UserEdit && e.art.Version == e.Base {
-		m += " · edited by you"
-	}
-	if !e.art.UpdatedAt.IsZero() {
-		m += " · " + e.art.UpdatedAt.Local().Format("Jan 2 15:04")
-	}
-	if e.art.Version > e.Base {
-		m += fmt.Sprintf(" · v%d is newer", e.art.Version)
-	}
-	return m
+	return e.Name
 }
 
 // wrapRunes gives the start of each row of l wrapped to w cells, breaking
@@ -680,7 +661,7 @@ func (e *Editor) isRaw(i int) bool {
 	return e.deco == nil || e.diff != nil || i >= e.shown && i <= e.shownTo
 }
 
-// settle keeps an artifact window's cursor on its place in the source after
+// settle keeps a file window's cursor on its place in the source after
 // a key. The rows change when another line turns raw; the Visual start moves
 // with them. In Insert the editor's cursor is the true place, as the keys
 // move it in the source.
@@ -710,104 +691,25 @@ func (a *App) settle(w *Window) {
 	}
 }
 
-// dropEdit is :q! and :e!: the changes go, and the newest version shows.
+// dropEdit reloads a file from disk and closes its conflict diff.
 func (a *App) dropEdit() {
 	b := a.cur.Buf
-	if f := b.Edit.file; f != nil {
-		disk, err := readLocalFile(f.path)
-		if err != nil {
-			a.notify(err.Error(), a.th.Alert)
-			return
-		}
-		a.closeDiff(b.Edit)
-		a.reloadFile(b, disk)
-		return
-	}
-	b.Edit.Dirty = false
-	a.closeDiff(b.Edit)
-	if _, ok := a.loadArtifact(b); ok {
-		a.toWindow(a.cur)
-	}
-}
-
-// newPage makes a page, unless it is there already, and links it at the
-// cursor in code, as the agents write a link to an artifact.
-func (a *App) newPage(e *Editor, name string) {
-	switch {
-	case e == nil:
-		a.notify(":page works in an artifact", a.th.Fg3)
-		return
-	case name == "":
-		a.notify("usage: :page <name>", a.th.Alert)
-		return
-	}
-	if err := model.ValidName(name); err != nil {
-		a.notify(err.Error(), a.th.Alert)
-		return
-	}
-	if !slices.ContainsFunc(a.artifacts, func(x model.Artifact) bool { return x.Name == name }) {
-		title := strings.ToUpper(name[:1]) + strings.ReplaceAll(name[1:], "-", " ")
-		if _, _, err := a.c.EditArtifact(a.cur.Buf.Workspace, name, "# "+title+"\n\n", "", 0, false); err != nil {
-			a.notify(err.Error(), a.th.Alert)
-			return
-		}
-	}
-	e.save()
-	e.insertText("`" + name + "`")
-	a.toWindow(a.cur)
-}
-
-// saveEdit sends the source to the server as the person's new version.
-func (a *App) saveEdit(force bool) bool {
-	b := a.cur.Buf
-	e := b.Edit
-	if e.file != nil {
-		if err := a.saveFile(e, force); err != nil {
-			a.notify(err.Error(), a.th.Alert)
-			return false
-		}
-		return e.diff == nil
-	}
-	art, text, err := a.c.EditArtifact(b.Workspace, b.Artifact, e.Text(), e.saved, e.Base, force)
-	if err != nil && e.art.Version > e.Base && !force && e.diff == nil {
-		a.openDiff(a.cur, err)
-		return false
-	}
+	disk, err := readLocalFile(b.Edit.file.path)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
+		return
+	}
+	a.closeDiff(b.Edit)
+	a.reloadFile(b, disk)
+}
+
+func (a *App) saveEdit(force bool) bool {
+	e := a.cur.Buf.Edit
+	if err := a.saveFile(e, force); err != nil {
+		a.notify(err.Error(), a.th.Alert)
 		return false
 	}
-	a.closeDiff(e)
-	saved := art.Version != e.Base
-	merged := text != e.Text()
-	if merged {
-		// The newer version's changes come in; u goes back to the edit alone.
-		e.save()
-		e.Src = nil
-		for _, l := range strings.Split(text, "\n") {
-			e.Src = append(e.Src, []rune(l))
-		}
-		e.rev++
-		a.toWindow(a.cur)
-	}
-	e.Base, e.Dirty, e.saved = art.Version, false, text
-	// The meta line shows the new version; no rev, it is not a change.
-	e.cacheW = 0
-	a.loadArtifact(b)
-	if !saved {
-		a.notify("no changes", a.th.Fg3)
-		return true
-	}
-	what := "saved"
-	if merged {
-		what = "merged and saved"
-	}
-	msg := fmt.Sprintf("%s %s v%d", what, b.Artifact, art.Version)
-	if art.Session != "" {
-		msg += fmt.Sprintf(" · %s sees it with your next message", art.Session)
-	}
-	a.notify(msg, a.th.Fg2)
-	return true
+	return e.diff == nil
 }
 
 // takeBack is u in a chat with an empty prompt, as Esc in Claude Code: the
