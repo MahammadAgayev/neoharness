@@ -3,6 +3,8 @@ package tui
 import (
 	"slices"
 	"strings"
+
+	"github.com/rivo/uniseg"
 )
 
 // stretch is a stretch of text: from from up to to, or the whole lines of both.
@@ -13,8 +15,6 @@ type stretch struct {
 
 // steps are the motions that go n times from rune i of a line to another.
 var steps = map[string]func(l []rune, i int) int{
-	"h": func(_ []rune, i int) int { return max(i-1, 0) },
-	"l": func(l []rune, i int) int { return min(i+1, len(l)) },
 	"w": wordFwd, "b": wordBack, "e": wordEnd,
 	"0": func([]rune, int) int { return 0 },
 	"^": func(l []rune, _ int) int { return firstNonBlank(l) },
@@ -25,6 +25,12 @@ var steps = map[string]func(l []rune, i int) int{
 // takes the rune there too. f F t T come with their rune, and a ; after it
 // when the find repeats.
 func dest(l []rune, i int, m string, n int) (j int, incl, ok bool) {
+	if m == "h" || m == "l" {
+		if m == "h" {
+			n = -n
+		}
+		return graphemeStep(l, i, n), false, true
+	}
 	if step := steps[m]; step != nil {
 		for range n {
 			i = step(l, i)
@@ -41,6 +47,19 @@ func dest(l []rune, i int, m string, n int) (j int, incl, ok bool) {
 	}
 	j, ok = findRune(l, i, byte(rs[0]), rs[1], n, len(rs) > 2)
 	return j, rs[0] == 'f' || rs[0] == 't', ok
+}
+
+func graphemeStep(l []rune, at, n int) int {
+	bounds := []int{0}
+	g := uniseg.NewGraphemes(string(l))
+	for g.Next() {
+		bounds = append(bounds, bounds[len(bounds)-1]+len(g.Runes()))
+	}
+	i, exact := slices.BinarySearch(bounds, at)
+	if !exact && n > 0 {
+		i--
+	}
+	return bounds[i+max(-i, min(n, len(bounds)-1-i))]
 }
 
 // scan steps from p, forward when d is 1 and back when it is -1, over any

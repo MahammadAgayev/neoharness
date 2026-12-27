@@ -28,7 +28,7 @@ func (a *App) promptRows(w *Window, textW int) []Line {
 	for li, l := range w.Buf.Prompt.Src {
 		starts := append(wrapRunes(l, max(textW-mark, 8)), len(l))
 		for i, s := range starts[:len(starts)-1] {
-			rows = append(rows, Line{Prefix: inset, Spans: []Span{{string(l[s:starts[i+1]]), a.th.Fg}}, Src: li + 1, Off: s})
+			rows = append(rows, Line{Prefix: inset, Spans: []Span{{string(drawn(l[s:starts[i+1]])), a.th.Fg}}, Src: li + 1, Off: s})
 		}
 	}
 	return rows

@@ -304,9 +304,7 @@ func Run(c Client, srv Server, dir string) error {
 	a.openProject()
 	a.loadPlugins(false)
 	a.starting = false
-	for _, c := range a.startCmds {
-		a.exec(c)
-	}
+	a.runStartCommands(a.startCmds)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.listen(ctx)
@@ -581,6 +579,7 @@ func (a *App) apply(u model.Update) {
 	case model.UpdatePlugins:
 		if u.Plugins != nil {
 			a.setPlugins(*u.Plugins)
+			a.runStartCommands(u.Plugins.Cmds)
 		}
 	case model.UpdateWidgets:
 		if v, ok := a.sessions[u.Session]; ok && u.Workspace == a.workspace {

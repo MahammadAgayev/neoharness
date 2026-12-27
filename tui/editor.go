@@ -109,7 +109,6 @@ func (e *Editor) save() {
 		src[i] = slices.Clone(l)
 	}
 	e.undo = append(e.undo, snapshot{src, e.Line, e.Off})
-	e.redo = nil
 	e.savedRev = e.rev
 }
 
@@ -123,6 +122,7 @@ func (e *Editor) dropEmptySave() {
 
 func (e *Editor) changed() {
 	e.Dirty = true
+	e.redo = nil
 	e.rev++
 }
 
@@ -135,7 +135,7 @@ func (e *Editor) step(from, to *[]snapshot) bool {
 	*from = (*from)[:len(*from)-1]
 	*to = append(*to, snapshot{e.Src, e.Line, e.Off})
 	e.Src, e.Line, e.Off = s.src, s.line, s.off
-	e.changed()
+	e.rev++
 	e.Dirty = e.Text() != e.saved
 	return true
 }
@@ -831,7 +831,9 @@ func (a *App) takeBack(w *Window) bool {
 		a.notify(err.Error(), a.th.Alert)
 		return true
 	}
-	b.Prompt.Editor = promptText(text)
+	p := b.Prompt.Editor
+	p.save()
+	p.insertText(text)
 	if s := b.Prompt.sent; s.text == text && len(b.Prompt.Images) == 0 {
 		b.Prompt.Images = s.images
 	}

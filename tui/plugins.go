@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
@@ -26,6 +28,7 @@ type pluginSet struct {
 	// and then init.lua, over them.
 	defaults, maps []mapOp
 	highlights     map[string]tcell.Style
+	oldServer      bool
 }
 
 // bindWait is how long a key waits for the server to answer a bind that runs
@@ -38,18 +41,34 @@ func (a *App) loadPlugins(force bool) {
 	c, ok := a.c.(interface {
 		Plugins() (model.PluginUI, error)
 	})
-	if !ok {
+	var ui model.PluginUI
+	var err error
+	if ok {
+		ui, err = c.Plugins()
+	} else {
+		err = serverapi.ErrOldServer
+	}
+	if err != nil && !errors.Is(err, serverapi.ErrOldServer) {
+		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	ui, err := c.Plugins()
-	if err != nil {
-		if !errors.Is(err, serverapi.ErrOldServer) {
-			a.notify(err.Error(), a.th.Alert)
+	old := !slices.ContainsFunc(ui.Binds, func(b model.PluginBind) bool { return b.From == model.BindDefaults })
+	if old {
+		defaults := luaapi.ReadUI("init.lua", "")
+		ui.Binds = append(defaults.Binds, ui.Binds...)
+		ui.Colors, ui.Options = defaults.Colors, defaults.Options
+		if !a.plugins.oldServer {
+			a.notify("the server is older; :server restart loads your init.lua", a.th.Wait)
 		}
-		return
 	}
 	if force || !a.pluginsLoaded || !reflect.DeepEqual(ui, a.plugins.PluginUI) {
 		a.setPlugins(ui)
+	}
+	a.plugins.oldServer = old
+	if a.starting {
+		a.startCmds = ui.Cmds
+	} else if force {
+		a.runStartCommands(ui.Cmds)
 	}
 }
 
@@ -75,7 +94,11 @@ func (a *App) setPlugins(ui model.PluginUI) {
 		}
 		a.plugins.highlights[name] = style
 	}
-	for _, name := range slices.Sorted(maps.Keys(ui.Colors)) {
+	names := slices.Sorted(maps.Keys(ui.Colors))
+	slices.SortStableFunc(names, func(x, y string) int {
+		return cmp.Compare(legacyHighlight(x), legacyHighlight(y))
+	})
+	for _, name := range names {
 		if err := a.setHighlight(name, ui.Colors[name]); err != nil {
 			a.notify(err.Error(), a.th.Wait)
 		}
@@ -122,20 +145,28 @@ func (a *App) setPlugins(ui model.PluginUI) {
 	}
 	// The commands run once the maps are in place, as Neovim runs init.lua
 	// before the first screen.
-	if a.starting {
-		a.startCmds = ui.Cmds
-	} else {
-		for _, c := range ui.Cmds {
-			a.exec(c)
-		}
-	}
 	a.dirty = true
 }
 
+func legacyHighlight(name string) int {
+	switch name {
+	case "Text", "Subtle", "Muted", "Iris", "Gold", "Love", "Foam", "Pine", "Rose":
+		return 1
+	}
+	return 0
+}
+
+func (a *App) runStartCommands(cmds []string) {
+	for _, c := range cmds {
+		a.exec(c)
+	}
+}
+
 type evPluginReply struct {
-	call  serverapi.Call
-	reply model.UIReply
-	err   error
+	call      serverapi.Call
+	reply     model.UIReply
+	err       error
+	immediate bool
 }
 
 func (evPluginReply) When() time.Time { return time.Now() }
@@ -184,10 +215,13 @@ func (a *App) callPlugin(call serverapi.Call, wait time.Duration) {
 	}
 	select {
 	case ev := <-replied:
+		ev.immediate = true
 		a.receivePluginReply(ev)
 	case <-time.After(wait):
 		if !state.CompareAndSwap(0, 2) {
-			a.receivePluginReply(<-replied)
+			ev := <-replied
+			ev.immediate = true
+			a.receivePluginReply(ev)
 		}
 	}
 }
@@ -198,7 +232,7 @@ func (a *App) receivePluginReply(ev evPluginReply) {
 	}
 	here := ev.call.Project == a.workspace
 	if p := ev.reply.Prompt; p != nil {
-		defer a.openPluginPrompt(ev.call, *p, here)
+		defer a.openPluginPrompt(ev.call, *p, here, ev.immediate)
 	}
 	if !here {
 		return
@@ -237,7 +271,7 @@ type pluginPrompt struct {
 	answer func(*string)
 }
 
-func (a *App) openPluginPrompt(call serverapi.Call, p model.UIPrompt, here bool) {
+func (a *App) openPluginPrompt(call serverapi.Call, p model.UIPrompt, here, immediate bool) {
 	answer := func(value *string) {
 		next := call
 		next.Kind, next.Name, next.Args = "answer", p.Token, map[string]any{}
@@ -247,9 +281,14 @@ func (a *App) openPluginPrompt(call serverapi.Call, p model.UIPrompt, here bool)
 		a.callPlugin(next, 0)
 	}
 	// A plugin should never replace the person's active prompt or picker.
-	if !here || a.mode != modeNormal {
+	if !here || a.mode != modeNormal && !(immediate && (a.mode == modeInsert || a.mode == modeVisual)) {
 		answer(nil)
 		return
+	}
+	if a.mode == modeInsert {
+		a.insertKey("<Esc>", keyEvent("<Esc>"))
+	} else if a.mode == modeVisual {
+		a.escape()
 	}
 	var rows []pickItem
 	for _, c := range p.Items {

@@ -82,6 +82,7 @@ func TestSystemCallsBackWithCodeAndBothStreams(t *testing.T) {
 		"failure": {`nh.system({ "sh", "-c", "echo out; echo err >&2; exit 3" }, ` + send + `)`, "3 [out\\n] [err\\n]"},
 		"missing": {`nh.system({ "/no/such/command" }, ` + send + `)`, "-1 [] [fork/ex]"},
 		"defer":   {`nh.defer(10, function() nh.call("session.send", { project = "demo", session = "api", text = "deferred" }) end)`, "deferred"},
+		"number":  {`nh.system({ "echo", 5 }, ` + send + `)`, "0 [5\\n] []"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake()

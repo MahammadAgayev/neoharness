@@ -59,7 +59,7 @@ an import through, so `scripts/check.sh` also builds each module without it.
 | `api/model` | shared types; a leaf package |
 | `api/serverapi` | the local API client (unix socket, SSE) |
 | `api/linediff` | line diff for the artifact merge and diff mode |
-| `api/luaapi` | the Lua that the server and the TUI share: the `neoharness` table's names, its modules, and values between Lua and Go |
+| `api/luaapi` | the server's `neoharness` Lua table, modules, and conversion of Lua values to Go and TUI configuration data |
 | `api/md` | markdown headings and code fences, so the server and the TUI read a document the same way |
 | `api/oneline` | one line of a text: its first line, or all of it cut to a length |
 | `server` | the core: queues, turns, state, routing, permissions, slash commands, artifacts |

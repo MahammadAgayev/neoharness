@@ -17,8 +17,10 @@ local nh = neoharness
 function nh.defer(ms, fn) nh.after(ms / 1000, fn) end
 function nh.system(argv, fn)
 	assert(type(argv) == "table" and #argv > 0, "system needs a command: { \"say\", \"done\" }")
+	local words = {}
+	for i, arg in ipairs(argv) do words[i] = tostring(arg) end
 	nh.after(0, function()
-		local r, err = nh.exec(argv, { timeout = 3600 })
+		local r, err = nh.exec(words, { timeout = 3600 })
 		r = r or { code = -1, stdout = "", stderr = err }
 		if fn then fn(r) elseif r.code ~= 0 then error("system " .. argv[1] .. ": exit " .. r.code) end
 	end)
