@@ -1,5 +1,5 @@
 // Package mcpserver exposes the server to agent sessions as the `neoharness` MCP
-// server: status, messaging, artifacts, transcripts, the journal and permission
+// server: status, messaging, transcripts, the journal and permission
 // prompts.
 //
 // Every session sends its session's token as a bearer token, and the token
@@ -82,15 +82,6 @@ type readIn struct {
 	Query string `json:"query,omitempty" jsonschema:"only events that contain this text; empty for all"`
 }
 
-type artifactIn struct {
-	Name    string `json:"name" jsonschema:"short kebab-case name; the same name replaces that artifact with a new version"`
-	Content string `json:"content" jsonschema:"the whole document in markdown; start with a # title"`
-}
-
-type artifactNameIn struct {
-	Name string `json:"name" jsonschema:"the artifact to read"`
-}
-
 type permissionIn struct {
 	ToolName  string         `json:"tool_name"`
 	Input     map[string]any `json:"input"`
@@ -110,35 +101,13 @@ func newServer(h *server.Server, id server.Identity, prompt agent.PermissionProm
 			return text(fmt.Sprintf("You are the session %s in workspace %s, running in %s.", v.Name, v.Workspace, v.Location)), nil, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "workspace_status", Description: "Every session in the workspace: state, last progress report, last update. Also the workspace's artifacts."},
+	mcp.AddTool(s, &mcp.Tool{Name: "workspace_status", Description: "Every session in the workspace: state, last progress report, last update."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, any, error) {
 			vs, err := h.Sessions(p)
 			if err != nil {
 				return nil, nil, err
 			}
-			as, err := h.Artifacts(p)
-			if err != nil {
-				return nil, nil, err
-			}
-			return text(Status(vs, me, time.Now()) + Artifacts(as)), nil, nil
-		})
-
-	mcp.AddTool(s, &mcp.Tool{Name: "write_artifact", Description: "The older way to write a document for the person: it replaces the whole document. Edit its file in the artifacts folder instead."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in artifactIn) (*mcp.CallToolResult, any, error) {
-			a, err := h.WriteArtifact(p, me, in.Name, in.Content)
-			if err != nil {
-				return nil, nil, err
-			}
-			return text(fmt.Sprintf("Saved artifact %s, version %d. The person opens it from your chat; do not repeat it in your reply.", a.Name, a.Version)), nil, nil
-		})
-
-	mcp.AddTool(s, &mcp.Tool{Name: "read_artifact", Description: "Read an artifact of this workspace, by name. workspace_status lists them."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in artifactNameIn) (*mcp.CallToolResult, any, error) {
-			body, err := h.ReadArtifactAs(p, me, in.Name)
-			if err != nil {
-				return nil, nil, err
-			}
-			return text(body), nil, nil
+			return text(Status(vs, me, time.Now())), nil, nil
 		})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "send_message", Description: "Send a message to a session. It arrives as their next turn; replies come back to you the same way."},
@@ -163,7 +132,7 @@ func newServer(h *server.Server, id server.Identity, prompt agent.PermissionProm
 	for _, library := range plugins {
 		for _, tool := range library.Tools() {
 			switch tool.Name {
-			case "whoami", "workspace_status", "write_artifact", "read_artifact", "send_message",
+			case "whoami", "workspace_status", "send_message",
 				"wake_me", "permission_prompt", "read_session", "read_journal":
 				continue
 			}
@@ -268,23 +237,6 @@ func Status(vs []model.SessionView, me string, now time.Time) string {
 			fmt.Fprintf(&b, ", waiting on: %s", v.Waiting)
 		}
 		fmt.Fprintf(&b, " | updated %s ago\n", now.Sub(v.UpdatedAt).Round(time.Second))
-	}
-	return b.String()
-}
-
-// Artifacts renders the artifact list of workspace_status.
-func Artifacts(as []model.Artifact) string {
-	if len(as) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("\nArtifacts:\n")
-	for _, a := range as {
-		fmt.Fprintf(&b, "- %s: %q by %s, version %d", a.Name, a.Title, a.Session, a.Version)
-		if a.UserEdit {
-			b.WriteString(", edited by the person")
-		}
-		b.WriteByte('\n')
 	}
 	return b.String()
 }

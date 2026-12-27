@@ -88,19 +88,6 @@ type (
 		Option string `json:"option"`
 		Agent  string `json:"agent"`
 	}
-	ArtifactText struct {
-		Artifact model.Artifact `json:"artifact"`
-		Text     string         `json:"text"`
-	}
-	ArtifactEdit struct {
-		Text string `json:"text"`
-		// Base and BaseText are the version the edit started from, for a
-		// merge when the artifact moved on.
-		Base     int    `json:"base"`
-		BaseText string `json:"baseText"`
-		// Force saves over a newer version.
-		Force bool `json:"force,omitempty"`
-	}
 	Answer struct {
 		ID       string         `json:"id,omitempty"`
 		Decision model.Decision `json:"decision"`
@@ -228,36 +215,11 @@ func (c *Client) SetLocal(name, option, value string) error {
 	return c.do(RouteSetLocal.Method, RouteSetLocal.Path(name), Local{Option: option, Agent: value}, nil)
 }
 
-func (c *Client) Artifacts(workspace string) ([]model.Artifact, error) {
-	var out []model.Artifact
-	return out, c.do(RouteArtifacts.Method, RouteArtifacts.Path(workspace), nil, &out)
-}
-
 // Tool reads what one tool call of a session returned.
 func (c *Client) Tool(workspace, session, id string) (model.ToolResult, error) {
 	var out model.ToolResult
 	err := c.do(RouteTool.Method, RouteTool.Path(workspace, session, id), nil, &out)
 	return out, err
-}
-
-func (c *Client) Artifact(workspace, name string) (model.Artifact, string, error) {
-	var out ArtifactText
-	err := c.do(RouteArtifact.Method, RouteArtifact.Path(workspace, name), nil, &out)
-	return out.Artifact, out.Text, err
-}
-
-func (c *Client) EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error) {
-	var out ArtifactText
-	err := c.do(RouteEditArtifact.Method, RouteEditArtifact.Path(workspace, name), ArtifactEdit{Text: text, Base: base, BaseText: baseText, Force: force}, &out)
-	return out.Artifact, out.Text, err
-}
-
-// MergeArtifact is the merge an edit from version base would get on save,
-// without saving it.
-func (c *Client) MergeArtifact(workspace, name, text, baseText string, base int) (model.Merge, error) {
-	var m model.Merge
-	err := c.do(RouteMergeArtifact.Method, RouteMergeArtifact.Path(workspace, name), ArtifactEdit{Text: text, Base: base, BaseText: baseText}, &m)
-	return m, err
 }
 
 func (c *Client) Sessions(workspace string) ([]model.SessionView, error) {
@@ -420,7 +382,7 @@ func (c *Client) doContext(ctx context.Context, method, path string, body, out a
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// CodeNotFound is the Error code of a workspace, session or artifact that
+// CodeNotFound is the Error code of a workspace or session that
 // is not there.
 const CodeNotFound = "not_found"
 

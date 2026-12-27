@@ -48,18 +48,11 @@ func (f *fakeHub) OpenSession(p, by, name, brief string) error {
 func (f *fakeHub) Send(p, from, to, text string, _ ...[]byte) error {
 	return f.did(fmt.Sprintf("send %s/%s %q", p, to, text))
 }
-func (f *fakeHub) Stop(p, s string) error                     { return f.did("stop " + p + "/" + s) }
-func (f *fakeHub) Resolve(p, by, s string) error              { return f.did("resolve " + p + "/" + s) }
-func (f *fakeHub) Reopen(p, s string) error                   { return f.did("reopen " + p + "/" + s) }
-func (f *fakeHub) Artifacts(string) ([]model.Artifact, error) { return nil, nil }
+func (f *fakeHub) Stop(p, s string) error        { return f.did("stop " + p + "/" + s) }
+func (f *fakeHub) Resolve(p, by, s string) error { return f.did("resolve " + p + "/" + s) }
+func (f *fakeHub) Reopen(p, s string) error      { return f.did("reopen " + p + "/" + s) }
 func (f *fakeHub) Answer(p, s, id string, d model.Decision, msg string) error {
 	return f.did(fmt.Sprintf("answer %s/%s %s %s", p, s, id, d))
-}
-func (f *fakeHub) ReadArtifact(p, n string) (model.Artifact, string, error) {
-	return model.Artifact{}, "", fmt.Errorf("no artifact %q", n)
-}
-func (f *fakeHub) EditArtifact(p, n, text, _ string, base int, _ bool) (model.Artifact, string, error) {
-	return model.Artifact{Name: n, Version: base + 1}, text, f.did(fmt.Sprintf("write %s/%s v%d", p, n, base))
 }
 func (f *fakeHub) Subscribe() (<-chan model.Update, func()) { return f.updates, func() {} }
 
@@ -118,13 +111,12 @@ func TestBuiltInsTakeTheProjectAndSessionTheyRunFrom(t *testing.T) {
 		{"session.send", map[string]any{"text": "go on"}},
 		{"session.stop", nil},
 		{"permission.allow", map[string]any{"session": "api"}},
-		{"artifact.write", map[string]any{"name": "plan", "text": "# plan"}},
 	} {
 		if _, err := e.Call(c, call.name, call.args); err != nil {
 			t.Fatalf("%s: %v", call.name, err)
 		}
 	}
-	want := `send demo/api "go on"; stop demo/api; answer demo/api p1 allow; write demo/plan v0`
+	want := `send demo/api "go on"; stop demo/api; answer demo/api p1 allow`
 	if got := f.saw(); got != want {
 		t.Fatalf("the server saw\n%s\nwant\n%s", got, want)
 	}

@@ -84,30 +84,6 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 		}
 		reply(w, nil, h.SetLocal(r.PathValue("p"), in.Option, in.Agent))
 	})
-	handle(serverapi.RouteArtifacts, func(w http.ResponseWriter, r *http.Request) {
-		as, err := h.Artifacts(r.PathValue("p"))
-		reply(w, as, err)
-	})
-	handle(serverapi.RouteArtifact, func(w http.ResponseWriter, r *http.Request) {
-		a, text, err := h.ReadArtifact(r.PathValue("p"), r.PathValue("a"))
-		reply(w, serverapi.ArtifactText{Artifact: a, Text: text}, err)
-	})
-	handle(serverapi.RouteEditArtifact, func(w http.ResponseWriter, r *http.Request) {
-		var in serverapi.ArtifactEdit
-		if !decode(w, r, &in) {
-			return
-		}
-		a, text, err := h.EditArtifact(r.PathValue("p"), r.PathValue("a"), in.Text, in.BaseText, in.Base, in.Force)
-		reply(w, serverapi.ArtifactText{Artifact: a, Text: text}, err)
-	})
-	handle(serverapi.RouteMergeArtifact, func(w http.ResponseWriter, r *http.Request) {
-		var in serverapi.ArtifactEdit
-		if !decode(w, r, &in) {
-			return
-		}
-		m, err := h.MergeArtifact(r.PathValue("p"), r.PathValue("a"), in.Text, in.BaseText, in.Base)
-		reply(w, m, err)
-	})
 	handle(serverapi.RouteSessions, func(w http.ResponseWriter, r *http.Request) {
 		vs, err := h.Sessions(r.PathValue("p"))
 		reply(w, vs, err)

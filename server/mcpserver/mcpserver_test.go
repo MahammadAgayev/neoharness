@@ -306,38 +306,6 @@ func TestReadSessionNeedsATail(t *testing.T) {
 	}
 }
 
-func TestArtifactsBelongToTheWorkspace(t *testing.T) {
-	h, srv := setup(t)
-	first := connect(t, srv, token(t, "main"))
-	if err := h.OpenSession("demo", model.User, "api-tests", ""); err != nil {
-		t.Fatal(err)
-	}
-	th := connect(t, srv, token(t, "api-tests"))
-
-	out, isErr := call(t, th, "write_artifact", map[string]any{"name": "test-plan", "content": "# Test plan\n\n- unit\n"})
-	if isErr || !strings.Contains(out, "version 1") {
-		t.Fatalf("write_artifact = %q", out)
-	}
-	if out, isErr := call(t, th, "write_artifact", map[string]any{"name": "Bad Name", "content": "# x"}); !isErr {
-		t.Fatalf("a bad name should be a tool error, got %q", out)
-	}
-	out, _ = call(t, first, "workspace_status", nil)
-	if !strings.Contains(out, `test-plan: "Test plan" by api-tests, version 1`) {
-		t.Errorf("workspace_status = %q", out)
-	}
-	if out, _ := call(t, first, "read_artifact", map[string]any{"name": "test-plan"}); out != "# Test plan\n\n- unit\n" {
-		t.Errorf("read_artifact = %q", out)
-	}
-	out, _ = call(t, first, "write_artifact", map[string]any{"name": "test-plan", "content": "# Test plan\n\n- unit\n- e2e\n"})
-	if !strings.Contains(out, "version 2") {
-		t.Fatalf("an update by another session = %q", out)
-	}
-	a, _, err := h.ReadArtifact("demo", "test-plan")
-	if err != nil || a.Session != "main" || a.Version != 2 {
-		t.Fatalf("artifact = %+v, %v", a, err)
-	}
-}
-
 func TestTranscriptTellsThePersonsEditApart(t *testing.T) {
 	got := Transcript([]model.Event{
 		{Kind: model.EventArtifact, Detail: "plan", Text: "Plan", Version: 1},
@@ -359,20 +327,13 @@ func TestTranscriptNamesTheFailedTool(t *testing.T) {
 	}
 }
 
-func TestArtifactListShowsThePersonsEdit(t *testing.T) {
-	got := Artifacts([]model.Artifact{{Name: "plan", Title: "Plan", Session: "api", Version: 3, UserEdit: true}})
-	if !strings.Contains(got, `- plan: "Plan" by api, version 3, edited by the person`) {
-		t.Fatalf("artifacts = %q", got)
-	}
-}
-
 // TestThePromptNamesTheTools: the prompt names exactly the tools a session
-// gets, but for the older ones for artifacts.
+// gets, except permission_prompt, which the agent calls through its hook.
 func TestThePromptNamesTheTools(t *testing.T) {
 	_, srv := setup(t)
 	var want []string
 	for _, n := range toolNames(t, connect(t, srv, token(t, "main"))) {
-		if n != "permission_prompt" && !strings.HasSuffix(n, "_artifact") {
+		if n != "permission_prompt" {
 			want = append(want, n)
 		}
 	}

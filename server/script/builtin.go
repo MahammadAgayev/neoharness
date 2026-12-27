@@ -19,9 +19,6 @@ type Server interface {
 	Resolve(workspace, by, name string) error
 	Reopen(workspace, name string) error
 	Answer(workspace, name, id string, d model.Decision, msg string) error
-	Artifacts(workspace string) ([]model.Artifact, error)
-	ReadArtifact(workspace, name string) (model.Artifact, string, error)
-	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
 	Subscribe() (<-chan model.Update, func())
 	ReadSession(workspace, name string, tail int, query string) ([]model.Event, error)
 	AskConversation(context.Context, model.PluginTarget, string, string, json.RawMessage, time.Duration) (json.RawMessage, error)
@@ -181,34 +178,6 @@ func builtins(h Server) map[string]builtin {
 		{model.Action{Name: "permission.allow", Title: "allow what a session asks", Args: on}, answer(model.Allow)},
 		{model.Action{Name: "permission.always", Title: "allow it always", Args: on}, answer(model.Always)},
 		{model.Action{Name: "permission.deny", Title: "deny it, with a reason if given", Args: with(on, "reason", "string?")}, answer(model.Deny)},
-		{model.Action{Name: "artifact.list", Title: "a project's artifacts", Args: in}, func(c Ctx, args map[string]any) (any, error) {
-			p, _, err := where(c, args)
-			if err != nil {
-				return nil, err
-			}
-			return h.Artifacts(p)
-		}},
-		{model.Action{Name: "artifact.read", Title: "an artifact's text", Args: with(in, "name", "string")}, func(c Ctx, args map[string]any) (any, error) {
-			p, _, err := where(c, args)
-			if err != nil {
-				return nil, err
-			}
-			a, text, err := h.ReadArtifact(p, str(args, "name"))
-			return map[string]any{"artifact": a, "text": text}, err
-		}},
-		{model.Action{Name: "artifact.write", Title: "write an artifact as you", Args: with(in, "name", "string", "text", "string")},
-			func(c Ctx, args map[string]any) (any, error) {
-				p, _, err := where(c, args)
-				if err != nil {
-					return nil, err
-				}
-				base := 0
-				if a, _, err := h.ReadArtifact(p, str(args, "name")); err == nil {
-					base = a.Version
-				}
-				a, _, err := h.EditArtifact(p, str(args, "name"), str(args, "text"), "", base, true)
-				return a, err
-			}},
 	}
 	out := map[string]builtin{}
 	for _, b := range list {

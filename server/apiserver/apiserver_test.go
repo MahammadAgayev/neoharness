@@ -154,24 +154,6 @@ func TestClientServerRoundTrip(t *testing.T) {
 			t.Fatal("no echo for a message sent now")
 		}
 	}
-	if _, err := h.WriteArtifact("demo", "api-tests", "plan", "# Plan\n\nold\n"); err != nil {
-		t.Fatal(err)
-	}
-	if a, text, err := c.EditArtifact("demo", "plan", "# Plan\n\nnew\n", "# Plan\n\nold\n", 1, false); err != nil || a.Version != 2 || !a.UserEdit || text != "# Plan\n\nnew\n" {
-		t.Fatalf("edit = %+v, %q, %v", a, text, err)
-	}
-	if _, _, err := c.EditArtifact("demo", "plan", "# Plan\n\nagain\n", "# Plan\n\nold\n", 1, false); err == nil {
-		t.Fatal("an edit of the same line from an old version should be refused")
-	}
-	if _, text, _ := c.Artifact("demo", "plan"); text != "# Plan\n\nnew\n" {
-		t.Fatalf("artifact text = %q", text)
-	}
-	if m, err := c.MergeArtifact("demo", "plan", "# Plan\n\nold\n\nmore\n", "# Plan\n\nold\n", 1); err != nil || !m.Clean || m.Version != 2 || m.Merged != "# Plan\n\nnew\n\nmore\n" {
-		t.Fatalf("merge = %+v, %v", m, err)
-	}
-	if m, _ := c.MergeArtifact("demo", "plan", "# Plan\n\nmine\n", "# Plan\n\nold\n", 1); m.Clean || len(m.Conflicts) != 1 {
-		t.Fatalf("conflicting merge = %+v", m)
-	}
 }
 
 // TestStopRequest checks what `neoharness server stop` relies on: the request
@@ -319,7 +301,6 @@ func TestWhatIsNotThereIsNotFound(t *testing.T) {
 	for name, err := range map[string]error{
 		"workspace": c.Stop("nope", "x"),
 		"session":   c.Stop(p, "nope"),
-		"artifact":  func() error { _, _, err := c.Artifact(p, "nope"); return err }(),
 	} {
 		if !errors.Is(err, model.ErrNotFound) || !strings.Contains(err.Error(), "no "+name) {
 			t.Errorf("%s: %v, want not found", name, err)

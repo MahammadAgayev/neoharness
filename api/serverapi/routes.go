@@ -36,44 +36,39 @@ func (r Route) Path(vals ...string) string {
 // The routes. The wire still says hub for the server, so an older client
 // still finds the server's version and can restart it.
 var (
-	RouteActions       = Route{"GET", "/actions"}
-	RoutePlugins       = Route{"GET", "/plugins"}
-	RouteReload        = Route{"POST", "/reload"}
-	RouteDo            = Route{"POST", "/actions/do"}
-	RouteInfo          = Route{"GET", "/hub"}
-	RouteStopServer    = Route{"POST", "/hub/stop"}
-	RouteWorkspaces    = Route{"GET", "/workspaces"}
-	RouteOpenFolder    = Route{"POST", "/open"}
-	RouteSetLocal      = Route{"PUT", "/workspaces/{p}/local"}
-	RouteArtifacts     = Route{"GET", "/workspaces/{p}/artifacts"}
-	RouteArtifact      = Route{"GET", "/workspaces/{p}/artifacts/{a}"}
-	RouteEditArtifact  = Route{"PUT", "/workspaces/{p}/artifacts/{a}"}
-	RouteMergeArtifact = Route{"POST", "/workspaces/{p}/artifacts/{a}/merge"}
-	RouteSessions      = Route{"GET", "/workspaces/{p}/sessions"}
-	RouteOpenSession   = Route{"POST", "/workspaces/{p}/sessions"}
-	RouteEvents        = Route{"GET", "/workspaces/{p}/sessions/{s}/events"}
-	RouteTool          = Route{"GET", "/workspaces/{p}/sessions/{s}/tools/{id}"}
-	RouteCompletions   = Route{"GET", "/workspaces/{p}/sessions/{s}/completions"}
-	RouteCost          = Route{"GET", "/cost"}
-	RouteChoices       = Route{"GET", "/workspaces/{p}/sessions/{s}/choices"}
-	RouteSend          = Route{"POST", "/workspaces/{p}/sessions/{s}/messages"}
-	RouteStop          = Route{"POST", "/workspaces/{p}/sessions/{s}/stop"}
-	RouteTakeBack      = Route{"POST", "/workspaces/{p}/sessions/{s}/takeback"}
-	RouteUnqueue       = Route{"DELETE", "/workspaces/{p}/sessions/{s}/queue"}
-	RouteResolve       = Route{"POST", "/workspaces/{p}/sessions/{s}/resolve"}
-	RouteDelete        = Route{"DELETE", "/workspaces/{p}/sessions/{s}"}
-	RouteReopen        = Route{"POST", "/workspaces/{p}/sessions/{s}/reopen"}
-	RouteAnswer        = Route{"POST", "/workspaces/{p}/sessions/{s}/answer"}
-	RouteWaits         = Route{"GET", "/waits"}
-	RouteDismiss       = Route{"DELETE", "/workspaces/{p}/sessions/{s}/waits/{id}"}
-	RouteUpdates       = Route{"GET", "/updates"}
+	RouteActions     = Route{"GET", "/actions"}
+	RoutePlugins     = Route{"GET", "/plugins"}
+	RouteReload      = Route{"POST", "/reload"}
+	RouteDo          = Route{"POST", "/actions/do"}
+	RouteInfo        = Route{"GET", "/hub"}
+	RouteStopServer  = Route{"POST", "/hub/stop"}
+	RouteWorkspaces  = Route{"GET", "/workspaces"}
+	RouteOpenFolder  = Route{"POST", "/open"}
+	RouteSetLocal    = Route{"PUT", "/workspaces/{p}/local"}
+	RouteSessions    = Route{"GET", "/workspaces/{p}/sessions"}
+	RouteOpenSession = Route{"POST", "/workspaces/{p}/sessions"}
+	RouteEvents      = Route{"GET", "/workspaces/{p}/sessions/{s}/events"}
+	RouteTool        = Route{"GET", "/workspaces/{p}/sessions/{s}/tools/{id}"}
+	RouteCompletions = Route{"GET", "/workspaces/{p}/sessions/{s}/completions"}
+	RouteCost        = Route{"GET", "/cost"}
+	RouteChoices     = Route{"GET", "/workspaces/{p}/sessions/{s}/choices"}
+	RouteSend        = Route{"POST", "/workspaces/{p}/sessions/{s}/messages"}
+	RouteStop        = Route{"POST", "/workspaces/{p}/sessions/{s}/stop"}
+	RouteTakeBack    = Route{"POST", "/workspaces/{p}/sessions/{s}/takeback"}
+	RouteUnqueue     = Route{"DELETE", "/workspaces/{p}/sessions/{s}/queue"}
+	RouteResolve     = Route{"POST", "/workspaces/{p}/sessions/{s}/resolve"}
+	RouteDelete      = Route{"DELETE", "/workspaces/{p}/sessions/{s}"}
+	RouteReopen      = Route{"POST", "/workspaces/{p}/sessions/{s}/reopen"}
+	RouteAnswer      = Route{"POST", "/workspaces/{p}/sessions/{s}/answer"}
+	RouteWaits       = Route{"GET", "/waits"}
+	RouteDismiss     = Route{"DELETE", "/workspaces/{p}/sessions/{s}/waits/{id}"}
+	RouteUpdates     = Route{"GET", "/updates"}
 )
 
 // Routes are every route, for the server to check it serves each.
 var Routes = []Route{
 	RouteActions, RoutePlugins, RouteReload, RouteDo, RouteInfo, RouteStopServer, RouteWorkspaces, RouteOpenFolder,
-	RouteSetLocal, RouteArtifacts, RouteArtifact, RouteEditArtifact,
-	RouteMergeArtifact, RouteSessions, RouteOpenSession, RouteEvents, RouteTool,
+	RouteSetLocal, RouteSessions, RouteOpenSession, RouteEvents, RouteTool,
 	RouteCompletions, RouteCost, RouteChoices, RouteSend, RouteStop, RouteTakeBack,
 	RouteUnqueue, RouteResolve, RouteDelete, RouteReopen, RouteAnswer, RouteWaits,
 	RouteDismiss, RouteUpdates,

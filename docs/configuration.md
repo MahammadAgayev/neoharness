@@ -12,7 +12,7 @@ table.
 ### Plugins
 
 The built-in plugins are in [`plugins/`](../plugins): `statusline`,
-`artifact`, `markdown`, `todo`, `recap`, `progress` and `blocked`. Your own go
+`todo`, `recap`, `progress` and `blocked`. Your own go
 in `~/.neoharness/plugins`. `defaults.lua` turns on all but `blocked`, and
 `init.lua` changes that:
 
@@ -38,8 +38,9 @@ turn gets a `turn.start` event with `ev.reattached = true` in the new
 runtime, so plugins can start their timers again. Agent and server settings
 read at startup still need `neoharness server restart`.
 
-`artifact` tells agents where documents go, sends them later changes and adds
-`:artifacts`. `markdown` draws documents; without it they show their source.
+If your `init.lua` enables `artifact` or `markdown`, remove those `use` calls
+unless you have installed those plugins locally. The
+[experimental artifact plugin](../plugins/wip/) is available separately.
 
 `progress` asks for an estimate only when you type `:progress`. With
 `every = 30` it also asks every 30 seconds of a turn; each estimate is a paid
@@ -133,8 +134,9 @@ plugin's custom group of the same name.
 ### Renderers
 
 A plugin that returns a table with `ft` and `marks` is a renderer: it draws
-the files of that type. Today the TUI uses the one for `markdown`. To change
-the view, put your own `markdown.lua` in `~/.neoharness/plugins`:
+the files of that type. The TUI uses renderers for `markdown`; files show as
+source by default. To add a renderer, put `markdown.lua` in
+`~/.neoharness/plugins/` and add `neoharness.use("markdown")` to `init.lua`:
 
 ```lua
 local M = { ft = "markdown" }
@@ -149,7 +151,7 @@ end
 return M
 ```
 
-The comment at the top of [`plugins/markdown.lua`](../plugins/markdown.lua)
+The comment at the top of [the Neovim renderer](../neovim-plugins/lua/neoharness-markdown/view.lua)
 lists the kinds of marks. `M.width(s)` gives the cells of a text. The function
 runs in the TUI, in a Lua state with no `neoharness` table, files or commands,
 and has 1 second. If it fails, the document shows its source and the reason.
@@ -178,7 +180,7 @@ neoharness.cmd("sessions")                                 -- runs after start
 | `neoharness.o.compactwarn` | past this context percent, the full status line shows `ctx 82% · /compact` in red |
 | `neoharness.bind(lhs, target, opts)` | `target` is an action (a name with a dot, or one of init.lua's), keys, an ex command or a function. `opts`: `mode` (`n`, `x`, `i` or a list; `n` when left out), `args` for the action, `remap`, `ft` |
 | `neoharness.unbind(lhs, opts)` | removes a bind; `opts.mode` and `opts.ft` as in bind |
-| `ft` | the bind works only in buffers of that filetype, over the global binds, as a buffer-local map in Neovim: `diff`, `chat`, `artifact`, `tool`. `bind("S", "ui.stage", { ft = "diff" })` |
+| `ft` | the bind works only in buffers of that filetype, over the global binds, as a buffer-local map in Neovim: `diff`, `chat`, `file`, `markdown`, `tool`. `bind("S", "ui.stage", { ft = "diff" })` |
 | `neoharness.hl(group, opts)` | `Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code Separator CursorLine StatusLine StatusLineNC Selection Search CurSearch DiffAdd DiffDelete DiffText`; `fg`, `bg`, `ctermfg`, `ctermbg`, `bold`, `italic`, `underline`. The older names `Text Subtle Muted Iris Gold Love Foam Pine Rose` still work |
 | `neoharness.cmd(line)` | runs an ex command |
 | `neoharness.ui.select(items, opts, fn)` | the picker over items, strings or `{ label, detail }`; `opts.prompt` is its title; `fn(item, index)` |
@@ -225,7 +227,7 @@ you scan, `Fg3` meta, `Accent` where you type, `Wait` what waits for you, `Alert
 `Peer` for glyphs and bars. On a terminal without true color (no
 `COLORTERM=truecolor`), each role takes its `ctermfg` from the 256 colors,
 chosen so waiting, errors and another session's words stay apart. Links
-and artifact names have a dotted underline in `Run`, and the command of a
+have a dotted underline in `Run`, and the command of a
 failed tool call a curly one in `Alert`; a terminal without these draws a
 plain underline. The
 background is never painted, so transparent terminals stay transparent.
@@ -240,7 +242,7 @@ the server starts: run `neoharness server restart` after a change.
 ```lua
 require("neoharness").setup({
   auto_compact = 90,                    -- past this context %, a session compacts before its next turn; 0 never
-  textwidth = 0,                        -- the widest column of chats and artifacts; 0: the full width
+  textwidth = 0,                        -- the widest column of chats and files; 0: the full width
   sessions = "quick",                   -- the agent sessions run
 })
 
@@ -312,10 +314,9 @@ as it is and does not try again until a `/compact` works. Keep
 compact off, and the warning still shows. `:setlocal auto_compact=<n>` sets
 it for one project.
 
-`textwidth` is the widest column of reading text, in characters: a
-chat's stream and an artifact's page, `0`, the
-default, uses the full width of the pane or window. Set it, for example
-to `90`, if long lines are hard to read for you. `:setlocal textwidth=<n>`
+`textwidth` is the widest column of a chat or file, in characters. The
+default, `0`, uses the full width of the pane or window. Set it to `90`,
+for example, if long lines are hard to read. `:setlocal textwidth=<n>`
 changes it for one project at once, and
 `:setlocal textwidth&` goes back to the config. The name is Vim's
 `'textwidth'`: the most columns of text, where `0` means no limit.
@@ -368,7 +369,7 @@ neoharness events --json | jq ...    # for status bars and pipelines
 | `neoharness.action{ name, command, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` for optional. `run(ctx, args)` returns the result. `where = "tui"` is the older spelling of the default: the action runs in the server, as every action of `init.lua` does. A plugin can register an ex command with `command`. |
 | `neoharness.call(name, args)` | runs a built-in action, returning its result or `nil, err` |
 | `neoharness.invoke(name, args)` | runs a Lua action, returning its result or `nil, err` |
-| `neoharness.on(event, fn)` | `fn(ctx, ev)` receives events such as `session.state`, `session.opened`, `session.resolved`, `session.cleared`, `session.waiting`, `turn.start`, `turn.done`, `tool.start`, `tool.done`, `message.sent`, `todo.changed`, `artifact.written` and `ui.back` (TUI only) |
+| `neoharness.on(event, fn)` | `fn(ctx, ev)` receives events such as `session.state`, `session.opened`, `session.resolved`, `session.cleared`, `session.waiting`, `turn.start`, `turn.done`, `tool.start`, `tool.done`, `message.sent`, `todo.changed` and `ui.back` (TUI only) |
 | `neoharness.exec(argv, opts)` | waits for a command and returns `ok`, `code`, `stdout`, `stderr`, `timed_out`; options are `cwd`, `env`, `stdin`, `timeout` in seconds |
 | `neoharness.json.encode(v)`, `.decode(s)` | return `nil, err` on bad input |
 | `neoharness.log([level, ]text)` | writes to the server log |
@@ -376,8 +377,7 @@ neoharness events --json | jq ...    # for status bars and pipelines
 The built-in actions: `project.list`, `session.list`, `session.view`,
 `session.events`, `session.open`,
 `session.send`, `session.stop`, `session.resolve`, `session.reopen`,
-`permission.allow`, `permission.always`, `permission.deny`,
-`artifact.list`, `artifact.read`, `artifact.write`. The `ui.*` actions run in
+`permission.allow`, `permission.always`, `permission.deny`. The `ui.*` actions run in
 the TUI. An action that leaves out `project` or `session` takes the one it
 runs from. The `session.*` actions also have direct Lua methods, for
 example `neoharness.session.view{}`.
