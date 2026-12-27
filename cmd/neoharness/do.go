@@ -109,8 +109,7 @@ func listActions(out io.Writer, acts []model.Action) {
 
 // cmdEvents is `neoharness events [--json]`: the signals as they happen,
 // one line each, until the server stops.
-func cmdEvents(args []string) error {
-	asJSON := slices.Contains(args, "--json")
+func cmdEvents(asJSON bool) error {
 	c, err := serverClient()
 	if err != nil {
 		return err

@@ -211,6 +211,7 @@ func TestEveryTUIGetsTheBindsAndAFailedReloadKeepsThem(t *testing.T) {
 func TestABrokenInitLuaAtStartLeavesTheDefaultBindsAndShowsTheError(t *testing.T) {
 	home := shortHome(t)
 	t.Setenv("NEOHARNESS_HOME", home)
+	t.Setenv("NEOHARNESS_LOG_LEVEL", "")
 	if err := os.WriteFile(filepath.Join(home, "init.lua"), []byte("neoharness.bind(\"gQ\", \":help<CR>\")\nneoharness.bind(\"gW\")"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -225,6 +226,79 @@ func TestABrokenInitLuaAtStartLeavesTheDefaultBindsAndShowsTheError(t *testing.T
 	}
 	if !slices.ContainsFunc(ui.Binds, func(b model.PluginBind) bool { return b.Key == "gQ" && b.From == model.BindInit }) {
 		t.Fatalf("what init.lua bound before the error should stay: %+v", ui.Binds)
+	}
+	data, err := os.ReadFile(filepath.Join(home, "server.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `level=ERROR msg="could not load Lua configuration"`) {
+		t.Fatalf("the log should report the load error:\n%s", data)
+	}
+}
+
+func TestServerLogLevels(t *testing.T) {
+	const init = `
+neoharness.plugins.clear()
+neoharness.log("debug", "debug probe")
+neoharness.log("info probe")
+neoharness.log("warn", "warn probe")
+neoharness.log("error", "error probe")
+`
+	tests := []struct {
+		level string
+		first int
+	}{
+		{"", 3},
+		{"error", 3},
+		{"warn", 2},
+		{"info", 1},
+		{"debug", 0},
+		{"invalid", 3},
+	}
+	for _, tc := range tests {
+		t.Run("level="+tc.level, func(t *testing.T) {
+			home := shortHome(t)
+			t.Setenv("NEOHARNESS_HOME", home)
+			t.Setenv("NEOHARNESS_LOG_LEVEL", tc.level)
+			if err := os.WriteFile(filepath.Join(home, "init.lua"), []byte(init), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			stop, err := startServer(func() {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := serverapi.New(serverapi.SocketPath())
+			ws, err := c.OpenFolder(dir)
+			if err == nil {
+				err = c.OpenSession(ws.Name, "demo", "")
+			}
+			stop()
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(home, "server.log"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			log := string(data)
+			for i, level := range []string{"DEBUG", "INFO", "WARN", "ERROR"} {
+				probe := `level=` + level + ` msg="` + strings.ToLower(level) + ` probe"`
+				if got, want := strings.Contains(log, probe), i >= tc.first; got != want {
+					t.Errorf("log contains %q = %t, want %t:\n%s", probe, got, want, log)
+				}
+			}
+			if got, want := strings.Contains(log, `level=INFO msg="server started"`), tc.first <= 1; got != want {
+				t.Errorf("log contains server start = %t, want %t:\n%s", got, want, log)
+			}
+			if tc.level == "invalid" && !strings.Contains(log, "invalid NEOHARNESS_LOG_LEVEL") {
+				t.Errorf("missing invalid-level error:\n%s", log)
+			}
+			state := "project=" + ws.Name + " session=demo state=idle"
+			if got, want := strings.Contains(log, state), tc.level == "debug"; got != want {
+				t.Errorf("log contains %q = %t, want %t:\n%s", state, got, want, log)
+			}
+		})
 	}
 }
 

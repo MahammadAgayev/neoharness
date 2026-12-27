@@ -21,40 +21,36 @@ import (
 // turns 5 seconds to end, then closes its servers.
 const stopWait = 15 * time.Second
 
-func cmdServer(args []string) error {
-	sub := ""
-	if len(args) > 0 {
-		sub = args[0]
+func cmdServerStart() error {
+	c, err := ensureServer()
+	if err != nil {
+		return err
 	}
-	switch sub {
-	case "serve":
-		return serveServer()
-	case "start":
-		c, err := ensureServer()
-		if err != nil {
-			return err
-		}
-		return printStatus(c)
-	case "stop":
-		if err := stopServer(serverapi.Find()); err != nil {
-			return err
-		}
-		fmt.Println("server stopped")
-		return nil
-	case "restart":
-		c := serverapi.Find()
-		if err := restartServer(c); err != nil {
-			return err
-		}
-		return printStatus(c)
-	case "status":
-		c := serverapi.Find()
-		if c.Ping() != nil {
-			return errors.New("no server is running")
-		}
-		return printStatus(c)
+	return printStatus(c)
+}
+
+func cmdServerStop() error {
+	if err := stopServer(serverapi.Find()); err != nil {
+		return err
 	}
-	return fmt.Errorf("unknown server command %q; the commands are start, stop, restart, status, serve", sub)
+	fmt.Println("server stopped")
+	return nil
+}
+
+func cmdServerRestart() error {
+	c := serverapi.Find()
+	if err := restartServer(c); err != nil {
+		return err
+	}
+	return printStatus(c)
+}
+
+func cmdServerStatus() error {
+	c := serverapi.Find()
+	if c.Ping() != nil {
+		return errors.New("no server is running")
+	}
+	return printStatus(c)
 }
 
 // serveServer runs the server in this process until a signal or a stop request.

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,7 +25,7 @@ type luaRuntime struct {
 
 type serverScripts struct {
 	h       *server.Server
-	log     func(string, ...any)
+	log     *slog.Logger
 	path    string
 	mu      sync.Mutex
 	closed  bool
@@ -45,12 +46,17 @@ func (s *serverScripts) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.current.Load().mcp.ServeHTTP(w, r)
 }
 
-func (s *serverScripts) Reload() error {
+func (s *serverScripts) Reload() (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return errors.New("the server is stopping")
 	}
+	defer func() {
+		if err != nil {
+			s.log.Error("could not load Lua configuration", "path", s.path, "error", err)
+		}
+	}()
 	src, readErr := os.ReadFile(s.path)
 	if errors.Is(readErr, os.ErrNotExist) {
 		readErr = nil

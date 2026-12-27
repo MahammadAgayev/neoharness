@@ -342,9 +342,9 @@ neoharness server restart  stop it and start a new one after an upgrade or agent
 neoharness server status   pid, uptime, running turns, version
 neoharness server serve    run the server in this terminal
 neoharness version         the commit this neoharness was built from
+neoharness --help          list the commands
+neoharness server --help   list the server commands
 ```
-
-`neoharness hub ...` and `:hub restart`, the old names, still work.
 
 - After `server stop`, an open TUI says the server stopped and waits. It does not
   start a new one; `server start` brings it back. If the server goes away by

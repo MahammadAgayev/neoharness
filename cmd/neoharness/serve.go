@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
+	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -24,9 +24,6 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
-// logOut is where the server logs. Never the terminal: the TUI owns it.
-var logOut io.Writer = io.Discard
-
 // startServer runs the server in this process: the local API on the socket, which
 // every neoharness shares, and MCP on a free port. asked is called when a
 // client asks the server to stop. stop cancels the running turns and waits for
@@ -40,7 +37,19 @@ func startServer(asked func()) (stop func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	logOut = logFile
+	level := slog.LevelError
+	levelName := strings.TrimSpace(os.Getenv("NEOHARNESS_LOG_LEVEL"))
+	var levelErr error
+	if levelName != "" {
+		levelErr = level.UnmarshalText([]byte(levelName))
+		if levelErr != nil {
+			level = slog.LevelError
+		}
+	}
+	logger := slog.New(slog.NewTextHandler(logFile, &slog.HandlerOptions{Level: level}))
+	if levelErr != nil {
+		logger.Error("invalid NEOHARNESS_LOG_LEVEL; using error", "value", levelName)
+	}
 	// Two servers on one home would write over each other's sessions. The
 	// lock of a neoharness from before the rename is held too, so an older
 	// server and this one never run together.
@@ -132,29 +141,29 @@ func startServer(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 
-	// The scripts start after the server, as their actions call it. An error in
-	// init.lua is logged: the settings read above already passed.
-	scripts := &serverScripts{h: h, log: logf, path: filepath.Join(filepath.Dir(sock), "init.lua")}
-	if err := scripts.Reload(); err != nil {
-		logf("%v", err)
-	}
+	// The first load keeps what it could load and reports any error.
+	scripts := &serverScripts{h: h, log: logger, path: filepath.Join(filepath.Dir(sock), "init.lua")}
+	_ = scripts.Reload()
 	h.SetTurnContext(scripts.TurnContext)
 
 	mcpMux := http.NewServeMux()
 	mcpMux.Handle("/mcp", scripts)
-	mcpSrv := &http.Server{Handler: mcpMux}
+	mcpLog := logger.With("listener", "mcp")
+	mcpSrv := &http.Server{Handler: mcpMux, ErrorLog: slog.NewLogLogger(mcpLog.Handler(), slog.LevelError)}
 	info := serverapi.Info{Version: version(), PID: os.Getpid(), Started: time.Now()}
-	apiSrv := &http.Server{Handler: apiserver.Handler(h, info, asked, scripts)}
-	go mcpSrv.Serve(mcpLn)
+	apiLog := logger.With("listener", "api")
+	apiSrv := &http.Server{
+		Handler:  apiserver.Handler(h, info, asked, scripts),
+		ErrorLog: slog.NewLogLogger(apiLog.Handler(), slog.LevelError),
+	}
+	stopLogging := logSessionStates(h, logger)
+	go serveHTTP(mcpSrv, mcpLn, mcpLog)
 	h.Start()
-	go apiSrv.Serve(apiLn)
-
-	logf("server up · api %s · mcp 127.0.0.1:%d", sock, port)
-	logf("workspaces in %s", workspace.Root())
-	go logUpdates(h)
+	go serveHTTP(apiSrv, apiLn, apiLog)
+	logger.Info("server started", "socket", sock, "mcp_address", mcpLn.Addr().String(), "workspaces", workspace.Root())
 
 	return func() {
-		logf("server stopping")
+		logger.Info("server stopping")
 		scripts.Close()
 		// Turns end first, so their final events still reach anyone listening.
 		h.Close()
@@ -163,13 +172,24 @@ func startServer(asked func()) (stop func(), err error) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		_ = apiSrv.Shutdown(ctx)
-		_ = mcpSrv.Shutdown(ctx)
+		if err := apiSrv.Shutdown(ctx); err != nil {
+			apiLog.Warn("listener did not shut down cleanly", "error", err)
+		}
+		if err := mcpSrv.Shutdown(ctx); err != nil {
+			mcpLog.Warn("listener did not shut down cleanly", "error", err)
+		}
+		stopLogging()
 		_ = os.Remove(sock)
 		lock.Close()
 		oldLock.Close()
 		logFile.Close()
 	}, nil
+}
+
+func serveHTTP(srv *http.Server, ln net.Listener, logger *slog.Logger) {
+	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+		logger.Error("listener stopped unexpectedly", "error", err)
+	}
 }
 
 // serverSettings reads init.lua. The error is one line, without Lua's traceback.
@@ -205,25 +225,29 @@ func agentFactory(agents map[string]configured) server.AgentFactory {
 	}
 }
 
-// logUpdates writes a line per session state change, so hub.log is a readable
-// record of what happened.
-func logUpdates(h *server.Server) {
-	ch, stop := h.Subscribe()
-	defer stop()
-	last := map[string]string{}
-	for u := range ch {
-		if u.View == nil {
-			continue
-		}
-		key := u.Workspace + "/" + u.Session
-		s := string(u.View.State)
-		if last[key] != s {
-			last[key] = s
-			logf("%s  %s", key, s)
-		}
+func logSessionStates(h *server.Server, logger *slog.Logger) func() {
+	if !logger.Enabled(context.Background(), slog.LevelDebug) {
+		return func() {}
 	}
-}
-
-func logf(format string, args ...any) {
-	fmt.Fprintf(logOut, "%s  %s\n", time.Now().Format("15:04:05"), fmt.Sprintf(format, args...))
+	ch, stop := h.Subscribe()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		last := map[[2]string]string{}
+		for u := range ch {
+			if u.View == nil {
+				continue
+			}
+			key := [2]string{u.Workspace, u.Session}
+			state := string(u.View.State)
+			if last[key] != state {
+				last[key] = state
+				logger.Debug("session state changed", "project", u.Workspace, "session", u.Session, "state", state)
+			}
+		}
+	}()
+	return func() {
+		stop()
+		<-done
+	}
 }

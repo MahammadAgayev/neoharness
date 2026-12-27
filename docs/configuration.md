@@ -379,7 +379,7 @@ neoharness events --json | jq ...    # for status bars and pipelines
 | `neoharness.on(event, fn)` | `fn(ctx, ev)` receives events such as `session.state`, `session.opened`, `session.resolved`, `session.cleared`, `session.waiting`, `turn.start`, `turn.done`, `tool.start`, `tool.done`, `message.sent`, `todo.changed` and `ui.back` (TUI only) |
 | `neoharness.exec(argv, opts)` | waits for a command and returns `ok`, `code`, `stdout`, `stderr`, `timed_out`; options are `cwd`, `env`, `stdin`, `timeout` in seconds |
 | `neoharness.json.encode(v)`, `.decode(s)` | return `nil, err` on bad input |
-| `neoharness.log([level, ]text)` | writes to the server log |
+| `neoharness.log([level, ]text)` | writes at `debug`, `info`, `warn` or `error`; if no level is given, uses `info` |
 
 The built-in actions: `project.list`, `session.list`, `session.view`,
 `session.events`, `session.open`,
@@ -402,6 +402,13 @@ when the command cannot start. `defer(ms, fn)` is `after(ms / 1000, fn)`.
 
 `NEOHARNESS_HOME` is the data folder, and the folder of `init.lua`, instead
 of `~/.neoharness`.
+
+`NEOHARNESS_LOG_LEVEL` sets the lowest level written to `server.log` in
+that folder. The default is `error`. Use `warn` to include warnings,
+`info` to also include server start and stop, or `debug` to include session
+state changes. Each entry has a time, level, message and any extra fields
+as `key=value` text. Set the level in the shell that starts or restarts the
+server, for example `NEOHARNESS_LOG_LEVEL=debug neoharness server restart`.
 
 The server gets the environment of the shell that started it (PATH,
 `SSH_AUTH_SOCK`, credentials). After you change them, run
