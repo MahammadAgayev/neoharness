@@ -117,8 +117,10 @@ to a session with `send_message`. It does so only when you ask.
   subagent's own work. A subagent that never said it ended and that the
   server no longer runs, as after its process or the server stopped, shows
   `ended with its session`.
-- A message from another session longer than 3 rows folds to one row,
-  `▎ from main · brief ▸`. `za` on it opens it.
+- In chronological chat, messages from other sessions fold into one row
+  per turn, `▸ 2 session messages`. It goes below the last tool group, or
+  below the reply when the turn has no tools. `za` shows the senders and
+  their messages. In the `turns` layout, only long briefs fold.
 - When you read above and the session writes on below, the row over the
   prompt says `↓ more below` until the end is in view again. It moves
   nothing.
@@ -156,7 +158,12 @@ to a session with `send_message`. It does so only when you ask.
   1568 pixels on its long side. On macOS the clipboard is read with
   `osascript`, on Linux with `wl-paste` or `xclip`. `u` that takes a message
   back brings its pictures back too.
-- `/` at the start completes slash commands, each with a line about what it does when the agent gives one. `/model`, `/effort`, `/clear` and `/compact` are always there. `@` completes sessions and files.
+- `/` at the start completes slash commands, each with a line about what it does when the agent gives one. `/model`, `/effort`, `/clear` and `/compact` are always there.
+- `@` completes local files and sessions across all projects, including
+  resolved sessions. Other projects' sessions show as `project/session`.
+  Select one with `<Tab>` or `<CR>` to quote its latest reply in your draft.
+  If it has no reply, this inserts `@project/session` as text. A session in
+  the current project still inserts `@session`.
 - `!<command>` at the start runs a shell command in the session's folder. The
   output goes to Claude with your next message.
 - `/clear`, `/compact`, `/model <name>` and `/effort <level>` work per
@@ -257,7 +264,7 @@ available separately.
 | `<leader>s` | sessions pane |
 | `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in a Markdown file) / session / alternate buffer |
 | `gO` | outline: messages, or headings in a Markdown file |
-| `za` `<leader>e` | open or close a turn's tool calls, its subagents, or a long message from another session |
+| `za` `<leader>e` | open or close a turn's tool calls, subagents, or session messages |
 | `<CR>` on a tool call | its diff, or what it printed, read-only; `<C-o>` goes back. The fold counts the lines a turn changed, `+12 −3` |
 | `<CR>` on a subagent | its own work, read-only: its brief, folded, its tool calls and its text, and its report; it follows the work while open, and its status line says its state; `<C-o>` goes back |
 | `:diff turn` | what the turn under the cursor and its subagents changed, by file. A `sed -i` or other command that edits a file does not show here |

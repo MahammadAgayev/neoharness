@@ -219,7 +219,11 @@ type App struct {
 	comps   map[string]model.Completions
 	// compBusy holds the buffers whose completions are being fetched.
 	compBusy map[string]bool
-	search   string
+	// The @ menu keeps a short-lived list of sessions in other projects.
+	mentionSessions []sessionMention
+	mentionRead     time.Time
+	mentionBusy     bool
+	search          string
 	// searchBack says the last search was ?, so n goes up.
 	searchBack bool
 	// inc is the search being typed, as Vim's incsearch shows it.
@@ -445,6 +449,15 @@ func (a *App) handle(ev tcell.Event) {
 		}
 		a.comps[ev.buf] = ev.c
 		if a.mode == modeInsert && a.cur.Buf.Name == ev.buf {
+			a.updateMenu()
+		}
+	case evMentionSessions:
+		a.mentionBusy = false
+		if ev.err != nil {
+			break
+		}
+		a.mentionSessions = ev.sessions
+		if a.mode == modeInsert {
 			a.updateMenu()
 		}
 	}

@@ -1,9 +1,26 @@
 package tui
 
-import "unicode"
+import (
+	"slices"
+	"time"
+	"unicode"
+)
 
 // menuRows is how many completions show at once.
 const menuRows = 8
+
+const mentionSessionsTTL = 10 * time.Second
+
+type sessionMention struct {
+	workspace, label, reply string
+}
+
+type evMentionSessions struct {
+	sessions []sessionMention
+	err      error
+}
+
+func (evMentionSessions) When() time.Time { return time.Now() }
 
 // menu is the completion popup over the prompt: `/` commands at the start
 // of the prompt, `@` sessions and files at the start of a word. Session rows
@@ -26,6 +43,67 @@ func (a *App) fetchCompletions(b *Buffer, query string) {
 	}()
 }
 
+func (a *App) fetchMentionSessions() {
+	now := a.now()
+	if a.mentionBusy || now.Sub(a.mentionRead) < mentionSessionsTTL {
+		return
+	}
+	a.mentionBusy = true
+	a.mentionRead = now
+	go func() {
+		workspaces, err := a.c.Workspaces()
+		if err != nil {
+			_ = a.s.PostEvent(evMentionSessions{err: err})
+			return
+		}
+		var sessions []sessionMention
+		for _, ws := range workspaces {
+			views, err := a.c.Sessions(ws.Name)
+			if err != nil {
+				continue
+			}
+			for _, v := range views {
+				sessions = append(sessions, sessionMention{
+					workspace: ws.Name,
+					label:     ws.Name + "/" + v.Name,
+					reply:     flatten(v.Reply),
+				})
+			}
+		}
+		_ = a.s.PostEvent(evMentionSessions{sessions: sessions})
+	}()
+}
+
+func (a *App) mentionItems(word string) []pickItem {
+	b := a.cur.Buf
+	c := a.comps[b.Name]
+	a.fetchMentionSessions()
+	// A large folder has one search in flight. Keep its last results meanwhile.
+	if c.Many && word != c.Query && !a.compBusy[b.Name] {
+		a.fetchCompletions(b, word)
+	}
+	sessionGlyph := Span{"#", a.th.Accent}
+	var local, remote []pickItem
+	for _, name := range c.Sessions {
+		local = append(local, pickItem{glyph: sessionGlyph, label: name})
+	}
+	for _, path := range c.Files {
+		local = append(local, pickItem{label: path})
+	}
+	for _, s := range a.mentionSessions {
+		if s.workspace == b.Workspace {
+			continue
+		}
+		it := pickItem{glyph: sessionGlyph, label: s.label, note: "session name only"}
+		if s.reply != "" {
+			it.note = "quote latest reply"
+			it.value = "From " + s.label + ": “" + s.reply + "”"
+		}
+		remote = append(remote, it)
+	}
+	return append(fuzzy(local, word), fuzzy(remote, word)...)
+}
+
 // updateMenu matches the word before the cursor against the completions.
 func (a *App) updateMenu() {
 	old := a.menu
@@ -46,33 +124,30 @@ func (a *App) updateMenu() {
 		return
 	}
 	word := string(l[start.off+1 : p.Off])
-	c := a.comps[a.cur.Buf.Name]
-	var items []pickItem
-	switch sigil := l[start.off]; {
-	case sigil == '/' && start == pos{}:
+	m := &menu{start: start, sigil: l[start.off]}
+	switch {
+	case m.sigil == '/' && start == pos{}:
+		c := a.comps[a.cur.Buf.Name]
+		var items []pickItem
 		for _, s := range c.Commands {
 			items = append(items, pickItem{glyph: Span{"/", a.th.Fg3}, label: s, note: flatten(c.CommandHelp[s])})
 		}
-	case sigil == '@':
-		// A folder with too many files is searched as the word changes, one
-		// search at a time; the last results show meanwhile.
-		if c.Many && word != c.Query && !a.compBusy[a.cur.Buf.Name] {
-			a.fetchCompletions(a.cur.Buf, word)
-		}
-		// Sessions first: fuzzy keeps this order between equal scores.
-		for _, s := range c.Sessions {
-			items = append(items, pickItem{glyph: Span{"#", a.th.Accent}, label: s})
-		}
-		for _, s := range c.Files {
-			items = append(items, pickItem{label: s})
-		}
+		m.items = fuzzy(items, word)
+	case m.sigil == '@':
+		m.items = a.mentionItems(word)
+	default:
+		return
 	}
-	m := &menu{start: start, sigil: l[start.off], items: fuzzy(items, word)}
 	if len(m.items) == 0 {
 		return
 	}
 	if old != nil && old.start == m.start {
-		m.sel = min(old.sel, len(m.items)-1)
+		selected := old.items[old.sel]
+		if i := slices.IndexFunc(m.items, func(it pickItem) bool {
+			return it.label == selected.label && it.glyph.Text == selected.glyph.Text
+		}); i >= 0 {
+			m.sel = i
+		}
 	}
 	a.menu = m
 }
@@ -91,8 +166,13 @@ func (a *App) menuKey(k string) bool {
 		m.sel = (m.sel - 1 + len(m.items)) % len(m.items)
 	case "<Tab>", "<CR>":
 		p := a.cur.Buf.Prompt
+		it := m.items[m.sel]
+		text := it.value
+		if text == "" {
+			text = string(m.sigil) + it.label
+		}
 		p.remove(m.start, p.cursor())
-		p.insertText(string(m.sigil) + m.items[m.sel].label + " ")
+		p.insertText(text + " ")
 		a.menu = nil
 	case "<Esc>":
 		a.menuShut = m.start

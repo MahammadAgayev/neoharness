@@ -15,7 +15,7 @@ type pickItem struct {
 	glyph  Span
 	label  string
 	detail string
-	value  string // the ID returned by a Lua picker
+	value  string // a Lua picker's result ID, or text inserted by completion
 	// note is a muted line after the label in the completion popup; it is
 	// not matched.
 	note string

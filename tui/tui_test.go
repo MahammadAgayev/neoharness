@@ -1433,6 +1433,8 @@ func TestFramesSendOnlyWhatChangedAndTheCursorIsDrawn(t *testing.T) {
 	sim.SetSize(120, 36)
 	s := &counting{SimulationScreen: sim}
 	h := &neoharness{t: t, a: newApp(s, newFake()), s: sim, srv: nil}
+	clock := time.Now().Truncate(time.Second)
+	h.a.now = func() time.Time { return clock }
 	h.a.dir = "/src/demo"
 	h.a.draw()
 	h.openDemo()
@@ -1445,8 +1447,7 @@ func TestFramesSendOnlyWhatChangedAndTheCursorIsDrawn(t *testing.T) {
 	if s.n != 0 {
 		t.Fatalf("an unchanged frame sent %d cells", s.n)
 	}
-	clock := time.Now().Add(spinEvery)
-	h.a.now = func() time.Time { return clock }
+	clock = clock.Add(spinEvery)
 	h.a.draw()
 	if s.n == 0 || s.n > 3 {
 		t.Fatalf("a spinner frame sent %d cells, want the spinner only", s.n)
@@ -1583,7 +1584,7 @@ func TestOutlineJumpsToAHeading(t *testing.T) {
 	}
 }
 
-func TestOutlineNamesASessionsMessageByItsText(t *testing.T) {
+func TestOutlineCanJumpToTheSessionMessageFold(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	e := model.Event{Kind: model.EventMessage, From: "lint", Text: "count.py is clean."}
@@ -1591,8 +1592,17 @@ func TestOutlineNamesASessionsMessageByItsText(t *testing.T) {
 	h.a.draw()
 	h.press("G", "g", "O")
 	items := h.a.picker.items
-	if last := items[len(items)-1].label; last != "lint: count.py is clean." || h.a.picker.sel != len(items)-1 {
-		t.Fatalf("gO should end on %q and start there; got %q, sel %d of %d", "lint: count.py is clean.", last, h.a.picker.sel, len(items))
+	if last := items[len(items)-1].label; last != "1 session message" || h.a.picker.sel != len(items)-1 {
+		t.Fatalf("gO should select the session message fold; got %q, sel %d of %d", last, h.a.picker.sel, len(items))
+	}
+	h.press("<CR>", "z", "a")
+	h.see("count.py is clean.")
+	if got := h.a.line(h.a.cur).Text(); got != "1 session message" {
+		t.Fatalf("opened fold moved the cursor to %q", got)
+	}
+	h.press("z", "a")
+	if strings.Contains(h.screen(), "count.py is clean.") {
+		t.Fatal("the message should be hidden again")
 	}
 }
 
@@ -3263,6 +3273,43 @@ func TestAtSearchesAFolderWithManyFiles(t *testing.T) {
 	h.see("src/mouse.go")
 	if last := h.srv.queries[len(h.srv.queries)-1]; last != "mouse" || len(h.srv.queries) > 4 {
 		t.Fatalf("queries = %q; one search at a time, the last for the whole word", h.srv.queries)
+	}
+}
+
+func TestAtFindsSameNamedSessionsAcrossWorkspacesAndQuotesAReply(t *testing.T) {
+	h := start(t)
+	h.srv.workspaces = append(h.srv.workspaces, model.WorkspaceView{Name: "north"}, model.WorkspaceView{Name: "south"})
+	h.srv.sessions["north"] = []model.SessionView{{Name: "main", State: model.StateResolved, Reply: "The tests passed."}}
+	h.srv.sessions["south"] = []model.SessionView{{Name: "main"}}
+	h.openDemo()
+	h.press("<Esc>", "i", "@main")
+	deadline := time.Now().Add(time.Second)
+	has := func(label string) bool {
+		return h.a.menu != nil && slices.ContainsFunc(h.a.menu.items, func(it pickItem) bool { return it.label == label })
+	}
+	for !has("south/main") && time.Now().Before(deadline) {
+		if h.s.HasPendingEvent() {
+			h.a.handle(h.s.PollEvent())
+		} else {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	for _, want := range []string{"main.go", "north/main", "south/main"} {
+		if !has(want) {
+			t.Fatalf("completion missing %q", want)
+		}
+	}
+	h.press("<C-w>", "@south/main", "<Tab>")
+	if got := h.a.cur.Buf.Prompt.Text(); got != "@south/main " {
+		t.Fatalf("draft for a session without a reply = %q", got)
+	}
+	h.press("<C-u>")
+	h.press("@north/main", "<CR>")
+	if got := h.a.cur.Buf.Prompt.Text(); got != "From north/main: “The tests passed.” " {
+		t.Fatalf("draft = %q", got)
+	}
+	if len(h.srv.sent) != 0 {
+		t.Fatalf("completing a quote sent a message: %q", h.srv.sent)
 	}
 }
 

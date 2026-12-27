@@ -31,6 +31,7 @@ func TestLiveChatMatchesAFreshLayoutAtBothWidths(t *testing.T) {
 			}
 			for _, ev := range []model.Event{
 				{Kind: model.EventMessage, From: model.User, Text: "first request"},
+				{Kind: model.EventMessage, From: "ops", Text: "extra context"},
 				{Kind: model.EventTool, Tool: "Edit", Detail: "main.go", ID: "edit"},
 				{Kind: model.EventText, Text: "first reply"},
 				{Kind: model.EventTurnEnd},
@@ -48,7 +49,7 @@ func TestLiveChatMatchesAFreshLayoutAtBothWidths(t *testing.T) {
 			}
 			for _, b := range []*Buffer{cached, fresh} {
 				b.SetStream("a live reply that wraps at different places in the two open splits")
-				if !b.Toggle(1) {
+				if !b.Toggle(2) {
 					t.Fatal("could not open the old tool fold")
 				}
 			}
@@ -60,6 +61,66 @@ func TestLiveChatMatchesAFreshLayoutAtBothWidths(t *testing.T) {
 			}
 			compare()
 		})
+	}
+}
+
+func TestChronologicalChatFoldsSessionMessagesBelowTheLastTool(t *testing.T) {
+	b := newChat("demo", "main")
+	for _, e := range []model.Event{
+		{Kind: model.EventMessage, From: "lint", Text: "first peer message"},
+		{Kind: model.EventMessage, From: model.User, Text: "my request"},
+		{Kind: model.EventMessage, From: "tests", Text: "second peer message"},
+		{Kind: model.EventTool, Tool: "Read", ID: "read"},
+		{Kind: model.EventText, Text: "a finding"},
+		{Kind: model.EventTool, Tool: "Edit", ID: "edit"},
+		{Kind: model.EventText, Text: "the reply"},
+		{Kind: model.EventTurnEnd},
+		{Kind: model.EventMessage, From: "lint", Text: "another turn's message"},
+		{Kind: model.EventText, Text: "a reply without tools"},
+	} {
+		b.AddEvent(e)
+	}
+	th := newTheme(256)
+	visible := func() []Line { return b.Lines(80, th, 0) }
+	nonempty := func() []string {
+		return slices.DeleteFunc(texts(visible()), func(s string) bool { return s == "" })
+	}
+	want := []string{"my request", "1 tool call", "a finding", "1 tool call", "2 session messages", "the reply", "done", "a reply without tools", "1 session message"}
+	if got := nonempty(); !slices.Equal(got, want) {
+		t.Fatalf("closed chat = %q, want %q", got, want)
+	}
+	lines := visible()
+	i := slices.Index(texts(lines), "2 session messages")
+	if !b.Toggle(lines[i].Block) {
+		t.Fatal("could not open session messages")
+	}
+	want = slices.Insert(want, 5, "from lint", "first peer message", "from tests", "second peer message")
+	if got := nonempty(); !slices.Equal(got, want) {
+		t.Fatalf("open chat = %q, want %q", got, want)
+	}
+}
+
+func TestChronologicalChatFoldsLiveMessagesAfterTheStreamWithoutTools(t *testing.T) {
+	b := newChat("demo", "main")
+	b.SetWorking(true)
+	b.AddEvent(model.Event{Kind: model.EventMessage, From: "ops", Text: "a peer message"})
+	th := newTheme(256)
+	b.Lines(80, th, 0)
+	b.SetStream("live reply")
+	got := slices.DeleteFunc(texts(b.Lines(80, th, 0)), func(s string) bool { return s == "" })
+	if !slices.Equal(got, []string{"live reply", "1 session message"}) {
+		t.Fatalf("live chat = %q", got)
+	}
+	b.SetStream("")
+	b.AddEvent(model.Event{Kind: model.EventNote, Text: "Interrupted."})
+	b.AddEvent(model.Event{Kind: model.EventMessage, From: "ops", Text: "a new turn"})
+	b.AddEvent(model.Event{Kind: model.EventTool, Tool: "Read", ID: "read"})
+	b.AddEvent(model.Event{Kind: model.EventTurnEnd})
+	b.SetWorking(false)
+	got = slices.DeleteFunc(texts(b.Lines(80, th, 0)), func(s string) bool { return s == "" })
+	want := []string{"Interrupted.", "1 session message", "1 tool call", "1 session message", "done"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("chat after interruption = %q, want %q", got, want)
 	}
 }
 

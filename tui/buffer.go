@@ -102,6 +102,8 @@ type block struct {
 	subs    []subRow
 	live    bool
 	open    bool
+	// peerOpen belongs to the chronological turn's first peer message.
+	peerOpen bool
 	// brief is an agent's message long enough to fold, as of the last render.
 	brief  bool
 	raw    []Line
@@ -450,6 +452,16 @@ func (b *Buffer) Toggle(i int) bool {
 	if i < 0 || i >= len(b.blocks) {
 		return false
 	}
+	if b.Kind == KindChat && !b.turns && b.blocks[i].peerMessage() {
+		for j := i - 1; j >= 0 && b.blocks[j].kind == bMessage; j-- {
+			if b.blocks[j].peerMessage() {
+				i = j
+			}
+		}
+		b.blocks[i].peerOpen = !b.blocks[i].peerOpen
+		b.changedBlock(i)
+		return true
+	}
 	if bl := b.blocks[i]; bl.kind != bTools && bl.kind != bShell && bl.kind != bAgents && !bl.brief {
 		return false
 	}
@@ -461,6 +473,8 @@ func (b *Buffer) Toggle(i int) bool {
 
 // briefRows is the most rows of an agent's message that show unfolded.
 const briefRows = 3
+
+func (bl *block) peerMessage() bool { return bl.kind == bMessage && bl.from != model.User }
 
 func (b *Buffer) push(bl *block) {
 	b.blocks = append(b.blocks, bl)
@@ -650,19 +664,7 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 			}
 			return lines
 		}
-		bar := []Span{{"▎ ", th.Peer}}
-		label := Line{Prefix: bar, Spans: []Span{{"from " + bl.from, th.Peer.Italic(true)}}}
-		body := renderMarkdown(bl.text, w, th, bar)
-		// A long brief would push the session's own work below the fold.
-		bl.brief = len(body) > briefRows
-		if bl.brief {
-			if !bl.open {
-				label.Spans = append(label.Spans, Span{" · brief ▸", th.Fg3})
-				return []Line{label}
-			}
-			label.Spans = append(label.Spans, Span{" · brief ▾", th.Fg3})
-		}
-		return append([]Line{label}, body...)
+		return bl.renderPeer(w, th, true)
 	case bText:
 		if lines, ok := renderJSON(bl.text, w, th, pad); ok {
 			return lines
@@ -740,6 +742,24 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 		return wrap(spans, w, []Span{{"  ◇ ", th.Run}}, []Span{{"    ", th.Fg}})
 	}
 	return nil
+}
+
+func (bl *block) renderPeer(w int, th *Theme, fold bool) []Line {
+	bar := []Span{{"▎ ", th.Peer}}
+	label := Line{Prefix: bar, Spans: []Span{{"from " + bl.from, th.Peer.Italic(true)}}}
+	body := renderMarkdown(bl.text, w, th, bar)
+	if fold {
+		// A long brief would push the session's own work below the fold.
+		bl.brief = len(body) > briefRows
+		if bl.brief {
+			if !bl.open {
+				label.Spans = append(label.Spans, Span{" · brief ▸", th.Fg3})
+				return []Line{label}
+			}
+			label.Spans = append(label.Spans, Span{" · brief ▾", th.Fg3})
+		}
+	}
+	return append([]Line{label}, body...)
 }
 
 // keyCol is where the text of a :help row starts.

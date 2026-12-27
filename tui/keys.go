@@ -619,7 +619,7 @@ func (a *App) outline() {
 		label := strings.TrimSpace(l.Text())
 		// A session's message and a question start with a label line ("from
 		// lint", "question"); the line under it says what it is about.
-		if w.Buf.Edit == nil && l.Block < len(w.Buf.blocks) && i+1 < len(lines) {
+		if w.Buf.Edit == nil && l.Item != peerFoldRow && l.Block < len(w.Buf.blocks) && i+1 < len(lines) {
 			if bl := w.Buf.blocks[l.Block]; bl.kind == bAsk || bl.kind == bMessage && bl.from != model.User {
 				label = strings.TrimPrefix(label, "from ") + ": " + strings.TrimSpace(lines[i+1].Text())
 			}

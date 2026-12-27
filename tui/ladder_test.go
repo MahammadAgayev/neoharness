@@ -219,6 +219,7 @@ func TestAPendingPermissionLineShowsItsCommandInFg(t *testing.T) {
 
 func TestALongMessageFromASessionFoldsToOneRow(t *testing.T) {
 	b := newChat("demo", "api")
+	b.turns = true
 	brief := "Write health.go.\n\n- add GET /healthz\n- return 200 with the build\n- test it with go test\n\nTell me when gofmt and go vet pass."
 	b.AddEvent(model.Event{Kind: model.EventMessage, From: "main", Text: brief})
 	b.AddEvent(model.Event{Kind: model.EventMessage, From: "main", Text: "and keep it short"})
