@@ -44,7 +44,6 @@ type Client interface {
 	Events(workspace, session string, tail int) ([]model.Event, error)
 	Tool(workspace, session, id string) (model.ToolResult, error)
 	Choices(workspace, session string) (model.Choices, error)
-	RefreshProgress(workspace, session string) (*model.Progress, error)
 	Completions(workspace, session, query string) (model.Completions, error)
 	Info() (serverapi.Info, error)
 	Send(workspace, session, text string, images ...[]byte) error
@@ -103,9 +102,10 @@ func (evNotice) When() time.Time     { return time.Now() }
 
 // App is the whole UI.
 type App struct {
-	s  *canvas
-	c  Client
-	th *Theme
+	plugins *uiPlugins
+	s       *canvas
+	c       Client
+	th      *Theme
 	// openURL runs the system opener on a URL; tests replace it.
 	openURL func(command ...string) error
 	// runTTY runs a program on the terminal and waits; tests replace it.
@@ -125,7 +125,6 @@ type App struct {
 	cur         *Window
 	bufs        map[string]*Buffer
 	readHistory func(func() evHistory)
-	taskSummary func(model.SessionView) taskSummary
 
 	// dir is the project's folder, which Run opens.
 	dir        string
@@ -172,6 +171,7 @@ type App struct {
 	cfgKeymap bool
 	// tuiActions are init.lua's actions with where = "tui".
 	tuiActions map[string]tuiAction
+	highlights map[string]tcell.Style
 	// imaps are the Insert maps; iheld and ikeys are the keys that wait for
 	// one, iflush is set while they go in as typed.
 	imaps    map[string]func(int)
@@ -195,11 +195,6 @@ type App struct {
 	now     func() time.Time
 	lastKey time.Time
 	blurAt  time.Time
-	// recapOpen holds the chats, by recapKey, that show their recap card:
-	// the person came back to a recap they had not closed. recapSeen is
-	// the time of the recap they closed last in each.
-	recapOpen map[string]bool
-	recapSeen map[string]time.Time
 	// boardAt is the state each board row is grouped by: it lags the
 	// session's while the person is on the board or the command line, so no
 	// row moves under them. settleUntil is when a moved row's tint goes.
@@ -319,7 +314,7 @@ func Run(c Client, srv Server, dir string) error {
 	// Clicks and the wheel, no drags: the terminal still selects text with
 	// Shift (or Option) held.
 	s.EnableMouse(tcell.MouseButtonEvents)
-	// Focus tells when the person comes back, for the recap.
+	// Focus tells when the person comes back.
 	s.EnableFocus()
 	a := newApp(s, c)
 	if tty, ok := s.Tty(); ok && inRex() {
@@ -331,6 +326,11 @@ func Run(c Client, srv Server, dir string) error {
 	a.dir = dir
 	a.openProject()
 	a.loadConfig(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
+	defer func() {
+		if a.plugins != nil {
+			a.plugins.close()
+		}
+	}()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.listen(ctx)
@@ -352,11 +352,8 @@ func newApp(s tcell.Screen, c Client) *App {
 		compBusy:    map[string]bool{},
 		menuShut:    -1,
 		now:         time.Now,
-		recapOpen:   map[string]bool{},
-		recapSeen:   map[string]time.Time{},
 		boardAt:     map[string]model.State{},
 		settleUntil: map[string]time.Time{},
-		taskSummary: progressSummaryFor,
 	}
 	a.after = func(d time.Duration, ev tcell.Event) {
 		time.AfterFunc(d, func() { _ = a.s.PostEvent(ev) })
@@ -393,6 +390,14 @@ func (a *App) loop() {
 
 func (a *App) handle(ev tcell.Event) {
 	switch ev := ev.(type) {
+	case evReload:
+		if ev.err != nil {
+			a.notify(ev.err.Error(), a.th.Alert)
+		} else {
+			a.reloadUI()
+		}
+	case evPluginFrame:
+		a.receivePluginFrame(ev)
 	case nil:
 		a.quit = true
 	case *tcell.EventKey:
@@ -599,6 +604,12 @@ func (a *App) apply(u model.Update) {
 		if u.View != nil && u.Workspace == a.workspace {
 			a.onView(*u.View)
 		}
+	case model.UpdatePluginEvent:
+		if ev := u.PluginEvent; ev != nil && ev.Project == a.workspace {
+			v := a.sessions[ev.Session]
+			v.Workspace, v.Name, v.Turn = ev.Project, ev.Session, ev.Turn
+			a.pluginEvent(ev.Name, v, ev.Data)
+		}
 	case model.UpdateEvent:
 		if u.Event == nil || u.Workspace != a.workspace {
 			return
@@ -618,6 +629,9 @@ func (a *App) apply(u model.Update) {
 		if u.Workspace != a.workspace || u.Artifact == nil {
 			return
 		}
+		v := a.sessions[u.Artifact.Session]
+		v.Workspace, v.Name = u.Workspace, u.Artifact.Session
+		a.pluginEvent("artifact.written", v, map[string]any{"artifact": u.Artifact.Name})
 		a.artifacts = slices.DeleteFunc(a.artifacts, func(x model.Artifact) bool { return x.Name == u.Artifact.Name })
 		a.artifacts = append([]model.Artifact{*u.Artifact}, a.artifacts...)
 		if b, ok := a.bufs[artifactName(a.workspace, u.Artifact.Name)]; ok {
@@ -716,9 +730,15 @@ func (a *App) onView(v model.SessionView) {
 		a.order = append(a.order, v.Name)
 	}
 	a.setChatView(a.chat(v.Name), v)
-	// A turn makes the recap old news; its next one waits for the next return.
-	if v.State == model.StateRunning {
-		delete(a.recapOpen, a.recapKey(v.Name))
+	if had && old.State != v.State {
+		a.pluginEvent("session.state", v, map[string]any{"old": old.State, "new": v.State})
+	}
+	if v.State == model.StateWaiting && (old.State != v.State ||
+		v.Permission != nil && (old.Permission == nil || old.Permission.ID != v.Permission.ID)) {
+		a.pluginEvent("session.waiting", v, map[string]any{"why": viewLabel(v)})
+	}
+	if old.Turn != "" && old.Turn != v.Turn {
+		a.pluginJob(pluginJob{kind: "turn-ended", name: old.Turn})
 	}
 	// A turn that ended may have reported the session's first command list.
 	if had && old.State == model.StateRunning && v.State != model.StateRunning {
@@ -730,7 +750,6 @@ func (a *App) onView(v model.SessionView) {
 	if v.State == model.StateIdle || v.State == model.StateBackground || v.State == model.StateResolved || v.State == model.StateFailed || v.Waiting == "paused" {
 		a.chat(v.Name).settle(false)
 	}
-	a.refreshTodo(v)
 	a.renderSessions()
 }
 
@@ -740,7 +759,6 @@ func (a *App) focusedOn(session string) bool {
 
 func (a *App) setChatView(b *Buffer, v model.SessionView) {
 	b.SetPending(v.Pending)
-	b.SetTodos(v.Todos)
 	b.SetWorking(v.State == model.StateRunning)
 	b.SetSubagents(v.Subagents)
 }
@@ -1251,11 +1269,13 @@ func (a *App) renderSessions() {
 				need = []Span{{"paused", th.Wait}, {"  write to continue", th.Fg3}}
 			}
 		}
-		if need == nil {
-			need = a.sessionTaskSummary(v, boardW-3)
-		}
 		if need != nil {
 			out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: need, Item: n, Tint: tint(n)})
+		}
+		for _, row := range a.pluginLines("session_row", v, boardW-3, false) {
+			if len(row.Spans) != 0 {
+				out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: row.Spans, Item: n, Tint: tint(n)})
+			}
 		}
 		return out
 	}
@@ -1399,14 +1419,15 @@ func pad(s string, n int) string {
 	return s
 }
 
-// keyAfterAway shows the recap at the first key after a long pause, for a
+// keyAfterAway reports the first key after a long pause, for a
 // terminal that sends no focus events: tmux may report focus once and
 // never again. It says whether the key brought the person back.
 func (a *App) keyAfterAway() bool {
 	now := a.now()
-	back := !a.lastKey.IsZero() && now.Sub(a.lastKey) >= model.RecapAway
-	if back {
-		a.cameBack()
+	away := now.Sub(a.lastKey)
+	back := !a.lastKey.IsZero() && away >= 2*time.Minute
+	if !a.lastKey.IsZero() && away >= time.Second {
+		a.cameBack(away)
 	}
 	a.lastKey = now
 	return back
@@ -1418,45 +1439,19 @@ func (a *App) focus(in bool) {
 		a.blurAt = a.now()
 		return
 	}
-	if !a.blurAt.IsZero() && a.now().Sub(a.blurAt) >= model.RecapAway {
-		a.cameBack()
+	if away := a.now().Sub(a.blurAt); !a.blurAt.IsZero() {
+		a.cameBack(away)
 	}
 	// The person is here now; their next key is not a second return.
 	a.rexDone, a.rexDoneSession = 0, ""
 	a.blurAt, a.lastKey = time.Time{}, a.now()
 }
 
-// cameBack opens the recap card of each chat with a recap the person has not
-// closed, and starts ]q again at the top.
-func (a *App) cameBack() {
-	a.waitAt = ""
-	for n, v := range a.sessions {
-		if k := a.recapKey(n); v.Recap != "" && v.RecapAt.After(a.recapSeen[k]) {
-			a.recapOpen[k] = true
-		}
+func (a *App) cameBack(away time.Duration) {
+	if away >= 2*time.Minute {
+		a.waitAt = ""
 	}
-}
-
-func (a *App) recapKey(session string) string { return a.workspace + "/" + session }
-
-// openRecap shows the recap card of the chat in the window, as :recap asks.
-func (a *App) openRecap() {
-	b := a.cur.Buf
-	v, ok := a.sessions[b.Session]
-	switch {
-	case b.Kind != KindChat || !ok || v.Recap == "":
-		a.notify("no recap yet", a.th.Fg3)
-	case v.State == model.StateRunning:
-		a.notify("no recap while a turn runs", a.th.Fg3)
-	default:
-		a.recapOpen[a.recapKey(b.Session)] = true
+	for _, v := range a.sessions {
+		a.pluginEvent("ui.back", v, map[string]any{"away": away.Seconds()})
 	}
-}
-
-// closeRecap closes a chat's recap card; it opens again only for a newer
-// recap.
-func (a *App) closeRecap(session string) {
-	k := a.recapKey(session)
-	delete(a.recapOpen, k)
-	a.recapSeen[k] = a.sessions[session].RecapAt
 }

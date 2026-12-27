@@ -52,6 +52,7 @@ func (c rgb256) in(truecolor bool) tcell.Color {
 // except on the cursor line, the status lines, the visual selection and
 // search matches, so a transparent terminal stays transparent.
 type Theme struct {
+	PromptMarker          string
 	Base, Fg, Fg2, Fg3    tcell.Style
 	Accent, Wait, Alert   tcell.Style
 	Run, Done, Peer       tcell.Style

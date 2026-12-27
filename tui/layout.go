@@ -41,8 +41,6 @@ type Window struct {
 	promptW int
 	// seen is the buffer's grew when the window last showed its end.
 	seen map[*Buffer]int
-	// recapShown says the chat shows its recap above the prompt.
-	recapShown bool
 }
 
 // lineAt is the line on a row of the window's text; -1 for none.

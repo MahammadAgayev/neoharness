@@ -42,7 +42,7 @@ func (a *App) glyph(s model.State) string {
 func (a *App) take(ev tcell.Event) bool {
 	a.handle(ev)
 	switch ev.(type) {
-	case evUpdate, evTick:
+	case evUpdate, evTick, evPluginFrame:
 		return false
 	}
 	return true

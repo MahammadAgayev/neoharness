@@ -108,12 +108,8 @@ func (a *App) key(ev *tcell.EventKey) {
 	idle := func() bool {
 		return a.mode == modeNormal && len(a.pending) == 0 && a.count == 0 && !a.replacing && a.finding == "" && a.selecting == "" && a.marking == "" && a.macroKey == ""
 	}
-	// The recap card closes with Esc or q; in Insert, one Esc closes it and
-	// leaves Insert, as the person would not think of a second. The key
-	// that brings the person back opens it and does not close it.
-	if !back && a.recordInto == 0 && a.cur.recapShown && (idle() && (k == "q" || k == "<Esc>") || a.mode == modeInsert && k == "<Esc>") {
-		a.closeRecap(a.cur.Buf.Session)
-		if a.mode != modeInsert {
+	if !back && a.recordInto == 0 && (idle() && (k == "q" || k == "<Esc>") || a.mode == modeInsert && k == "<Esc>") {
+		if a.closePluginRows(a.cur) && a.mode != modeInsert {
 			return
 		}
 	}
@@ -309,7 +305,6 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<Plug>(neoharness-waits)":       func(int) { a.openWaits() },
 		"<Plug>(neoharness-yank)":        func(int) { a.yank() },
 		"<Plug>(neoharness-coordinator)": func(int) { a.goCoordinator() },
-		"<Plug>(neoharness-todo)":        func(int) { a.toggleTodo() },
 	}
 	for _, f := range []string{"f", "F", "t", "T"} {
 		binds[f] = func(n int) { a.finding, a.findN = f, n }
@@ -927,17 +922,8 @@ func (a *App) openArtifactAt() {
 	a.notify("no artifact name under the cursor", a.th.Fg3)
 }
 
-// toggleTodo opens or closes the todo list above the prompt of the chat in
-// the window.
-func (a *App) toggleTodo() {
-	if !a.cur.Buf.ToggleTodo() {
-		a.notify("no todo list here · :todo shows the whole list", a.th.Fg3)
-	}
-}
-
 func (a *App) toggleFold(w *Window) {
-	if a.line(w).Item == todoRow {
-		w.Buf.ToggleTodo()
+	if a.togglePluginFold(w) {
 		return
 	}
 	if !w.Buf.Toggle(a.line(w).Block) {
@@ -1138,8 +1124,7 @@ func (a *App) enter() {
 			a.showSession(l.Item)
 		}
 	default:
-		if l.Item == todoRow {
-			a.cur.Buf.ToggleTodo()
+		if a.togglePluginFold(a.cur) {
 			return
 		}
 		if id, ok := strings.CutPrefix(l.Item, toolRow); ok {
@@ -1328,9 +1313,9 @@ func (a *App) send() {
 		}
 	}
 	p.Text, p.Cur, p.ed, p.Images = nil, 0, nil, nil
-	a.closeRecap(b.Session)
+	a.closePluginRows(a.cur)
 	if a.cur.inPrompt {
-		a.cur.Cur, a.cur.Col = 0, width(promptMark)
+		a.cur.Cur, a.cur.Col = 0, width(a.th.promptMarker())
 	}
 	a.cur.Follow = true
 	if len(terminal.Args) > 0 {

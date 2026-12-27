@@ -4,6 +4,13 @@ import "strings"
 
 const promptMark = "▎ "
 
+func (th *Theme) promptMarker() string {
+	if th.PromptMarker != "" {
+		return th.PromptMarker
+	}
+	return promptMark
+}
+
 // The prompt is the end of a chat buffer, as in Neovim chat plugins: in
 // Normal mode the cursor goes into it with j or G and out with k or gg, and
 // the motions and changes of an artifact's source work on it. While the
@@ -18,7 +25,7 @@ func (a *App) promptRows(w *Window) []Line { return a.promptRowsAt(w, a.textWidt
 
 func (a *App) promptRowsAt(w *Window, textW int) []Line {
 	p := w.Buf.Prompt
-	markWidth := width(promptMark)
+	markWidth := width(a.th.promptMarker())
 	inset := strings.Repeat(" ", markWidth)
 	tw := max(textW-markWidth, 8)
 	var rows []Line

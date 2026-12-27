@@ -32,8 +32,7 @@ const (
 	KindDiff
 	// KindCost is what the project, or every project, cost.
 	KindCost
-	// KindTodo is a session's todo list.
-	KindTodo
+	KindPlugin
 	// KindTool is what tool calls did, read-only: a diff or an output.
 	KindTool
 	// KindAllSessions is every project and its sessions, read-only.
@@ -133,11 +132,12 @@ type sentImages struct {
 
 // Buffer is a named, append-mostly list of blocks.
 type Buffer struct {
-	Name      string
-	Kind      BufKind
-	Workspace string
-	Session   string
-	Artifact  string
+	pluginView, pluginTitle string
+	Name                    string
+	Kind                    BufKind
+	Workspace               string
+	Session                 string
+	Artifact                string
 	// Title names a KindTool buffer; changes are the rows where its
 	// changes start, for ]c and [c.
 	Title   string
@@ -285,7 +285,7 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 			out = append(out, l)
 		}
 	}
-	out = b.dock.appendTo(out, len(b.blocks), w, th)
+	out = b.dock.appendTo(out, len(b.blocks), w)
 	b.lines, b.linesW, b.dirty = out, w, false
 	if layout != nil {
 		clear(layout.lines[min(len(out), len(layout.lines)):])
@@ -567,7 +567,6 @@ func (b *Buffer) AddEvent(e model.Event) {
 		}
 		b.endLive()
 		b.push(&block{kind: bMessage, from: e.From, text: e.Text})
-		b.dock.newMessage()
 		if e.From == model.User {
 			b.foldAgents()
 		}
@@ -682,7 +681,7 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 	case bMessage:
 		if bl.from == model.User {
 			// What you typed shows as you typed it: a * is a *.
-			bar := []Span{{promptMark, th.Accent}}
+			bar := []Span{{th.promptMarker(), th.Accent}}
 			var lines []Line
 			for _, l := range strings.Split(bl.text, "\n") {
 				rows := wrap([]Span{{l, th.Fg}}, w, bar, bar)
