@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -24,7 +23,6 @@ import (
 	"github.com/gdamore/tcell/v2"
 	lua "github.com/yuin/gopher-lua"
 
-	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
@@ -169,6 +167,11 @@ type App struct {
 	// tuiActions are init.lua's actions with where = "tui".
 	tuiActions map[string]tuiAction
 	highlights map[string]tcell.Style
+	// pluginsLoaded says the server's config was read. While the TUI starts,
+	// its commands wait in startCmds until the project is open.
+	pluginsLoaded bool
+	starting      bool
+	startCmds     []string
 	// imaps are the Insert maps; iheld and ikeys are the keys that wait for
 	// one, iflush is set while they go in as typed.
 	imaps    map[string]func(int)
@@ -310,8 +313,13 @@ func Run(c Client, srv Server, dir string) error {
 	}
 	a.server = srv
 	a.dir = dir
+	a.starting = true
 	a.openProject()
-	a.loadConfig(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
+	a.loadPlugins(false)
+	a.starting = false
+	for _, c := range a.startCmds {
+		a.exec(c)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.listen(ctx)
@@ -347,7 +355,7 @@ func newApp(s tcell.Screen, c Client) *App {
 	a.bufs[a.messagesBuf.Name] = a.messagesBuf
 	a.cmd = &cmdline{}
 	a.builtin = a.normalBindings()
-	a.runConfig(luaapi.Defaults, "defaults.lua", true)
+	a.buildMaps()
 	a.loadWorkspaces()
 	a.loadWaits()
 	// Until the project opens, the messages say why it did not.
@@ -530,7 +538,7 @@ func (a *App) resync() {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	a.loadPlugins()
+	a.loadPlugins(false)
 	a.sessions = map[string]model.SessionView{}
 	a.order = nil
 	for _, b := range a.bufs {
@@ -582,7 +590,6 @@ func (a *App) apply(u model.Update) {
 		}
 	case model.UpdatePlugins:
 		if u.Plugins != nil {
-			a.reloadUI()
 			a.setPlugins(*u.Plugins)
 		}
 	case model.UpdateWidgets:
@@ -1404,6 +1411,6 @@ func (a *App) cameBack(away time.Duration) {
 		a.waitAt = ""
 	}
 	if a.plugins.Back && a.workspace != "" {
-		a.callPlugin(serverapi.Call{Kind: "event", Name: "ui.back", Project: a.workspace, Args: map[string]any{"away": away.Seconds()}})
+		a.callPlugin(serverapi.Call{Kind: "event", Name: "ui.back", Project: a.workspace, Args: map[string]any{"away": away.Seconds()}}, 0)
 	}
 }

@@ -11,11 +11,11 @@ import (
 
 func TestTheAPIIsNeoharnessNotVim(t *testing.T) {
 	h := start(t)
-	h.a.runConfig(`assert(require("neoharness") == neoharness)`, "init.lua", false)
+	h.a.useInit(`assert(require("neoharness") == neoharness)`)
 	if h.a.notice != "" {
 		t.Fatalf("require(\"neoharness\") should be the neoharness table, got %q", h.a.notice)
 	}
-	h.a.runConfig(`vim.o.equalalways = false`, "init.lua", false)
+	h.a.useInit(`vim.o.equalalways = false`)
 	if h.a.notice == "" {
 		t.Fatal("vim should not exist")
 	}
@@ -23,8 +23,8 @@ func TestTheAPIIsNeoharnessNotVim(t *testing.T) {
 
 func TestTUIAcceptsTheSetupCalls(t *testing.T) {
 	h := start(t)
-	h.a.runConfig(`require("neoharness.claude").setup({ model = "sonnet" })
-require("neoharness.agents").setup({ claude = { model = "sonnet" } })`, "init.lua", false)
+	h.a.useInit(`require("neoharness.claude").setup({ model = "sonnet" })
+require("neoharness.agents").setup({ claude = { model = "sonnet" } })`)
 	if h.a.notice != "" {
 		t.Fatalf("the TUI should accept setup calls, got %q", h.a.notice)
 	}
@@ -46,7 +46,7 @@ require("neoharness.agents").setup({ claude = { remote_command = "claude" }, att
 	}
 	h := start(t)
 	n := len(h.a.messages)
-	h.a.loadConfig(path)
+	h.a.setPlugins(luaapi.ReadUI(path, src))
 	if len(h.a.messages) != n+1 || !strings.Contains(h.a.notice, "no longer has attention, focus_edit, remote_command, todos") {
 		t.Fatalf("%d messages, the last %q", len(h.a.messages)-n, h.a.notice)
 	}

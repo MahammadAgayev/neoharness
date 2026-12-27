@@ -270,7 +270,7 @@ func (a *App) pluginCommand(action string, fields []string) {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	a.runPluginAction(action, session, args, true)
+	a.runPluginAction(action, session, args, true, 0)
 }
 
 // openCmd is :open <name> [brief]: a new session in the project folder.

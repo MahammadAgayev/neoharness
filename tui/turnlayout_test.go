@@ -83,7 +83,7 @@ func TestTurnLayoutCombinesToolGroupsUnderTheReply(t *testing.T) {
 	if text := render(); strings.Index(text, "1 tool call") < 0 || strings.Index(text, "1 tool call") > strings.Index(text, "one finding") {
 		t.Fatalf("default layout should still show tools in order:\n%s", text)
 	}
-	h.a.runConfig(`neoharness.o.chat_layout = "turns"`, "init.lua", false)
+	h.a.useInit(`neoharness.o.chat_layout = "turns"`)
 	lines := b.Lines(100, h.a.th, 0)
 	footer := slices.IndexFunc(texts(lines), func(s string) bool { return strings.Contains(s, "2 tool calls · done") })
 	reply := slices.Index(texts(lines), "the reply")

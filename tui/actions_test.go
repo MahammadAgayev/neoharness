@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
@@ -40,24 +41,25 @@ func TestDoRunsAHubActionFromHere(t *testing.T) {
 	}
 }
 
-func TestBindRunsActionsAndTUIActionsRunHere(t *testing.T) {
+func TestBindRunsActionsHereAndInTheServer(t *testing.T) {
 	h := start(t)
-	h.a.runConfig(`
+	p := h.useConfig(`
 local nh = require("neoharness")
 nh.action{ name = "hello", where = "tui", args = { who = "string" },
   run = function(ctx, args) return "hi " .. args.who .. " in " .. ctx.project end }
-nh.action{ name = "hubonly", run = function() end }
 nh.bind("gS", "ui.sessions_all")
 nh.bind("gH", "hello", { args = { who = "you" } })
-`, "init.lua", false)
+`, func(c serverapi.Call) model.UIReply {
+		return model.UIReply{Result: "hi " + c.Args["who"].(string) + " in " + c.Project}
+	})
 	if h.a.notice != "" {
 		t.Fatalf("bind and action should load quietly, got %q", h.a.notice)
 	}
-	if act, ok := h.a.tuiActions["hubonly"]; !ok || act.fn != nil {
-		t.Fatal("the TUI should know a server action by name and not run it")
-	}
 	h.press("g", "H")
-	if h.a.notice != `"hi you in demo"` {
+	if c := p.call(t); c.Name != "hello" || c.Args["who"] != "you" || c.Project != "demo" {
+		t.Fatalf("gH should run the server's hello with its args, got %+v", c)
+	}
+	if h.a.notice != "hi you in demo" {
 		t.Fatalf("gH gave %q", h.a.notice)
 	}
 	h.press("g", "S")
@@ -68,15 +70,11 @@ nh.bind("gH", "hello", { args = { who = "you" } })
 	if h.a.notice != "done" {
 		t.Fatalf(":do ui.notify gave %q", h.a.notice)
 	}
-	h.press(":do hello", "<CR>")
-	if !strings.Contains(h.a.notice, "hello needs who") {
-		t.Fatalf("a missing argument gave %q", h.a.notice)
-	}
 }
 
 func TestKeymapSetStillWorksAndSaysItsNewName(t *testing.T) {
 	h := start(t)
-	h.a.runConfig(`neoharness.keymap.set("n", "gS", ":sessions all<CR>")`, "init.lua", false)
+	h.a.useInit(`neoharness.keymap.set("n", "gS", ":sessions all<CR>")`)
 	if !strings.Contains(h.a.notice, "keymap.set is now neoharness.bind") {
 		t.Fatalf("notice %q", h.a.notice)
 	}
@@ -88,32 +86,33 @@ func TestKeymapSetStillWorksAndSaysItsNewName(t *testing.T) {
 
 func TestUISelectPicksAndCallsBack(t *testing.T) {
 	h := start(t)
-	h.a.runConfig(`neoharness.bind("gP", function()
-  neoharness.ui.select({ "alpha", { label = "beta", detail = "b" } }, { prompt = "pick" }, function(item, i)
-    neoharness.notify("chose " .. item.label .. " " .. i)
-  end)
-end)`, "init.lua", false)
+	p := h.useConfig(`neoharness.bind("gP", function() end)`, func(c serverapi.Call) model.UIReply {
+		if c.Kind == "answer" {
+			return model.UIReply{Effects: []model.UIEffect{{Notice: "chose beta " + c.Args["value"].(string)}}}
+		}
+		return model.UIReply{Prompt: &model.UIPrompt{Token: "1", Title: "pick", Items: []model.UIChoice{{ID: "1", Title: "alpha"}, {ID: "2", Title: "beta", Detail: "b"}}}}
+	})
 	h.press("g", "P")
 	if h.a.picker == nil || h.a.picker.title != "pick" {
 		t.Fatal("ui.select should open the picker")
 	}
 	h.press("b", "e", "t", "<CR>")
-	if h.a.notice != "chose beta 2" {
-		t.Fatalf("notice %q", h.a.notice)
+	p.call(t)
+	if c := p.call(t); c.Kind != "answer" || c.Args["value"] != "2" {
+		t.Fatalf("the choice should go back as an answer, got %+v", c)
 	}
+	h.waitPlugin(func() bool { return h.a.notice == "chose beta 2" })
 }
 
 func TestBindToAHubActionWithNoDotRunsIt(t *testing.T) {
 	h := start(t)
 	d := &doHub{fakeClient: h.srv}
 	h.a.c = d
-	h.a.runConfig(`
+	h.a.useInit(`
 local nh = require("neoharness")
 nh.action{ name = "review", args = { pr = "number" }, run = function() end }
 nh.bind("gR", "review", { args = { pr = 7 } })
-nh.action{ name = "enc", where = "tui", run = function() return nh.json.encode({ a = 1 }) end }
-nh.action{ name = "sys", where = "tui", run = function() nh.system({ "true" }) end }
-`, "init.lua", false)
+`)
 	if h.a.notice != "" {
 		t.Fatalf("init.lua should load quietly; got %q", h.a.notice)
 	}
@@ -121,20 +120,14 @@ nh.action{ name = "sys", where = "tui", run = function() nh.system({ "true" }) e
 	if len(d.calls) != 1 || d.calls[0].Name != "review" || d.calls[0].Args["pr"] != 7.0 {
 		t.Fatalf("gR should run the server's review; calls %+v", d.calls)
 	}
-	h.press(":do enc", "<CR>")
-	if h.a.notice != `"{\"a\":1}"` {
-		t.Fatalf("json in a TUI action gave %q", h.a.notice)
-	}
-	h.press(":do sys", "<CR>")
-	if !strings.Contains(h.a.notice, "runs in the server") {
-		t.Fatalf("system in a TUI action gave %q", h.a.notice)
-	}
 }
 
 func TestABindForAFiletypeWorksOnlyThere(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.runConfig(`neoharness.bind("gZ", function() neoharness.notify("in a chat") end, { ft = "chat" })`, "init.lua", false)
+	h.useConfig(`neoharness.bind("gZ", function() neoharness.notify("in a chat") end, { ft = "chat" })`, func(serverapi.Call) model.UIReply {
+		return model.UIReply{Effects: []model.UIEffect{{Notice: "in a chat"}}}
+	})
 	h.press("g", "Z")
 	if h.a.notice != "in a chat" {
 		t.Fatalf("in a chat: notice %q", h.a.notice)
@@ -165,4 +158,36 @@ func TestTheTUIRunsExactlyTheListedUIActions(t *testing.T) {
 			t.Errorf("the TUI runs %s but model.UIActions does not list it", name)
 		}
 	}
+}
+
+func TestAKeyAfterABindToALuaFunctionSeesWhatItDid(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.useConfig(`neoharness.bind("gz", function() neoharness.cmd("sessions all") end)`, func(serverapi.Call) model.UIReply {
+		time.Sleep(50 * time.Millisecond)
+		return model.UIReply{Effects: []model.UIEffect{{Cmd: "sessions all"}}}
+	})
+	h.press("g", "z")
+	if h.a.cur.Buf.Kind != KindAllSessions {
+		t.Fatalf("the server answered in time, so gz should have run its command before the next key; window shows %v", h.a.cur.Buf.Kind)
+	}
+}
+
+func TestABindToASlowLuaFunctionLetsTheNextKeyGo(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.useConfig(`neoharness.bind("gz", function() end)`, func(serverapi.Call) model.UIReply {
+		time.Sleep(600 * time.Millisecond)
+		return model.UIReply{Effects: []model.UIEffect{{Cmd: "sessions all"}}}
+	})
+	start := time.Now()
+	h.press("g", "z")
+	if took := time.Since(start); took < 150*time.Millisecond || took > 500*time.Millisecond {
+		t.Fatalf("a key should wait about %v for the server, then go on; it took %v", bindWait, took)
+	}
+	if h.a.cur.Buf.Kind == KindAllSessions {
+		t.Fatal("the reply was not there yet")
+	}
+	h.press("j")
+	h.waitPlugin(func() bool { return h.a.cur.Buf.Kind == KindAllSessions })
 }

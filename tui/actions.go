@@ -151,7 +151,7 @@ func (a *App) doCmd(args []string) {
 	in, err := model.ParseArgs(args[1:], info.Args)
 	if err == nil && info.Plugin != "" && info.Where != "tui" {
 		session, _ := a.here()["session"].(string)
-		a.runPluginAction(args[0], session, in, true)
+		a.runPluginAction(args[0], session, in, true, 0)
 		return
 	}
 	if err == nil {

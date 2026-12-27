@@ -3,28 +3,38 @@ package tui
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/gdamore/tcell/v2"
-	lua "github.com/yuin/gopher-lua"
 
-	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
-// pluginSet is what the server's plugins add to this TUI. Plugins run in the
-// server: it sends rows to draw, and a key or a command calls an action there.
+// pluginSet is what the server's init.lua and plugins add to this TUI. They
+// run in the server: it sends binds, colors and options as data, and rows to
+// draw; a key or a command calls an action there.
 type pluginSet struct {
 	model.PluginUI
-	maps       []mapOp
-	highlights map[string]tcell.Style
+	// defaults are the binds of defaults.lua, and maps those of the plugins
+	// and then init.lua, over them.
+	defaults, maps []mapOp
+	highlights     map[string]tcell.Style
 }
 
-func (a *App) loadPlugins() {
+// bindWait is how long a key waits for the server to answer a bind that runs
+// there, so the next key sees what it did.
+const bindWait = 200 * time.Millisecond
+
+// loadPlugins reads what the server's config adds. A TUI that has the same
+// already keeps it, unless force says the server loaded it again.
+func (a *App) loadPlugins(force bool) {
 	c, ok := a.c.(interface {
 		Plugins() (model.PluginUI, error)
 	})
@@ -38,7 +48,9 @@ func (a *App) loadPlugins() {
 		}
 		return
 	}
-	a.setPlugins(ui)
+	if force || !a.pluginsLoaded || !reflect.DeepEqual(ui, a.plugins.PluginUI) {
+		a.setPlugins(ui)
+	}
 }
 
 func (a *App) setPlugins(ui model.PluginUI) {
@@ -48,27 +60,75 @@ func (a *App) setPlugins(ui model.PluginUI) {
 	if ui.Error != "" && ui.Error != a.plugins.Error {
 		a.notify(ui.Error, a.th.Alert)
 	}
+	a.pluginsLoaded = true
 	a.plugins = pluginSet{PluginUI: ui, highlights: map[string]tcell.Style{}}
+	a.th = newTheme(a.s.Colors())
+	a.highlights = nil
 	for name, group := range ui.Highlights {
-		opts, ok := luaapi.ToLua(a.lua, group).(*lua.LTable)
-		if !ok || a.th.NoColor {
-			continue
+		if a.th.NoColor {
+			break
 		}
-		style, err := highlightStyle(name, opts, a.th.TrueColor)
+		style, err := highlightStyle(name, group, a.th.TrueColor)
 		if err != nil {
 			a.notify(err.Error(), a.th.Wait)
 			continue
 		}
 		a.plugins.highlights[name] = style
 	}
+	for _, name := range slices.Sorted(maps.Keys(ui.Colors)) {
+		if err := a.setHighlight(name, ui.Colors[name]); err != nil {
+			a.notify(err.Error(), a.th.Wait)
+		}
+	}
+	for _, note := range ui.Notes {
+		a.notify(note, a.th.Wait)
+	}
+	var fromInit []mapOp
 	for _, b := range ui.Binds {
 		op := mapOp{lhs: b.Key, rhs: b.Keys, ft: b.FT, del: b.Remove, remap: b.Remap, insert: b.Insert}
-		if b.Action != "" {
-			op.fn = func(int) { a.runPluginAction(b.Action, a.cur.Buf.Session, b.Args, false) }
+		if b.From == model.BindInit {
+			op.leader = leaderKey(b.Leader)
 		}
-		a.plugins.maps = append(a.plugins.maps, op)
+		if b.Action != "" {
+			op.fn = func(int) { a.runPluginAction(b.Action, a.cur.Buf.Session, b.Args, false, bindWait) }
+		}
+		switch b.From {
+		case model.BindDefaults:
+			a.plugins.defaults = append(a.plugins.defaults, op)
+		case model.BindInit:
+			fromInit = append(fromInit, op)
+		default:
+			a.plugins.maps = append(a.plugins.maps, op)
+		}
 	}
+	// A plugin's binds go under init.lua's.
+	a.plugins.maps = append(a.plugins.maps, fromInit...)
+	mark, _ := a.opt("prompt_marker").(string)
+	if strings.ContainsFunc(mark, unicode.IsControl) || width(mark) > 12 {
+		a.notify("prompt.marker needs printable text at most 12 cells wide", a.th.Alert)
+		mark = ""
+	}
+	a.th.PromptMarker = mark
 	a.buildMaps()
+	turns := a.useTurnLayout()
+	for _, b := range a.bufs {
+		for _, block := range b.blocks {
+			block.cache = nil
+		}
+		if b.Kind == KindChat {
+			b.turns = turns
+		}
+		b.changedBlock(0)
+	}
+	// The commands run once the maps are in place, as Neovim runs init.lua
+	// before the first screen.
+	if a.starting {
+		a.startCmds = ui.Cmds
+	} else {
+		for _, c := range ui.Cmds {
+			a.exec(c)
+		}
+	}
 	a.dirty = true
 }
 
@@ -81,7 +141,8 @@ type evPluginReply struct {
 func (evPluginReply) When() time.Time { return time.Now() }
 
 // runPluginAction runs an action off the key loop. say shows that it runs.
-func (a *App) runPluginAction(name, session string, args map[string]any, say bool) {
+// A key waits up to wait for the reply, so the next key sees what it did.
+func (a *App) runPluginAction(name, session string, args map[string]any, say bool, wait time.Duration) {
 	if fn, ok := a.uiAction(name, args); ok {
 		fn()
 		return
@@ -89,26 +150,46 @@ func (a *App) runPluginAction(name, session string, args map[string]any, say boo
 	if say {
 		a.notify(runningNotice(name), a.th.Fg3)
 	}
-	a.callPlugin(serverapi.Call{Name: name, Args: args, Project: a.workspace, Session: session})
+	a.callPlugin(serverapi.Call{Name: name, Args: args, Project: a.workspace, Session: session}, wait)
 }
 
 func runningNotice(name string) string { return "running " + name + "…" }
 
-func (a *App) callPlugin(call serverapi.Call) {
+// callPlugin calls an action in the server. The reply comes as an event;
+// with a wait, it is taken at once when it is there in time.
+func (a *App) callPlugin(call serverapi.Call, wait time.Duration) {
 	d, ok := a.c.(doer)
 	if !ok {
 		a.notify("this server runs no actions", a.th.Alert)
 		return
 	}
 	call.UI = true
+	// 0: the key waits, 1: the reply came in time, 2: the key went on.
+	var state atomic.Int32
+	replied := make(chan evPluginReply, 1)
 	go func() {
 		ev := evPluginReply{call: call}
 		var raw json.RawMessage
 		if raw, ev.err = d.Do(call); ev.err == nil {
 			ev.err = json.Unmarshal(raw, &ev.reply)
 		}
+		if wait > 0 && state.CompareAndSwap(0, 1) {
+			replied <- ev
+			return
+		}
 		a.s.PostEventWait(ev)
 	}()
+	if wait == 0 {
+		return
+	}
+	select {
+	case ev := <-replied:
+		a.receivePluginReply(ev)
+	case <-time.After(wait):
+		if !state.CompareAndSwap(0, 2) {
+			a.receivePluginReply(<-replied)
+		}
+	}
 }
 
 func (a *App) receivePluginReply(ev evPluginReply) {
@@ -159,7 +240,7 @@ func (a *App) openPluginPrompt(call serverapi.Call, p model.UIPrompt, here bool)
 		if value != nil {
 			next.Args["value"] = *value
 		}
-		a.callPlugin(next)
+		a.callPlugin(next, 0)
 	}
 	// A plugin should never replace the person's active prompt or picker.
 	if !here || a.mode != modeNormal {
@@ -296,7 +377,7 @@ func (a *App) openWidget(w *Window) bool {
 		w.toggleWidget(w.Buf.Session, *widget)
 	}
 	if widget.Open != "" {
-		a.runPluginAction(widget.Open, w.Buf.Session, nil, false)
+		a.runPluginAction(widget.Open, w.Buf.Session, nil, false, 0)
 	}
 	return true
 }
@@ -324,7 +405,7 @@ func (a *App) closeWidgets(w *Window) bool {
 	}
 	for _, x := range v.Widgets {
 		if closes(x) {
-			a.runPluginAction(x.Close, v.Name, nil, false)
+			a.runPluginAction(x.Close, v.Name, nil, false, 0)
 		}
 	}
 	v.Widgets = slices.DeleteFunc(slices.Clone(v.Widgets), closes)

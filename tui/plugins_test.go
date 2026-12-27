@@ -9,6 +9,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
@@ -26,12 +27,34 @@ func (p *pluginHub) Do(c serverapi.Call) (json.RawMessage, error) {
 	return json.Marshal(p.reply(c))
 }
 
+// useConfig loads init.lua's src as the server would send it, over a server
+// whose actions answer calls with reply.
+func (h *neoharness) useConfig(src string, reply func(serverapi.Call) model.UIReply) *pluginHub {
+	if reply == nil {
+		reply = func(serverapi.Call) model.UIReply { return model.UIReply{} }
+	}
+	p := &pluginHub{h.srv, make(chan serverapi.Call, 16), reply}
+	h.a.c = p
+	h.a.useInit(src)
+	return p
+}
+
+// useInit is what the server sends when init.lua is src: defaults.lua's
+// binds and colors, and what src adds.
+func (a *App) useInit(src string) { a.setPlugins(luaapi.ReadUI("init.lua", src)) }
+
+func (f *fakeClient) Plugins() (model.PluginUI, error) { return luaapi.ReadUI("init.lua", ""), nil }
+
 func (h *neoharness) usePlugins(ui model.PluginUI, reply func(serverapi.Call) model.UIReply) *pluginHub {
 	if reply == nil {
 		reply = func(serverapi.Call) model.UIReply { return model.UIReply{} }
 	}
 	p := &pluginHub{h.srv, make(chan serverapi.Call, 16), reply}
 	h.a.c = p
+	// The plugins' binds come after those of defaults.lua.
+	all := luaapi.ReadUI("init.lua", "")
+	all.Binds = append(all.Binds, ui.Binds...)
+	ui.Binds, ui.Colors, ui.Options = all.Binds, all.Colors, all.Options
 	h.a.setPlugins(ui)
 	return p
 }
@@ -272,7 +295,7 @@ func TestBareFooterAndConfiguredPromptMarker(t *testing.T) {
 	defer h.s.Fini()
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>")
-	h.a.runConfig(`neoharness.set("prompt.marker", "> ")`, "init.lua", false)
+	h.a.useInit(`neoharness.set("prompt.marker", "> ")`)
 	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "auth-refactor",
 		Event: &model.Event{Kind: model.EventMessage, From: model.User, Text: "check alignment"}})
 	h.a.draw()

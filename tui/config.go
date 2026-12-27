@@ -21,9 +21,9 @@ import (
 	lua "github.com/yuin/gopher-lua"
 )
 
-// mapOp is one neoharness.keymap.set or neoharness.keymap.del. leader is the leader when
-// it was made, as Neovim takes it then; "" in defaults.lua, whose maps take
-// the leader the user's init.lua sets.
+// mapOp is one bind or unbind. leader is the leader when it was made, as
+// Neovim takes it then; "" in defaults.lua, whose maps take the leader the
+// user's init.lua sets.
 type mapOp struct {
 	// ft limits the map to buffers of one filetype (bufFT), as a
 	// buffer-local map from a FileType autocmd does in Neovim.
@@ -32,6 +32,20 @@ type mapOp struct {
 	remap, del           bool
 	insert               bool
 }
+
+// reloadConfig is :reload. The server loads Lua first; its update then
+// reloads every TUI, this one too.
+func (a *App) reloadConfig() {
+	if client, ok := a.c.(interface{ Reload() error }); ok {
+		go func() { a.s.PostEventWait(evReload{client.Reload()}) }()
+		return
+	}
+	a.loadPlugins(true)
+}
+
+type evReload struct{ err error }
+
+func (evReload) When() time.Time { return time.Now() }
 
 // loadConfig runs the user's init.lua, if there is one, after defaults.lua.
 // It takes a small part of Neovim's Lua API, so maps copy over from a Neovim
@@ -43,20 +57,6 @@ func (a *App) loadConfig(path string) {
 	}
 	a.runConfig(string(src), path, false)
 }
-
-// reloadConfig is :reload. The server loads Lua first; its update then
-// reloads every TUI, this one too.
-func (a *App) reloadConfig() {
-	if client, ok := a.c.(interface{ Reload() error }); ok {
-		go func() { a.s.PostEventWait(evReload{client.Reload()}) }()
-		return
-	}
-	a.reloadUI()
-}
-
-type evReload struct{ err error }
-
-func (evReload) When() time.Time { return time.Now() }
 
 func (a *App) reloadUI() {
 	old := a.lua
@@ -325,7 +325,8 @@ func (a *App) luaAPI() {
 	}
 	run["notify"], run["ui.notify"], run["ui.select"] = notify, notify, a.luaSelect
 	run["hl"] = func(l *lua.LState) int {
-		if err := a.setHighlight(l.CheckString(1), l.CheckTable(2)); err != nil {
+		m, _ := luaapi.ToGo(l.CheckTable(2)).(map[string]any)
+		if err := a.setHighlight(l.CheckString(1), m); err != nil {
 			a.notify(fmt.Sprintf("%s: %v", a.cfgName, err), a.th.Wait)
 		}
 		return 0
@@ -370,25 +371,15 @@ func bufFT(b *Buffer) string {
 }
 
 // opt is a neoharness.o option, nil when it is not set.
-func (a *App) opt(name string) lua.LValue {
-	if a.lua == nil {
-		return lua.LNil
-	}
-	o, _ := a.lua.GetField(a.lua.GetGlobal("neoharness"), "o").(*lua.LTable)
-	if o == nil {
-		return lua.LNil
-	}
-	return o.RawGetString(name)
-}
+func (a *App) opt(name string) any { return a.plugins.Options[name] }
 
 // option is a neoharness.o option that is on or off.
-func (a *App) option(name string) bool {
-	return lua.LVAsBool(a.opt(name))
-}
+func (a *App) option(name string) bool { return truthy(a.opt(name)) }
 
-func (a *App) useTurnLayout() bool {
-	return a.opt("chat_layout") == lua.LString("turns")
-}
+// truthy is Lua's: nil and false are not.
+func truthy(v any) bool { return v != nil && v != false }
+
+func (a *App) useTurnLayout() bool { return a.opt("chat_layout") == "turns" }
 
 // equalAlways is Neovim's equalalways: after a split or a close, the windows
 // get the same width (vert) or height.
@@ -400,8 +391,13 @@ func (a *App) equalAlways(vert bool) {
 
 // leader is neoharness.o.leader as a key name, <Space> when it is not set.
 func (a *App) leader() string {
-	if s, ok := a.opt("leader").(lua.LString); ok && s != "" && s != " " {
-		return strings.Join(parseKeys(string(s), "<Space>"), "")
+	s, _ := a.opt("leader").(string)
+	return leaderKey(s)
+}
+
+func leaderKey(s string) string {
+	if s != "" && s != " " {
+		return strings.Join(parseKeys(s, "<Space>"), "")
 	}
 	return "<Space>"
 }
@@ -437,7 +433,7 @@ func (a *App) buildMaps() {
 	}
 	base := maps.Clone(a.builtin)
 	a.imaps = map[string]func(int){}
-	for _, op := range a.defaultMaps {
+	for _, op := range a.plugins.defaults {
 		if op.insert {
 			apply(a.imaps, op)
 		} else if op.ft == "" {
@@ -446,7 +442,7 @@ func (a *App) buildMaps() {
 	}
 	a.baseBinds = base
 	a.binds = maps.Clone(base)
-	userMaps := slices.Concat(a.plugins.maps, a.userMaps)
+	userMaps := a.plugins.maps
 	for _, op := range userMaps {
 		if op.insert {
 			apply(a.imaps, op)
@@ -457,7 +453,7 @@ func (a *App) buildMaps() {
 	// A filetype's maps go over the global ones, the user's over the
 	// defaults'.
 	a.ftBinds, a.ftBase = map[string]map[string]func(int){}, map[string]map[string]func(int){}
-	for i, op := range slices.Concat(a.defaultMaps, userMaps) {
+	for i, op := range slices.Concat(a.plugins.defaults, userMaps) {
 		if op.insert || op.ft == "" {
 			continue
 		}
@@ -465,7 +461,7 @@ func (a *App) buildMaps() {
 			a.ftBinds[op.ft], a.ftBase[op.ft] = maps.Clone(a.binds), maps.Clone(a.baseBinds)
 		}
 		apply(a.ftBinds[op.ft], op)
-		if i < len(a.defaultMaps) {
+		if i < len(a.plugins.defaults) {
 			apply(a.ftBase[op.ft], op)
 		}
 	}
@@ -591,7 +587,7 @@ func (a *App) themeHighlight(group string) *tcell.Style {
 }
 
 // setHighlight is neoharness.hl: it sets a theme color.
-func (a *App) setHighlight(group string, opts *lua.LTable) error {
+func (a *App) setHighlight(group string, opts map[string]any) error {
 	if group == "" {
 		return errors.New("a highlight group needs a name")
 	}
@@ -614,15 +610,15 @@ func (a *App) setHighlight(group string, opts *lua.LTable) error {
 	return nil
 }
 
-func highlightStyle(group string, opts *lua.LTable, trueColor bool) (tcell.Style, error) {
+func highlightStyle(group string, opts map[string]any, trueColor bool) (tcell.Style, error) {
 	out := tcell.StyleDefault
 	for _, key := range []string{"fg", "bg"} {
 		color := tcell.ColorDefault
-		if v, ok := opts.RawGetString("cterm" + key).(lua.LNumber); ok && !trueColor {
+		if v, ok := opts["cterm"+key].(float64); ok && !trueColor {
 			color = tcell.PaletteColor(int(v))
-		} else if v, ok := opts.RawGetString(key).(lua.LString); ok {
-			color = tcell.GetColor(string(v))
-			if color == tcell.ColorDefault && !strings.EqualFold(string(v), "default") {
+		} else if v, ok := opts[key].(string); ok {
+			color = tcell.GetColor(v)
+			if color == tcell.ColorDefault && !strings.EqualFold(v, "default") {
 				return out, fmt.Errorf("%s: no color %q", group, v)
 			}
 		} else {
@@ -634,10 +630,8 @@ func highlightStyle(group string, opts *lua.LTable, trueColor bool) (tcell.Style
 			out = out.Background(color)
 		}
 	}
-	out = out.Bold(lua.LVAsBool(opts.RawGetString("bold"))).
-		Italic(lua.LVAsBool(opts.RawGetString("italic"))).
-		Underline(lua.LVAsBool(opts.RawGetString("underline")))
-	if lua.LVAsBool(opts.RawGetString("strike")) {
+	out = out.Bold(truthy(opts["bold"])).Italic(truthy(opts["italic"])).Underline(truthy(opts["underline"]))
+	if truthy(opts["strike"]) {
 		out = out.StrikeThrough(true)
 	}
 	return out, nil

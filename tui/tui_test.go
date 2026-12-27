@@ -2681,7 +2681,7 @@ func TestPromptMotionsFollowItsWrappedRows(t *testing.T) {
 func TestInsertMaps(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.runConfig(`neoharness.keymap.set("i", "jk", "<Esc>")`, "init.lua", false)
+	h.a.useInit(`neoharness.keymap.set("i", "jk", "<Esc>")`)
 	h.press("i", "hi", "j", "k")
 	if h.a.mode != modeNormal || h.prompt() != "hi" {
 		t.Fatalf("jk should leave Insert without typing: mode %v, prompt %q", h.a.mode, h.prompt())
@@ -2745,7 +2745,7 @@ func TestSplitsAreEqualAsInNeovim(t *testing.T) {
 		t.Fatalf("a close should make the widths equal again; got %v", ws)
 	}
 
-	h.a.runConfig(`neoharness.o.equalalways = false`, "init.lua", false)
+	h.a.useInit(`neoharness.o.equalalways = false`)
 	before := widths()
 	h.press("<C-w>v")
 	if ws := widths(); max(ws[0]+ws[1]+2-before[0], before[0]-ws[0]-ws[1]-2) > 1 || max(ws[2]-before[1], before[1]-ws[2]) > 1 {
@@ -2756,7 +2756,7 @@ func TestSplitsAreEqualAsInNeovim(t *testing.T) {
 func TestInitLuaMapsAndColors(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.runConfig(`
+	h.useConfig(`
 -- as in a Neovim config
 neoharness.o.leader = ","
 neoharness.keymap.set("n", "<leader>s", ":help<CR>")
@@ -2766,7 +2766,7 @@ neoharness.keymap.set("n", "R", "<leader>s")
 neoharness.keymap.del("n", "<C-d>")
 neoharness.hl("Iris", { fg = "#ff0000", bold = true })
 neoharness.keymap.set("c", "jk", "<Esc>")
-`, "init.lua", false)
+`, func(serverapi.Call) model.UIReply { return model.UIReply{Effects: []model.UIEffect{{Cmd: "sessions"}}} })
 	if _, ok := h.a.binds[",a"]; !ok {
 		t.Fatal("the default <leader> maps should move to the new leader")
 	}
@@ -2813,7 +2813,7 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 	}
 
 	h2 := start(t)
-	h2.a.runConfig("neoharness.keymap.set(", "init.lua", false)
+	h2.a.useInit("neoharness.keymap.set(")
 	if !strings.Contains(h2.a.notice, "init.lua") {
 		t.Fatalf("a Lua error should give a notice, got %q", h2.a.notice)
 	}
