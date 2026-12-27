@@ -10,7 +10,7 @@
 In the code, a project is a `workspace` and a session is a `session`; the id
 an agent resumes is its `Conversation`. Data an older neoharness wrote with
 `thread` names is moved to `session` names when the server starts
-(`internal/server/workspace/migrate.go`).
+(`internal/server/store/migrate.go`).
 
 `defaults.lua`, `init.lua` and the plugins run only in the server, in one Lua
 state. The TUI has no Lua: the server sends it the binds, colors, options and

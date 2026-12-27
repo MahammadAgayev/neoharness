@@ -20,7 +20,8 @@ import (
 	agentclaude "github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
 	agentopencode "github.com/MahammadAgayev/neoharness/internal/server/agent/opencode"
 	"github.com/MahammadAgayev/neoharness/internal/server/apiserver"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
@@ -111,7 +112,7 @@ func startServer(asked func()) (stop func(), err error) {
 	// its owner's.
 	_ = os.Chmod(sock, 0o600)
 
-	if err := workspace.Migrate(); err != nil {
+	if err := store.Migrate(); err != nil {
 		apiLn.Close()
 		mcpLn.Close()
 		logFile.Close()
@@ -147,7 +148,7 @@ func startServer(asked func()) (stop func(), err error) {
 	go serveHTTP(mcpSrv, mcpLn, mcpLog)
 	h.Start()
 	go serveHTTP(apiSrv, apiLn, apiLog)
-	logger.Info("server started", "socket", sock, "mcp_address", mcpLn.Addr().String(), "workspaces", workspace.Root())
+	logger.Info("server started", "socket", sock, "mcp_address", mcpLn.Addr().String(), "workspaces", store.Root())
 
 	return func() {
 		logger.Info("server stopping")
@@ -205,7 +206,7 @@ type configured struct {
 
 // agentFactory builds a session's agent.
 func agentFactory(agents map[string]configured) server.AgentFactory {
-	return func(name string, _ workspace.Workspace, _ workspace.Session) agent.Agent {
+	return func(name string, _ entities.Workspace, _ entities.Session) agent.Agent {
 		c := agents[name]
 		return c.provider.Agent(c.settings)
 	}

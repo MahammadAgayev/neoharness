@@ -10,7 +10,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 func (h *Server) AskConversation(ctx context.Context, target protocol.PluginTarget, plugin, question string, schema json.RawMessage, timeout time.Duration) (json.RawMessage, error) {
@@ -79,9 +79,9 @@ func (h *Server) AskConversation(ctx context.Context, target protocol.PluginTarg
 	th.askCancel = nil
 	if result.Cost > 0 && !math.IsInf(result.Cost, 0) {
 		th.t.Cost += result.Cost
-		_ = workspace.AppendCost(ws.p.Name, protocol.TurnCost{At: time.Now().UTC(), Session: th.t.Name, Model: req.Model, Cost: result.Cost, Plugin: plugin})
+		_ = store.AppendCost(ws.p.Name, protocol.TurnCost{At: time.Now().UTC(), Session: th.t.Name, Model: req.Model, Cost: result.Cost, Plugin: plugin})
 		if !th.deleted {
-			_ = workspace.SaveSessionSnapshot(ws.p.Name, th.t)
+			_ = store.SaveSessionSnapshot(ws.p.Name, th.t)
 		}
 	}
 	switch {

@@ -11,7 +11,8 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // TestNewsLeftOnASessionMovesToTheJournal: news a session kept from before the
@@ -20,8 +21,8 @@ func TestNewsLeftOnASessionMovesToTheJournal(t *testing.T) {
 	h0 := newServer(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Session{Name: "old", News: &workspace.News{Recap: true, Done: []string{"Add the route"}}}
-	if err := workspace.SaveSession("demo", old); err != nil {
+	old := &entities.Session{Name: "old", News: &entities.News{Recap: true, Done: []string{"Add the route"}}}
+	if err := store.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}
 	h, err := New(h0.cfg)
@@ -33,7 +34,7 @@ func TestNewsLeftOnASessionMovesToTheJournal(t *testing.T) {
 	if len(es) != 2 || es[0].Kind != protocol.JournalRecap || es[1].Kind != protocol.JournalDone || es[1].Text != "Add the route" {
 		t.Fatalf("journal = %+v", es)
 	}
-	ts, _ := workspace.Sessions("demo")
+	ts, _ := store.Sessions("demo")
 	for _, t2 := range ts {
 		if t2.News != nil {
 			t.Fatalf("%s still keeps its news on the session", t2.Name)
@@ -98,7 +99,7 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 	if err := h.Resolve("demo", protocol.User, "api"); err != nil {
 		t.Fatal(err)
 	}
-	es, err := workspace.Journal("demo")
+	es, err := store.Journal("demo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +131,7 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 	}
 	h0.Close()
 	old := `{"seq":3,"at":"` + time.Now().UTC().Format(time.RFC3339) + `","session":"run","kind":"reply","text":"Moved the store."}` + "\n"
-	if err := os.WriteFile(filepath.Join(workspace.Dir("demo"), "news.jsonl"), []byte(old), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(store.Dir("demo"), "news.jsonl"), []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	h, err := New(h0.cfg)
@@ -138,12 +139,12 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h.Close()
-	if _, err := os.Stat(filepath.Join(workspace.Dir("demo"), "news.jsonl")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(store.Dir("demo"), "news.jsonl")); !os.IsNotExist(err) {
 		t.Fatal("the news log is still there")
 	}
 	_ = h.Send("demo", protocol.User, firstSession, "go on")
 	stateIs(t, h, "demo", firstSession, protocol.StateIdle)
-	if es, _ := workspace.Journal("demo"); es[0].Seq != 3 || es[0].Text != "Moved the store." || es[len(es)-1].Seq <= 3 {
+	if es, _ := store.Journal("demo"); es[0].Seq != 3 || es[0].Text != "Moved the store." || es[len(es)-1].Seq <= 3 {
 		t.Fatalf("new entries must come after the old ones: %+v", es)
 	}
 }
@@ -163,20 +164,20 @@ func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	h0.note(ws, ws.sessions["done"], protocol.JournalEntry{Kind: protocol.JournalPermission, ID: "p1", Text: "Bash: ls"})
 	h0.Close()
 	at := time.Now().Add(-time.Hour).UTC()
-	edit := func(name string, f func(*workspace.Session)) {
-		ts, _ := workspace.Sessions("demo")
+	edit := func(name string, f func(*entities.Session)) {
+		ts, _ := store.Sessions("demo")
 		for _, th := range ts {
 			if th.Name == name {
 				f(th)
-				_ = workspace.SaveSession("demo", th)
+				_ = store.SaveSession("demo", th)
 			}
 		}
 	}
-	edit("asks", func(th *workspace.Session) { th.Asking, th.AskedAt = "which branch?", at })
-	edit("done", func(th *workspace.Session) { th.Failed, th.FailedAt = "crashed", at.Add(time.Second) })
+	edit("asks", func(th *entities.Session) { th.Asking, th.AskedAt = "which branch?", at })
+	edit("done", func(th *entities.Session) { th.Failed, th.FailedAt = "crashed", at.Add(time.Second) })
 
 	open := func() (*Server, []string) {
-		h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return &fake{} }})
+		h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return &fake{} }})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,13 +236,13 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	stateIs(t, h, "demo", "fails", protocol.StateFailed)
 	h.Close()
 
-	ts, _ := workspace.Sessions("demo")
+	ts, _ := store.Sessions("demo")
 	for _, th := range ts {
 		if th.Asking != "" || th.Paused || th.Failed != "" {
 			t.Fatalf("%s keeps state outside the journal: %+v", th.Name, th)
 		}
 	}
-	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
+	h2, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,11 +306,11 @@ func TestOldNewsOfAFailureThatIsOverDoesNotWait(t *testing.T) {
 	h0 := newServer(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Session{Name: "old", Reply: "Done.", News: &workspace.News{Reply: "Done.", Failed: true}}
-	if err := workspace.SaveSession("demo", old); err != nil {
+	old := &entities.Session{Name: "old", Reply: "Done.", News: &entities.News{Reply: "Done.", Failed: true}}
+	if err := store.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return &fake{} }})
+	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return &fake{} }})
 	if err != nil {
 		t.Fatal(err)
 	}

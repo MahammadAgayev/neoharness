@@ -1,4 +1,4 @@
-package workspace
+package store
 
 import (
 	"bytes"
@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 )
 
 func TestEventsTailAcrossChunks(t *testing.T) {
@@ -42,13 +43,13 @@ func TestEventsTailAcrossChunks(t *testing.T) {
 func TestCreateListSessionsEvents(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 
-	if err := Create(Workspace{Name: "demo", Pin: "/tmp/x", CreatedAt: time.Now()}); err != nil {
+	if err := Create(entities.Workspace{Name: "demo", Pin: "/tmp/x", CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Create(Workspace{Name: "demo"}); err == nil {
+	if err := Create(entities.Workspace{Name: "demo"}); err == nil {
 		t.Fatal("second create of the same name should fail")
 	}
-	if err := Create(Workspace{Name: "Bad Name"}); err == nil {
+	if err := Create(entities.Workspace{Name: "Bad Name"}); err == nil {
 		t.Fatal("invalid name should fail")
 	}
 	ps, err := List()
@@ -56,7 +57,7 @@ func TestCreateListSessionsEvents(t *testing.T) {
 		t.Fatalf("List = %+v, %v", ps, err)
 	}
 
-	th := &Session{Name: "api-tests", Token: "secret", CreatedAt: time.Now()}
+	th := &entities.Session{Name: "api-tests", Token: "secret", CreatedAt: time.Now()}
 	if err := SaveSession("demo", th); err != nil {
 		t.Fatal(err)
 	}

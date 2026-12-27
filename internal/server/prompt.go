@@ -7,8 +7,9 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/prompts"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // agentOf names the agent the workspace's sessions run: its own choice, then
@@ -26,7 +27,7 @@ func (h *Server) defaults(ws *space) Defaults { return h.cfg.Agents[h.agentOf(ws
 
 func (h *Server) systemPrompt(ws *space, th *session) string {
 	base := prompts.Session(prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String()})
-	fill := strings.NewReplacer("{{data_dir}}", workspace.DataDir(ws.p.Name), "{{workspace}}", ws.p.Name, "{{name}}", th.t.Name)
+	fill := strings.NewReplacer("{{data_dir}}", store.DataDir(ws.p.Name), "{{workspace}}", ws.p.Name, "{{name}}", th.t.Name)
 	parts := []string{base}
 	for _, text := range h.pluginPrompts {
 		parts = append(parts, fill.Replace(text))
@@ -52,7 +53,7 @@ func (h *Server) SetTurnContext(read func(context.Context, protocol.PluginTarget
 // anyone but the user are labelled, so the agent knows who to answer. An
 // `@name` of a session gets a note that says how to read it, not the session's
 // history: the agent decides how much of it it needs.
-func compose(batch []workspace.Message, sessions map[string]*session) string {
+func compose(batch []entities.Message, sessions map[string]*session) string {
 	parts := make([]string, 0, len(batch))
 	var named []string
 	images := 0
@@ -93,11 +94,11 @@ func renumber(text string, n, offset int) string {
 
 // images reads the batch's images for the agent, in order. One that cannot
 // be read is left out; its token still says the person sent it.
-func (h *Server) images(ws *space, th *session, batch []workspace.Message) []agent.Image {
+func (h *Server) images(ws *space, th *session, batch []entities.Message) []agent.Image {
 	var out []agent.Image
 	for _, m := range batch {
 		for _, name := range m.Images {
-			data, err := workspace.Image(ws.p.Name, th.t.Name, name)
+			data, err := store.Image(ws.p.Name, th.t.Name, name)
 			if err != nil {
 				continue
 			}

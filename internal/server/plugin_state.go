@@ -9,7 +9,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/oneline"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 func (th *session) pluginState() protocol.PluginState {
@@ -113,7 +113,7 @@ func (h *Server) SetPluginState(target protocol.PluginTarget, plugin, key, life 
 	previous := *state
 	*state = next
 	if life != "turn" {
-		if err := workspace.SaveSessionSnapshot(ws.p.Name, th.t); err != nil {
+		if err := store.SaveSessionSnapshot(ws.p.Name, th.t); err != nil {
 			*state = previous
 			return err
 		}
@@ -151,7 +151,7 @@ func (h *Server) PluginTurnContext(target protocol.PluginTarget) context.Context
 
 func pluginTarget(ws *space, th *session) protocol.PluginTarget {
 	if th.pluginConversation == "" {
-		th.pluginConversation = workspace.NewID()
+		th.pluginConversation = store.NewID()
 	}
 	target := protocol.PluginTarget{Project: ws.p.Name, Session: th.t.Name, Conversation: th.pluginConversation}
 	if th.run != nil && th.run.clock != nil {

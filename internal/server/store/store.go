@@ -1,10 +1,10 @@
-// Package workspace stores workspaces, their sessions, and session transcripts on
+// Package store records workspaces, their sessions, and session transcripts on
 // disk under ~/.neoharness/workspaces/.
 //
 // The server is the only writer. Files are written whole through a temp file and
 // a rename, so a crash leaves either the old version or the new one, never a
 // torn file. Transcripts are append-only JSON lines.
-package workspace
+package store
 
 import (
 	"bufio"
@@ -23,122 +23,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 )
-
-// Workspace is a workspace: a name and an optional local folder it is pinned to.
-type Workspace struct {
-	Name      string    `json:"name"`
-	Pin       string    `json:"pin,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
-	// Deleted hides the workspace. Its data stays, so the delete can be
-	// undone by hand.
-	Deleted bool `json:"deleted,omitempty"`
-	// Sessions is the agent :setlocal chose here; empty runs the config's.
-	Sessions string `json:"sessions,omitempty"`
-	// AutoCompact is the :setlocal auto_compact here, a percent; empty is
-	// the config's.
-	AutoCompact string `json:"autoCompact,omitempty"`
-	// TextWidth is the :setlocal textwidth here; empty is the config's.
-	TextWidth string `json:"textWidth,omitempty"`
-}
-
-// Message is one queued input for a session.
-type Message struct {
-	From string    `json:"from"`
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
-	// Compact marks a /compact request; Text is what to focus on.
-	Compact bool `json:"compact,omitempty"`
-	// Shown says the message is in the transcript: it goes there when the
-	// turn that reads it starts, not when it is queued.
-	Shown bool `json:"shown,omitempty"`
-	// Images are the names SaveImage gave the message's images, in order.
-	Images []string `json:"images,omitempty"`
-}
-
-// Rule is an "allow always" answer: a call of the tool with the same scope
-// goes ahead without asking. Rules saved before scopes, with a prefix, load
-// with no scope and match nothing, so their broad allow ends.
-type Rule struct {
-	Tool  string `json:"tool"`
-	Scope string `json:"scope,omitempty"`
-}
-
-// Session is the persisted part of a session. The visible state is derived from
-// these fields by the server, not stored, so it cannot drift from them.
-type Session struct {
-	SessionPlugins      protocol.PluginState `json:"sessionPlugins,omitempty"`
-	ConversationPlugins protocol.PluginState `json:"conversationPlugins,omitempty"`
-	Name                string               `json:"name"`
-	Location            protocol.Location    `json:"location"`
-	// Conversation is the agent conversation this session resumes. Started says
-	// whether a turn has created it yet.
-	Conversation string `json:"conversation"`
-	Started      bool   `json:"started"`
-	// Token identifies this session to the MCP server.
-	Token string `json:"token"`
-
-	Resolved bool `json:"resolved,omitempty"`
-	// Asking, AskedAt, Paused, Failed and FailedAt are what a session kept before the journal held it; the
-	// server only reads them, to move them to the journal.
-	Asking  string    `json:"asking,omitempty"`
-	AskedAt time.Time `json:"askedAt,omitzero"`
-	Paused  bool      `json:"paused,omitempty"`
-
-	// WakeAt is when the session asked to be woken, with WakeNote as the
-	// reason; zero is never.
-	WakeAt   time.Time `json:"wakeAt,omitzero"`
-	WakeNote string    `json:"wakeNote,omitempty"`
-
-	Queue []Message `json:"queue"`
-	// InFlight is the batch the current turn is working on. Non-empty on load
-	// means the server died mid-turn.
-	InFlight []Message `json:"inFlight,omitempty"`
-
-	Rules []Rule `json:"rules,omitempty"`
-	// AgentTurns counts turns in a row that no user message started.
-	AgentTurns int `json:"agentTurns,omitempty"`
-	// Turns holds the start times of recent turns, for the activity line.
-	Turns []time.Time `json:"turns,omitempty"`
-	// Commands is the slash commands its last turn reported.
-	Commands []string `json:"commands,omitempty"`
-	// CommandHelp is a line about some of them, by name.
-	CommandHelp map[string]string `json:"commandHelp,omitempty"`
-	// Model and Context are as of its last turn; Cost adds up every turn.
-	Model              string `json:"model,omitempty"`
-	Context            int    `json:"context,omitempty"`
-	ModelContextWindow int    `json:"modelContextWindow,omitempty"`
-	// Older sessions saved the window after applying the configured cap.
-	LegacyContextWindow int     `json:"contextWindow,omitempty"`
-	Cost                float64 `json:"cost,omitempty"`
-	// ModelChoice and Effort are what /model and /effort chose; empty is
-	// Claude's default.
-	ModelChoice string `json:"modelChoice,omitempty"`
-	Effort      string `json:"effort,omitempty"`
-	// Summary is what /compact left for the next session's first message.
-	Summary string `json:"summary,omitempty"`
-	// Shell holds `!` commands and their output for the next turn's prompt.
-	Shell []string `json:"shell,omitempty"`
-	// Reply is the start of the last turn's reply, for the
-	// sessions pane.
-	Reply    string    `json:"reply,omitempty"`
-	Failed   string    `json:"failed,omitempty"`
-	FailedAt time.Time `json:"failedAt,omitzero"`
-	News     *News     `json:"news,omitempty"`
-
-	Since     time.Time `json:"since"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
-}
-
-// News is what a session kept before the journal. The server only reads it, to move it to the journal.
-type News struct {
-	Recap     bool     `json:"recap,omitempty"`
-	Done      []string `json:"done,omitempty"`
-	Artifacts []string `json:"artifacts,omitempty"`
-	Reply     string   `json:"reply,omitempty"`
-	Failed    bool     `json:"failed,omitempty"`
-}
 
 // Root is the folder that holds every workspace. It follows NEOHARNESS_HOME like
 // the run folders do.
@@ -266,7 +152,7 @@ func eventsFile(workspace, session string) string {
 }
 
 // Create writes a new workspace. It fails if one of that name exists.
-func Create(p Workspace) error {
+func Create(p entities.Workspace) error {
 	if err := protocol.ValidName(p.Name); err != nil {
 		return err
 	}
@@ -280,13 +166,13 @@ func Create(p Workspace) error {
 }
 
 // Save writes an existing workspace.
-func Save(p Workspace) error {
+func Save(p entities.Workspace) error {
 	return writeJSON(workspaceFile(p.Name), p, 0o644)
 }
 
 // List returns every workspace, oldest first. A damaged workspace is skipped so
 // one bad folder does not hide the rest.
-func List() ([]Workspace, error) {
+func List() ([]entities.Workspace, error) {
 	entries, err := os.ReadDir(Root())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -294,12 +180,12 @@ func List() ([]Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []Workspace
+	var out []entities.Workspace
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
 		}
-		var p Workspace
+		var p entities.Workspace
 		if err := readJSON(workspaceFile(e.Name()), &p); err != nil {
 			continue
 		}
@@ -310,7 +196,7 @@ func List() ([]Workspace, error) {
 }
 
 // Sessions loads every session of a workspace.
-func Sessions(workspace string) ([]*Session, error) {
+func Sessions(workspace string) ([]*entities.Session, error) {
 	entries, err := os.ReadDir(filepath.Join(Dir(workspace), "sessions"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -318,7 +204,7 @@ func Sessions(workspace string) ([]*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []*Session
+	var out []*entities.Session
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
@@ -335,7 +221,7 @@ func Sessions(workspace string) ([]*Session, error) {
 
 // SaveSession writes a session. 0600 because the file holds the session's MCP
 // token.
-func SaveSession(workspace string, t *Session) error {
+func SaveSession(workspace string, t *entities.Session) error {
 	if err := os.MkdirAll(SessionDir(workspace, t.Name), 0o755); err != nil {
 		return err
 	}
@@ -344,7 +230,7 @@ func SaveSession(workspace string, t *Session) error {
 }
 
 // SaveSessionSnapshot keeps a side update from changing the last-used time.
-func SaveSessionSnapshot(workspace string, t *Session) error {
+func SaveSessionSnapshot(workspace string, t *entities.Session) error {
 	return writeJSON(sessionFile(workspace, t.Name), t, 0o600)
 }
 

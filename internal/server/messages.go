@@ -9,8 +9,9 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/prompts"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // Send queues a message for a session. from is protocol.User or another
@@ -134,7 +135,7 @@ func (h *Server) Unqueue(workspaceName, name string, at time.Time) error {
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(th.t.Queue, func(m workspace.Message) bool { return !m.Shown && m.At.Equal(at) })
+	i := slices.IndexFunc(th.t.Queue, func(m entities.Message) bool { return !m.Shown && m.At.Equal(at) })
 	if i < 0 {
 		return errors.New("that message is no longer queued")
 	}
@@ -157,7 +158,7 @@ func (h *Server) send(workspaceName, from, to, text string, images [][]byte) (*s
 	if err != nil {
 		return nil, err
 	}
-	reopened, err := th.acceptMessage(from)
+	reopened, err := th.t.AcceptMessage(from)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +172,7 @@ func (h *Server) send(workspaceName, from, to, text string, images [][]byte) (*s
 	}
 	var names []string
 	for _, data := range images {
-		name, err := workspace.SaveImage(ws.p.Name, th.t.Name, data)
+		name, err := store.SaveImage(ws.p.Name, th.t.Name, data)
 		if err != nil {
 			return nil, err
 		}
@@ -202,7 +203,7 @@ func checkImages(from, text string, images [][]byte) error {
 
 func (h *Server) enqueue(ws *space, th *session, from, text string, images ...string) {
 	t := th.t
-	m := workspace.Message{From: from, Text: text, At: time.Now().UTC(), Images: images}
+	m := entities.Message{From: from, Text: text, At: time.Now().UTC(), Images: images}
 	// The message goes into the transcript when its turn starts (kick), so
 	// the transcript shows what the agent read in the order it read it.
 	t.Queue = append(t.Queue, m)

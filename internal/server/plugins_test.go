@@ -14,7 +14,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/script"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 func widgetText(v protocol.SessionView, place string) string {
@@ -172,7 +172,7 @@ func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
 	}
 	h := newServer(t, f)
 	pinned(t, h, "demo")
-	dir = filepath.Join(workspace.Dir("demo"), "artifacts")
+	dir = filepath.Join(store.Dir("demo"), "artifacts")
 	h.SetTurnContext(testArtifactPlugin(t, h).TurnContext)
 	say := func(session, text string) string {
 		t.Helper()
@@ -234,7 +234,7 @@ func TestArtifactsListsTheNewestDocumentFirst(t *testing.T) {
 	if r := pick(); r.Prompt != nil || len(r.Effects) != 1 || r.Effects[0].Notice != "no documents yet" {
 		t.Fatalf(":artifacts with none gave %+v", r)
 	}
-	dir := filepath.Join(workspace.Dir("demo"), "artifacts")
+	dir := filepath.Join(store.Dir("demo"), "artifacts")
 	for i, text := range []string{"# The plan\n# Two\n", "no title\n"} {
 		path := filepath.Join(dir, []string{"plan.md", "notes.md"}[i])
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {

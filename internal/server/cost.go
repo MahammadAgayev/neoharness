@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // costDays is how many days Cost shows, today the last.
@@ -63,7 +63,7 @@ func (h *Server) Cost(workspaceName string) (protocol.CostReport, error) {
 	models := map[string]*protocol.CostPart{}
 	turns := map[[2]string]int{}
 	for _, name := range names {
-		log, err := workspace.Costs(name)
+		log, err := store.Costs(name)
 		if err != nil {
 			return protocol.CostReport{}, err
 		}

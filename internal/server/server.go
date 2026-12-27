@@ -23,7 +23,8 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/options"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // Defaults.
@@ -43,7 +44,7 @@ const (
 
 // AgentFactory builds the agent that runs a session's turns. name is the
 // agent the session's role runs in its workspace.
-type AgentFactory func(name string, p workspace.Workspace, t workspace.Session) agent.Agent
+type AgentFactory func(name string, p entities.Workspace, t entities.Session) agent.Agent
 
 // FileLister lists the files in a location, relative to its folder: all of
 // them, or with a query only those whose path holds it. many says there are
@@ -130,7 +131,7 @@ type fileList struct {
 }
 
 type space struct {
-	p        workspace.Workspace
+	p        entities.Workspace
 	sessions map[string]*session
 	// journal is the workspace's journal, oldest first.
 	journal []protocol.JournalEntry
@@ -172,7 +173,7 @@ func New(cfg Config) (*Server, error) {
 		subs:       map[int]chan protocol.Update{},
 		files:      map[protocol.Location]fileList{},
 	}
-	ps, err := workspace.List()
+	ps, err := store.List()
 	if err != nil {
 		return nil, err
 	}
@@ -209,8 +210,8 @@ func (h *Server) startLoaded() {
 }
 
 // load reads a workspace and its sessions into the server. Callers hold h.mu.
-func (h *Server) load(p workspace.Workspace) (*space, error) {
-	ts, err := workspace.Sessions(p.Name)
+func (h *Server) load(p entities.Workspace) (*space, error) {
+	ts, err := store.Sessions(p.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +228,7 @@ func (h *Server) load(p workspace.Workspace) (*space, error) {
 			h.event(ws, th, protocol.Event{Kind: protocol.EventError,
 				Text: "The server stopped during this turn, so it was lost. Send the message again to retry."})
 		}
-		_ = workspace.SaveSession(p.Name, t)
+		_ = store.SaveSession(p.Name, t)
 	}
 	h.loadJournal(ws)
 	for _, th := range ws.sessions {
@@ -274,11 +275,11 @@ func (h *Server) create(name, pin string) (*space, error) {
 	if _, ok := h.workspaces[name]; ok {
 		return nil, fmt.Errorf("workspace %q already exists", name)
 	}
-	if _, err := os.Stat(workspace.Dir(name)); err == nil {
-		return nil, fmt.Errorf("a deleted workspace %q still keeps its data in %s; choose another name", name, workspace.Dir(name))
+	if _, err := os.Stat(store.Dir(name)); err == nil {
+		return nil, fmt.Errorf("a deleted workspace %q still keeps its data in %s; choose another name", name, store.Dir(name))
 	}
-	p := workspace.Workspace{Name: name, Pin: pin, CreatedAt: time.Now().UTC()}
-	if err := workspace.Create(p); err != nil {
+	p := entities.Workspace{Name: name, Pin: pin, CreatedAt: time.Now().UTC()}
+	if err := store.Create(p); err != nil {
 		return nil, err
 	}
 	ws := &space{p: p, sessions: map[string]*session{}}
@@ -314,7 +315,7 @@ func (h *Server) SetLocal(name, option, value string) error {
 	case "textwidth":
 		p.TextWidth = value
 	}
-	if err := workspace.Save(p); err != nil {
+	if err := store.Save(p); err != nil {
 		return err
 	}
 	ws.p = p

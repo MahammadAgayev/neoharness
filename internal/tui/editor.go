@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/tui/internal/fileio"
 	"github.com/MahammadAgayev/neoharness/internal/tui/internal/md"
 )
 
@@ -693,7 +694,7 @@ func (a *App) settle(w *Window) {
 // dropEdit reloads a file from disk and closes its conflict diff.
 func (a *App) dropEdit() {
 	b := a.cur.Buf
-	disk, err := readLocalFile(b.Edit.file.path)
+	disk, err := fileio.Read(b.Edit.file.path)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return

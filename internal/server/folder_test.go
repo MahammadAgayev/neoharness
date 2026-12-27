@@ -9,7 +9,8 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 func openFolder(t *testing.T, h *Server, dir string) string {
@@ -98,7 +99,7 @@ func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
 	h := newServer(t, &fake{})
 	dir := mkdir(t, t.TempDir(), "api")
 	// Its data is still on disk, though the server does not load it.
-	if err := os.MkdirAll(workspace.Dir("api"), 0o755); err != nil {
+	if err := os.MkdirAll(store.Dir("api"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if got := openFolder(t, h, dir); got != "api-2" {
@@ -114,16 +115,16 @@ func TestAnOldCoordinatorIsASession(t *testing.T) {
 	dir := h0.workspaces["demo"].p.Pin
 	h0.Close()
 	write := func(path, text string) {
-		if err := os.WriteFile(filepath.Join(workspace.Dir("demo"), path), []byte(text), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(store.Dir("demo"), path), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	mkdir(t, workspace.Dir("demo"), "sessions", "coordinator")
+	mkdir(t, store.Dir("demo"), "sessions", "coordinator")
 	write("workspace.json", fmt.Sprintf(`{"name":"demo","pin":%q,"coordinator":"claude","reopenCompact":"ask","boardSeq":7}`, dir))
 	write("sessions/coordinator/session.json", fmt.Sprintf(`{"name":"coordinator","role":"coordinator","location":{"dir":%q},
 		"conversation":"c-1","started":true,"token":"t-1","queue":[{"from":"user","text":"split the work"}]}`, dir))
 	f := &fake{}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
+	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,13 +150,13 @@ func TestAnOldSSHSessionDoesNotRunHere(t *testing.T) {
 	h0 := newServer(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Session{Name: "far", Location: protocol.Location{Host: "gpu1", Dir: t.TempDir()},
-		Queue: []workspace.Message{{From: protocol.User, Text: "go"}}}
-	if err := workspace.SaveSession("demo", old); err != nil {
+	old := &entities.Session{Name: "far", Location: protocol.Location{Host: "gpu1", Dir: t.TempDir()},
+		Queue: []entities.Message{{From: protocol.User, Text: "go"}}}
+	if err := store.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}
 	f := &fake{}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
+	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +167,7 @@ func TestAnOldSSHSessionDoesNotRunHere(t *testing.T) {
 	if n := len(f.requests()); n != 0 {
 		t.Fatalf("%d turns ran here", n)
 	}
-	ts, _ := workspace.Sessions("demo")
+	ts, _ := store.Sessions("demo")
 	for _, th := range ts {
 		if th.Name == "far" && th.Location.Host != "gpu1" {
 			t.Fatal("the host is lost from disk")

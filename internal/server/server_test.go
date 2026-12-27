@@ -15,8 +15,9 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/script"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // fake is a scripted agent. Each turn calls script, which may block, emit
@@ -58,7 +59,7 @@ func (f *fake) requests() []agent.Request {
 func newServer(t *testing.T, f *fake) *Server {
 	t.Helper()
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242})
+	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }, MCPPort: 4242})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,9 +123,9 @@ func TestADeletedWorkspaceStaysHidden(t *testing.T) {
 	h := newServer(t, &fake{})
 	pinned(t, h, "demo")
 	h.Close()
-	ws, _ := workspace.List()
+	ws, _ := store.List()
 	ws[0].Deleted = true
-	if err := workspace.Save(ws[0]); err != nil {
+	if err := store.Save(ws[0]); err != nil {
 		t.Fatal(err)
 	}
 	h2, err := New(h.cfg)
@@ -480,7 +481,7 @@ func TestRestartReportsTheLostTurn(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	factory := func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
+	factory := func(string, entities.Workspace, entities.Session) agent.Agent { return f }
 	h, err := New(Config{Factory: factory})
 	if err != nil {
 		t.Fatal(err)
@@ -490,7 +491,7 @@ func TestRestartReportsTheLostTurn(t *testing.T) {
 	eventually(t, "turn to start", func() bool { return len(f.requests()) == 1 })
 
 	// Simulate a crash: the turn is on disk as in flight.
-	ths, _ := workspace.Sessions("demo")
+	ths, _ := store.Sessions("demo")
 	if len(ths[0].InFlight) != 1 {
 		t.Fatalf("in-flight not persisted: %+v", ths[0])
 	}
@@ -521,7 +522,7 @@ func TestCloseDoesNotWaitForeverOnAStuckTurn(t *testing.T) {
 		return agent.Result{}
 	}}
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
+	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -567,7 +568,7 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	lists := 0
 	h, err := New(Config{
-		Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f },
+		Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f },
 		Files: func(ctx context.Context, l protocol.Location, query string) ([]string, bool, error) {
 			lists++
 			return []string{"main.go", "go.mod"}, false, nil
@@ -621,7 +622,7 @@ func (*terminalFake) OpenTerminalCommand(_, text string) []string {
 func TestTerminalCommandsOpenOutsideTheChat(t *testing.T) {
 	f := &terminalFake{}
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
+	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -647,7 +648,7 @@ func TestTerminalCommandsOpenOutsideTheChat(t *testing.T) {
 
 func TestComposeNotesSessionMentions(t *testing.T) {
 	sessions := map[string]*session{"api": {}, firstSession: {}}
-	got := compose([]workspace.Message{{From: protocol.User, Text: "compare @api and @main, not @api.go, @nope or a@api"}}, sessions)
+	got := compose([]entities.Message{{From: protocol.User, Text: "compare @api and @main, not @api.go, @nope or a@api"}}, sessions)
 	if strings.Count(got, "read_session") != 2 || !strings.Contains(got, "@api is the session api") || !strings.Contains(got, "@main is the session") {
 		t.Fatalf("prompt = %q", got)
 	}
@@ -735,7 +736,7 @@ func TestDeleteStopsTheTurnAndRemovesTheSession(t *testing.T) {
 	}
 	<-ended
 	h.Close()
-	if _, err := os.Stat(workspace.SessionDir("demo", "api")); !os.IsNotExist(err) {
+	if _, err := os.Stat(store.SessionDir("demo", "api")); !os.IsNotExist(err) {
 		t.Fatalf("the session folder is still there or came back: %v", err)
 	}
 	if vs, _ := h.Sessions("demo"); len(vs) != 1 {
@@ -761,7 +762,7 @@ func TestStatusUsageAddsCostAndReadsBranch(t *testing.T) {
 	}
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	h, err := New(Config{
-		Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f },
+		Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f },
 		Branch:  func(context.Context, protocol.Location) (string, error) { return "main", nil },
 	})
 	if err != nil {
@@ -834,7 +835,7 @@ func TestClearStartsANewSession(t *testing.T) {
 func TestModelAndEffortLastAcrossTurns(t *testing.T) {
 	h := newServer(t, &fake{})
 	f := &fake{}
-	h.cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
+	h.cfg.Factory = func(string, entities.Workspace, entities.Session) agent.Agent { return f }
 	pinned(t, h, "demo")
 	if err := h.Send("demo", protocol.User, firstSession, "/effort huge"); err == nil {
 		t.Fatal("an unknown effort should fail")
@@ -859,7 +860,7 @@ func TestModelAndEffortLastAcrossTurns(t *testing.T) {
 func TestBareModelAndEffortSayTheChoiceInsteadOfGoingToTheAgent(t *testing.T) {
 	h := newServer(t, &fake{})
 	f := &fake{}
-	h.cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
+	h.cfg.Factory = func(string, entities.Workspace, entities.Session) agent.Agent { return f }
 	pinned(t, h, "demo")
 	notes := func() []string {
 		evs, _ := h.Events("demo", firstSession, 50)
@@ -891,7 +892,7 @@ func TestBareModelAndEffortSayTheChoiceInsteadOfGoingToTheAgent(t *testing.T) {
 func TestChoicesListTheAgentsModelsAndWhatTheSessionHas(t *testing.T) {
 	h := newServer(t, &fake{})
 	f := &fake{}
-	h.cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
+	h.cfg.Factory = func(string, entities.Workspace, entities.Session) agent.Agent { return f }
 	pinned(t, h, "demo")
 	if err := h.Send("demo", protocol.User, firstSession, "/model big"); err != nil {
 		t.Fatal(err)
@@ -1041,7 +1042,7 @@ func TestShellCommandRunsWithoutATurnAndReachesTheNextPrompt(t *testing.T) {
 	var ran []string
 	var mu sync.Mutex
 	h, err := New(Config{
-		Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f },
+		Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f },
 		MCPPort: 4242,
 		Shell: func(ctx context.Context, l protocol.Location, command string) (string, int, error) {
 			mu.Lock()
@@ -1138,7 +1139,7 @@ func TestToolResultIsKeptOutOfTheTranscript(t *testing.T) {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", firstSession, protocol.StateIdle)
-	r, err := workspace.Tool("demo", firstSession, "tu1")
+	r, err := store.Tool("demo", firstSession, "tu1")
 	want := protocol.ToolResult{ID: "tu1", Output: out, File: "a.md", Hunks: []protocol.Hunk{{OldStart: 2, OldLines: 1, NewStart: 2, NewLines: 1, Lines: []string{"-a", "+b"}}}}
 	if err != nil || !reflect.DeepEqual(r, want) {
 		t.Fatalf("kept result = %+v, %v", r, err)
@@ -1239,7 +1240,7 @@ func TestALostConversationStartsANewOne(t *testing.T) {
 func TestConfigModelUnlessTheSessionChoseOne(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242,
+	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }, MCPPort: 4242,
 		Agents: map[string]Defaults{"big": {Model: "opus"}, "small": {Model: "haiku"}}, Sessions: "big"})
 	if err != nil {
 		t.Fatal(err)
@@ -1289,7 +1290,7 @@ func TestContextWindowSettingCapsTheModelsWindow(t *testing.T) {
 		f := &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
 			return agent.Result{Text: "ok", Context: 1000, ContextWindow: tc.model}
 		}}
-		h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242,
+		h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }, MCPPort: 4242,
 			Agents: map[string]Defaults{"claude": {ContextWindow: tc.setting}}, Sessions: "claude"})
 		if err != nil {
 			t.Fatal(err)
@@ -1313,7 +1314,7 @@ func TestSavedContextUsesTheConfiguredWindowBeforeTheNextTurn(t *testing.T) {
 		return agent.Result{Text: "ok", Context: 360000, ContextWindow: 1050000}
 	}}
 	cfg := Config{
-		Factory:     func(string, workspace.Workspace, workspace.Session) agent.Agent { return f },
+		Factory:     func(string, entities.Workspace, entities.Session) agent.Agent { return f },
 		Sessions:    "opencode",
 		AutoCompact: 90,
 	}
@@ -1366,7 +1367,7 @@ func TestCompletionsSearchAFolderWithManyFiles(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	var queries []string
 	h, err := New(Config{
-		Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return &fake{} },
+		Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return &fake{} },
 		Files: func(ctx context.Context, l protocol.Location, query string) ([]string, bool, error) {
 			queries = append(queries, query)
 			if query == "" {
@@ -1594,7 +1595,7 @@ func TestWakeMeStartsATurn(t *testing.T) {
 func TestAWakeUpOutlivesARestart(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
-	cfg := Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }}
+	cfg := Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }}
 	h, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -1643,7 +1644,7 @@ func TestAWakeUpComesAfterTheComputerSleeps(t *testing.T) {
 func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
-	cfg := Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }}
+	cfg := Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }}
 	h, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -1689,7 +1690,7 @@ func TestTurnContextRunsOutsideTheServerLockAndSkipsCompaction(t *testing.T) {
 	if !strings.HasPrefix(req.Prompt, "context for "+firstSession+"\n\n---\n\nhello") {
 		t.Fatalf("prompt: %q", req.Prompt)
 	}
-	if !strings.Contains(req.SystemPrompt, "files: "+workspace.Dir("demo")+" (demo/"+firstSession+")") {
+	if !strings.Contains(req.SystemPrompt, "files: "+store.Dir("demo")+" (demo/"+firstSession+")") {
 		t.Fatalf("system prompt did not fill the data folder and session name: %q", req.SystemPrompt)
 	}
 	if err := h.Send("demo", protocol.User, firstSession, "/compact"); err != nil {
@@ -2031,7 +2032,7 @@ func TestAutoCompactBeforeTheNextTurn(t *testing.T) {
 
 func TestTextwidthComesFromTheConfigAndSetlocal(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return &fake{} }, TextWidth: 100})
+	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return &fake{} }, TextWidth: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2069,7 +2070,7 @@ func TestARecapStaysWithTheSession(t *testing.T) {
 	if got := string(v.Plugins["recap"]["text"]); got != `"Cache added; tests pass."` {
 		t.Fatalf("recap = %s", got)
 	}
-	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242})
+	h2, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }, MCPPort: 4242})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2187,7 +2188,7 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
+	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}

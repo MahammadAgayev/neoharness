@@ -14,7 +14,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
@@ -55,7 +55,7 @@ func openDemo(t *testing.T, c *serverapi.Client) string {
 func TestClientServerRoundTrip(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("NEOHARNESS_HOME", home)
-	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return echo{} }})
+	h, err := server.New(server.Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return echo{} }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestStopRequest(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("NEOHARNESS_HOME", home)
-	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return echo{} }})
+	h, err := server.New(server.Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return echo{} }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestStopRequest(t *testing.T) {
 func TestWaitsOverTheAPI(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("NEOHARNESS_HOME", home)
-	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return echo{} }})
+	h, err := server.New(server.Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return echo{} }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func newAPI(t *testing.T) (*server.Server, *serverapi.Client) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("NEOHARNESS_HOME", home)
-	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return echo{} }})
+	h, err := server.New(server.Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return echo{} }})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,15 +1,16 @@
-package workspace
+package store
 
 import (
 	"encoding/json"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 )
 
 // Old session files held these values before plugins owned their state.
-func readSessionFile(path string) (*Session, error) {
+func readSessionFile(path string) (*entities.Session, error) {
 	var old struct {
-		Session
+		entities.Session
 		Todos json.RawMessage `json:"todos"`
 		Recap string          `json:"recap"`
 	}

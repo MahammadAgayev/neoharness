@@ -55,8 +55,9 @@ to this repository. The built-in Lua plugins live in `plugins/`.
 | `internal/luaapi` | the `neoharness` Lua table and conversion of Lua values to Go and TUI configuration data |
 | `internal/render` | runs an optional renderer in its own Lua state; `internal/tui/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships as a Neovim plugin |
 | `internal/oneline` | one line of a text: its first line, or all of it cut to a length |
-| `internal/server` | owns workspace and session behavior; `session.go` decides session transitions, and the server runs turns, saves state, and publishes updates |
-| `internal/server/workspace` | disk storage of workspaces, sessions and transcripts |
+| `internal/server` | runs turns and coordinates state changes, persistence, and updates |
+| `internal/server/entities` | workspace and session state, and rules for resolving, reopening, and accepting messages |
+| `internal/server/store` | disk storage of workspaces, sessions and transcripts |
 | `internal/server/apiserver` | handles requests from `internal/serverapi` |
 | `internal/server/mcpserver` | MCP tools to server methods |
 | `internal/server/agent` | the agent interface: one `Run` per turn, and a `Provider` per kind that lives as long as the server |
@@ -65,11 +66,13 @@ to this repository. The built-in Lua plugins live in `plugins/`.
 | `internal/server/prompts` | system prompts and notes for agents |
 | `internal/server/procgroup` | process groups, so a stop ends a turn's children too |
 | `internal/tui` | the terminal UI |
+| `internal/tui/internal/fileio` | reads and writes local editor files, preserving permissions and line endings |
 | `internal/tui/internal/md` | Markdown headings and code fences for the file editor |
 
-`server.session` decides whether a message can reopen a session. The server
+`entities.Session` decides whether a message can reopen a session. The server
 holds the lock, cancels work when needed, and saves and publishes the result.
-`workspace.Session` is the saved record; `protocol.SessionView` is what clients see.
+The store saves the entity's state. Timers and running agents stay in the server,
+and `protocol.SessionView` is what clients see.
 
 Import rules, checked in `cmd/neoharness/architecture_test.go`:
 
@@ -79,8 +82,9 @@ Import rules, checked in `cmd/neoharness/architecture_test.go`:
 - Only `cmd/neoharness` imports an adapter (`internal/server/agent/<kind>`).
   An adapter can use the agent interface, `agentproc`, `procgroup`, `linediff`,
   and `oneline`.
-- `protocol`, `actionargs`, and `linediff` are leaves. `workspace`,
+- `protocol`, `actionargs`, `linediff`, and `fileio` are leaves. `entities`,
   `serverapi`, `options`, and `signals` import only `protocol` from this repository.
+  `store` can also import `entities`.
 
 Keep Claude-specific code in `internal/server/agent/claude`. The server and the TUI see
 only neutral fields.

@@ -11,7 +11,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // A run can wait on background work before it owns an active turn. Its
@@ -30,7 +30,7 @@ type turnRun struct {
 
 func (h *Server) newTurnRun(th *session) *turnRun {
 	ctx, cancel := context.WithCancelCause(h.ctx)
-	th.run = &turnRun{id: workspace.NewID(), ctx: ctx, cancel: cancel}
+	th.run = &turnRun{id: store.NewID(), ctx: ctx, cancel: cancel}
 	th.run.compact = len(th.t.InFlight) > 0 && th.t.InFlight[0].Compact
 	return th.run
 }
@@ -61,7 +61,7 @@ func (run *turnRun) interrupt() {
 }
 
 func (th *session) resetConversation() {
-	th.t.Conversation, th.t.Started = workspace.NewID(), false
+	th.t.Conversation, th.t.Started = store.NewID(), false
 	th.t.ConversationPlugins = nil
 	th.pluginConversation = ""
 	th.cancelAsk()

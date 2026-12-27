@@ -12,8 +12,8 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/script"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
 )
 
 type askingAgent struct {
@@ -28,7 +28,7 @@ func (f askingAgent) Ask(ctx context.Context, _ agent.AskRequest) (agent.AskResu
 func askingServer(t *testing.T, f askingAgent, cfg Config) *Server {
 	t.Helper()
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
+	cfg.Factory = func(string, entities.Workspace, entities.Session) agent.Agent { return f }
 	h, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)

@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // derive computes the visible state. A pending permission outranks a running
@@ -44,7 +45,7 @@ func (h *Server) changed(ws *space, th *session) {
 		th.state = s
 		th.t.Since = time.Now().UTC()
 	}
-	_ = workspace.SaveSession(ws.p.Name, th.t)
+	_ = store.SaveSession(ws.p.Name, th.t)
 	v := h.view(ws, th)
 	h.publish(protocol.Update{Kind: protocol.UpdateSession, Workspace: ws.p.Name, Session: th.t.Name, View: &v})
 	h.publishWorkspace(ws)
@@ -64,7 +65,7 @@ func (h *Server) event(ws *space, th *session, e protocol.Event) {
 	if e.At.IsZero() {
 		e.At = time.Now().UTC()
 	}
-	e.Offset, _ = workspace.AppendEvent(ws.p.Name, th.t.Name, e)
+	e.Offset, _ = store.AppendEvent(ws.p.Name, th.t.Name, e)
 	h.publish(protocol.Update{Kind: protocol.UpdateEvent, Workspace: ws.p.Name, Session: th.t.Name, Event: &e})
 }
 
@@ -100,7 +101,7 @@ func (h *Server) publish(u protocol.Update) {
 }
 
 // unshown are the queued messages that are not in the transcript yet.
-func unshown(q []workspace.Message) []protocol.Event {
+func unshown(q []entities.Message) []protocol.Event {
 	var out []protocol.Event
 	for _, m := range q {
 		if !m.Shown {

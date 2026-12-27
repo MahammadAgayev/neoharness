@@ -172,18 +172,22 @@ func walkPackages(t *testing.T, visit func(string, []string)) {
 // TestSharedDataDependencies keeps protocol data independent of the code that
 // reads, writes, or interprets it.
 func TestSharedDataDependencies(t *testing.T) {
-	for _, pkg := range []string{"internal/protocol", "internal/linediff", "internal/actionargs"} {
+	for _, pkg := range []string{"internal/protocol", "internal/linediff", "internal/actionargs", "internal/tui/internal/fileio"} {
 		for _, imp := range imports(t, pkg) {
 			if strings.HasPrefix(imp, repo+"/") {
 				t.Errorf("%s should be a leaf but imports %s", pkg, imp)
 			}
 		}
 	}
-	for _, pkg := range []string{"internal/server/workspace", "internal/serverapi", "internal/options", "internal/signals"} {
+	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/serverapi", "internal/options", "internal/signals"} {
 		for _, imp := range imports(t, pkg) {
-			if strings.HasPrefix(imp, repo+"/") && imp != repo+"/internal/protocol" {
-				t.Errorf("%s may import only protocol, imports %s", pkg, imp)
+			if !strings.HasPrefix(imp, repo+"/") || imp == repo+"/internal/protocol" {
+				continue
 			}
+			if pkg == "internal/server/store" && imp == repo+"/internal/server/entities" {
+				continue
+			}
+			t.Errorf("%s must not import %s", pkg, imp)
 		}
 	}
 }

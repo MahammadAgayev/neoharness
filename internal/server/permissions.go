@@ -9,7 +9,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 )
 
 // Identify maps an MCP token to the session it belongs to.
@@ -103,7 +103,7 @@ func (h *Server) Answer(workspaceName, name, id string, d protocol.Decision, msg
 	// With no scope, such as for a chained command, a rule would allow more
 	// than the person saw, so "always" allows it this time only.
 	if d == protocol.Always && p.Scope != "" {
-		th.t.Rules = append(th.t.Rules, workspace.Rule{Tool: p.Tool, Scope: p.Scope})
+		th.t.Rules = append(th.t.Rules, entities.Rule{Tool: p.Tool, Scope: p.Scope})
 	}
 	p.msg = msg
 	text := string(d)

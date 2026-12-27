@@ -12,8 +12,8 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/prompts"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
 )
 
 // command runs the slash commands that do not work under --print: each turn
@@ -59,7 +59,7 @@ func (h *Server) command(ws *space, th *session, text string) (bool, error) {
 		h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalWrote})
 		// Before what is queued: the agent has not read it yet, so it goes to
 		// the compacted session, as a held message of a reopened session does.
-		t.Queue = append([]workspace.Message{{From: protocol.User, Text: focus, At: time.Now().UTC(), Compact: true, Shown: true}}, t.Queue...)
+		t.Queue = append([]entities.Message{{From: protocol.User, Text: focus, At: time.Now().UTC(), Compact: true, Shown: true}}, t.Queue...)
 		h.event(ws, th, protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: strings.TrimSpace(text)})
 		h.changed(ws, th)
 		h.kick(ws, th)
@@ -124,7 +124,7 @@ func (h *Server) clear(ws *space, th *session) error {
 	th.resetConversation()
 	h.pluginEvent(ws, th, "session.cleared", map[string]any{"why": "clear"})
 	t.Context, t.Summary = 0, ""
-	t.Queue = []workspace.Message{}
+	t.Queue = []entities.Message{}
 	t.AgentTurns = 0
 	h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalWrote})
 	h.event(ws, th, protocol.Event{Kind: protocol.EventClear, Text: "Cleared. The next message starts a new conversation."})

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // firstSession is the session a new project starts with.
@@ -81,7 +81,7 @@ func (h *Server) freeName(base string) string {
 			name = fmt.Sprintf("%s-%d", base, i)
 		}
 		_, taken := h.workspaces[name]
-		if _, err := os.Stat(workspace.Dir(name)); err != nil && !taken {
+		if _, err := os.Stat(store.Dir(name)); err != nil && !taken {
 			return name
 		}
 	}

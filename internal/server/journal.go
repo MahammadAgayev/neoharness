@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // The journal keeps the facts of a workspace's sessions that matter outside
@@ -32,7 +32,7 @@ func (h *Server) note(ws *space, th *session, e protocol.JournalEntry) {
 	}
 	ws.journal = append(ws.journal, e)
 	th.f.apply(e)
-	_ = workspace.AppendJournal(ws.p.Name, e)
+	_ = store.AppendJournal(ws.p.Name, e)
 	if len(ws.journal) > journalMax+journalMax/10 {
 		h.rotateJournal(ws)
 	}
@@ -41,7 +41,7 @@ func (h *Server) note(ws *space, th *session, e protocol.JournalEntry) {
 // loadJournal reads a workspace's journal, moves into it what came before
 // it, and makes it agree with what the sessions kept. Callers hold h.mu.
 func (h *Server) loadJournal(ws *space) {
-	ws.journal, _ = workspace.Journal(ws.p.Name)
+	ws.journal, _ = store.Journal(ws.p.Name)
 	h.migrate(ws)
 	h.fold(ws)
 	for _, n := range slices.Sorted(maps.Keys(ws.sessions)) {
@@ -140,7 +140,7 @@ func (h *Server) reconcile(ws *space, th *session) {
 	if t.Asking != "" || t.Paused || t.Failed != "" || !t.FailedAt.IsZero() {
 		t.Asking, t.AskedAt, t.Paused = "", time.Time{}, false
 		t.Failed, t.FailedAt = "", time.Time{}
-		_ = workspace.SaveSession(ws.p.Name, t)
+		_ = store.SaveSession(ws.p.Name, t)
 	}
 }
 
@@ -149,9 +149,9 @@ func (h *Server) reconcile(ws *space, th *session) {
 // may be over; reconcile moves in the one that still stands. Callers hold
 // h.mu.
 func (h *Server) migrate(ws *space) {
-	if old, _ := workspace.OldNews(ws.p.Name); len(old) > 0 {
+	if old, _ := store.OldNews(ws.p.Name); len(old) > 0 {
 		ws.journal = append(old, ws.journal...)
-		_ = workspace.SaveJournal(ws.p.Name, ws.journal)
+		_ = store.SaveJournal(ws.p.Name, ws.journal)
 	}
 	if len(ws.journal) > 0 {
 		h.journalSeq = max(h.journalSeq, ws.journal[len(ws.journal)-1].Seq)
@@ -175,7 +175,7 @@ func (h *Server) migrate(ws *space) {
 		if old.Reply != "" {
 			h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalTurn, Text: old.Reply, Tools: 1})
 		}
-		_ = workspace.SaveSession(ws.p.Name, th.t)
+		_ = store.SaveSession(ws.p.Name, th.t)
 	}
 }
 
@@ -204,7 +204,7 @@ func (h *Server) rotateJournal(ws *space) {
 		return
 	}
 	ws.journal = kept
-	_ = workspace.SaveJournal(ws.p.Name, kept)
+	_ = store.SaveJournal(ws.p.Name, kept)
 }
 
 // rotateJournal keeps an entry unless it is older than journalKeep. At most max entries stay, the newest. A live entry

@@ -21,9 +21,10 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/prompts"
 	"github.com/MahammadAgayev/neoharness/internal/server/script"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 type idle struct{}
@@ -47,7 +48,7 @@ func (w withToken) RoundTrip(r *http.Request) (*http.Response, error) {
 func setup(t *testing.T) (*server.Server, *httptest.Server) {
 	t.Helper()
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h, err := server.New(server.Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return idle{} }})
+	h, err := server.New(server.Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return idle{} }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func setup(t *testing.T) (*server.Server, *httptest.Server) {
 
 func token(t *testing.T, name string) string {
 	t.Helper()
-	ths, _ := workspace.Sessions("demo")
+	ths, _ := store.Sessions("demo")
 	for _, th := range ths {
 		if th.Name == name {
 			return th.Token

@@ -1,106 +1,22 @@
 package tui
 
 import (
-	"errors"
-	"fmt"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/tui/internal/fileio"
 )
-
-const fileLimit = 1 << 20
 
 type fileSource struct {
 	path   string
-	base   fileSnapshot
+	base   fileio.Snapshot
 	warned bool
-}
-
-type fileSnapshot struct {
-	raw  string
-	info fs.FileInfo
-}
-
-func (s fileSnapshot) text() string { return strings.ReplaceAll(s.raw, "\r\n", "\n") }
-
-func (s fileSnapshot) sameText(other fileSnapshot) bool {
-	return s.raw == other.raw && (s.info == nil) == (other.info == nil)
-}
-
-func readLocalFile(path string) (fileSnapshot, error) {
-	info, err := os.Stat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return fileSnapshot{}, nil
-	}
-	if err != nil {
-		return fileSnapshot{}, err
-	}
-	if !info.Mode().IsRegular() {
-		return fileSnapshot{}, fmt.Errorf("%s: not a regular file", path)
-	}
-	if info.Size() > fileLimit {
-		return fileSnapshot{}, fmt.Errorf("%s: file is over 1 MB", path)
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return fileSnapshot{}, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, fileLimit+1))
-	if err != nil {
-		return fileSnapshot{}, err
-	}
-	if len(data) > fileLimit {
-		return fileSnapshot{}, fmt.Errorf("%s: file is over 1 MB", path)
-	}
-	if !utf8.Valid(data) {
-		return fileSnapshot{}, fmt.Errorf("%s: file is not valid UTF-8", path)
-	}
-	if strings.ContainsFunc(string(data), func(r rune) bool {
-		return unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r'
-	}) {
-		return fileSnapshot{}, fmt.Errorf("%s: binary file", path)
-	}
-	return fileSnapshot{string(data), info}, nil
-}
-
-func writeLocalFile(path, text string, disk fileSnapshot) (fileSnapshot, error) {
-	mode := fs.FileMode(0o600)
-	if disk.info != nil {
-		mode = disk.info.Mode().Perm()
-	}
-	if strings.Contains(disk.raw, "\r\n") {
-		text = strings.ReplaceAll(text, "\n", "\r\n")
-	}
-	if len(text) > fileLimit {
-		return fileSnapshot{}, fmt.Errorf("%s: file is over 1 MB", path)
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".neoharness-*")
-	if err != nil {
-		return fileSnapshot{}, err
-	}
-	defer os.Remove(f.Name())
-	if _, err = f.WriteString(text); err == nil {
-		err = f.Chmod(mode)
-	}
-	info, statErr := f.Stat()
-	if err = errors.Join(err, statErr, f.Close()); err != nil {
-		return fileSnapshot{}, err
-	}
-	if err := os.Rename(f.Name(), path); err != nil {
-		return fileSnapshot{}, err
-	}
-	return fileSnapshot{text, info}, nil
 }
 
 func isMarkdown(path string) bool { return strings.EqualFold(filepath.Ext(path), ".md") }
@@ -182,26 +98,6 @@ func (a *App) openMarkdownAt(l Line) bool {
 	return false
 }
 
-// fileTarget resolves symlinks before replacing a file, including a link
-// whose target does not exist yet.
-func fileTarget(path string) (string, error) {
-	for range 40 {
-		target, err := filepath.EvalSymlinks(path)
-		if !errors.Is(err, fs.ErrNotExist) {
-			return target, err
-		}
-		link, err := os.Readlink(path)
-		if err != nil {
-			return path, nil
-		}
-		if !filepath.IsAbs(link) {
-			link = filepath.Join(filepath.Dir(path), link)
-		}
-		path = link
-	}
-	return "", fmt.Errorf("%s: too many symlinks", path)
-}
-
 // openArtifactRow opens a document linked from a saved transcript.
 func (a *App) openArtifactRow(l Line) bool {
 	b := a.cur.Buf
@@ -229,14 +125,14 @@ func (a *App) openFilePath(path string, line int, mustExist bool) {
 		return
 	}
 	b := a.bufs[path]
-	var disk fileSnapshot
+	var disk fileio.Snapshot
 	if b == nil || mustExist {
-		disk, err = readLocalFile(path)
+		disk, err = fileio.Read(path)
 		if err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}
-		if mustExist && disk.info == nil {
+		if mustExist && !disk.Exists() {
 			a.notify("document not found: "+path, a.th.Alert)
 			return
 		}
@@ -244,7 +140,7 @@ func (a *App) openFilePath(path string, line int, mustExist bool) {
 	if b == nil {
 		b = newBuffer(path, KindFile)
 		b.Workspace = a.workspace
-		b.Edit = newEditor(filepath.Base(path), disk.text())
+		b.Edit = newEditor(filepath.Base(path), disk.Text())
 		b.Edit.file = &fileSource{path: path, base: disk}
 		b.Edit.plain = !isMarkdown(path)
 		b.Edit.shown, b.Edit.shownTo = 0, 0
@@ -259,23 +155,23 @@ func (a *App) openFilePath(path string, line int, mustExist bool) {
 }
 
 func (a *App) saveFile(e *Editor, force bool) error {
-	target, err := fileTarget(e.file.path)
+	target, err := fileio.Target(e.file.path)
 	if err != nil {
 		return err
 	}
-	disk, err := readLocalFile(target)
+	disk, err := fileio.Read(target)
 	if err != nil {
 		return err
 	}
-	if !force && !disk.sameText(e.file.base) {
+	if !force && !disk.SameText(e.file.base) {
 		a.closeDiff(e)
-		a.showDiff(a.cur, target+" on disk", disk.text())
+		a.showDiff(a.cur, target+" on disk", disk.Text())
 		e.file.base = disk
 		a.notify("file changed on disk · do takes its change, ]c [c move, :w saves yours", a.th.Wait)
 		return nil
 	}
 	text := e.Text()
-	disk, err = writeLocalFile(target, text, disk)
+	disk, err = fileio.Write(target, text, disk)
 	if err != nil {
 		return err
 	}
@@ -298,11 +194,7 @@ func (a *App) checkFiles() {
 		}
 		seen[e] = true
 		f := e.file
-		info, err := os.Stat(f.path)
-		if errors.Is(err, fs.ErrNotExist) {
-			info, err = nil, nil
-		}
-		if err == nil && sameFileStamp(info, f.base.info) {
+		if f.base.Matches(f.path) {
 			f.warned = false
 			continue
 		}
@@ -313,7 +205,7 @@ func (a *App) checkFiles() {
 			}
 			continue
 		}
-		disk, err := readLocalFile(f.path)
+		disk, err := fileio.Read(f.path)
 		if err != nil {
 			if !f.warned {
 				a.notify(err.Error(), a.th.Alert)
@@ -325,18 +217,11 @@ func (a *App) checkFiles() {
 	}
 }
 
-func sameFileStamp(a, b fs.FileInfo) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return a.Size() == b.Size() && a.ModTime().Equal(b.ModTime()) && os.SameFile(a, b)
-}
-
-func (a *App) reloadFile(b *Buffer, disk fileSnapshot) {
+func (a *App) reloadFile(b *Buffer, disk fileio.Snapshot) {
 	e := b.Edit
 	f := e.file
 	f.base, f.warned = disk, false
-	if disk.text() == e.Text() && !e.Dirty {
+	if disk.Text() == e.Text() && !e.Dirty {
 		return
 	}
 	positions := map[*Window]pos{}
@@ -345,7 +230,7 @@ func (a *App) reloadFile(b *Buffer, disk fileSnapshot) {
 			positions[w] = a.posAt(w, w.Cur, w.Col)
 		}
 	}
-	next := newEditor(e.Name, disk.text())
+	next := newEditor(e.Name, disk.Text())
 	next.file, next.plain = f, e.plain
 	b.Edit = next
 	setCursor := func(w *Window, p pos) {

@@ -13,7 +13,8 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // Sessions lists a workspace's sessions by age.
@@ -35,7 +36,7 @@ func (h *Server) Events(workspaceName, sessionName string, n int) ([]protocol.Ev
 	if err != nil {
 		return nil, err
 	}
-	return workspace.Events(workspaceName, sessionName, n)
+	return store.Events(workspaceName, sessionName, n)
 }
 
 // Tool reads what one tool call of a session returned.
@@ -46,7 +47,7 @@ func (h *Server) Tool(workspaceName, sessionName, id string) (protocol.ToolResul
 	if err != nil {
 		return protocol.ToolResult{}, err
 	}
-	r, err := workspace.Tool(workspaceName, sessionName, id)
+	r, err := store.Tool(workspaceName, sessionName, id)
 	if errors.Is(err, os.ErrNotExist) {
 		return r, fmt.Errorf("no result kept for tool call %s", id)
 	}
@@ -95,7 +96,7 @@ func (h *Server) Completions(workspaceName, sessionName, query string) (protocol
 }
 
 func (h *Server) commandsNear(loc protocol.Location) ([]string, map[string]string) {
-	var other *workspace.Session
+	var other *entities.Session
 	for _, ws := range h.workspaces {
 		for _, th := range ws.sessions {
 			t := th.t
@@ -236,16 +237,16 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 
 func (h *Server) addSession(ws *space, name string, l protocol.Location) (*session, error) {
 	now := time.Now().UTC()
-	t := &workspace.Session{
+	t := &entities.Session{
 		Name:         name,
 		Location:     l,
-		Conversation: workspace.NewID(),
-		Token:        workspace.NewToken(),
-		Queue:        []workspace.Message{},
+		Conversation: store.NewID(),
+		Token:        store.NewToken(),
+		Queue:        []entities.Message{},
 		Since:        now,
 		CreatedAt:    now,
 	}
-	if err := workspace.SaveSession(ws.p.Name, t); err != nil {
+	if err := store.SaveSession(ws.p.Name, t); err != nil {
 		return nil, err
 	}
 	th := &session{t: t, state: protocol.StateIdle}
@@ -265,7 +266,7 @@ func (h *Server) Resolve(workspaceName, by, name string) error {
 	if err != nil {
 		return err
 	}
-	if !th.resolve() {
+	if !th.t.Resolve() {
 		return nil
 	}
 	th.cancelAsk()
@@ -300,8 +301,8 @@ func (h *Server) Delete(workspaceName, name string) error {
 	delete(h.tokens, th.t.Token)
 	// A new session may take the name; it must not take what waited.
 	ws.journal = slices.DeleteFunc(ws.journal, func(e protocol.JournalEntry) bool { return e.Session == name })
-	_ = workspace.SaveJournal(workspaceName, ws.journal)
-	if err := workspace.DeleteSession(workspaceName, name); err != nil {
+	_ = store.SaveJournal(workspaceName, ws.journal)
+	if err := store.DeleteSession(workspaceName, name); err != nil {
 		return err
 	}
 	h.publish(protocol.Update{Kind: protocol.UpdateDeleted, Workspace: workspaceName, Session: name})
@@ -319,7 +320,7 @@ func (h *Server) Reopen(workspaceName, name string) error {
 	if err != nil {
 		return err
 	}
-	if th.reopen() {
+	if th.t.Reopen() {
 		h.recordReopen(ws, th)
 	}
 	return nil
@@ -347,7 +348,7 @@ func (h *Server) textWidth(ws *space) int {
 	return h.cfg.TextWidth
 }
 
-func (h *Server) contextWindow(ws *space, t *workspace.Session) int {
+func (h *Server) contextWindow(ws *space, t *entities.Session) int {
 	window := t.ModelContextWindow
 	if window <= 0 {
 		window = t.LegacyContextWindow
@@ -366,7 +367,7 @@ func (h *Server) autoCompactDue(ws *space, th *session) (int, bool) {
 	t := th.t
 	limit := h.autoCompact(ws)
 	window := h.contextWindow(ws, t)
-	if limit <= 0 || th.autoTried || !t.Started || window <= 0 || slices.ContainsFunc(t.Queue, func(m workspace.Message) bool { return m.Compact }) {
+	if limit <= 0 || th.autoTried || !t.Started || window <= 0 || slices.ContainsFunc(t.Queue, func(m entities.Message) bool { return m.Compact }) {
 		return 0, false
 	}
 	pct := t.Context * 100 / window

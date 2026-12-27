@@ -10,8 +10,9 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/oneline"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/prompts"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
 // kick starts a turn if the session has work and nothing stops it.
@@ -26,7 +27,7 @@ func (h *Server) kick(ws *space, th *session) {
 		th.run.interrupt()
 		return
 	}
-	fromUser := slices.ContainsFunc(t.Queue, func(m workspace.Message) bool { return m.From == protocol.User })
+	fromUser := slices.ContainsFunc(t.Queue, func(m entities.Message) bool { return m.From == protocol.User })
 	if !fromUser && t.AgentTurns >= h.cfg.MaxAgentTurns {
 		why := fmt.Sprintf("Paused after %d turns without your input. Write to continue.", t.AgentTurns)
 		h.event(ws, th, protocol.Event{Kind: protocol.EventNote, Text: why})
@@ -36,7 +37,7 @@ func (h *Server) kick(ws *space, th *session) {
 	}
 	if pct, ok := h.autoCompactDue(ws, th); ok {
 		th.autoTried = true
-		t.Queue = append([]workspace.Message{{From: protocol.User, At: time.Now().UTC(), Compact: true, Shown: true}}, t.Queue...)
+		t.Queue = append([]entities.Message{{From: protocol.User, At: time.Now().UTC(), Compact: true, Shown: true}}, t.Queue...)
 		h.event(ws, th, protocol.Event{Kind: protocol.EventNote, Text: fmt.Sprintf("Context %d%% full: compacting first.", pct)})
 	} else if !fromUser {
 		t.AgentTurns++
@@ -45,11 +46,11 @@ func (h *Server) kick(ws *space, th *session) {
 	n := len(t.Queue)
 	if t.Queue[0].Compact {
 		n = 1
-	} else if i := slices.IndexFunc(t.Queue, func(m workspace.Message) bool { return m.Compact }); i > 0 {
+	} else if i := slices.IndexFunc(t.Queue, func(m entities.Message) bool { return m.Compact }); i > 0 {
 		n = i
 	}
 	batch := t.Queue[:n:n]
-	t.Queue = append([]workspace.Message{}, t.Queue[n:]...)
+	t.Queue = append([]entities.Message{}, t.Queue[n:]...)
 	for i, m := range batch {
 		if !m.Shown {
 			h.event(ws, th, protocol.Event{Kind: protocol.EventMessage, From: m.From, Text: m.Text})
@@ -105,7 +106,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 	// A failed turn was still paid for.
 	t.Cost += res.Cost
 	if res.Cost > 0 {
-		_ = workspace.AppendCost(ws.p.Name, protocol.TurnCost{At: time.Now().UTC(), Session: t.Name, Model: t.Model, Cost: res.Cost, Tools: res.Tools})
+		_ = store.AppendCost(ws.p.Name, protocol.TurnCost{At: time.Now().UTC(), Session: t.Name, Model: t.Model, Cost: res.Cost, Tools: res.Tools})
 	}
 	h.readBranch(ws, th)
 	// failure is why the turn failed; ended says it ended well.
@@ -225,7 +226,7 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 		for _, hk := range e.Hunks {
 			r.Hunks = append(r.Hunks, protocol.Hunk(hk))
 		}
-		_ = workspace.SaveTool(ws.p.Name, th.t.Name, r)
+		_ = store.SaveTool(ws.p.Name, th.t.Name, r)
 		done := protocol.Event{Kind: protocol.EventToolDone, ID: e.ID, Parent: e.Parent}
 		if e.Output != "" {
 			done.Rows = strings.Count(strings.TrimSuffix(e.Output, "\n"), "\n") + 1

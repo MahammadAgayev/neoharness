@@ -8,7 +8,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
-	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 )
 
 func waitsUpdate(t *testing.T, ch <-chan protocol.Update, want int) []protocol.Wait {
@@ -95,7 +95,7 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 		}
 		return agent.Result{Text: "ok"}
 	}}
-	cfg := Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }}
+	cfg := Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }}
 	h, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
