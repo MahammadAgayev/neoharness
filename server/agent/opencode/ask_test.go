@@ -10,14 +10,14 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/agent"
 )
 
-func TestEstimateProgressUsesTheSessionAndAccountsForCostOnce(t *testing.T) {
+func TestAskUsesTheSessionAndAccountsForCostOnce(t *testing.T) {
 	t.Setenv("OC_FAKE", "progress-ok")
 	p := NewProvider()
 	t.Cleanup(p.Close)
 	a := p.Agent(agent.Settings{Command: []string{os.Args[0]}}).(*Agent)
 	p.costs["ses_test"] = 1
-	got, err := a.EstimateProgress(context.Background(), agent.ProgressRequest{Conversation: "ses_test", Dir: t.TempDir()})
-	if err != nil || got.Percent == nil || *got.Percent != 40 || got.Left != "write the test" || got.Cost != 0.25 {
+	got, err := a.Ask(context.Background(), agent.AskRequest{Conversation: "ses_test", Dir: t.TempDir(), Prompt: "Give an answer."})
+	if err != nil || string(got.JSON) != `{"percent":40,"left":"write the test"}` || got.Cost != 0.25 {
 		t.Fatalf("estimate = %+v, %v", got, err)
 	}
 	if cost := p.turnCost("ses_test", 1.5); cost != 0.25 {
@@ -25,7 +25,7 @@ func TestEstimateProgressUsesTheSessionAndAccountsForCostOnce(t *testing.T) {
 	}
 }
 
-func TestEstimateProgressFailures(t *testing.T) {
+func TestAskFailures(t *testing.T) {
 	for _, mode := range []string{"progress-invalid", "progress-missing", "progress-cancel"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Setenv("OC_FAKE", mode)
@@ -38,14 +38,17 @@ func TestEstimateProgressFailures(t *testing.T) {
 				ctx, cancel = context.WithTimeout(ctx, 100*time.Millisecond)
 				defer cancel()
 			}
-			got, err := a.EstimateProgress(ctx, agent.ProgressRequest{Conversation: "ses_test", Dir: t.TempDir()})
-			if err == nil || got.Percent != nil {
+			got, err := a.Ask(ctx, agent.AskRequest{Conversation: "ses_test", Dir: t.TempDir(), Prompt: "Give an answer."})
+			if mode == "progress-invalid" {
+				if err != nil || string(got.JSON) != "not an estimate" || got.Cost != 0.25 {
+					t.Fatalf("invalid model output and cost = %+v, %v", got, err)
+				}
+				return
+			}
+			if err == nil || got.JSON != nil {
 				t.Fatalf("estimate = %+v, %v", got, err)
 			}
-			if mode == "progress-invalid" && got.Cost != 0.25 {
-				t.Fatal("invalid model output still incurs a cost")
-			}
-			if mode == "progress-missing" && !errors.Is(err, agent.ErrProgressUnavailable) {
+			if mode == "progress-missing" && !errors.Is(err, agent.ErrAskUnavailable) {
 				t.Fatal(err)
 			}
 			if mode == "progress-cancel" && !errors.Is(err, context.DeadlineExceeded) {

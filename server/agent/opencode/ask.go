@@ -16,33 +16,10 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/procgroup"
 )
 
-const progressPrompt = `Estimate progress toward the current user's task from this conversation. Do not do any work. Reply with only a JSON object: {"percent":0,"left":"what remains"}. Use an integer from 0 to 99 and at most 12 words for what remains. If there is no clear task or not enough evidence, reply {"percent":null,"left":""}.`
-
-func (a *Agent) EstimateProgress(ctx context.Context, req agent.ProgressRequest) (result agent.ProgressEstimate, err error) {
-	answer, err := a.Ask(ctx, agent.AskRequest{
-		Conversation: req.Conversation, Dir: req.Dir, SystemPrompt: req.SystemPrompt, Prompt: progressPrompt,
-	})
-	result.Cost = answer.Cost
-	if err != nil {
-		return result, err
-	}
-	var estimate struct {
-		Percent *int
-		Left    string
-	}
-	if json.Unmarshal(answer.JSON, &estimate) != nil {
-		return result, errors.New("the model did not return a progress estimate")
-	}
-	words := strings.Fields(estimate.Left)
-	result.Percent = estimate.Percent
-	result.Left = strings.Join(words[:min(12, len(words))], " ")
-	return result, nil
-}
-
 func (a *Agent) Ask(ctx context.Context, req agent.AskRequest) (result agent.AskResult, err error) {
 	conversation := req.Conversation
 	if !strings.HasPrefix(conversation, "ses_") {
-		return result, agent.ErrProgressUnavailable
+		return result, agent.ErrAskUnavailable
 	}
 	p := a.p
 	p.mu.Lock()
@@ -50,22 +27,22 @@ func (a *Agent) Ask(ctx context.Context, req agent.AskRequest) (result agent.Ask
 		p.mu.Unlock()
 		return result, ctx.Err()
 	}
-	if p.progressCosts == nil {
-		p.progressCosts = make(map[string]chan struct{})
+	if p.askCosts == nil {
+		p.askCosts = make(map[string]chan struct{})
 	}
-	if p.progressCosts[conversation] != nil {
+	if p.askCosts[conversation] != nil {
 		p.mu.Unlock()
-		return result, errors.New("a progress estimate is already running")
+		return result, errors.New("a side question is already running")
 	}
 	done := make(chan struct{})
-	p.progressCosts[conversation] = done
+	p.askCosts[conversation] = done
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
 		if cost, ok := p.costs[conversation]; ok {
 			p.costs[conversation] = cost + result.Cost
 		}
-		delete(p.progressCosts, conversation)
+		delete(p.askCosts, conversation)
 		close(done)
 		p.mu.Unlock()
 	}()
@@ -90,7 +67,7 @@ func (a *Agent) Ask(ctx context.Context, req agent.AskRequest) (result agent.Ask
 			message := strings.TrimSpace(string(exit.Stderr) + " " + string(raw))
 			lower := strings.ToLower(message)
 			if strings.Contains(lower, "404") || strings.Contains(lower, "unknown command") {
-				return result, fmt.Errorf("%w: OpenCode's generate endpoint is unavailable for this session", agent.ErrProgressUnavailable)
+				return result, fmt.Errorf("%w: OpenCode's generate endpoint is unavailable for this session", agent.ErrAskUnavailable)
 			}
 			if message != "" {
 				err = errors.New(agentproc.Trim(message, 200))
@@ -129,7 +106,7 @@ func (a *Agent) sessionAPI(ctx context.Context, dir, cfg string, args ...string)
 func (p *Provider) progressCostState(conversation string) (float64, <-chan struct{}) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.costs[conversation], p.progressCosts[conversation]
+	return p.costs[conversation], p.askCosts[conversation]
 }
 
 func (a *Agent) settledCost(ctx context.Context, req agent.Request, conversation string, pending <-chan struct{}, total float64) float64 {

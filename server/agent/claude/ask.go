@@ -13,7 +13,7 @@ import (
 
 func (a *Agent) Ask(ctx context.Context, req agent.AskRequest) (agent.AskResult, error) {
 	if req.Conversation == "" {
-		return agent.AskResult{}, agent.ErrProgressUnavailable
+		return agent.AskResult{}, agent.ErrAskUnavailable
 	}
 	args := append(append([]string{}, a.Command...), "-p", "--output-format", "json",
 		"--resume", req.Conversation, "--fork-session", "--no-session-persistence",

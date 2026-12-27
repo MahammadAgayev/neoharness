@@ -42,8 +42,8 @@ type Provider struct {
 	efforts map[string][]string
 	// costs is each session's running total when its last turn ended:
 	// opencode counts from the session's start, across processes.
-	costs         map[string]float64
-	progressCosts map[string]chan struct{}
+	costs    map[string]float64
+	askCosts map[string]chan struct{}
 }
 
 func NewProvider() *Provider {

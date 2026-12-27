@@ -20,25 +20,8 @@ import (
 	"time"
 )
 
-// ErrProgressUnavailable means the provider has no isolated side question.
-var ErrProgressUnavailable = errors.New("this agent does not support progress estimates")
-
-// ProgressEstimator asks about the current conversation without adding a turn.
-type ProgressEstimator interface {
-	EstimateProgress(ctx context.Context, req ProgressRequest) (ProgressEstimate, error)
-}
-
-type ProgressRequest struct {
-	Conversation string
-	Dir          string
-	SystemPrompt string
-}
-
-type ProgressEstimate struct {
-	Percent *int
-	Left    string
-	Cost    float64
-}
+// ErrAskUnavailable means the provider has no isolated side question.
+var ErrAskUnavailable = errors.New("this agent does not support side questions")
 
 // ConversationAsker reads a conversation in a separate, tool-free request.
 type ConversationAsker interface {

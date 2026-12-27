@@ -42,7 +42,7 @@ func fakeProgress(mode string) {
 		os.Exit(1)
 	}
 	var body map[string]string
-	if json.Unmarshal([]byte(os.Args[6]), &body) != nil || body["prompt"] != progressPrompt ||
+	if json.Unmarshal([]byte(os.Args[6]), &body) != nil || body["prompt"] != "Give an answer." ||
 		!strings.Contains(os.Getenv("OPENCODE_CONFIG_CONTENT"), `"neoharness"`) {
 		os.Exit(1)
 	}
