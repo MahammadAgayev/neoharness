@@ -219,6 +219,8 @@ and system notification in **Settings → Notifications → Program Activity**.
   percentage. Past 90%, the session compacts by itself before its next
   turn, and its transcript says so; `auto_compact` in the server setup or
   `:setlocal auto_compact=<n>` changes that, and `0` turns it off.
+  `model limit 200000 < 400000` means the percentage uses the model's
+  smaller window instead of the configured budget.
 
 ## Text files
 

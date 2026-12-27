@@ -91,13 +91,16 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 		t.Commands, t.CommandHelp = res.Commands, res.CommandHelp
 	}
 	if res.Model != "" {
+		if t.Model != "" && res.Model != t.Model {
+			t.Context, t.ModelContextWindow, t.LegacyContextWindow = 0, 0, 0
+		}
 		t.Model = res.Model
 	}
 	if res.Context > 0 {
-		t.Context, t.ContextWindow = res.Context, res.ContextWindow
-		if c := h.defaults(ws).ContextWindow; c > 0 && c < t.ContextWindow {
-			t.ContextWindow = c
-		}
+		t.Context = res.Context
+	}
+	if res.ContextWindow > 0 {
+		t.ModelContextWindow, t.LegacyContextWindow = res.ContextWindow, 0
 	}
 	// A failed turn was still paid for.
 	t.Cost += res.Cost
@@ -194,10 +197,9 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 		}
 	}
 	th.started = true
-	// The context grows during a turn; the status line follows it in steps of
-	// 1% of the window, and the turn's end sets the exact number. The window
-	// is known only after the first turn.
-	if step := th.t.ContextWindow / 100; step > 0 && e.Tokens >= th.t.Context+step {
+	// The status line follows context growth in steps of 1%; the turn's end
+	// sets the exact number.
+	if step := h.contextWindow(ws, th.t) / 100; step > 0 && e.Tokens >= th.t.Context+step {
 		th.t.Context = e.Tokens
 		h.changed(ws, th)
 	}
@@ -244,6 +246,8 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 	case agent.KindBackground:
 		th.background = e.Background
 		h.changed(ws, th)
+	case agent.KindCompacted:
+		h.event(ws, th, model.Event{Kind: model.EventNote, Text: "The agent compacted its context."})
 	case agent.KindTextDelta:
 		h.streamText(ws, th, e.Text)
 	case agent.KindAssistantText:

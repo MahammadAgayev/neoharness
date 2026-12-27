@@ -31,7 +31,11 @@ require("neoharness.agents").setup({
     model = "claude-opus-5-5[1m]",
     context_window = 400000,     -- ctx % counts up to this, though the model takes more
   },
-  opencode = { command = "opencode", permissions = "allow" },  -- opencode's own default model; "allow" runs shell commands and edits without asking, "ask" asks
+  opencode = {
+    command = "opencode",        -- uses OpenCode's default model
+    permissions = "allow",      -- "allow" runs shell commands and edits without asking; "ask" asks
+    context_window = 400000,     -- ctx % counts up to this
+  },
   -- oc = { kind = "opencode", model = "openai/gpt-6.2-sol" },  -- any model opencode reaches
 })
 

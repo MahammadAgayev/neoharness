@@ -101,6 +101,9 @@ func fakeACP(mode string) {
 				_ = out.Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32602, "message": "Invalid params: session not found: ses_gone"}})
 				continue
 			}
+			if mode == "compact" {
+				fmt.Println(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_test","update":{"sessionUpdate":"session_info_update","_meta":{"opencode/compaction":{"messageId":"msg_old","reason":"auto","status":"completed"}}}}}`)
+			}
 			reply(id, options())
 		case "session/set_config_option":
 			switch params["configId"] {
@@ -302,6 +305,35 @@ func TestRecordedTurn(t *testing.T) {
 	}
 	if want := []string{"once", "once"}; !reflect.DeepEqual(outcomes, want) {
 		t.Errorf("answers %q, want %q", outcomes, want)
+	}
+}
+
+func TestOpenCodeReportsOnlyLiveCompletedCompaction(t *testing.T) {
+	a, _ := fake(t, "compact")
+	fixture := filepath.Join(t.TempDir(), "compact.ndjson")
+	turn := `{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_test","update":{"sessionUpdate":"session_info_update","_meta":{"opencode/compaction":{"messageId":"msg_failed","reason":"auto","status":"failed"}}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_test","update":{"sessionUpdate":"session_info_update","_meta":{"opencode/compaction":{"messageId":"msg_new","reason":"auto","status":"started"}}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_test","update":{"sessionUpdate":"session_info_update","_meta":{"opencode/compaction":{"messageId":"msg_new","reason":"auto","status":"completed"}}}}}
+{"jsonrpc":"2.0","id":5,"result":{"stopReason":"end_turn"}}
+`
+	if err := os.WriteFile(fixture, []byte(turn), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OC_FAKE_FIXTURE", fixture)
+	var completed []string
+	_, err := a.Run(context.Background(), agent.Request{
+		Prompt: "go", Cwd: work(t), Conversation: "ses_test", Resume: true,
+		OnEvent: func(e agent.Event) {
+			if e.Kind == agent.KindCompacted {
+				completed = append(completed, e.ID)
+			}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"msg_new"}; !reflect.DeepEqual(completed, want) {
+		t.Fatalf("completed compactions = %v, want %v", completed, want)
 	}
 }
 

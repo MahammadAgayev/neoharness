@@ -941,6 +941,36 @@ func TestCompactStartsANewSessionFromASummary(t *testing.T) {
 	}
 }
 
+func TestAgentCompactionAddsANoteWithoutStartingANewConversation(t *testing.T) {
+	f := &fake{script: func(_ context.Context, req agent.Request) agent.Result {
+		if req.Prompt == "first" {
+			req.OnEvent(agent.Event{Kind: agent.KindCompacted})
+		}
+		return agent.Result{Text: "ok"}
+	}}
+	h := newHub(t, f)
+	pinned(t, h, "demo")
+	for _, prompt := range []string{"first", "second"} {
+		if err := h.Send("demo", model.User, firstSession, prompt); err != nil {
+			t.Fatal(err)
+		}
+		stateIs(t, h, "demo", firstSession, model.StateIdle)
+	}
+	events, err := h.Events("demo", firstSession, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(events, func(e model.Event) bool {
+		return e.Kind == model.EventNote && e.Text == "The agent compacted its context."
+	}) {
+		t.Fatal("the saved transcript has no compaction note")
+	}
+	reqs := f.requests()
+	if len(reqs) != 2 || !reqs[1].Resume || reqs[1].Conversation != reqs[0].Conversation {
+		t.Fatalf("want the next message to resume the compacted conversation: %+v", reqs)
+	}
+}
+
 func TestSendNowInterruptsTheTurn(t *testing.T) {
 	for _, c := range []struct{ started, queued bool }{{true, false}, {false, false}, {true, true}} {
 		started, queued := c.started, c.queued
@@ -1252,6 +1282,7 @@ func TestContextWindowSettingCapsTheModelsWindow(t *testing.T) {
 		{1000000, 400000, 400000},
 		{200000, 400000, 200000},
 		{1000000, 0, 1000000},
+		{0, 400000, 400000},
 	} {
 		t.Setenv("NEOHARNESS_HOME", t.TempDir())
 		f := &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
@@ -1269,6 +1300,50 @@ func TestContextWindowSettingCapsTheModelsWindow(t *testing.T) {
 			t.Errorf("model %d, setting %d: window %d, want %d", tc.model, tc.setting, got, tc.want)
 		}
 		h.Close()
+	}
+}
+
+func TestSavedContextUsesTheConfiguredWindowBeforeTheNextTurn(t *testing.T) {
+	t.Setenv("NEOHARNESS_HOME", t.TempDir())
+	f := &fake{script: func(_ context.Context, req agent.Request) agent.Result {
+		if strings.Contains(req.Prompt, "Reply with only the summary") {
+			return agent.Result{Text: "SUMMARY"}
+		}
+		return agent.Result{Text: "ok", Context: 360000, ContextWindow: 1050000}
+	}}
+	cfg := Config{
+		Factory:     func(string, workspace.Workspace, workspace.Session) agent.Agent { return f },
+		Sessions:    "opencode",
+		AutoCompact: 90,
+	}
+	h, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned(t, h, "demo")
+	if err := h.Send("demo", model.User, firstSession, "first"); err != nil {
+		h.Close()
+		t.Fatal(err)
+	}
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	h.Close()
+
+	cfg.Agents = map[string]Defaults{"opencode": {ContextWindow: 400000}}
+	h, err = New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(h.Close)
+	if got := view(t, h, "demo", firstSession); got.Context != 360000 || got.ContextWindow != 400000 {
+		t.Fatalf("restored context = %d/%d, want 360000/400000", got.Context, got.ContextWindow)
+	}
+	if err := h.Send("demo", model.User, firstSession, "second"); err != nil {
+		t.Fatal(err)
+	}
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	reqs := f.requests()
+	if len(reqs) != 3 || !strings.Contains(reqs[1].Prompt, "Reply with only the summary") {
+		t.Fatalf("want the 90%% budget to trigger compaction before the next message; got %d turns", len(reqs))
 	}
 }
 

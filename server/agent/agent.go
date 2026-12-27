@@ -74,6 +74,8 @@ const (
 	// the latest event replaces the ones before it.
 	KindSubagent
 	KindPromptStarted
+	// KindCompacted means the agent compacted its own conversation.
+	KindCompacted
 )
 
 // The states of a subagent, for KindSubagent.
@@ -134,6 +136,8 @@ func (k Kind) String() string {
 		return "subagent"
 	case KindPromptStarted:
 		return "prompt started"
+	case KindCompacted:
+		return "compacted"
 	}
 	return "unknown"
 }

@@ -113,22 +113,30 @@ func TestTheTodoListShowsInEveryPlace(t *testing.T) {
 
 func TestTheStatusLineWarnsOfAFullContext(t *testing.T) {
 	h := newHub(t, &fake{})
+	h.mu.Lock()
+	h.cfg.Sessions = "claude"
+	h.cfg.Agents = map[string]Defaults{"claude": {ContextWindow: 1000}}
+	h.mu.Unlock()
 	pinned(t, h, "demo")
 	testPlugins(t, h, `neoharness.o.compactwarn = 80; neoharness.use("statusline", { full = true }); neoharness.use("progress", { place = "statusline" })`)
-	set := func(context int) {
+	set := func(context, reported, legacy int) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		ws, th, err := h.lookup("demo", firstSession)
 		if err != nil {
 			t.Fatal(err)
 		}
-		th.t.Model, th.t.Context, th.t.ContextWindow, th.branch = "claude-opus-5[1m]", context, 1000, "main"
+		th.t.Model, th.t.Context, th.branch = "claude-opus-5[1m]", context, "main"
+		th.t.ModelContextWindow, th.t.LegacyContextWindow = reported, legacy
 		h.changed(ws, th)
 	}
-	set(700)
-	widgetsShow(t, h, "statusline", " · main · opus-5 1m · ctx 70%\n")
-	set(820)
+	set(390, 0, 600)
+	widgetsShow(t, h, "statusline", " · main · opus-5 1m · ctx 65%\n")
+	set(420, 600, 0)
+	widgetsShow(t, h, "statusline", "ctx 70% · model limit 600 < 1000")
+	set(820, 1000, 0)
 	widgetsShow(t, h, "statusline", "ctx 82% · /compact")
+	widgetsHide(t, h, "statusline", "model limit")
 	if err := h.SetPluginState(model.PluginTarget{Project: "demo", Session: firstSession}, "progress", "estimate", "session", json.RawMessage(`{"percent":45,"left":"run tests"}`)); err != nil {
 		t.Fatal(err)
 	}

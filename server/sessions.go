@@ -354,15 +354,28 @@ func (h *Server) textWidth(ws *space) int {
 	return h.cfg.TextWidth
 }
 
+func (h *Server) contextWindow(ws *space, t *workspace.Session) int {
+	window := t.ModelContextWindow
+	if window <= 0 {
+		window = t.LegacyContextWindow
+	}
+	cap := h.defaults(ws).ContextWindow
+	if cap > 0 && (window <= 0 || cap < window) {
+		return cap
+	}
+	return window
+}
+
 // autoCompactDue says whether a session's next turn is to be a /compact
 // first, and how full its context is. kick asks it, so it runs only
 // between turns, with no card or question waiting.
 func (h *Server) autoCompactDue(ws *space, th *session) (int, bool) {
 	t := th.t
 	limit := h.autoCompact(ws)
-	if limit <= 0 || th.autoTried || !t.Started || t.ContextWindow <= 0 || slices.ContainsFunc(t.Queue, func(m workspace.Message) bool { return m.Compact }) {
+	window := h.contextWindow(ws, t)
+	if limit <= 0 || th.autoTried || !t.Started || window <= 0 || slices.ContainsFunc(t.Queue, func(m workspace.Message) bool { return m.Compact }) {
 		return 0, false
 	}
-	pct := t.Context * 100 / t.ContextWindow
+	pct := t.Context * 100 / window
 	return pct, pct >= limit
 }

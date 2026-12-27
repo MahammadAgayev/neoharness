@@ -251,7 +251,7 @@ require("neoharness.agents").setup({
     command = "claude",                 -- a wrapper that adds credentials works too
     model = "claude-opus-5-5[1m]",      -- for sessions with no /model of their own
     effort = "high",                    -- low, medium, high, xhigh, max; leave out for claude's own
-    context_window = 400000,            -- ctx % counts up to this; claude itself can go further
+    context_window = 400000,            -- token budget for ctx % and neoharness auto-compact
   },
   quick = { kind = "claude", model = "sonnet" },
   oc = { kind = "opencode", permissions = "allow" },  -- opencode runs shell commands and edits without asking
@@ -282,6 +282,12 @@ require("neoharness").setup({ sessions = "oc" })
 
 - `command` is `opencode` by default; a wrapper works too. The agent adds
   `acp`.
+- The built-in `opencode` agent uses a `context_window` of 400,000 tokens,
+  like the built-in `claude` agent. Set it on each named agent to choose the
+  token budget for `ctx %` and neoharness auto-compact. A smaller window
+  reported by the model still applies. The full status line warns when
+  that happens, for example `ctx 70% · model limit 200000 < 400000`.
+  Set `context_window = 0` to use the reported window without a cap.
 - The built-in `opencode` agent has `permissions = "allow"`: shell commands
   and edits run without a neoharness approval. Set `permissions = "ask"`
   to use the same approval card as Claude. In that mode,
@@ -325,8 +331,9 @@ The legacy `todos` and `progress` settings have no effect. Use
 [the plugins](#plugins) for task lists and live estimates. Saved todo lists
 and recaps are available when their plugins are enabled.
 
-Claude Code's own auto-compact stays as it is. It starts only near the
-model's whole window, far past `context_window`, so the server compacts first.
+The Lua budget does not change Claude Code's or OpenCode's own compaction
+settings. When OpenCode reports that it compacted its context, neoharness
+adds a note to the transcript and keeps the same conversation.
 
 `require("neoharness.claude").setup({...})` still works: it sets the entry
 `claude`.

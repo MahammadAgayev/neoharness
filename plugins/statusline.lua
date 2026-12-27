@@ -28,8 +28,13 @@ nh.ui.widget{ place = "statusline", order = 10, render = function(ctx)
   if window > 0 then
     local pct = math.floor(100 * (view.context or 0) / window)
     local limit = nh.o.compactwarn or 0
+    local budget = view.context_budget or 0
+    local model_window = view.model_context_window or 0
+    local model_limit = model_window > 0 and model_window < budget
     if limit > 0 and pct >= limit then add(("ctx %d%% · /compact"):format(pct), "Alert", 4, "Alert")
+    elseif model_limit then add(("ctx %d%%"):format(pct), "Wait", 4, "Wait")
     else add(("ctx %d%%"):format(pct), "Done", 4) end
+    if model_limit then add(("model limit %d < %d"):format(model_window, budget), "Wait", 3, "Wait") end
   end
   return { left = left, right = right }
 end }

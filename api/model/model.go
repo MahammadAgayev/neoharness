@@ -293,14 +293,17 @@ type SessionView struct {
 	Reply string `json:"reply,omitempty"`
 	// Model, Context and ContextWindow are as of the last turn. Branch is
 	// the git branch of the session's folder, empty outside a repository.
-	Model         string    `json:"model,omitempty"`
-	Agent         string    `json:"agent,omitempty"`
-	Context       int       `json:"context,omitempty"`
-	ContextWindow int       `json:"contextWindow,omitempty"`
-	Branch        string    `json:"branch,omitempty"`
-	Since         time.Time `json:"since"`
-	UpdatedAt     time.Time `json:"updatedAt"`
-	CreatedAt     time.Time `json:"createdAt"`
+	Model         string `json:"model,omitempty"`
+	Agent         string `json:"agent,omitempty"`
+	Context       int    `json:"context,omitempty"`
+	ContextWindow int    `json:"contextWindow,omitempty"`
+	// ContextBudget is the configured window before the model's limit is applied.
+	ContextBudget      int       `json:"contextBudget,omitempty"`
+	ModelContextWindow int       `json:"modelContextWindow,omitempty"`
+	Branch             string    `json:"branch,omitempty"`
+	Since              time.Time `json:"since"`
+	UpdatedAt          time.Time `json:"updatedAt"`
+	CreatedAt          time.Time `json:"createdAt"`
 }
 
 // TerminalCommand opens the agent's own UI for a command it handles there.

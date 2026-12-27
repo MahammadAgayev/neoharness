@@ -25,6 +25,7 @@ type accumulator struct {
 	todos         []string
 	context       int
 	window        int
+	inTurn        bool
 	// cost is opencode's running total for the session, when it said one.
 	cost     float64
 	costSeen bool
@@ -64,6 +65,12 @@ type update struct {
 	Cost *struct {
 		Amount float64 `json:"amount"`
 	} `json:"cost"`
+	Meta struct {
+		Compaction struct {
+			ID     string `json:"messageId"`
+			Status string `json:"status"`
+		} `json:"opencode/compaction"`
+	} `json:"_meta"`
 }
 
 // note takes a notification from the agent.
@@ -102,6 +109,12 @@ func (a *accumulator) consume(raw json.RawMessage) {
 		a.context, a.window = u.Used, u.Size
 		if u.Cost != nil {
 			a.cost, a.costSeen = u.Cost.Amount, true
+		}
+	case "session_info_update":
+		// Resuming can replay compactions already in the conversation.
+		if a.inTurn && u.Meta.Compaction.Status == "completed" {
+			a.flush()
+			a.emit(agent.Event{Kind: agent.KindCompacted, ID: u.Meta.Compaction.ID})
 		}
 	case "available_commands_update":
 		a.commands, a.commandHelp = a.commands[:0], map[string]string{}

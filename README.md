@@ -59,9 +59,15 @@ worktrees.
 
 ## Lua plugins
 
-Built-in Lua plugins provide the full status line, task list, and recaps.
-The progress plugin asks for an estimate only when you run `:progress`,
-unless you turn on automatic estimates.
+The [built-in plugins](plugins/) are included in the binary:
+
+| Plugin | What it adds | Default |
+|---|---|---|
+| `statusline` | Session state, branch, model, and context usage | On |
+| `todo` | Task list above the prompt and `:todo` | On |
+| `recap` | A short summary of where you left off, via `:recap` | On |
+| `progress` | A work estimate when you run `:progress` | On; automatic estimates are off |
+| `blocked` | A model check for whether a session is blocked | Off |
 
 Put your own Lua files in `~/.neoharness/plugins/`. For example, save a
 plugin as `mine.lua`, then choose what to load in `~/.neoharness/init.lua`:
@@ -71,15 +77,17 @@ neoharness.use("todo", false)  -- turn off a built-in plugin
 neoharness.use("mine")        -- load plugins/mine.lua
 ```
 
-Run `:reload` to apply changes without restarting. For a bare setup, call
-`neoharness.plugins.clear()` before any `use` calls in `init.lua`.
-See the [plugin guide](docs/configuration.md#plugins) for options and examples
-of adding commands and widgets.
+Run `:reload` to apply changes. To start with no plugins, call
+`neoharness.plugins.clear()` before any `use` calls in `init.lua`. A local Lua
+file takes precedence over a built-in plugin with the same name. See the
+[plugin guide](docs/configuration.md#plugins) for options and examples of
+adding commands and widgets.
 
-Open Markdown files with `:e path.md`. They show as source unless you load a
-renderer plugin. The [Markdown renderer for Neovim](neovim-plugins/README.md) is a
-separate plugin. The [artifact plugin](plugins/wip/) is experimental and
-doesn't ship with neoharness.
+- **Markdown:** `:e path.md` opens the source. Load a
+  [renderer plugin](docs/configuration.md#renderers) for a rendered view in
+  neoharness, or use the separate [Neovim plugin](neovim-plugins/README.md).
+- **Artifacts:** The [experimental artifact plugin](plugins/wip/README.md)
+  is available as a manual install. It adds `:artifacts` and `<leader>pa`.
 
 [Website](https://mahammadagayev.github.io/neoharness/) ·
 [Usage](docs/usage.md) · [Lua config and agent setup](docs/configuration.md) ·

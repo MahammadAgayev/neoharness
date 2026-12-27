@@ -242,6 +242,7 @@ func (a *Agent) learn(c *conn, raw json.RawMessage) {
 // turn sends the prompt and reads the session's updates until opencode
 // answers it.
 func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accumulator) agent.Result {
+	acc.inTurn = true
 	costBefore, pendingBefore := a.p.progressCostState(c.session)
 	// What the process wrote between turns is not this turn's.
 	c.Stderr.Take()

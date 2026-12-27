@@ -105,10 +105,12 @@ type Session struct {
 	// CommandHelp is a line about some of them, by name.
 	CommandHelp map[string]string `json:"commandHelp,omitempty"`
 	// Model and Context are as of its last turn; Cost adds up every turn.
-	Model         string  `json:"model,omitempty"`
-	Context       int     `json:"context,omitempty"`
-	ContextWindow int     `json:"contextWindow,omitempty"`
-	Cost          float64 `json:"cost,omitempty"`
+	Model              string `json:"model,omitempty"`
+	Context            int    `json:"context,omitempty"`
+	ModelContextWindow int    `json:"modelContextWindow,omitempty"`
+	// Older sessions saved the window after applying the configured cap.
+	LegacyContextWindow int     `json:"contextWindow,omitempty"`
+	Cost                float64 `json:"cost,omitempty"`
 	// ModelChoice and Effort are what /model and /effort chose; empty is
 	// Claude's default.
 	ModelChoice string `json:"modelChoice,omitempty"`

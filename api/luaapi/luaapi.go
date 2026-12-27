@@ -133,6 +133,8 @@ func SessionFields(v lua.LValue) {
 	if view, ok := v.(*lua.LTable); ok {
 		view.RawSetString("project", view.RawGetString("workspace"))
 		view.RawSetString("context_window", view.RawGetString("contextWindow"))
+		view.RawSetString("context_budget", view.RawGetString("contextBudget"))
+		view.RawSetString("model_context_window", view.RawGetString("modelContextWindow"))
 		view.RawSetString("updated_at", view.RawGetString("updatedAt"))
 	}
 }
