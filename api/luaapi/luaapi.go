@@ -128,26 +128,84 @@ func ViaJSON(L *lua.LState, v any) lua.LValue {
 	return ToLua(L, x)
 }
 
+// SessionFields adds the Lua names for fields the wire API spells differently.
+func SessionFields(v lua.LValue) {
+	if view, ok := v.(*lua.LTable); ok {
+		view.RawSetString("project", view.RawGetString("workspace"))
+		view.RawSetString("context_window", view.RawGetString("contextWindow"))
+		view.RawSetString("updated_at", view.RawGetString("updatedAt"))
+	}
+}
+
+func ActionResult(name string, v lua.LValue) lua.LValue {
+	switch name {
+	case "session.view", "session.open":
+		SessionFields(v)
+	case "session.list":
+		if list, ok := v.(*lua.LTable); ok {
+			for i := 1; i <= list.Len(); i++ {
+				SessionFields(list.RawGetInt(i))
+			}
+		}
+	}
+	return v
+}
+
 // JSON is the neoharness.json table: encode and decode.
 func JSON(L *lua.LState) *lua.LTable {
 	js := L.NewTable()
 	L.SetField(js, "encode", L.NewFunction(func(l *lua.LState) int {
-		b, err := json.Marshal(ToGo(l.Get(1)))
+		b, err := Encode(l.Get(1))
 		if err != nil {
-			l.RaiseError("%v", err)
+			return Failure(l, err)
 		}
 		l.Push(lua.LString(b))
 		return 1
 	}))
 	L.SetField(js, "decode", L.NewFunction(func(l *lua.LState) int {
 		var x any
-		if err := json.Unmarshal([]byte(l.CheckString(1)), &x); err != nil {
-			l.RaiseError("%v", err)
+		s, ok := l.Get(1).(lua.LString)
+		if !ok {
+			return Failure(l, errors.New("json.decode needs a string"))
+		}
+		if err := json.Unmarshal([]byte(s), &x); err != nil {
+			return Failure(l, err)
 		}
 		l.Push(ToLua(l, x))
 		return 1
 	}))
 	return js
+}
+
+func Failure(l *lua.LState, err error) int {
+	l.Push(lua.LNil)
+	l.Push(lua.LString(err.Error()))
+	return 2
+}
+
+func Result(v lua.LValue) (any, error) {
+	raw, err := Encode(v)
+	if err != nil {
+		return nil, err
+	}
+	var out any
+	err = json.Unmarshal(raw, &out)
+	return out, err
+}
+
+func Args(v lua.LValue) (map[string]any, error) {
+	if v == lua.LNil {
+		return map[string]any{}, nil
+	}
+	out, err := Result(v)
+	if err != nil {
+		return nil, err
+	}
+	args, ok := out.(map[string]any)
+	if !ok {
+		return nil, errors.New("arguments must be a table with named keys")
+	}
+	return args, nil
 }
 
 // Modules gives a Lua state the modules: require("neoharness") is nh, and
@@ -168,7 +226,6 @@ func Modules(L *lua.LState, nh *lua.LTable, set func(module, key string, v lua.L
 	options := map[string]string{
 		"leader": "leader", "prompt.marker": "prompt_marker", "windows.equal": "equalalways",
 		"chat.layout": "chat_layout", "context.warn": "compactwarn",
-		"ui.statusline": "statusline",
 	}
 	settings := map[string]string{
 		"chat.width": "textwidth", "context.compact": "auto_compact", "context.reopen": "reopen_compact",

@@ -63,5 +63,5 @@ func TestTableRefusesANameNotListed(t *testing.T) {
 	}()
 	L := lua.NewState()
 	defer L.Close()
-	Table(L, map[string]lua.LGFunction{"ui.input": Noop}, func(string) lua.LGFunction { return Noop }, nil)
+	Table(L, map[string]lua.LGFunction{"ui.unknown": Noop}, func(string) lua.LGFunction { return Noop }, nil)
 }

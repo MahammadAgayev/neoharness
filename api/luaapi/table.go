@@ -12,14 +12,16 @@ import (
 // the keymap table. The server, the TUI and the settings reader all build the
 // table from this list, so init.lua finds the same names in each.
 var Names = []string{
-	"action", "bind", "call", "cmd", "defer", "hl", "notify", "on", "system", "unbind",
+	"action", "bind", "call", "invoke", "cmd", "defer", "exec", "hl", "log", "notify", "on", "system", "unbind",
 	"keymap.set", "keymap.del",
 	"ui.notify", "ui.select",
 	"use", "plugins.clear",
 	"state.get", "state.set", "after", "every",
-	"session.ask",
+	"session.ask", "session.list", "session.view", "session.events", "session.open", "session.send", "session.stop", "session.resolve", "session.reopen",
 	"ui.slot",
+	"ui.open", "ui.redraw", "ui.pick", "ui.input",
 	"prompt", "tool",
+	"board", "journal",
 }
 
 // Noop does nothing: a side that does not run a function gives it this, or a
