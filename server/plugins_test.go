@@ -139,3 +139,11 @@ func TestReloadedPluginsTakeTheirWidgetsWithThem(t *testing.T) {
 	testPlugins(t, h, ``)
 	widgetsHide(t, h, "statusline", firstSession)
 }
+
+func TestAPluginThatReturnsARendererGoesToTheTUI(t *testing.T) {
+	h := newHub(t, &fake{})
+	e := testPlugins(t, h, `neoharness.use("markdown"); neoharness.use("todo")`)
+	if r := e.UI().Renderers; len(r) != 1 || !strings.Contains(r["markdown"], "function M.marks") {
+		t.Fatalf("renderers = %v", r)
+	}
+}

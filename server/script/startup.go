@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/MahammadAgayev/neoharness/api/render"
 	"github.com/MahammadAgayev/neoharness/plugins"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -25,6 +26,9 @@ type startup struct {
 	loaded bool
 	// name is the plugin that loads now; empty outside startup.
 	name string
+	// renderers are the sources of the plugins that return a renderer, by
+	// file type.
+	renderers map[string]string
 }
 
 func (s *startup) use(l *lua.LState) int {
@@ -60,6 +64,7 @@ func (s *startup) clear(l *lua.LState) int {
 // load runs each plugin once. One that fails does not stop the others.
 func (s *startup) load(l *lua.LState, run func(func() error) error) error {
 	s.loaded = true
+	s.renderers = map[string]string{}
 	var errs []error
 	for _, p := range s.list {
 		s.name = p.name
@@ -91,5 +96,12 @@ func (s *startup) loadOne(l *lua.LState, p plugin) error {
 	if err != nil {
 		return err
 	}
-	return l.CallByParam(lua.P{Fn: fn, Protect: true}, p.opts)
+	if err := l.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, p.opts); err != nil {
+		return err
+	}
+	if ft, ok := render.Is(l.Get(-1)); ok {
+		s.renderers[ft] = string(src)
+	}
+	l.Pop(1)
+	return nil
 }

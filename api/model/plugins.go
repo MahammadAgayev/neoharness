@@ -48,6 +48,9 @@ type PluginUI struct {
 	// Notes are messages about the config that are not errors: old names, and
 	// maps that cannot work.
 	Notes []string `json:"notes,omitempty"`
+	// Renderers are the Lua sources that draw a file in the TUI, by file
+	// type, as api/render runs them.
+	Renderers map[string]string `json:"renderers,omitempty"`
 	// Back says a plugin wants to know when the person comes back.
 	Back bool `json:"back,omitempty"`
 	// Error is why part of the config did not load.

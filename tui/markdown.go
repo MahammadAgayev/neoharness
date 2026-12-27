@@ -289,16 +289,6 @@ func (r *mdRenderer) lines(n ast.Node) []string {
 // code read with its line breaks moved is harder to read than code cut off
 // at the window edge.
 func (r *mdRenderer) code(lines []string, lang string, first, rest []Span) {
-	src := strings.Join(lines, "\n")
-	lexer := lexers.Get(lang)
-	if lexer == nil {
-		lexer = lexers.Analyse(src)
-	}
-	if lexer == nil {
-		lexer = lexers.Fallback
-	}
-	lexer = chroma.Coalesce(lexer)
-	it, err := lexer.Tokenise(nil, src)
 	indent := Span{"  ", r.th.Fg}
 	if r.doc {
 		// No background is painted, so a gutter marks where code starts and
@@ -309,41 +299,52 @@ func (r *mdRenderer) code(lines []string, lang string, first, rest []Span) {
 			first = rest
 		}
 	}
-	cur := Line{Prefix: append(clone(first), indent)}
-	if err != nil {
-		for _, l := range lines {
-			r.out = append(r.out, Line{Prefix: append(clone(first), indent), Spans: []Span{{l, r.th.Fg2}}})
-			first = rest
-		}
-		return
-	}
-	for tok := it(); tok != chroma.EOF; tok = it() {
-		st := r.tokenStyle(tok.Type)
-		parts := strings.Split(tok.Value, "\n")
-		for i, p := range parts {
-			if i > 0 {
-				r.out = append(r.out, cur)
-				first = rest
-				cur = Line{Prefix: append(clone(first), indent)}
-			}
-			if p != "" {
-				cur.Spans = append(cur.Spans, Span{strings.ReplaceAll(p, "\t", "    "), st})
-			}
-		}
-	}
-	if len(cur.Spans) > 0 {
-		r.out = append(r.out, cur)
+	for _, spans := range highlight(lines, lang, r.th) {
+		r.out = append(r.out, Line{Prefix: append(clone(first), indent), Spans: spans})
+		first = rest
 	}
 }
 
-func (r *mdRenderer) tokenStyle(t chroma.TokenType) tcell.Style {
-	if r.th.NoColor {
-		return r.th.Base
+// highlight colors code: the spans of each line.
+func highlight(lines []string, lang string, th *Theme) [][]Span {
+	src := strings.Join(lines, "\n")
+	lexer := lexers.Get(lang)
+	if lexer == nil {
+		lexer = lexers.Analyse(src)
+	}
+	if lexer == nil {
+		lexer = lexers.Fallback
+	}
+	out, at := make([][]Span, len(lines)), 0
+	it, err := chroma.Coalesce(lexer).Tokenise(nil, src)
+	if err != nil {
+		for i, l := range lines {
+			out[i] = []Span{{l, th.Fg2}}
+		}
+		return out
+	}
+	for tok := it(); tok != chroma.EOF; tok = it() {
+		st := tokenStyle(th, tok.Type)
+		for i, p := range strings.Split(tok.Value, "\n") {
+			if i > 0 {
+				at++
+			}
+			if p != "" && at < len(out) {
+				out[at] = append(out[at], Span{strings.ReplaceAll(p, "\t", "    "), st})
+			}
+		}
+	}
+	return out
+}
+
+func tokenStyle(th *Theme, t chroma.TokenType) tcell.Style {
+	if th.NoColor {
+		return th.Base
 	}
 	e := codeStyle.Get(t)
-	st := r.th.Fg
+	st := th.Fg
 	if e.Colour.IsSet() {
-		st = r.th.Base.Foreground(tcell.NewRGBColor(int32(e.Colour.Red()), int32(e.Colour.Green()), int32(e.Colour.Blue())))
+		st = th.Base.Foreground(tcell.NewRGBColor(int32(e.Colour.Red()), int32(e.Colour.Green()), int32(e.Colour.Blue())))
 	}
 	if e.Bold == chroma.Yes {
 		st = st.Bold(true)

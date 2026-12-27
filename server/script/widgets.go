@@ -206,6 +206,7 @@ func (e *Engine) UI() model.PluginUI {
 	ui := e.ui
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	ui.Renderers = e.plugins.renderers
 	e.rec.Apply(&ui, func(name string) bool { _, ok := e.actions[name]; return ok })
 	return ui
 }
