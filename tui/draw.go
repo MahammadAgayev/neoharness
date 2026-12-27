@@ -105,8 +105,28 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	if r.W < 4 || r.H < chromeRows+3 {
 		return
 	}
-	b := w.Buf
 	a.renderPluginView(w, focused)
+	a.loadHistory(w)
+	a.drawStatus(w, r.Y+r.H-1, focused)
+	g := a.layout(w, focused)
+	lines, below := a.placeView(w, a.textWidth(w), g.h)
+	if len(lines) == 0 && w.Buf.history.request != nil {
+		a.put(r.X, g.top, r.X+r.W, "reading history…", a.th.Fg3)
+	}
+	a.drawText(w, focused, lines, g, below)
+	a.drawPrompt(w, focused, g)
+	if w.Buf.Kind == KindChat {
+		a.drawFloats(w, g.top, g.cardBottom)
+	}
+	if focused && a.menu != nil {
+		a.drawMenu(w, g.top, g.promptTop)
+	}
+}
+
+// loadHistory asks for the older part of a chat that a window shows, or of
+// the chat a subagent's window belongs to.
+func (a *App) loadHistory(w *Window) {
+	b := w.Buf
 	if b.Kind == KindChat {
 		if w.linesBuf != b {
 			b.history.failed = false
@@ -115,40 +135,52 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	} else if b.Kind == KindTool && b.Workspace == a.workspace && strings.HasPrefix(b.Name, subagentPrefix) {
 		a.fetchHistory(a.chat(b.Session))
 	}
-	right := r.X + r.W
-	top := r.Y + chromeRows
-	bottom := r.Y + r.H - 1
-	a.drawStatus(w, bottom, focused)
+}
 
-	// The prompt is the last rows of a chat window, under the stream.
-	var promptLines []Line
-	promptTop, promptCur, promptFirst := bottom, -1, 0
+// winRows is where the parts of a window go, as screen rows.
+type winRows struct {
+	top, h      int // the text: its first row and its height
+	promptTop   int
+	cardBottom  int
+	prompt      []Line
+	promptCur   int // the row of the Normal cursor in prompt, or -1
+	promptFirst int // the prompt row prompt[0] shows
+}
+
+// layout cuts a window into its text, the card above the prompt, and the
+// prompt, the last rows of a chat window, under the stream.
+func (a *App) layout(w *Window, focused bool) winRows {
+	b := w.Buf
+	bottom := w.rect.Y + w.rect.H - 1
+	g := winRows{top: w.rect.Y + chromeRows, promptTop: bottom, promptCur: -1}
 	if b.Prompt != nil {
-		promptLines, promptCur, promptFirst = a.promptLines(w, focused)
-		promptTop = bottom - promptGap - len(promptLines)
+		g.prompt, g.promptCur, g.promptFirst = a.promptLines(w, focused)
+		g.promptTop = bottom - promptGap - len(g.prompt)
 	}
-	textBottom := promptTop
+	textBottom := g.promptTop
 	a.syncPromptDock(w, focused)
 	// The transcript ends above the card, so the card hides none of it. A
 	// blank row parts the card from the chat above and the prompt below.
-	cardBottom := textBottom - 1
-	if title, body, _ := a.card(w); title != "" && textBottom-len(body)-2 > top {
+	g.cardBottom = textBottom - 1
+	if title, body, _ := a.card(w); title != "" && textBottom-len(body)-2 > g.top {
 		textBottom -= len(body) + 2
 	} else if b.Prompt != nil {
 		// A blank row parts the prompt from the chat or its dock.
 		textBottom--
 	}
-	h := max(textBottom-top, 1)
-	w.textH = h
+	g.h = max(textBottom-g.top, 1)
+	w.textH = g.h
+	return g
+}
 
-	tw := a.textWidth(w)
-	lines := w.displayLines(tw, a.th, a.spin)
-	if len(lines) == 0 && b.history.request != nil {
-		a.put(r.X, top, right, "reading history…", a.th.Fg3)
-	}
+// placeView wraps the text to tw cells and puts the view of h rows where the
+// cursor, Follow and a change of width say. It returns the rows, and whether
+// lines came below the view while you read above.
+func (a *App) placeView(w *Window, tw, h int) (lines []Line, below bool) {
+	b := w.Buf
+	lines = w.displayLines(tw, a.th, a.spin)
 	n := len(lines)
 	w.linesN = n
-	rail := railWidth(w)
 	// With the cursor in the prompt, the transcript keeps its own place.
 	cur := &w.Cur
 	if w.inPrompt {
@@ -185,7 +217,6 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	if w.seen == nil {
 		w.seen = map[*Buffer]int{}
 	}
-	below := false
 	if w.Top+h >= n {
 		w.seen[b] = b.grew
 	} else {
@@ -199,76 +230,54 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	if rows := n - w.Top; rows < h && w.dockFrom < n {
 		w.dockGap = h - rows
 	}
+	return lines, below
+}
 
+// drawText draws the rows of the view, the rail and the Normal cursor.
+func (a *App) drawText(w *Window, focused bool, lines []Line, g winRows, below bool) {
+	r, b := w.rect, w.Buf
+	right, n, rail := r.X+r.W, len(lines), railWidth(w)
 	editing := b.Edit != nil && focused && a.mode == modeInsert
 	showCursor := focused && !w.inPrompt && (a.mode == modeNormal || a.mode == modeVisual) || editing
 	vl1, vl2 := -1, -1
 	if w.vmode != 0 && focused {
 		vl1, vl2 = min(w.vLine, w.Cur), max(w.vLine, w.Cur)
 	}
-	textViewport := viewport{a.s, Rect{r.X, top, r.W, h}}
-	for i := 0; i < h && w.Top+i < n; i++ {
+	c := viewport{a.s, Rect{r.X, g.top, r.W, g.h}}
+	for i := 0; i < g.h && w.Top+i < n; i++ {
 		li := w.Top + i
-		y := top + i
+		y := g.top + i
 		if li >= w.dockFrom {
 			y += w.dockGap
 		}
 		l := lines[li]
-		bg := tcell.Style{}
-		hasBG := false
+		var bg *tcell.Style
 		if showCursor && li == w.Cur && w.vmode == 0 || l.Tint {
-			bg, hasBG = a.th.CursorLine, true
+			bg = &a.th.CursorLine
 		}
-		x := r.X + rail
-		col := 0
-		cut := false
+		inSel := li >= vl1 && li <= vl2
 		spans := l.Spans
-		if w.Buf.Kind == KindChat {
+		if b.Kind == KindChat {
 			spans = a.linkify(spans)
 		}
-		matches := a.matchCols(w, li, l)
-		for _, sp := range append(clone(l.Prefix), spans...) {
-			g := uniseg.NewGraphemes(sp.Text)
-			for g.Next() {
-				gw := g.Width()
-				if gw == 0 {
-					continue
-				}
-				if x+gw > right {
-					cut = true
-					break
-				}
-				st := sp.Style
-				if hasBG {
-					st = overlay(st, bg)
-				}
-				if li >= vl1 && li <= vl2 && a.selected(w, li, col, l) {
-					st = overlay(st, a.th.Selection)
-				}
-				for _, m := range matches {
-					switch {
-					case col < m[0] || col >= m[1]:
-					case li == w.Cur && m[0] == w.Col:
-						st = a.th.CurSearch
-					default:
-						st = overlay(st, a.th.Search)
-					}
-				}
-				textViewport.grapheme(x, y, gw, g.Runes(), st)
-				x += gw
-				col += gw
-			}
+		p := rowPaint{bg: bg, matches: a.matchCols(w, li, l), curCol: -1}
+		if li == w.Cur {
+			p.curCol = w.Col
 		}
-		if hasBG {
+		if inSel {
+			p.sel = func(col int) bool { return a.selected(w, li, col, l) }
+		}
+		x, cut := a.drawRow(c, r.X+rail, y, append(clone(l.Prefix), spans...), p)
+		if bg != nil {
 			a.fill(x, y, right, a.th.CursorLine)
-		} else if li >= vl1 && li <= vl2 && w.vmode == 'V' {
+		} else if inSel && w.vmode == 'V' {
 			a.fill(x, y, right, a.th.Selection)
 		}
 		// A row that does not fit says so, as Neovim's listchars extends.
 		if cut {
 			st := a.th.Fg3
-			if hasBG {
-				st = overlay(st, bg)
+			if bg != nil {
+				st = overlay(st, *bg)
 			}
 			a.put(right-1, y, right, "…", st)
 		}
@@ -281,50 +290,97 @@ func (a *App) drawWindow(w *Window, focused bool) {
 		}
 	}
 	if showCursor && n == 0 && b.Prompt == nil {
-		a.cursorX, a.cursorY = r.X+rail, top
+		a.cursorX, a.cursorY = r.X+rail, g.top
 	}
 	if rail > 0 {
-		a.drawRail(w, lines, top, h)
+		a.drawRail(w, lines, g.top, g.h)
 	}
 	if below {
 		// The blank row under the text, so it moves nothing.
-		x := a.put(r.X+rail, top+h, right, "  ↓ ", a.th.Run)
-		a.put(x, top+h, right, "more below", a.th.Fg3)
+		x := a.put(r.X+rail, g.top+g.h, right, "  ↓ ", a.th.Run)
+		a.put(x, g.top+g.h, right, "more below", a.th.Fg3)
 	}
+}
 
-	if b.Prompt != nil {
-		promptBG := a.th.Base
-		if focused && (a.mode == modeInsert || w.inPrompt) && !a.th.NoColor {
-			promptBG = a.th.CursorLine
+// drawPrompt draws the prompt rows, each over its background.
+func (a *App) drawPrompt(w *Window, focused bool, g winRows) {
+	if w.Buf.Prompt == nil {
+		return
+	}
+	r := w.rect
+	right := r.X + r.W
+	promptBG := a.th.Base
+	if focused && (a.mode == modeInsert || w.inPrompt) && !a.th.NoColor {
+		promptBG = a.th.CursorLine
+	}
+	selecting := w.inPrompt && w.vmode != 0 && focused
+	for i, l := range g.prompt {
+		y := g.promptTop + i
+		bg := promptBG
+		if i == g.promptCur {
+			bg = a.th.StatusLine
 		}
-		for i, l := range promptLines {
-			bg := promptBG
-			if i == promptCur {
-				bg = a.th.StatusLine
-			}
-			a.fill(r.X, promptTop+i, right, bg)
-			for k := range l.Prefix {
-				l.Prefix[k].Style = overlay(l.Prefix[k].Style, bg)
-			}
-			for k := range l.Spans {
-				l.Spans[k].Style = overlay(l.Spans[k].Style, bg)
-			}
-			if w.inPrompt && w.vmode != 0 && focused {
-				row := promptFirst + i
-				a.drawCells(r.X, promptTop+i, right, l, func(col int) bool {
-					return row >= min(w.vLine, w.Cur) && row <= max(w.vLine, w.Cur) && a.selected(w, row, col, l)
-				})
+		a.fill(r.X, y, right, bg)
+		for k := range l.Prefix {
+			l.Prefix[k].Style = overlay(l.Prefix[k].Style, bg)
+		}
+		for k := range l.Spans {
+			l.Spans[k].Style = overlay(l.Spans[k].Style, bg)
+		}
+		p := rowPaint{curCol: -1}
+		if row := g.promptFirst + i; selecting && row >= min(w.vLine, w.Cur) && row <= max(w.vLine, w.Cur) {
+			p.sel = func(col int) bool { return a.selected(w, row, col, l) }
+		}
+		a.drawRow(viewport{a.s, Rect{r.X, y, r.W, 1}}, r.X, y, append(clone(l.Prefix), l.Spans...), p)
+	}
+}
+
+// rowPaint is how drawRow colors a row.
+type rowPaint struct {
+	bg      *tcell.Style       // under every cell, as the cursor line
+	sel     func(col int) bool // the cells in the selection; nil for none
+	matches [][2]int           // the cell ranges a search matches
+	curCol  int                // where the match under the cursor starts, or -1
+}
+
+// drawRow draws spans from x, a grapheme at a time, until the viewport's
+// right edge. It returns where it ended and whether the row did not fit.
+func (a *App) drawRow(c viewport, x, y int, spans []Span, p rowPaint) (int, bool) {
+	right := c.bounds.X + c.bounds.W
+	col, cut := 0, false
+	for _, sp := range spans {
+		g := uniseg.NewGraphemes(sp.Text)
+		for g.Next() {
+			gw := g.Width()
+			if gw == 0 {
 				continue
 			}
-			a.drawLine(r.X, promptTop+i, right, l)
+			if x+gw > right {
+				cut = true
+				break
+			}
+			st := sp.Style
+			if p.bg != nil {
+				st = overlay(st, *p.bg)
+			}
+			if p.sel != nil && p.sel(col) {
+				st = overlay(st, a.th.Selection)
+			}
+			for _, m := range p.matches {
+				switch {
+				case col < m[0] || col >= m[1]:
+				case m[0] == p.curCol:
+					st = a.th.CurSearch
+				default:
+					st = overlay(st, a.th.Search)
+				}
+			}
+			c.grapheme(x, y, gw, g.Runes(), st)
+			x += gw
+			col += gw
 		}
 	}
-	if b.Kind == KindChat {
-		a.drawFloats(w, top, cardBottom)
-	}
-	if focused && a.menu != nil {
-		a.drawMenu(w, top, promptTop)
-	}
+	return x, cut
 }
 
 // railWidth is the left gutter of an artifact window, where the outline rail
@@ -444,10 +500,6 @@ func (a *App) matchCols(w *Window, li int, l Line) [][2]int {
 	return cols
 }
 
-func (a *App) drawLine(x, y, maxX int, l Line) int {
-	return (viewport{a.s, Rect{x, y, maxX - x, 1}}).line(x, y, l)
-}
-
 // sameText is the row of lines that shows the text row i of old showed:
 // the same block, as far into it.
 func sameText(old, lines []Line, i int) int {
@@ -514,32 +566,6 @@ func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
 		return lines, -1, hidden
 	}
 	return lines, row - hidden, hidden
-}
-
-// drawCells draws a line cell by cell, with the selection color where sel
-// says so.
-func (a *App) drawCells(x, y, maxX int, l Line, sel func(col int) bool) {
-	col := 0
-	for _, sp := range append(clone(l.Prefix), l.Spans...) {
-		g := uniseg.NewGraphemes(sp.Text)
-		for g.Next() {
-			gw := g.Width()
-			if gw == 0 {
-				continue
-			}
-			if x+gw > maxX {
-				return
-			}
-			st := sp.Style
-			if sel(col) {
-				st = overlay(st, a.th.Selection)
-			}
-			rs := g.Runes()
-			a.s.SetContent(x, y, rs[0], rs[1:], st)
-			x += gw
-			col += gw
-		}
-	}
 }
 
 // drawStatus draws a pane's status line, its last row, as a bar: its name
