@@ -1,0 +1,64 @@
+local nh = require("neoharness")
+
+nh.prompt{ text = "Before work of three or more steps, write a task list with "
+  .. "your task tools. Mark each item as you start it and finish it." }
+
+nh.on("todo.changed", function(ctx, ev)
+  local todos = nh.state.get{ key = "list" } or {}
+  local changed_this_turn = nh.state.get{ key = "turn" } == ctx.turn
+  local at, all_done = nil, #todos > 0
+  for i, todo in ipairs(todos) do
+    if todo.id == ev.id then at = i end
+    if todo.state ~= "done" then all_done = false end
+  end
+  if all_done and not at and ev.text and ev.text ~= "" and not changed_this_turn then
+    todos = {}
+  end
+  if ev.state == "removed" then
+    if at then table.remove(todos, at) end
+  elseif at then
+    if ev.text and ev.text ~= "" then todos[at].text = ev.text end
+    if ev.state and ev.state ~= "" then todos[at].state = ev.state end
+  elseif ev.text and ev.text ~= "" then
+    table.insert(todos, { id = ev.id, text = ev.text, state = ev.state ~= "" and ev.state or "pending" })
+  end
+  nh.state.set{ key = "list", value = todos }
+  nh.state.set{ key = "turn", value = ctx.turn, life = "turn" }
+end)
+
+local function summary(ctx)
+  local todos = ctx.state.list or ctx.view.todos
+  if not todos or #todos == 0 then return nil end
+  local done, current = 0, nil
+  for _, todo in ipairs(todos) do
+    if todo.state == "done" then done = done + 1
+    elseif not current or todo.state == "active" then current = todo.text end
+  end
+  return {
+    { text = ("%d of %d"):format(done, #todos), hl = "Fg3" },
+    { text = current and " · " .. current or "", hl = "Fg" },
+  }
+end
+
+local function items(ctx)
+  local todos = ctx.state.list or ctx.view.todos or {}
+  local rows = {}
+  for _, item in ipairs(todos) do
+    local mark = ({ done = "✓ ", active = "● ", pending = "○ " })[item.state] or "○ "
+    local group = ({ done = "Fg3", active = "Run" })[item.state] or "Fg"
+    rows[#rows + 1] = { { text = mark .. item.text, hl = group } }
+  end
+  if #rows == 0 then return { { "no todo list yet" } } end
+  return rows
+end
+
+nh.ui.slot{ name = "above_prompt", order = 20, fold = true, render = function(ctx)
+  local todo = summary(ctx)
+  if not todo then return nil end
+  table.insert(todo, 1, { text = ctx.expanded and "▾ " or "▸ ", hl = "Fg3" })
+  local rows = ctx.expanded and items(ctx) or {}
+  table.insert(rows, 1, todo)
+  return rows
+end }
+nh.ui.slot{ name = "session_row", render = summary }
+nh.ui.slot{ name = "view", command = "todo", title = "todo", render = items }

@@ -15,6 +15,11 @@ var Names = []string{
 	"action", "bind", "call", "cmd", "defer", "hl", "notify", "on", "system", "unbind",
 	"keymap.set", "keymap.del",
 	"ui.notify", "ui.select",
+	"use", "plugins.clear",
+	"state.get", "state.set", "after", "every",
+	"session.ask",
+	"ui.slot",
+	"prompt", "tool",
 }
 
 // Noop does nothing: a side that does not run a function gives it this, or a
