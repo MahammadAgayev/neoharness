@@ -430,6 +430,9 @@ func (a *App) handle(ev tcell.Event) {
 		}
 	case evTick:
 		if ev.at.Equal(a.wakeAt) {
+			if ev.at.Truncate(fileCheckEvery).Equal(ev.at) {
+				a.checkFiles()
+			}
 			a.wakeAt, a.dirty = time.Time{}, true
 		}
 	case evKeyTimeout:

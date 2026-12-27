@@ -670,7 +670,7 @@ func renderedOff(lines []Line, row, col int, src []rune) int {
 }
 
 // isRaw says line i shows raw.
-func (e *Editor) isRaw(i int) bool { return e.diff != nil || i >= e.shown && i <= e.shownTo }
+func (e *Editor) isRaw(i int) bool { return e.plain || e.diff != nil || i >= e.shown && i <= e.shownTo }
 
 // settle keeps an artifact window's cursor on its place in the source after
 // a key. The rows change when another line turns raw; the Visual start moves
@@ -712,10 +712,7 @@ func (a *App) dropEdit() {
 			return
 		}
 		a.closeDiff(b.Edit)
-		e := newEditor(b.Edit.Name, disk.text(), 0)
-		f.base, e.file, e.plain = disk, f, b.Edit.plain
-		b.Edit = e
-		a.toWindow(a.cur)
+		a.reloadFile(b, disk)
 		return
 	}
 	b.Edit.Dirty = false

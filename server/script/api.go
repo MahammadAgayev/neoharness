@@ -40,6 +40,7 @@ func (e *Engine) api() {
 	}
 	run["use"], run["plugins.clear"] = e.plugins.use, e.plugins.clear
 	run["ui.widget"] = e.luaWidget
+	run["ui.open"] = e.luaOpen
 	run["ui.pick"], run["ui.input"], run["ui.select"] = e.luaAskPerson(false), e.luaAskPerson(true), e.luaSelect
 	run["ui.notify"], run["cmd"] = e.luaNotify, e.luaCmd
 	run["exec"] = e.luaExec
@@ -63,7 +64,7 @@ func (e *Engine) api() {
 func (e *Engine) luaAction(l *lua.LState) int {
 	t := l.CheckTable(1)
 	a := luaAction{Action: model.Action{Name: lua.LVAsString(t.RawGetString("name")),
-		Title: lua.LVAsString(t.RawGetString("title")), Where: lua.LVAsString(t.RawGetString("where"))}, plugin: e.pluginName()}
+		Title: lua.LVAsString(t.RawGetString("title")), Where: lua.LVAsString(t.RawGetString("where")), Lua: true}, plugin: e.pluginName()}
 	a.Plugin = a.plugin
 	if a.plugin != "" {
 		if a.Where != "" {

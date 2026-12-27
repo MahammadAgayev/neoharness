@@ -97,6 +97,8 @@ From a key or a command, `ui.pick{ title, items }` returns a choice's ID, and
 `nil, "cancelled"` if dismissed, and wait at most 30 minutes. `cmd(line)` runs an
 ex command in that TUI. `ui.notify(text)` works anywhere: with no key or
 command behind it, it shows in every TUI of the project.
+`ui.open{ path, line }` opens a local text file in the TUI that called the
+action. `line` is optional and starts at 1.
 
 `prompt{ text }` adds text to new work prompts.
 `tool{ name, description, args, run }` registers a Lua MCP tool.

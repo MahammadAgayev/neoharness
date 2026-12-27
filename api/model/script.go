@@ -131,6 +131,7 @@ type Action struct {
 	Args   map[string]string `json:"args,omitempty"`
 	Where  string            `json:"where"`
 	Plugin string            `json:"plugin,omitempty"`
+	Lua    bool              `json:"lua,omitempty"`
 }
 
 // UIActions are the built-in actions that run in the TUI that calls them.

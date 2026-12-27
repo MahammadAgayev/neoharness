@@ -127,7 +127,7 @@ func (a *App) doCmd(args []string) {
 	}
 	info := a.actionInfo(args[0])
 	in, err := model.ParseArgs(args[1:], info.Args)
-	if err == nil && info.Plugin != "" {
+	if err == nil && (info.Lua || info.Plugin != "") {
 		session, _ := a.here()["session"].(string)
 		a.runPluginAction(args[0], session, in, true, 0)
 		return

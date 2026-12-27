@@ -85,6 +85,12 @@ func (a *App) scheduleNext(now time.Time, live bool) {
 	if live {
 		consider(nextPhase(now, spinEvery))
 	}
+	for _, w := range a.root.windows() {
+		if e := w.Buf.Edit; e != nil && e.file != nil {
+			consider(nextPhase(now, fileCheckEvery))
+			break
+		}
+	}
 	board := a.boardWin() != nil
 	for _, v := range a.sessions {
 		if v.State == model.StateRunning {

@@ -243,6 +243,19 @@ func (e *Engine) luaCmd(l *lua.LState) int {
 	return e.effect(l, "cmd", model.UIEffect{Cmd: line})
 }
 
+func (e *Engine) luaOpen(l *lua.LState) int {
+	opts := l.CheckTable(1)
+	path := optionString(opts, "path")
+	if path == "" {
+		return luaFailure(l, errors.New("ui.open needs a path"))
+	}
+	args := map[string]any{"path": path}
+	if line, ok := opts.RawGetString("line").(lua.LNumber); ok {
+		args["line"] = float64(line)
+	}
+	return e.effect(l, "ui.open", model.UIEffect{Action: "ui.open", Args: args})
+}
+
 func (e *Engine) luaUIAction(l *lua.LState, name string) int {
 	args, err := luaapi.Args(l.Get(2))
 	if err != nil {

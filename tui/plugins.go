@@ -213,6 +213,10 @@ func (a *App) receivePluginReply(ev evPluginReply) {
 			a.notify(e.Notice, a.th.Fg3)
 		case e.Cmd != "":
 			a.exec(e.Cmd)
+		case e.Action == "ui.open":
+			path, _ := e.Args["path"].(string)
+			line, _ := e.Args["line"].(float64)
+			a.openFile(path, int(line))
 		default:
 			if fn, ok := a.uiAction(e.Action, e.Args); ok {
 				fn()

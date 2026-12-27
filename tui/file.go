@@ -7,7 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -15,8 +18,9 @@ import (
 const fileLimit = 1 << 20
 
 type fileSource struct {
-	path string
-	base fileSnapshot
+	path   string
+	base   fileSnapshot
+	warned bool
 }
 
 type fileSnapshot struct {
@@ -67,7 +71,7 @@ func readLocalFile(path string) (fileSnapshot, error) {
 	return fileSnapshot{string(data), info}, nil
 }
 
-func writeLocalFile(path, text string, disk fileSnapshot) (err error) {
+func writeLocalFile(path, text string, disk fileSnapshot) (fileSnapshot, error) {
 	mode := fs.FileMode(0o600)
 	if disk.info != nil {
 		mode = disk.info.Mode().Perm()
@@ -76,20 +80,24 @@ func writeLocalFile(path, text string, disk fileSnapshot) (err error) {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
 	if len(text) > fileLimit {
-		return fmt.Errorf("%s: file is over 1 MB", path)
+		return fileSnapshot{}, fmt.Errorf("%s: file is over 1 MB", path)
 	}
 	f, err := os.CreateTemp(filepath.Dir(path), ".neoharness-*")
 	if err != nil {
-		return err
+		return fileSnapshot{}, err
 	}
 	defer os.Remove(f.Name())
 	if _, err = f.WriteString(text); err == nil {
 		err = f.Chmod(mode)
 	}
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
+	info, statErr := f.Stat()
+	if err = errors.Join(err, statErr, f.Close()); err != nil {
+		return fileSnapshot{}, err
 	}
-	return os.Rename(f.Name(), path)
+	if err := os.Rename(f.Name(), path); err != nil {
+		return fileSnapshot{}, err
+	}
+	return fileSnapshot{text, info}, nil
 }
 
 func isMarkdown(path string) bool { return strings.EqualFold(filepath.Ext(path), ".md") }
@@ -113,6 +121,60 @@ func (a *App) filePath(path string) (string, error) {
 		path = filepath.Join(dir, path)
 	}
 	return filepath.Abs(path)
+}
+
+func (a *App) completeFile(path string) []string {
+	cut := strings.LastIndex(path, "/") + 1
+	prefix, name := path[:cut], path[cut:]
+	dir, err := a.filePath(prefix)
+	if err != nil {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var paths []string
+	for _, ent := range entries {
+		if !strings.HasPrefix(ent.Name(), name) {
+			continue
+		}
+		p := prefix + ent.Name()
+		if info, err := os.Stat(filepath.Join(dir, ent.Name())); err == nil && info.IsDir() {
+			p += "/"
+		}
+		paths = append(paths, p)
+	}
+	return paths
+}
+
+var markdownPath = regexp.MustCompile(`(?i)[\pL\pN_./~\\-]+\.md(?::[0-9]+)?`)
+
+// openMarkdownAt checks the tool's file metadata first, then a path under
+// the cursor in the row's text.
+func (a *App) openMarkdownAt(l Line) bool {
+	w := a.cur
+	if w.Buf.Kind != KindTool && w.Buf.Kind != KindChat {
+		return false
+	}
+	if w.Buf.Kind == KindTool && isMarkdown(l.Item) {
+		a.openFile(l.Item, max(l.Src, 1))
+		return true
+	}
+	text := l.Text()
+	col := w.Col - l.prefixWidth()
+	for _, loc := range markdownPath.FindAllStringIndex(text, -1) {
+		start, end := loc[0], loc[1]
+		if col < width(text[:start]) || col >= width(text[:end]) ||
+			start > 0 && text[start-1] == ':' || end < len(text) && (nameByte(text[end]) || text[end] == '/') {
+			continue
+		}
+		path, number, _ := strings.Cut(text[start:end], ":")
+		line, _ := strconv.Atoi(number)
+		a.openFile(path, line)
+		return true
+	}
+	return false
 }
 
 // fileTarget resolves symlinks before replacing a file, including a link
@@ -153,6 +215,7 @@ func (a *App) openFile(path string, line int) {
 		b.Edit = newEditor(filepath.Base(path), disk.text(), 0)
 		b.Edit.file = &fileSource{path: path, base: disk}
 		b.Edit.plain = !isMarkdown(path)
+		b.Edit.shown, b.Edit.shownTo = 0, 0
 		a.bufs[path] = b
 	}
 	if line > 0 {
@@ -180,15 +243,98 @@ func (a *App) saveFile(e *Editor, force bool) error {
 		return nil
 	}
 	text := e.Text()
-	if err := writeLocalFile(target, text, disk); err != nil {
-		return err
-	}
-	disk, err = readLocalFile(target)
+	disk, err = writeLocalFile(target, text, disk)
 	if err != nil {
 		return err
 	}
 	e.file.base, e.saved, e.Dirty = disk, text, false
+	e.file.warned = false
 	a.closeDiff(e)
 	a.notify("saved "+e.Name, a.th.Fg2)
 	return nil
+}
+
+const fileCheckEvery = time.Second
+
+func (a *App) checkFiles() {
+	wins := a.root.windows()
+	seen := map[*Editor]bool{}
+	for _, w := range wins {
+		e := w.Buf.Edit
+		if e == nil || e.file == nil || seen[e] {
+			continue
+		}
+		seen[e] = true
+		f := e.file
+		info, err := os.Stat(f.path)
+		if errors.Is(err, fs.ErrNotExist) {
+			info, err = nil, nil
+		}
+		if err == nil && sameFileStamp(info, f.base.info) {
+			f.warned = false
+			continue
+		}
+		if e.Dirty || e.diff != nil {
+			if !f.warned {
+				a.notify(e.Name+" changed on disk · :w compares, :e! reloads", a.th.Wait)
+				f.warned = true
+			}
+			continue
+		}
+		disk, err := readLocalFile(f.path)
+		if err != nil {
+			if !f.warned {
+				a.notify(err.Error(), a.th.Alert)
+				f.warned = true
+			}
+			continue
+		}
+		a.reloadFile(w.Buf, disk)
+	}
+}
+
+func sameFileStamp(a, b fs.FileInfo) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Size() == b.Size() && a.ModTime().Equal(b.ModTime()) && os.SameFile(a, b)
+}
+
+func (a *App) reloadFile(b *Buffer, disk fileSnapshot) {
+	e := b.Edit
+	f := e.file
+	f.base, f.warned = disk, false
+	if disk.text() == e.Text() && !e.Dirty {
+		return
+	}
+	positions := map[*Window]pos{}
+	for _, w := range a.root.windows() {
+		if w.Buf == b {
+			positions[w] = a.posAt(w, w.Cur, w.Col)
+		}
+	}
+	next := newEditor(e.Name, disk.text(), 0)
+	next.file, next.plain = f, e.plain
+	b.Edit = next
+	setCursor := func(w *Window, p pos) {
+		next.Line, next.Off = p.line, p.off
+		next.shown = min(p.line, len(next.Src)-1)
+		next.shownTo = next.shown
+		w.vmode = 0
+		a.toWindow(w)
+	}
+	for w, p := range positions {
+		if w != a.cur {
+			setCursor(w, p)
+		}
+	}
+	if p, ok := positions[a.cur]; ok {
+		if a.mode == modeInsert {
+			p = e.cursor()
+		} else if a.mode == modeVisual {
+			a.mode = modeNormal
+		}
+		setCursor(a.cur, p)
+	}
+	a.dirty = true
 }

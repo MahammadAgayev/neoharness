@@ -639,6 +639,9 @@ func (a *App) outline() {
 
 // openArtifactAt is gf: it opens the artifact named under the cursor.
 func (a *App) openArtifactAt() {
+	if a.openMarkdownAt(a.line(a.cur)) {
+		return
+	}
 	if l := a.line(a.cur); a.cur.Buf.Kind == KindGit && l.Item != "" {
 		a.openInDiff(l)
 		return
@@ -843,6 +846,9 @@ func (a *App) enter() {
 		return
 	}
 	l := a.line(a.cur)
+	if a.openMarkdownAt(l) {
+		return
+	}
 	switch a.cur.Buf.Kind {
 	case KindCost:
 		if strings.HasPrefix(l.Item, costRow) {

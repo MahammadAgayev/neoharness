@@ -46,6 +46,11 @@ func bufFT(b *Buffer) string {
 		return "chat"
 	case KindArtifact:
 		return "artifact"
+	case KindFile:
+		if b.Edit.plain {
+			return "file"
+		}
+		return "markdown"
 	case KindTool:
 		return "tool"
 	}
@@ -135,16 +140,23 @@ func (a *App) buildMaps() {
 	// A filetype's maps go over the global ones, the user's over the
 	// defaults'.
 	a.ftBinds, a.ftBase = map[string]map[string]func(int){}, map[string]map[string]func(int){}
-	for i, op := range slices.Concat(a.plugins.defaults, userMaps) {
-		if op.insert || op.ft == "" {
-			continue
+	ops := slices.Concat(a.plugins.defaults, userMaps)
+	types := map[string]bool{"markdown": true}
+	for _, op := range ops {
+		if !op.insert && op.ft != "" {
+			types[op.ft] = true
 		}
-		if a.ftBinds[op.ft] == nil {
-			a.ftBinds[op.ft], a.ftBase[op.ft] = maps.Clone(a.binds), maps.Clone(a.baseBinds)
-		}
-		apply(a.ftBinds[op.ft], op)
-		if i < len(a.plugins.defaults) {
-			apply(a.ftBase[op.ft], op)
+	}
+	for ft := range types {
+		a.ftBinds[ft], a.ftBase[ft] = maps.Clone(a.binds), maps.Clone(a.baseBinds)
+		for i, op := range ops {
+			if op.insert || (op.ft != ft && !(ft == "markdown" && (op.ft == "file" || op.ft == "artifact"))) {
+				continue
+			}
+			apply(a.ftBinds[ft], op)
+			if i < len(a.plugins.defaults) {
+				apply(a.ftBase[ft], op)
+			}
 		}
 	}
 }

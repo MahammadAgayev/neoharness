@@ -166,7 +166,16 @@ func (a *App) complete(forward bool) {
 			argIdx--
 		}
 		var pool []string
-		if argIdx == 0 {
+		command := ""
+		if len(fields) > 0 {
+			command = strings.TrimSuffix(fields[0], "!")
+		}
+		if argIdx > 0 && (command == "e" || command == "edit") {
+			start := strings.Index(before, fields[0]) + len(fields[0])
+			word = strings.TrimLeft(before[start:], " \t")
+			c.compHead = before[:len(before)-len(word)]
+			pool = a.completeFile(word)
+		} else if argIdx == 0 {
 			pool = exNames()
 			for _, commands := range []map[string]string{a.plugins.Commands, a.plugins.Views} {
 				for name := range commands {
@@ -507,7 +516,9 @@ func (a *App) helpBuf() *Buffer {
 		row(":wq  :q!", "save and close, drop the changes and close"),
 		row("<CR>", "in a list item, the next item (Insert)"),
 		row(":w!  :e!", "save over a newer version, take the newer version"),
-		row(":e <path>", "open a text file; :w creates it if missing; :w! saves over a disk change"),
+		row(":e <path>", "open a text file (Tab completes); :w creates it if missing; :w! saves over a disk change"),
+		row("gf / <CR>", "open a Markdown path under the cursor in a chat or tool row"),
+		row("neoharness.ui.open{ path, line }", "open a file from an action called by a key or command"),
 		row("]c [c  do dp", "after a :w that a newer version refused: next / previous change, take it"),
 		row(":diffoff  :q", "end the diff (:q in the newer version's window)"),
 		row("x s r J  dd cc D C", "change in Normal"),
