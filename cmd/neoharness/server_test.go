@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -222,8 +223,8 @@ func TestABrokenInitLuaAtStartLeavesTheDefaultBindsAndShowsTheError(t *testing.T
 	if err != nil || !strings.Contains(ui.Error, "init.lua") || len(ui.Binds) < 10 || ui.Options["leader"] != " " {
 		t.Fatalf("the TUI should get the default binds and the error: %+v, %v", ui, err)
 	}
-	if last := ui.Binds[len(ui.Binds)-1]; last.Key != "gQ" {
-		t.Fatalf("what init.lua bound before the error stays: %+v", last)
+	if !slices.ContainsFunc(ui.Binds, func(b model.PluginBind) bool { return b.Key == "gQ" && b.From == model.BindInit }) {
+		t.Fatalf("what init.lua bound before the error should stay: %+v", ui.Binds)
 	}
 }
 

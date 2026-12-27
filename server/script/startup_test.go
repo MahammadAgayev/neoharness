@@ -1,10 +1,14 @@
 package script
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
 )
 
 func TestPluginStartupCanBeClearedAndSelectedAgain(t *testing.T) {
@@ -22,6 +26,7 @@ func TestPluginStartupCanBeClearedAndSelectedAgain(t *testing.T) {
 	write("default", `error("disabled plugin ran")`)
 	write("chosen", `local opts = ...; assert(opts.value == 2); count = (count or 0) + 1`)
 	write("broken", `error("broken plugin")`)
+	write("off", `error("disabled plugin ran")`)
 	write("reader", `neoharness.action{ name = "count", run = function() return count end }`)
 	e, err := New(newFake(), t.Logf, dir, Source{"defaults.lua", `neoharness.use("default")`}, Source{"init.lua", `
 	  neoharness.plugins.clear()
@@ -30,6 +35,8 @@ func TestPluginStartupCanBeClearedAndSelectedAgain(t *testing.T) {
 	  neoharness.use("chosen", {value = 2})
 	  neoharness.use("reader")
 	  neoharness.use("missing")
+	  neoharness.use("off")
+	  neoharness.use("off", false)
 	`})
 	t.Cleanup(e.Close)
 	if err == nil || !strings.Contains(err.Error(), "plugin broken") || !strings.Contains(err.Error(), "plugin missing: no ") || strings.Contains(err.Error(), "disabled plugin ran") {
@@ -37,5 +44,35 @@ func TestPluginStartupCanBeClearedAndSelectedAgain(t *testing.T) {
 	}
 	if got, err := e.Call(Ctx{}, "count", nil); err != nil || got != 1.0 {
 		t.Fatalf("chosen plugin ran %v times: %v", got, err)
+	}
+}
+
+func TestInitLuaTurnsBuiltInPluginsOff(t *testing.T) {
+	commands := func(init string) (string, bool) {
+		t.Helper()
+		e, err := New(newFake(), t.Logf, "", Source{DefaultsName, luaapi.Defaults}, Source{"init.lua", init})
+		t.Cleanup(e.Close)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ui := e.UI()
+		names := append(slices.Collect(maps.Keys(ui.Commands)), slices.Collect(maps.Keys(ui.Views))...)
+		slices.Sort(names)
+		_, picks := bindOf(ui, "<leader>pa", "")
+		return strings.Join(names, " "), picks
+	}
+	for _, c := range []struct {
+		init, want string
+		picks      bool
+	}{
+		{"", "artifacts progress recap todo", true},
+		{`neoharness.use("todo", false)`, "artifacts progress recap", true},
+		{`neoharness.use("artifact", false)`, "progress recap todo", false},
+		{`neoharness.plugins.clear()`, "", false},
+		{`neoharness.plugins.clear(); neoharness.use("todo")`, "todo", false},
+	} {
+		if got, picks := commands(c.init); got != c.want || picks != c.picks {
+			t.Errorf("%s: commands %q, <leader>pa %v; want %q, %v", c.init, got, picks, c.want, c.picks)
+		}
 	}
 }

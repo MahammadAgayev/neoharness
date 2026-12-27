@@ -35,11 +35,15 @@ require("neoharness.agents").setup({
   -- oc = { kind = "opencode", model = "openai/gpt-6.2-sol" },  -- any model opencode reaches
 })
 
--- Plugins, from ~/.neoharness/plugins or the built-in ones: statusline,
--- artifact, markdown, progress, todo, recap and blocked.
-neoharness.use("statusline")
-neoharness.use("artifact") -- documents as files that you and the agents edit, :artifacts
-neoharness.use("markdown") -- draws documents; without it they show as source
+-- Plugins, from ~/.neoharness/plugins or the built-in ones. In init.lua,
+-- neoharness.use("todo", false) turns one off, and neoharness.plugins.clear()
+-- all of them. blocked is built in too, and off.
+neoharness.use("statusline", { full = true })  -- the branch, model and context % too; without full, the name and state
+neoharness.use("artifact")                     -- documents as files that you and the agents edit, :artifacts
+neoharness.use("markdown")                     -- draws documents; without it they show as source
+neoharness.use("todo")                         -- the session's task list above the prompt, :todo
+neoharness.use("recap")                        -- where the work stands when you come back, :recap
+neoharness.use("progress", { every = false })  -- :progress asks for an estimate; every = 30 also asks each 30 s of a turn, which costs tokens
 
 local bind = neoharness.bind
 local hl = neoharness.hl
@@ -48,7 +52,6 @@ local hl = neoharness.hl
 bind("<leader><leader>", ":ls<CR>")                -- buffers
 bind("<leader>pb", ":ls<CR>")
 bind("<leader>ps", "ui.pick_session")
-bind("<leader>pa", ":artifacts<CR>")
 bind("<leader>pq", "ui.waits")      -- what waits for you
 bind("<leader>pg", "ui.grep")      -- search every transcript
 

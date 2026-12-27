@@ -98,6 +98,8 @@ nh.action{ name = "artifacts", command = "artifacts", title = "Open a document",
   if name then nh.ui.open{ path = dir .. "/" .. name } end
 end }
 
+nh.bind("<leader>pa", ":artifacts<CR>")
+
 nh.on("turn.done", function(ctx)
   if git(ctx, "add", "-A", "--", "*.md").ok then git(ctx, "commit", "-qm", ctx.session) end
 end)

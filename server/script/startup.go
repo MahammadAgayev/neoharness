@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/api/render"
@@ -38,6 +39,10 @@ func (s *startup) use(l *lua.LState) int {
 	name := l.CheckString(1)
 	if name == "" || strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
 		l.ArgError(1, "expected a plugin name with lowercase letters, digits, '-' or '_'")
+	}
+	if l.Get(2) == lua.LFalse {
+		s.list = slices.DeleteFunc(s.list, func(p plugin) bool { return p.name == name })
+		return 0
 	}
 	entry := plugin{name, l.Get(2)}
 	if entry.opts != lua.LNil {

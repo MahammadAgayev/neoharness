@@ -12,15 +12,21 @@ table.
 ### Plugins
 
 The built-in plugins are in [`plugins/`](../plugins): `statusline`,
-`artifact`, `markdown`, `progress`, `todo`, `recap` and `blocked`. Your own go
-in `~/.neoharness/plugins`. `defaults.lua` turns on the first three; `init.lua`
-can clear the list and pick plugins:
+`artifact`, `markdown`, `todo`, `recap`, `progress` and `blocked`. Your own go
+in `~/.neoharness/plugins`. `defaults.lua` turns on all but `blocked`, and
+`init.lua` changes that:
+
+```lua
+neoharness.use("todo", false)               -- turn one off
+neoharness.use("progress", { every = 30 })  -- give one other options
+neoharness.use("mine")                      -- add your own
+```
+
+For a bare neoharness, clear the list, then add only what you want:
 
 ```lua
 neoharness.plugins.clear()
-neoharness.use("progress", { every = 30 })
-neoharness.use("todo")
-neoharness.use("recap")
+neoharness.use("statusline")
 ```
 
 `use` loads `~/.neoharness/plugins/<name>.lua`, or the built-in file if you
@@ -35,18 +41,18 @@ read at startup still need `neoharness server restart`.
 `artifact` tells agents where documents go, sends them later changes and adds
 `:artifacts`. `markdown` draws documents; without it they show their source.
 
-For manual estimates only, use
-`neoharness.use("progress", { every = false })`. `:progress` asks once.
-Set `place = "statusline"` to put the estimate in the footer. To change the
-marker on drafts and sent messages:
+`progress` asks for an estimate only when you type `:progress`. With
+`every = 30` it also asks every 30 seconds of a turn; each estimate is a paid
+model call. Set `place = "statusline"` to put the estimate in the footer. To
+change the marker on drafts and sent messages:
 
 ```lua
 neoharness.set("prompt.marker", "> ")
 ```
 
-The default footer shows the session name and state. Use
-`neoharness.use("statusline", { full = true })` to add the model, branch
-and context usage. The `blocked` plugin is another example of a
+The footer shows the session name and state, the branch, the model and the
+context usage. `neoharness.use("statusline")`, without `full = true`, shows
+only the name and state. The `blocked` plugin is another example of a
 turn-scoped model question. It uses the same API as `progress`.
 
 Plugin files register work with `neoharness.on(event, function(ctx, ev))`.

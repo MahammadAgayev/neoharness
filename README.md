@@ -54,6 +54,11 @@ Claude Code is the default. To use OpenCode for work sessions, put this in
 require("neoharness").setup({ sessions = "opencode" })
 ```
 
+The task list, the status line and other parts are Lua
+[plugins](docs/configuration.md#plugins). In `init.lua`,
+`neoharness.use("todo", false)` turns one off, and `neoharness.plugins.clear()`
+gives a bare neoharness.
+
 Sessions in a project share its checkout, so give parallel edits separate files or use separate
 worktrees.
 

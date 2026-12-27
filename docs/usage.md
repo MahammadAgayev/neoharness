@@ -125,12 +125,11 @@ to a session with `send_message`. It does so only when you ask.
 - Messages sent while a session is busy wait in a queue and show dim at the
   end of the chat. `<CR>` on one sends it now: the running turn stops, and
   the queue goes in the next turn at once.
-- With `neoharness.use("recap")`, the session can leave a short note about
+- The session can leave a short note about
   where the work stands. It shows as `※ recap: …` above the prompt when you
   return after two minutes away. `:recap` shows it on demand; `q` or `<Esc>`
   closes it.
-- With the todo plugin on, one line above the prompt
-  shows it: `▸ 3 of 7 · ` and the item in hand. `za` or `<CR>` on the line,
+- One line above the prompt shows the task list: `▸ 3 of 7 · ` and the item in hand. `za` or `<CR>` on the line,
   or `<leader>T`, unfolds it into every item: done ones checked and struck
   through, the one in hand `●`, the next ones `○`. A done task
   in a reply or an artifact (`- [x]`) is struck
@@ -318,15 +317,17 @@ to select text with the terminal.
 key=value` runs an action, as `neoharness do` does; `:<Tab>` completes every
 command.
 
-Enable `neoharness.use("todo")` in [configuration](configuration.md#plugins)
-for a task list above the prompt. Use `za` on its summary to unfold it.
+The task list, the recap, documents, estimates and the status line come from
+[plugins](configuration.md#plugins), which you can turn off or replace.
+
+The task list is above the prompt. Use `za` on its summary to unfold it.
 `:todo [name]` opens the whole list in the window, and `<C-o>` goes back.
 The list belongs to the conversation, so `/clear` and `/compact` empty it.
 
-Enable `neoharness.use("progress")` for estimates from Claude or OpenCode.
-The first check is 30 seconds into a turn, then every 30 seconds. The estimate
-goes away when the turn ends. `:progress [name]` asks once
-and shows the result in the notice line. Each estimate is a separate model
+`:progress [name]` asks Claude or OpenCode once how far the task is, and shows
+the result in the notice line. With `neoharness.use("progress", { every = 30 })`
+the estimate shows during a turn: the first check is 30 seconds in, then every
+30 seconds. It goes away when the turn ends. Each estimate is a separate model
 call that stays out of chat; `:cost` shows what the plugin spent.
 
 `:cost` shows what the project cost: in all, today, the last 14 days as
