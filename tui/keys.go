@@ -106,7 +106,7 @@ func (a *App) key(ev *tcell.EventKey) {
 		ed = b.Prompt.ed
 	}
 	idle := func() bool {
-		return a.mode == modeNormal && len(a.pending) == 0 && a.count == 0 && !a.replacing && a.finding == "" && a.selecting == "" && a.marking == "" && a.macroKey == ""
+		return a.mode == modeNormal && len(a.pending) == 0 && a.count == 0 && a.waiting == nil
 	}
 	if !back && a.recordInto == 0 && (idle() && (k == "q" || k == "<Esc>") || a.mode == modeInsert && k == "<Esc>") {
 		if a.closeWidgets(a.cur) && a.mode != modeInsert {
@@ -152,36 +152,10 @@ func (a *App) key(ev *tcell.EventKey) {
 }
 
 func (a *App) dispatch(k string, ev *tcell.EventKey) {
-	if a.replacing {
-		a.replacing = false
+	if f := a.waiting; f != nil {
+		a.waiting = nil
 		if ev.Key() == tcell.KeyRune {
-			a.replace(ev.Rune(), a.replaceN)
-		}
-		return
-	}
-	if m := a.marking; m != "" {
-		a.marking = ""
-		if ev.Key() == tcell.KeyRune {
-			a.mark(m, ev.Rune())
-		}
-		return
-	}
-	if s := a.selecting; s != "" {
-		a.selecting = ""
-		a.selectObject(s, k)
-		return
-	}
-	if f := a.finding; f != "" {
-		a.finding = ""
-		if ev.Key() == tcell.KeyRune {
-			a.find(f, ev.Rune(), a.findN)
-		}
-		return
-	}
-	if m := a.macroKey; m != "" {
-		a.macroKey = ""
-		if ev.Key() == tcell.KeyRune {
-			a.macro(m, ev.Rune(), a.macroN)
+			f(ev.Rune())
 		}
 		return
 	}
@@ -271,11 +245,15 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"C":          func(n int) { a.editNormal("C", n) },
 		"cc":         func(n int) { a.editNormal("cc", n) },
 		".":          func(int) { a.repeat() },
-		"r":          func(n int) { a.replacing, a.replaceN = a.cur.Buf.Edit != nil || a.cur.inPrompt, n },
+		"r": func(n int) {
+			if a.cur.Buf.Edit != nil || a.cur.inPrompt {
+				a.waiting = func(r rune) { a.replace(r, n) }
+			}
+		},
 		"%":          func(int) { a.matchPair() },
-		"m":          func(int) { a.marking = "m" },
-		"'":          func(int) { a.marking = "'" },
-		"`":          func(int) { a.marking = "`" },
+		"m":          func(int) { a.waiting = func(r rune) { a.mark("m", r) } },
+		"'":          func(int) { a.waiting = func(r rune) { a.mark("'", r) } },
+		"`":          func(int) { a.waiting = func(r rune) { a.mark("`", r) } },
 		";":          func(n int) { a.findAgain(false, n) },
 		",":          func(n int) { a.findAgain(true, n) },
 		"<CR>":       func(int) { a.enter() },
@@ -297,8 +275,8 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<C-w>=":     func(int) { a.root.equalize(true); a.root.equalize(false) },
 		"<Esc>":      func(int) { a.escape() },
 		"<C-c>":      func(int) { a.interrupt() },
-		"q":          func(int) { a.macroKey = "q" },
-		"@":          func(n int) { a.macroKey, a.macroN = "@", n },
+		"q":          func(int) { a.waiting = func(r rune) { a.macro("q", r, 0) } },
+		"@":          func(n int) { a.waiting = func(r rune) { a.macro("@", r, n) } },
 		// Actions with no ex command, for maps in defaults.lua and init.lua.
 		"<Plug>(neoharness-grep)":     func(int) { a.pickGrep() },
 		"<Plug>(neoharness-sessions)": func(int) { a.pickSessions() },
@@ -306,7 +284,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<Plug>(neoharness-yank)":     func(int) { a.yank() },
 	}
 	for _, f := range []string{"f", "F", "t", "T"} {
-		binds[f] = func(n int) { a.finding, a.findN = f, n }
+		binds[f] = func(n int) { a.waiting = func(r rune) { a.find(f, r, n) } }
 	}
 	for _, op := range []string{"d", "c", "y"} {
 		for _, m := range []string{"w", "e", "b", "$", "0", "^", "iw", "aw", "ip", "ap", "j", "k", "G", "gg"} {
@@ -315,7 +293,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		}
 		for _, f := range []string{"f", "F", "t", "T"} {
 			k := op + f
-			binds[k] = func(n int) { a.finding, a.findN = k, n }
+			binds[k] = func(n int) { a.waiting = func(r rune) { a.find(k, r, n) } }
 		}
 		binds[op+"%"] = func(n int) { a.editNormal(op+"%", n) }
 		for obj := range textObjects {
@@ -385,7 +363,7 @@ func (a *App) repeat() {
 
 func (a *App) normalKey(k string) {
 	if a.mode == modeVisual && len(a.pending) == 0 && (k == "i" || k == "a") {
-		a.selecting = k
+		a.waiting = func(r rune) { a.selectObject(k, string(r)) }
 		return
 	}
 	if len(a.pending) == 0 && len(k) == 1 && unicode.IsDigit(rune(k[0])) && (k != "0" || a.count > 0) {

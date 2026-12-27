@@ -210,20 +210,12 @@ type App struct {
 	// Unread completions in the current workspace, and the newest session.
 	rexDone        int
 	rexDoneSession string
-	// replacing is set by r: the next key replaces replaceN runes.
-	replacing bool
-	// finding is f F t T, after an operator if one came first: the next key
-	// is the rune to find. lastFind is the last one, for ; and ,.
-	finding, lastFind string
-	findN             int
-	// selecting is i or a typed in Visual: the next key is a text object.
-	selecting string
+	// waiting takes the next character: what r f t m q and a text object name.
+	waiting  func(r rune)
+	lastFind string
 	// block is the block that c in block Visual took out: Insert types on
 	// its first line, and <Esc> writes the same text on the others.
 	block *blockChange
-	// marking is m, ' or `: the next key names the mark.
-	marking  string
-	replaceN int
 	// rec holds the keys of the change being typed in an artifact's source;
 	// lastChange the last finished one, for `.`.
 	rec        []*tcell.EventKey
@@ -231,10 +223,7 @@ type App struct {
 	lastChange []*tcell.EventKey
 	replaying  bool
 	noRepeat   bool
-	// macroKey is q or @ waiting for the register it names. recordInto is
-	// the register q is recording; macros holds each register's keys.
-	macroKey   string
-	macroN     int
+	// recordInto is the register q is recording; macros holds each one's keys.
 	recordInto rune
 	macros     map[rune][]*tcell.EventKey
 	lastMacro  rune
