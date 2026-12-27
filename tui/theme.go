@@ -122,9 +122,7 @@ func newTheme(colors int) *Theme {
 	}
 }
 
-// Link is a link or an artifact name: run, with a dotted line in run that
-// stays quieter than the text; plain underline where the terminal has no
-// dotted one.
+// Link uses a dotted underline that stays quieter than the text.
 func (t *Theme) Link() tcell.Style {
 	return t.Run.Underline(tcell.UnderlineStyleDotted, fgOf(t.Run))
 }

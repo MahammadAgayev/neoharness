@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 	"unicode"
@@ -232,24 +231,6 @@ func (a *App) sessionDetail(v model.SessionView) string {
 	return detail
 }
 
-func (a *App) artifactItems() []pickItem {
-	var items []pickItem
-	for _, art := range a.artifacts {
-		art := art
-		items = append(items, pickItem{
-			glyph:  Span{"◇", a.th.Run},
-			label:  art.Name,
-			detail: fmt.Sprintf("%s · %s · v%d", art.Title, art.Session, art.Version),
-			run:    func() { a.openArtifact(art.Name) },
-			split: func(vert bool) {
-				a.splitCur(vert, nil)
-				a.openArtifact(art.Name)
-			},
-		})
-	}
-	return items
-}
-
 // pickSessions picks an open session of the project.
 func (a *App) pickSessions() {
 	if a.workspace == "" {
@@ -263,7 +244,7 @@ func (a *App) pickSessions() {
 func (a *App) pickBuffers() {
 	var items []pickItem
 	if a.workspace != "" {
-		items = append(a.sessionItems(), a.artifactItems()...)
+		items = a.sessionItems()
 		if a.sessionsBuf != nil {
 			b := a.sessionsBuf
 			items = append(items, pickItem{glyph: Span{"≡", a.th.Fg3}, label: "sessions", detail: b.Name, run: func() { a.showBuf(a.cur, b) },

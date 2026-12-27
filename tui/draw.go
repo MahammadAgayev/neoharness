@@ -257,9 +257,6 @@ func (a *App) drawText(w *Window, focused bool, lines []Line, g winRows, below b
 		}
 		inSel := li >= vl1 && li <= vl2
 		spans := l.Spans
-		if b.Kind == KindChat {
-			spans = a.linkify(spans)
-		}
 		p := rowPaint{bg: bg, matches: a.matchCols(w, li, l), curCol: -1}
 		if li == w.Cur {
 			p.curCol = w.Col
@@ -638,8 +635,6 @@ func bufTitle(b *Buffer) string {
 			return "cost of every project"
 		}
 		return "cost"
-	case KindArtifact:
-		return b.Artifact
 	case KindFile:
 		return b.Edit.Name
 	case KindPlugin:

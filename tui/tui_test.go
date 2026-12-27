@@ -1318,8 +1318,14 @@ func TestShellCommandShowsAndFolds(t *testing.T) {
 
 func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	h := start(t)
-	h.srv.arts = []model.Artifact{{Name: "design", Title: "Session store design", Session: "auth-refactor", Version: 1}}
-	h.srv.docs = map[string]string{"design": "# Session store design\n\nFirst draft."}
+	home := t.TempDir()
+	t.Setenv("NEOHARNESS_HOME", home)
+	dir := filepath.Join(home, "workspaces", "demo", "artifacts")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "design.md")
+	writeText(t, path, "# Session store design\n\nFirst draft.")
 	h.openDemo()
 	layout, mainWin := h.a.root, h.a.cur
 	e := model.Event{Kind: model.EventArtifact, Detail: "design", Text: "Session store design", Version: 1}
@@ -1333,21 +1339,19 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	}
 	chatRow := mainWin.Cur
 	h.press("<CR>")
-	if h.a.root != layout || h.a.cur != mainWin || mainWin.Buf.Kind != KindArtifact {
+	if h.a.root != layout || h.a.cur != mainWin || mainWin.Buf.Kind != KindFile {
 		t.Fatalf("<CR> should show the artifact in the same window; cur %q", h.a.cur.Buf.Name)
 	}
-	h.see("by auth-refactor · v1")
+	h.see("# Session store design")
 	h.see("First draft.")
 
-	h.srv.arts[0].Version = 2
-	h.srv.docs["design"] = "# Session store design\n\nSecond draft."
-	a := h.srv.arts[0]
-	h.a.apply(model.Update{Kind: model.UpdateArtifact, Workspace: "demo", Session: "auth-refactor", Artifact: &a})
+	writeText(t, path, "# Session store design\n\nSecond draft.")
+	h.a.checkFiles()
 	h.a.draw()
 	h.see("Second draft.")
 
 	h.press("<Esc>")
-	if mainWin.Buf.Kind != KindArtifact {
+	if mainWin.Buf.Kind != KindFile {
 		t.Fatal("<Esc> in Normal keeps the artifact")
 	}
 	h.press("<C-o>")
@@ -1355,7 +1359,7 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 		t.Fatalf("<C-o> should go back to the chat, on its line: %q row %d, want %d", mainWin.Buf.Name, mainWin.Cur, chatRow)
 	}
 	h.press("<C-^>")
-	if mainWin.Buf.Artifact != "design" {
+	if mainWin.Buf.Name != path {
 		t.Fatal("<C-^> should show the artifact again")
 	}
 	h.press("V")
@@ -1363,6 +1367,25 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	h.a.handle(tcell.NewEventKey(tcell.KeyCtrlO, 0, tcell.ModAlt))
 	if h.a.mode != modeNormal || mainWin.Buf.Session != "main" {
 		t.Fatalf("<Esc><C-o> should leave Visual and go back: mode %v, %q", h.a.mode, mainWin.Buf.Name)
+	}
+}
+
+func TestMissingArtifactRowStaysInChat(t *testing.T) {
+	t.Setenv("NEOHARNESS_HOME", t.TempDir())
+	h := start(t)
+	h.openDemo()
+	w := h.a.cur
+	chat := w.Buf
+	e := model.Event{Kind: model.EventArtifact, Detail: "missing", Text: "Missing document", Version: 1}
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
+	h.a.draw()
+	h.press("G", "k")
+	if row := h.a.line(w).Text(); !strings.Contains(row, "Missing document") {
+		t.Fatalf("cursor is on %q, want the artifact row", row)
+	}
+	h.press("gf")
+	if w.Buf != chat || !strings.Contains(h.a.notice, "document not found:") {
+		t.Fatalf("gf opened %q with notice %q", w.Buf.Name, h.a.notice)
 	}
 }
 

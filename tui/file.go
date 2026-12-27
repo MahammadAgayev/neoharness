@@ -13,6 +13,9 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
 const fileLimit = 1 << 20
@@ -150,6 +153,8 @@ func (a *App) completeFile(path string) []string {
 
 var markdownPath = regexp.MustCompile(`(?i)[\pL\pN_./~\\-]+\.md(?::[0-9]+)?`)
 
+func nameByte(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' }
+
 // openMarkdownAt checks the tool's file metadata first, then a path under
 // the cursor in the row's text.
 func (a *App) openMarkdownAt(l Line) bool {
@@ -197,19 +202,46 @@ func fileTarget(path string) (string, error) {
 	return "", fmt.Errorf("%s: too many symlinks", path)
 }
 
+// openArtifactRow opens a document linked from a saved transcript.
+func (a *App) openArtifactRow(l Line) bool {
+	b := a.cur.Buf
+	if l.Block < 0 || l.Block >= len(b.blocks) || b.blocks[l.Block].kind != bArtifact {
+		return false
+	}
+	name := b.blocks[l.Block].art.Name
+	if model.ValidName(b.Workspace) != nil || model.ValidName(name) != nil {
+		a.notify("invalid document link", a.th.Alert)
+		return true
+	}
+	path := filepath.Join(serverapi.Home(), "workspaces", b.Workspace, "artifacts", name+".md")
+	a.openFilePath(path, 0, true)
+	return true
+}
+
 func (a *App) openFile(path string, line int) {
+	a.openFilePath(path, line, false)
+}
+
+func (a *App) openFilePath(path string, line int, mustExist bool) {
 	path, err := a.filePath(path)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
 	b := a.bufs[path]
-	if b == nil {
-		disk, err := readLocalFile(path)
+	var disk fileSnapshot
+	if b == nil || mustExist {
+		disk, err = readLocalFile(path)
 		if err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}
+		if mustExist && disk.info == nil {
+			a.notify("document not found: "+path, a.th.Alert)
+			return
+		}
+	}
+	if b == nil {
 		b = newBuffer(path, KindFile)
 		b.Workspace = a.workspace
 		b.Edit = newEditor(filepath.Base(path), disk.text(), 0)

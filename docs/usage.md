@@ -14,7 +14,7 @@ Each chat loads its recent history when you open it. You can type while it loads
 ```
 :setlocal sessions=<agent>      the agent this project's sessions run
 :setlocal auto_compact=90       past this context %, a session compacts before its next turn; 0 never
-:setlocal textwidth=90          the widest column of chats and artifacts; 0, the default, is the full width
+:setlocal textwidth=90          the widest column of chats and files; 0, the default, is the full width
 :setlocal sessions&      back to the config; sessions? shows it; no argument shows all
 ```
 
@@ -132,7 +132,7 @@ to a session with `send_message`. It does so only when you ask.
 - One line above the prompt shows the task list: `▸ 3 of 7 · ` and the item in hand. `za` or `<CR>` on the line,
   or `<leader>T`, unfolds it into every item: done ones checked and struck
   through, the one in hand `●`, the next ones `○`. A done task
-  in a reply or an artifact (`- [x]`) is struck
+  in a reply (`- [x]`) is struck
   through too.
 - `u` with an empty prompt is Esc in Claude Code: your last message comes
   back to the prompt to edit, while the agent has not answered it yet. A
@@ -220,48 +220,25 @@ and system notification in **Settings → Notifications → Program Activity**.
   turn, and its transcript says so; `auto_compact` in the server setup or
   `:setlocal auto_compact=<n>` changes that, and `0` turns it off.
 
-## Artifacts
+## Text files
 
 Use `:e <path>` to open a local text file. Relative paths start in the project
 folder. Absolute paths and `~/` also work. Tab completes paths. In a chat
-or tool row, `gf` or Enter on a Markdown path opens the file. Markdown files
-use the artifact editor's preview; other files show plain text. `:w`
-creates a missing file.
-If the disk changed, `:w` shows a side-by-side diff. Use `:w!` to overwrite
-the file or `:e!` to take the disk version. Files must be UTF-8 text and at
-most 1 MB. Visible files reload when they change on disk. If the buffer has
-unsaved edits, it keeps them and shows a notice. Use `ft = "file"` for local
-files or `ft = "markdown"` for Markdown files. Existing `ft = "artifact"`
-maps also work in Markdown files.
+or tool row, `gf` or Enter on a Markdown path opens the file. Markdown shows
+as source unless you load a [renderer plugin](configuration.md#renderers).
+The [Markdown renderer for Neovim](../neovim-plugins/) is a separate plugin.
 
-Artifacts are markdown documents that agents write for you: plans, designs,
-reports. They are plain files in the project's `artifacts` folder
-(`~/.neoharness/workspaces/<project>/artifacts`), so every session and every
-editor can change them.
+`:w` saves the file, or creates it if it is missing. If it changed on disk,
+`:w` shows a side-by-side diff. Use `:w!` to overwrite the file or `:e!` to
+take the disk version. Files must be UTF-8 text and at most 1 MB. Visible
+files reload when they change on disk. A buffer with unsaved edits keeps them
+and shows a notice. Use `ft = "file"` for local files or `ft = "markdown"`
+for Markdown files. Existing `ft = "artifact"` maps still work for Markdown.
 
-- `<leader>pa` or `:artifacts` picks one, the newest first. It opens in the
-  current window, and `<C-o>` goes back.
-- An agent changes only the lines it needs to, with its own edit tool.
-- An agent that read or wrote a document gets later changes to it, yours or
-  another session's, as a diff before its next message.
-- The folder is a git repository with a commit after each turn that changed a
-  document: `git log -p` there shows the history.
-- To see documents this way in Neovim, use the plugin in [`neovim-plugins/`](../neovim-plugins).
-
-Documents that agents wrote with the older `write_artifact` tool open from
-a `◇` line or their name in a chat, and keep their versions:
-
-- `:e`, or `i a I A o O`, shows the markdown source for editing. `:w` saves.
-  If the agent wrote since, the server merges by blocks: changes to different
-  paragraphs, lists, tables or code blocks both stay, and so do changes to
-  different lines of one block. Changes to the same lines are refused:
-  `:w!` saves over them, `:e!` takes the agent's version, and `:diffoff`
-  closes the diff of the two. `:wq` or `:x` saves and closes the window.
-- The agent sees your edit as a diff in its next turn.
-- `gx` opens the link under the cursor. In a Rex tab it
-  opens on the computer you sit at, also when neoharness runs on a remote host.
-- `:page <name>` makes a page, unless it is there already, and links it at
-  the cursor as the agents write a link: `` `name` ``.
+Old `◇` rows in saved chats open their Markdown files in the current window.
+The files stay in `~/.neoharness/workspaces/<project>/artifacts/`. Press
+`<C-o>` to go back. The [experimental artifact plugin](../plugins/wip/) is
+available separately.
 
 ## Keys
 
@@ -270,15 +247,14 @@ a `◇` line or their name in a chat, and keep their versions:
 
 | Keys | What |
 |---|---|
-| `<leader><leader>` `<leader>pb` | pick a buffer (sessions and artifacts included) |
+| `<leader><leader>` `<leader>pb` | pick a buffer (sessions included) |
 | `<leader>ps` | pick a session; `:reopen <Tab>` offers the resolved ones |
-| `<leader>pa` | pick an artifact |
 | `<leader>pg` | search every transcript |
 | `<leader>pq` | what waits for you |
 | `]q` `[q` | next/previous thing that waits for you |
 | `<leader>s` | sessions pane |
-| `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in an artifact) / session / alternate buffer |
-| `gO` | outline: messages, or headings in an artifact |
+| `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in a Markdown file) / session / alternate buffer |
+| `gO` | outline: messages, or headings in a Markdown file |
 | `za` `<leader>e` | open or close a turn's tool calls, its subagents, or a long message from another session |
 | `<CR>` on a tool call | its diff, or what it printed, read-only; `<C-o>` goes back. The fold counts the lines a turn changed, `+12 −3` |
 | `<CR>` on a subagent | its own work, read-only: its brief, folded, its tool calls and its text, and its report; it follows the work while open, and its status line says its state; `<C-o>` goes back |
@@ -312,12 +288,12 @@ to select text with the terminal.
 
 ## Commands
 
-`:b <name>`, `:ls`, `:split`, `:vsplit`, `:only`, `:sessions`, `:artifacts`,
+`:b <name>`, `:ls`, `:split`, `:vsplit`, `:only`, `:sessions`,
 `:waits`, `:messages`, `:reload`, `:help`, `:q`, `:qa`, `:q!`, `:qa!`. `:do <action>
 key=value` runs an action, as `neoharness do` does; `:<Tab>` completes every
 command.
 
-The task list, the recap, documents, estimates and the status line come from
+The task list, the recap, estimates and the status line come from
 [plugins](configuration.md#plugins), which you can turn off or replace.
 
 The task list is above the prompt. Use `za` on its summary to unfold it.
@@ -339,7 +315,7 @@ line.
 
 `:q` on the last window and `:qa` quit. The server and its turns run on, so a
 session that works keeps working, and the next `neoharness` shows where it
-is. `:qa!` also drops unsaved artifact changes.
+is. `:qa!` also drops unsaved file changes.
 
 ## The server
 

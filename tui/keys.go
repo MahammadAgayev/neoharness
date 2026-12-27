@@ -97,11 +97,10 @@ func (a *App) key(ev *tcell.EventKey) {
 		}
 		return
 	}
-	// Changes are recorded in an artifact's source and on its document,
-	// where Insert starts in the source and ends back on the document.
+	// Record changes in the source so a repeat works on rendered rows too.
 	b := a.cur.Buf
 	ed := repeatEditor(b)
-	recording := (b.Edit != nil || b.Kind == KindArtifact || a.cur.inPrompt) && !a.replaying
+	recording := (b.Edit != nil || a.cur.inPrompt) && !a.replaying
 	idle := func() bool {
 		return a.mode == modeNormal && len(a.pending) == 0 && a.count == 0 && a.waiting == nil
 	}
@@ -183,7 +182,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<Up>":       func(n int) { a.move(w(), -max(n, 1)) },
 		"gg":         func(n int) { a.moveTo(w(), max(n, 1)-1) },
 		"gx":         func(int) { a.openLink() },
-		"gf":         func(int) { a.openArtifactAt() },
+		"gf":         func(int) { a.openPathAt() },
 		"gO":         func(int) { a.outline() },
 		"G":          func(n int) { a.goEnd(w(), n) },
 		"<C-d>":      func(int) { a.move(w(), w().textH/2); center(w()) },
@@ -299,7 +298,7 @@ func (a *App) macro(m string, r rune, n int) {
 	a.playing--
 }
 
-// repeat is `.`: it types the last change in an artifact again.
+// repeat is `.`: it types the last change again.
 func (a *App) repeat() {
 	if a.cur.Buf.Edit == nil && !a.cur.inPrompt || len(a.lastChange) == 0 {
 		return
@@ -405,7 +404,7 @@ func (a *App) line(w *Window) Line {
 func (a *App) textWidth(w *Window) int {
 	tw := max(w.rect.W-1-railWidth(w), 8)
 	// textwidth counts the text, not the 2-column gutter of a chat or the
-	// margin of an artifact.
+	// margin of a file.
 	if w.Buf.Kind == KindChat || w.Buf.Edit != nil {
 		i := slices.IndexFunc(a.workspaces, func(p model.WorkspaceView) bool { return p.Name == a.workspace })
 		if i >= 0 && a.workspaces[i].TextWidth > 0 {
@@ -484,7 +483,7 @@ func (a *App) clampCol(w *Window) {
 	// The cursor sits on the first column of a wide character.
 	rs := []rune(strings.Repeat(" ", l.prefixWidth()) + l.Text())
 	w.Col = width(string(rs[:runeAt(rs, w.Col)]))
-	// In an artifact's source and the prompt the margin is not text.
+	// In a file and in the prompt the margin is not text.
 	if w.Buf.Edit != nil || w.inPrompt {
 		w.Col = max(w.Col, l.prefixWidth())
 	}
@@ -498,7 +497,7 @@ func (a *App) mark(m string, r rune) {
 	if b.marks == nil {
 		b.marks = map[rune][2]int{}
 	}
-	// An artifact's rows move as its lines show raw or rendered, so its
+	// A Markdown file's rows move as its lines show raw or rendered, so its
 	// marks are places in the source.
 	if e := b.Edit; e != nil {
 		a.fromWindow(w)
@@ -639,12 +638,13 @@ func (a *App) outline() {
 	a.picker.sel = here
 }
 
-// openArtifactAt is gf: it opens the artifact named under the cursor.
-func (a *App) openArtifactAt() {
-	if a.openMarkdownAt(a.line(a.cur)) {
+// openPathAt is gf: it opens the file under the cursor.
+func (a *App) openPathAt() {
+	l := a.line(a.cur)
+	if a.openArtifactRow(l) || a.openMarkdownAt(l) {
 		return
 	}
-	if l := a.line(a.cur); a.cur.Buf.Kind == KindGit && l.Item != "" {
+	if a.cur.Buf.Kind == KindGit && l.Item != "" {
 		a.openInDiff(l)
 		return
 	}
@@ -656,11 +656,7 @@ func (a *App) openArtifactAt() {
 		a.editAt(l.Item, max(l.Src, 1))
 		return
 	}
-	if name := a.artifactAt(a.line(a.cur), a.cur.Col); name != "" {
-		a.openArtifact(name)
-		return
-	}
-	a.notify("no artifact name under the cursor", a.th.Fg3)
+	a.notify("no file on this line", a.th.Fg3)
 }
 
 func (a *App) toggleFold(w *Window) {
@@ -755,8 +751,7 @@ func (a *App) closeCur(force bool) {
 		return
 	}
 	if e := a.cur.Buf.Edit; e != nil {
-		// Edits no window shows are forgotten, and the agents' new versions
-		// then warn about them out of the blue.
+		// Warn before unsaved edits go out of sight.
 		if e.Dirty && !force && !a.shownElsewhere(a.cur) {
 			a.notify("no write since the last change · :w saves, :q! drops it", a.th.Wait)
 			return
@@ -772,12 +767,12 @@ func (a *App) closeCur(force bool) {
 	a.cur = to
 }
 
-// quitAll quits, unless an artifact has unsaved changes and force is not set.
+// quitAll quits, unless a file has unsaved changes and force is not set.
 // The server runs on, so no turn stops.
 func (a *App) quitAll(force bool) {
 	for _, b := range a.bufs {
 		if e := b.Edit; e != nil && e.Dirty && !force {
-			a.notify("unsaved changes in "+b.Artifact+" · :w saves, :qa! drops them", a.th.Wait)
+			a.notify("unsaved changes in "+e.Name+" · :w saves, :qa! drops them", a.th.Wait)
 			return
 		}
 	}
@@ -840,10 +835,6 @@ func (a *App) enter() {
 		return
 	}
 	if a.cur.Buf.Edit != nil {
-		if name := a.artifactAt(a.line(a.cur), a.cur.Col); name != "" && a.mode == modeNormal {
-			a.openArtifact(name)
-			return
-		}
 		a.move(a.cur, 1)
 		return
 	}
@@ -885,12 +876,7 @@ func (a *App) enter() {
 			}
 			return
 		}
-		if bs := a.cur.Buf.blocks; l.Block < len(bs) && bs[l.Block].kind == bArtifact {
-			a.openArtifact(bs[l.Block].art.Name)
-			return
-		}
-		if name := a.artifactAt(l, a.cur.Col); name != "" {
-			a.openArtifact(name)
+		if a.openArtifactRow(l) {
 			return
 		}
 		a.cur.Buf.Toggle(l.Block)

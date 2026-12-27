@@ -68,19 +68,9 @@ func exCmds() []exCmd {
 			switch {
 			case len(c.Args) > 0:
 				a.openFile(strings.TrimSpace(c.Line[len(strings.Fields(c.Line)[0]):]), 0)
-			case edit != nil && edit.file != nil && !c.Bang:
-				if edit.Dirty {
-					a.notify("no write since the last change · :w saves, :e! drops it", a.th.Wait)
-				} else {
-					a.dropEdit()
-				}
-			case c.Bang:
-				if edit != nil {
-					a.dropEdit()
-				}
 			case edit == nil:
-				a.notify("only an artifact can be edited", a.th.Fg3)
-			case edit.Dirty:
+				a.notify("no file to reload", a.th.Fg3)
+			case edit.Dirty && !c.Bang:
 				a.notify("no write since the last change · :w saves, :e! drops it", a.th.Wait)
 			default:
 				a.dropEdit()
@@ -118,7 +108,6 @@ func exCmds() []exCmd {
 			}
 			a.saveEdit(c.Bang)
 		}},
-		{Names: []string{"page"}, Run: func(a *App, c exCall) { a.newPage(a.cur.Buf.Edit, c.arg(0)) }},
 		{Names: []string{"wq", "x"}, Abbrev: []string{"xit"}, Run: func(a *App, c exCall) {
 			switch {
 			case a.cur.Buf.Edit == nil:

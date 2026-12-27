@@ -897,25 +897,6 @@ func (a *App) leaveList() bool {
 	return a.cur.Buf.Kind == KindSessions
 }
 
-// openArtifact shows an artifact in the current window, as gf opens a file;
-// <C-o> goes back.
-func (a *App) openArtifact(name string) { a.openDoc(a.workspace, name) }
-
-// openDoc shows a document of a workspace, or of the server's scope, in the
-// current window.
-func (a *App) openDoc(scope, name string) {
-	b, ok := a.bufs[artifactName(scope, name)]
-	if !ok {
-		b = newArtifact(scope, name)
-	}
-	if _, ok := a.loadArtifact(b); !ok {
-		return
-	}
-	a.bufs[b.Name] = b
-	a.showBuf(a.cur, b)
-	a.mode = modeNormal
-}
-
 // showBuf shows a buffer in a window. An artifact's cursor is its place in
 // the source, so the window takes it from there.
 func (a *App) showBuf(w *Window, b *Buffer) {
@@ -923,84 +904,6 @@ func (a *App) showBuf(w *Window, b *Buffer) {
 	if b.Edit != nil {
 		a.toWindow(w)
 	}
-}
-
-// mention is an artifact name in a text, from byte start to end.
-type mention struct {
-	name       string
-	start, end int
-}
-
-// mentions finds the artifact names in s, as whole words. A name that is
-// one plain word (plan, notes) is a link only in code, where an agent quotes
-// it; in prose it is too often just the word.
-func (a *App) mentions(s string, code bool) []mention {
-	var out []mention
-	for _, art := range a.artifacts {
-		if !code && !strings.ContainsAny(art.Name, "-_0123456789") {
-			continue
-		}
-		for i := 0; ; {
-			j := strings.Index(s[i:], art.Name)
-			if j < 0 {
-				break
-			}
-			start, end := i+j, i+j+len(art.Name)
-			if (start == 0 || !nameByte(s[start-1])) && (end == len(s) || !nameByte(s[end])) {
-				out = append(out, mention{art.Name, start, end})
-			}
-			i = end
-		}
-	}
-	slices.SortFunc(out, func(x, y mention) int { return x.start - y.start })
-	return out
-}
-
-func nameByte(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' }
-
-// linkify marks the artifact names in a chat line as links.
-func (a *App) linkify(spans []Span) []Span {
-	if len(a.artifacts) == 0 {
-		return spans
-	}
-	var out []Span
-	for _, sp := range spans {
-		at := 0
-		for _, m := range a.mentions(sp.Text, sp.Style == a.th.Code) {
-			if m.start < at {
-				continue
-			}
-			out = append(out, Span{sp.Text[at:m.start], sp.Style}, Span{sp.Text[m.start:m.end], a.th.Link()})
-			at = m.end
-		}
-		out = append(out, Span{sp.Text[at:], sp.Style})
-	}
-	return out
-}
-
-// artifactAt is the artifact named in a line under column col, else the
-// first one named in it.
-func (a *App) artifactAt(l Line, col int) string {
-	text := l.Text()
-	var ms []mention
-	at := 0
-	for _, sp := range l.Spans {
-		for _, m := range a.mentions(sp.Text, sp.Style == a.th.Code) {
-			m.start, m.end = m.start+at, m.end+at
-			ms = append(ms, m)
-		}
-		at += len(sp.Text)
-	}
-	if len(ms) == 0 {
-		return ""
-	}
-	col -= l.prefixWidth()
-	for _, m := range ms {
-		if c := width(text[:m.start]); col >= c && col < c+width(m.name) {
-			return m.name
-		}
-	}
-	return ms[0].name
 }
 
 // mdLink finds markdown links and bare URLs: [label](url), <url>, url.
