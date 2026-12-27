@@ -15,13 +15,13 @@ Read first:
 ## Build and test
 
 ```sh
-./scripts/check.sh    # go vet and go test over every module
+./scripts/check.sh    # go vet, go test and go build over all packages
 ./scripts/install.sh  # builds to ~/.local/bin/neoharness
 ```
 
-The Go code is five modules in one `go.work`: `api`, `plugins`, `server`, `tui` and
-`cmd/neoharness`, which joins them into one binary. The TUI requires only
-`api`, so it cannot import the server.
+The Go code is one module. `cmd/neoharness` joins the server and TUI in one
+binary. The implementation is in `internal/`, and the built-in Lua plugins
+are in `plugins/`. The TUI talks to the server through the local API.
 
 The tests need no model and no terminal: a fake agent, a fake client and the
 tcell simulation screen. A bug fix starts with a test that fails without it.
@@ -29,9 +29,9 @@ tcell simulation screen. A bug fix starts with a test that fails without it.
 ## Rules
 
 - The server and the TUI are agent-agnostic. Claude-specific code stays in
-  `server/agent/claude`; the others see neutral fields only.
-- The import rules in `docs/development.md` are enforced by the
-  modules and `cmd/neoharness/architecture_test.go`. Do not work around them.
+  `internal/server/agent/claude`; the others see neutral fields only.
+- `cmd/neoharness/architecture_test.go` enforces the import rules in
+  `docs/development.md`. Do not work around them.
 - Never test on the person's data in `~/.neoharness`. Use a scratch server with
   its own `NEOHARNESS_HOME`, and check its socket exists before you type into
   it. Stop only processes you started.
@@ -41,9 +41,9 @@ tcell simulation screen. A bug fix starts with a test that fails without it.
   person, in one line.
 - Comments say why, only where the code does not. Write simple English.
 - When a key, command, setting or prompt changes, update `:help`
-  (`tui/cmdline.go`) and the docs in the same commit. A `:` command is one
-  entry in `tui/excmds.go`, and a `:setlocal` option one in
-  `api/model/options.go`; tests fail when `:help` misses either.
+  (`internal/tui/cmdline.go`) and the docs in the same commit. A `:` command
+  is one entry in `internal/tui/excmds.go`, and a `:setlocal` option one in
+  `internal/model/options.go`; tests fail when `:help` misses either.
 
 ## TUI design rules
 

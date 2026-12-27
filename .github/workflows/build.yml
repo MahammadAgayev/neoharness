@@ -18,8 +18,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.work
-          cache-dependency-path: '**/go.sum'
+          go-version-file: go.mod
       - run: ./scripts/check.sh
 
   windows:
@@ -28,6 +27,5 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.work
-          cache-dependency-path: '**/go.sum'
+          go-version-file: go.mod
       - run: go build ./cmd/neoharness

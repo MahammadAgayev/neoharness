@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/internal/model"
 )
 
 func TestActionsAndSignalsPrintOneLineEach(t *testing.T) {

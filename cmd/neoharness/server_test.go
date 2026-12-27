@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/api/model"
-	"github.com/MahammadAgayev/neoharness/api/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
 // TestMain lets the test binary stand in for neoharness: spawnHub starts

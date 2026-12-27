@@ -14,14 +14,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/api/luaapi"
-	"github.com/MahammadAgayev/neoharness/api/serverapi"
-	"github.com/MahammadAgayev/neoharness/server"
-	"github.com/MahammadAgayev/neoharness/server/agent"
-	agentclaude "github.com/MahammadAgayev/neoharness/server/agent/claude"
-	agentopencode "github.com/MahammadAgayev/neoharness/server/agent/opencode"
-	"github.com/MahammadAgayev/neoharness/server/apiserver"
-	"github.com/MahammadAgayev/neoharness/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/luaapi"
+	"github.com/MahammadAgayev/neoharness/internal/server"
+	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	agentclaude "github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
+	agentopencode "github.com/MahammadAgayev/neoharness/internal/server/agent/opencode"
+	"github.com/MahammadAgayev/neoharness/internal/server/apiserver"
+	"github.com/MahammadAgayev/neoharness/internal/server/workspace"
+	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
 // logOut is where the server logs. Never the terminal: the TUI owns it.

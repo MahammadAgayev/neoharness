@@ -11,8 +11,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/api/model"
-	"github.com/MahammadAgayev/neoharness/api/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
 // cmdLs is `neoharness ls`: every project and its sessions, as `tmux ls`

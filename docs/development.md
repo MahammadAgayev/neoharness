@@ -1,7 +1,7 @@
 # Development
 
 ```sh
-./scripts/check.sh -race     # go vet and go test over every module
+./scripts/check.sh -race     # go vet, go test and go build over all packages
 ./scripts/install.sh
 ```
 
@@ -39,55 +39,46 @@ made from the commits.
 
 ## Code map
 
-The Go code is five modules in one `go.work`, built into one binary:
+The root `go.mod` covers the whole application. `cmd/neoharness` joins the
+server and the TUI into one binary. Go keeps packages in `internal/` private
+to this repository. The built-in Lua plugins live in `plugins/`.
 
-| Module | What it holds | Requires |
-|---|---|---|
-| `api` | what the server and its clients share: the wire types and the API client | nothing |
-| `plugins` | the built-in Lua plugins | nothing |
-| `server` | the server and everything that runs turns | `api`, `plugins` |
-| `tui` | the terminal UI | `api` |
-| `cmd/neoharness` | the binary: it joins the server and the TUI | all of them |
-
-The TUI cannot import the server, and the server cannot import the TUI: a module
-builds only against the modules its go.mod requires. go.work would let such
-an import through, so `scripts/check.sh` also builds each module without it.
-
-| Package | What it does |
+| Package directory | What it does |
 |---|---|
-| `cmd/neoharness` | CLI: the `server` commands, starts the server in the background, opens the TUI, file lists and `!` commands; `architecture_test.go` enforces the import rules |
-| `api/model` | shared types; a leaf package |
-| `api/serverapi` | the local API client (unix socket, SSE) |
-| `api/linediff` | line diff for file conflict views and tool output |
-| `api/luaapi` | the server's `neoharness` Lua table, modules, and conversion of Lua values to Go and TUI configuration data |
-| `api/render` | runs an optional renderer in its own Lua state; `tui/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships only as a Neovim plugin |
-| `api/md` | Markdown headings and code fences for the file editor |
-| `api/oneline` | one line of a text: its first line, or all of it cut to a length |
-| `server` | the core: queues, turns, state, routing, permissions, slash commands |
-| `server/workspace` | disk storage of workspaces, sessions and transcripts |
-| `server/apiserver` | the local API server |
-| `server/mcpserver` | MCP tools to server methods |
-| `server/agent` | the agent interface: one `Run` per turn, and a `Provider` per kind that lives as long as the server |
-| `server/agent/claude` | the Claude Code adapter |
-| `server/agentproc` | an agent CLI as one process per conversation that speaks JSON lines, and the pool that keeps it between turns |
-| `server/prompts` | system prompts and notes for agents |
-| `server/procgroup` | process groups, so a stop ends a turn's children too |
-| `tui` | the terminal UI |
+| `cmd/neoharness` | CLI: starts the server, opens the TUI, and runs the `server` and `!` commands |
+| `internal/model` | shared data types |
+| `internal/serverapi` | the local API client and the request paths it shares with the server |
+| `internal/linediff` | line diff for file conflict views and tool output |
+| `internal/luaapi` | the `neoharness` Lua table and conversion of Lua values to Go and TUI configuration data |
+| `internal/render` | runs an optional renderer in its own Lua state; `internal/tui/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships as a Neovim plugin |
+| `internal/oneline` | one line of a text: its first line, or all of it cut to a length |
+| `internal/server` | the core: queues, turns, state, routing, permissions, slash commands |
+| `internal/server/workspace` | disk storage of workspaces, sessions and transcripts |
+| `internal/server/apiserver` | handles requests from `internal/serverapi` |
+| `internal/server/mcpserver` | MCP tools to server methods |
+| `internal/server/agent` | the agent interface: one `Run` per turn, and a `Provider` per kind that lives as long as the server |
+| `internal/server/agent/claude` | the Claude Code adapter |
+| `internal/server/agentproc` | an agent CLI as one process per conversation that speaks JSON lines, and the pool that keeps it between turns |
+| `internal/server/prompts` | system prompts and notes for agents |
+| `internal/server/procgroup` | process groups, so a stop ends a turn's children too |
+| `internal/tui` | the terminal UI |
+| `internal/tui/internal/md` | Markdown headings and code fences for the file editor |
 
-Import rules, enforced by the modules and by tests:
+Import rules, checked in `cmd/neoharness/architecture_test.go`:
 
-- `tui` requires only `api`; `server` requires `api` and `plugins`, no `tui`; `api` requires neither. Of outside modules, `api` requires only gopher-lua, for `api/luaapi` and `api/render`.
+- The TUI and server cannot import each other. Shared packages cannot
+  import either side. The server loads the built-in `plugins`.
 - The `server` package imports no adapter, MCP or API server.
-- Only `cmd/neoharness` imports an adapter (`server/agent/<kind>`). An adapter
-  imports only `server/agent`, `server/agentproc`, `server/procgroup`,
-  `api/linediff` and `api/oneline`.
+- Only `cmd/neoharness` imports an adapter (`internal/server/agent/<kind>`).
+  An adapter can use the agent interface, `agentproc`, `procgroup`, `linediff`,
+  and `oneline`.
 - `model` and `linediff` are leaves. `workspace` and `serverapi` import only
   `model`.
 
-Keep Claude-specific code in `server/agent/claude`. The server and the TUI see
+Keep Claude-specific code in `internal/server/agent/claude`. The server and the TUI see
 only neutral fields.
 
-To add an agent kind, write an `agent.Provider` in `server/agent/<kind>`
+To add an agent kind, write an `agent.Provider` in `internal/server/agent/<kind>`
 and add it to `kinds` in `cmd/neoharness/serve.go`. `init.lua` then names it
 as an agent's `kind`. A CLI that makes its own conversation ids returns the
 id in `Result.Conversation`, and returns `Lost` for an id it did not make. A

@@ -9,12 +9,12 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/MahammadAgayev/neoharness/api/luaapi"
-	"github.com/MahammadAgayev/neoharness/api/model"
-	"github.com/MahammadAgayev/neoharness/server"
-	"github.com/MahammadAgayev/neoharness/server/agent/claude"
-	"github.com/MahammadAgayev/neoharness/server/mcpserver"
-	"github.com/MahammadAgayev/neoharness/server/script"
+	"github.com/MahammadAgayev/neoharness/internal/luaapi"
+	"github.com/MahammadAgayev/neoharness/internal/model"
+	"github.com/MahammadAgayev/neoharness/internal/server"
+	"github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
+	"github.com/MahammadAgayev/neoharness/internal/server/mcpserver"
+	"github.com/MahammadAgayev/neoharness/internal/server/script"
 )
 
 type luaRuntime struct {

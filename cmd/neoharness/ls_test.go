@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/internal/model"
 )
 
 func TestLsShowsEveryProjectAndItsSessions(t *testing.T) {

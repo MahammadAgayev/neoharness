@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/tui"
+	"github.com/MahammadAgayev/neoharness/internal/tui"
 )
 
 func cmdTUI() error {

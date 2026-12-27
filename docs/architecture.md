@@ -10,11 +10,11 @@
 In the code, a project is a `workspace` and a session is a `session`; the id
 an agent resumes is its `Conversation`. Data an older neoharness wrote with
 `thread` names is moved to `session` names when the server starts
-(`server/workspace/migrate.go`).
+(`internal/server/workspace/migrate.go`).
 
 `defaults.lua`, `init.lua` and the plugins run only in the server, in one Lua
 state. The TUI has no Lua: the server sends it the binds, colors, options and
-start-up commands as data (`model.PluginUI`, made by `api/luaapi/ui.go`). A bind
+start-up commands as data (`model.PluginUI`, made by `internal/luaapi/ui.go`). A bind
 to a function runs in the server; the key waits up to 200 ms for the reply, so
 the next key sees what it did. The built-in plugins are in
 [`plugins/`](../plugins); a file of the same name in `~/.neoharness/plugins`
@@ -26,15 +26,15 @@ TUI key or command       -> an action in the server               -> new rows
 ```
 
 A plugin's widgets render when its session or its state changes
-(`server/script/widgets.go`). The rows go to every TUI in the session's view,
-and Go wraps, clips and draws them (`tui/widget.go`). Folds belong to a
+(`internal/server/script/widgets.go`). The rows go to every TUI in the session's view,
+and Go wraps, clips and draws them (`internal/tui/widget.go`). Folds belong to a
 window, so the TUI keeps them. The prompt dock holds its widgets still while
 typing.
 
 When a plugin asks the person (`ui.pick`, `ui.input`), the prompt is the
 reply to the TUI that called the action. The answer is a new call, with the
 prompt's token, and its reply is what the plugin does next
-(`server/script/ui.go`).
+(`internal/server/script/ui.go`).
 
 `:reload` loads a new Lua state in the server. If that fails, the old one
 stays. If not, an update gives every TUI the new binds, options, colors and
@@ -68,7 +68,7 @@ default binds, with the error.
 ## Turns
 
 The engine starts and ends prompted turns and agent-started follow-up turns
-through the same lifecycle (`server/turn_lifecycle.go`). Waiting on background
+through the same lifecycle (`internal/server/turn_lifecycle.go`). Waiting on background
 work does not start the turn clock. Adapters can report when a prompt starts
 with its real conversation ID. Progress registers a listener and uses the
 prompt's context, which the adapter cancels when the prompt ends.
@@ -144,7 +144,7 @@ UUID.
 ### opencode
 
 An opencode conversation runs in one `opencode acp` process: the Agent
-Client Protocol, JSON-RPC over stdio (`server/agent/opencode`).
+Client Protocol, JSON-RPC over stdio (`internal/server/agent/opencode`).
 
 - `session/new` makes the conversation and names it `ses_…`. The agent
   returns that id in `Result.Conversation`, and the server keeps it in place
@@ -204,7 +204,7 @@ prompt when the session is not running.
 ## Journal
 
 The transcript is what a session said and did; the journal is what
-happened to it that matters outside its chat (`server/journal.go`). Each
+happened to it that matters outside its chat (`internal/server/journal.go`). Each
 workspace has one, `journal.jsonl`, append-only. An entry is `{seq, at,
 session, kind, id, text, tools}`, and `seq` rises across the server.
 The kinds: `opened`, `started` (a turn), `turn` (it ended well: the reply's
@@ -229,7 +229,7 @@ journal into it once: the old `news.jsonl`, and the news, pause and failure a
 
 ## What waits for the person
 
-The waits list is each pending permission and failed last turn, in every workspace, oldest first (`server/waits.go`). It comes from the
+The waits list is each pending permission and failed last turn, in every workspace, oldest first (`internal/server/waits.go`). It comes from the
 journal: an entry opens a wait, and a later one closes it.
 
 - A permission closes when it is `decided`, answered or not.
