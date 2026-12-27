@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
@@ -78,10 +79,12 @@ func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 func TestTheCommandLineIsTheLastRowAndNamesTheWorkspaceOnce(t *testing.T) {
 	h := start(t)
 	h.openDemo()
+	h.usePlugins(`neoharness.use("statusline", { full = true })`)
 	v := h.a.sessions[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow = "claude-opus-5", 100, 1000
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
+	h.waitPlugin(func() bool { return h.rowOf("ctx 10%") >= 0 })
 	w := h.a.cur
 	if foot := h.inPane(w, w.rect.Y+w.rect.H-1); !strings.Contains(foot, "opus-5 · ctx 10%") {
 		t.Fatalf("a chat's status line shows its model and context:\n%s", foot)
@@ -158,11 +161,13 @@ func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
+	h.usePlugins(`neoharness.use("recap"); neoharness.use("todo")`)
 	v := h.a.sessions[model.Coordinator]
-	v.Recap, v.RecapAt = "Cache added; review next.", h.a.now()
-	v.Todos = []model.Todo{{Text: "Write its test", State: model.TodoActive}, {Text: "Ship", State: model.TodoPending}}
+	recapState(&v, "Cache added; review next.")
+	v.Plugins["todo"] = map[string]json.RawMessage{"list": json.RawMessage(`[{"text":"Write its test","state":"active"},{"text":"Ship","state":"pending"}]`)}
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.press(":recap", "<CR>")
+	h.waitPlugin(func() bool { return h.rowOf("※ recap: Cache added") >= 0 && h.rowOf("0 of 2 · Write its test") >= 0 })
 	recap, todo, prompt := h.rowOf("※ recap: Cache added"), h.rowOf("0 of 2 · Write its test"), h.rowOf("▎ write to")
 	if recap < 0 || todo != recap+2 || prompt != todo+2 {
 		t.Fatalf("the recap, task line, and prompt should have blank rows between them; rows %d %d %d:\n%s", recap, todo, prompt, h.screen())
@@ -177,14 +182,6 @@ func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 		t.Fatal("the recap should be dim, in fg-3")
 	}
 
-	v.Todos = nil
-	v.Progress = &model.Progress{Percent: 90, Left: "run the tests"}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
-	h.a.draw()
-	recap, progress := h.rowOf("※ recap: Cache added"), h.rowOf("~90%")
-	if recap < 0 || progress != recap+2 || h.inPane(h.a.cur, recap+1) != "" {
-		t.Fatalf("expected a blank row between the recap and the progress bar:\n%s", h.screen())
-	}
 }
 
 func TestEveryPaneHasTheSameInsetFromItsSeparator(t *testing.T) {
@@ -219,10 +216,12 @@ func bgOf(st tcell.Style) tcell.Color {
 func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 	h := start(t)
 	h.openDemo()
+	h.usePlugins(`neoharness.use("statusline", { full = true })`)
 	v := h.a.sessions[model.Coordinator]
 	v.Branch, v.Model, v.Context, v.ContextWindow = "main", "claude-opus-5", 100, 1000
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.press("<Esc>")
+	h.waitPlugin(func() bool { return h.rowOf("ctx 10%") >= 0 })
 	coord, board := h.a.cur, h.board()
 	cells, sw, _ := h.s.GetContents()
 	at := func(w *Window, x int) tcell.Style { return cells[(w.rect.Y+w.rect.H-1)*sw+x].Style }
@@ -243,6 +242,7 @@ func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 		t.Fatal("a pane without focus should have its name in fg-2")
 	}
 	h.press("<C-w>l")
+	h.waitPlugin(func() bool { return h.rowOf("ctx 10%") >= 0 && h.fgAt("ctx 10%") == fgOf(h.a.th.Fg3) })
 	if fg := h.fgAt("ctx 10%"); fg != fgOf(h.a.th.Fg3) {
 		t.Fatal("a pane without focus should have its meta in fg-3")
 	}

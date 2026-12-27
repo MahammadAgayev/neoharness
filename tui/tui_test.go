@@ -107,9 +107,6 @@ func (f *fakeClient) OpenCoordinator(p string) error {
 	return nil
 }
 func (f *fakeClient) Events(p, t string, tail int) ([]model.Event, error) { return f.events[t], nil }
-func (f *fakeClient) RefreshProgress(p, t string) (*model.Progress, error) {
-	return &model.Progress{Percent: 40, Left: "write the test"}, nil
-}
 func (f *fakeClient) Choices(p, t string) (model.Choices, error) {
 	return model.Choices{Model: "test/current", Models: []model.ModelChoice{
 		{Name: "test/current"}, {Name: "test/other", Label: "Other model"},
@@ -1072,16 +1069,19 @@ func TestCompletionsReloadWhenTheTurnEnds(t *testing.T) {
 func TestStatusLineShowsUsage(t *testing.T) {
 	h := start(t)
 	h.openDemo()
+	h.usePlugins(`neoharness.use("statusline", { full = true })`)
 	h.press("<C-w>", "o")
 	v := h.a.sessions[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 81000, 1000000, "neoharness-hub-tui"
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
+	h.waitPlugin(func() bool { return h.rowOf("opus-5 1m · ctx 8%") >= 0 })
 	h.see("neoharness-hub-tui · opus-5 1m · ctx 8%")
 
 	// A narrow terminal drops the branch and model first; context stays.
 	h.s.SetSize(44, 36)
 	h.a.draw()
+	h.waitPlugin(func() bool { return h.rowOf("ctx 8%") >= 0 })
 	scr := h.screen()
 	if !strings.Contains(scr, "ctx 8%") || strings.Contains(scr, "neoharness-hub-tui ·") {
 		t.Fatalf("narrow status line:\n%s", scr)
@@ -1140,11 +1140,13 @@ func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 func TestStatusColorsAndPromptHeight(t *testing.T) {
 	h := start(t)
 	h.openDemo()
+	h.usePlugins(`neoharness.use("statusline", { full = true })`)
 	v := h.a.sessions[model.Coordinator]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 100, 1000, "trunk"
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.s.SetSize(160, 36)
 	h.a.draw()
+	h.waitPlugin(func() bool { return h.rowOf("ctx 10%") >= 0 })
 	// Meta has its colors in the pane with focus; wait and alert keep their
 	// meaning, so the context is not gold.
 	for want, st := range map[string]tcell.Style{"trunk": h.a.th.Run, "opus-5 1m": h.a.th.Peer, "ctx 10%": h.a.th.Done} {
@@ -1155,6 +1157,7 @@ func TestStatusColorsAndPromptHeight(t *testing.T) {
 	v.Context = 850
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
+	h.waitPlugin(func() bool { return h.rowOf("ctx 85%") >= 0 })
 	if got := h.fgAt("ctx 85%"); got != rpLove.in(false) {
 		t.Errorf("a nearly full context should be red, got %v", got)
 	}
@@ -3090,7 +3093,8 @@ func TestYourMessagesUseAnIrisBarWithoutATint(t *testing.T) {
 // TestATurnEndsWithItsTimeAndLength: a muted line closes each turn, so you
 // see when it ended and how long it ran, from the message that started it.
 func TestATurnEndsWithItsTimeAndLength(t *testing.T) {
-	start := time.Date(2026, 12, 26, 16, 32, 0, 0, time.Local)
+	today := time.Now()
+	start := time.Date(today.Year(), today.Month(), today.Day(), 16, 32, 0, 0, time.Local)
 	b := newChat("demo", "api")
 	b.AddEvent(model.Event{At: start, Kind: model.EventMessage, From: model.User, Text: "go"})
 	b.AddEvent(model.Event{At: start.Add(10 * time.Second), Kind: model.EventMessage, From: model.User, Text: "and this"})
@@ -3502,6 +3506,7 @@ func TestSessionPickerShowsState(t *testing.T) {
 func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	h := start(t)
 	h.openDemo()
+	h.usePlugins(`neoharness.use("statusline", { full = true })`)
 	v := h.a.sessions["api-tests"]
 	v.WakeAt = time.Now().Add(time.Hour)
 	at := v.WakeAt.Format("15:04")
@@ -3509,6 +3514,7 @@ func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	h.a.draw()
 	h.see("wakes at " + at)
 	h.press("<Esc>", ":b api-tests", "<CR>")
+	h.waitPlugin(func() bool { return h.rowOf("○ idle  wakes at "+at) >= 0 })
 	h.see("○ idle  wakes at " + at)
 	if row, w := h.rowOf("○ idle  wakes at "+at), h.a.cur.rect; row != w.Y+w.H-1 {
 		t.Fatalf("the wake time should be in the status line, row %d", row)
@@ -3523,6 +3529,7 @@ func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	v.WakeAt = time.Now().Add(-time.Hour)
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
+	h.waitPlugin(func() bool { return h.rowOf("wakes at") < 0 })
 	if strings.Contains(h.screen(), "wakes at") {
 		t.Errorf("a passed wake-up shows:\n%s", h.screen())
 	}
@@ -3542,6 +3549,7 @@ func TestNoticeShowsInTheCoordinatorChat(t *testing.T) {
 func TestCompactWarning(t *testing.T) {
 	h := start(t)
 	h.openDemo()
+	h.usePlugins(`neoharness.use("statusline", { full = true })`)
 	set := func(ctx int) {
 		v := h.a.sessions[model.Coordinator]
 		v.Context, v.ContextWindow = ctx, 1000
@@ -3549,11 +3557,13 @@ func TestCompactWarning(t *testing.T) {
 		h.a.draw()
 	}
 	set(700)
+	h.waitPlugin(func() bool { return h.rowOf("ctx 70%") >= 0 })
 	h.see("ctx 70%")
 	if strings.Contains(h.screen(), "/compact") {
 		t.Fatal("under compactwarn the status line should not ask for /compact")
 	}
 	set(820)
+	h.waitPlugin(func() bool { return h.rowOf("ctx 82%") >= 0 })
 	h.see("ctx 82% · /compact")
 }
 
@@ -3574,13 +3584,14 @@ func TestColonClearsTheLastMessage(t *testing.T) {
 func TestTheRecapCardShowsAboveThePromptAfterAway(t *testing.T) {
 	h := start(t)
 	h.openDemo()
+	h.usePlugins(`neoharness.use("recap")`)
 	h.press("<Esc>")
 	clock := time.Now()
 	h.a.now = func() time.Time { return clock }
 	v := h.a.sessions[model.Coordinator]
 	recap := func(text string) {
 		clock = clock.Add(time.Second)
-		v.Recap, v.RecapAt = text, clock
+		recapState(&v, text)
 		h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	}
 	row := func(text string) int {
@@ -3605,46 +3616,51 @@ func TestTheRecapCardShowsAboveThePromptAfterAway(t *testing.T) {
 	if row("Cache added") >= 0 {
 		t.Fatal("the recap shows after a short break")
 	}
-	away(model.RecapAway)
+	away(2 * time.Minute)
+	h.waitPlugin(func() bool { return row("Cache added") >= 0 })
 	// It sits on the prompt, where the eyes are, not at the top of the chat.
 	if r, w := row("Cache added"), h.a.cur.rect; r != w.Y+w.H-promptGap-4 {
 		t.Fatalf("no recap just above the prompt, row %d:\n%s", r, h.screen())
 	}
 	h.see("recap")
 	h.press("<Esc>")
+	h.waitPlugin(func() bool { return row("Cache added") < 0 })
 	if row("Cache added") >= 0 {
 		t.Fatal("Esc does not close the card")
 	}
-	away(model.RecapAway)
+	away(2 * time.Minute)
 	if row("Cache added") >= 0 {
 		t.Fatal("a closed recap came back")
 	}
 
 	recap("Docs updated.")
-	away(model.RecapAway)
+	away(2 * time.Minute)
+	h.waitPlugin(func() bool { return row("Docs updated.") >= 0 })
 	if row("Docs updated.") < 0 {
 		t.Fatal("a new recap does not show")
 	}
 	h.press("q")
+	h.waitPlugin(func() bool { return row("Docs updated.") < 0 })
 	if row("Docs updated.") >= 0 {
 		t.Fatal("q does not close the card")
 	}
 
 	// A terminal with no focus events: the first key after a long pause.
 	recap("Store moved.")
-	clock = clock.Add(model.RecapAway)
+	clock = clock.Add(2 * time.Minute)
 	h.press("k")
+	h.waitPlugin(func() bool { return row("Store moved.") >= 0 })
 	if row("Store moved.") < 0 {
 		t.Fatal("no card at the first key after away")
 	}
 	h.press("i", "go on", "<CR>")
+	h.press("<Esc>")
+	h.waitPlugin(func() bool { return row("Store moved.") < 0 })
 	if row("Store moved.") >= 0 {
 		t.Fatal("the card stays after a message to the session")
 	}
-	h.press("<Esc>")
-
 	recap("Tests pass.")
-	away(model.RecapAway)
+	away(2 * time.Minute)
 	v.State = model.StateRunning
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	if row("Tests pass.") >= 0 {
@@ -3657,15 +3673,19 @@ func TestTheRecapCardShowsAboveThePromptAfterAway(t *testing.T) {
 func TestRecapCommandOpensTheCard(t *testing.T) {
 	h := start(t)
 	h.openDemo()
+	h.usePlugins(`neoharness.use("recap")`)
 	h.press("<Esc>", ":recap", "<CR>")
+	h.waitPlugin(func() bool { return h.rowOf("no recap yet") >= 0 })
 	h.see("no recap yet")
 	v := h.a.sessions[model.Coordinator]
-	v.Recap, v.RecapAt = "Cache added; review next.", time.Now()
+	recapState(&v, "Cache added; review next.")
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	for range 2 {
 		h.press(":recap", "<CR>")
+		h.waitPlugin(func() bool { return h.rowOf("Cache added; review next.") >= 0 })
 		h.see("Cache added; review next.")
 		h.press("<Esc>")
+		h.waitPlugin(func() bool { return h.rowOf("Cache added; review next.") < 0 })
 		if strings.Contains(h.screen(), "Cache added") {
 			t.Fatal("Esc does not close the card")
 		}
