@@ -54,7 +54,7 @@ func (a *App) target(c exCall) string {
 // exCmds are every `:` command.
 func exCmds() []exCmd {
 	return []exCmd{
-		{Names: []string{"progress"}, Project: true, Run: func(a *App, c exCall) { a.askProgress(a.target(c)) }},
+		{Names: []string{"reload"}, Run: func(a *App, _ exCall) { a.reloadConfig() }},
 		{Names: []string{"q", "quit", "close"}, Bang: true, Run: func(a *App, c exCall) {
 			if c.Bang {
 				if e := a.cur.Buf.Edit; e != nil && e.Dirty {
@@ -161,8 +161,6 @@ func exCmds() []exCmd {
 		}},
 		{Names: []string{"cost"}, Run: func(a *App, c exCall) { a.showCost(c.arg(0) == "all") }},
 		{Names: []string{"do"}, Run: func(a *App, c exCall) { a.doCmd(c.Args) }},
-		{Names: []string{"todo"}, Project: true, Run: func(a *App, c exCall) { a.showTodo(c.arg(0)) }},
-		{Names: []string{"recap"}, Run: func(a *App, c exCall) { a.openRecap() }},
 		{Names: []string{"image"}, Run: func(a *App, c exCall) {
 			a.attachImage(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(c.Line), c.Name)))
 		}},
@@ -225,6 +223,38 @@ func (a *App) needProject() bool {
 // exec runs a `:` command.
 func (a *App) exec(line string) {
 	fields := strings.Fields(line)
+	if len(fields) == 0 {
+		return
+	}
+	if a.plugins != nil {
+		name := fields[0]
+		if action := a.plugins.commands[name]; action != "" {
+			if a.needProject() {
+				words := fields[1:]
+				var position []string
+				if len(words) != 0 && !strings.Contains(words[0], "=") {
+					position, words = words[:1], words[1:]
+				}
+				session := a.target(exCall{Args: position})
+				if session == "" {
+					session = a.lastSession()
+				}
+				args, err := model.ParseArgs(words, a.actionArgs(strings.TrimPrefix(action, localAction)))
+				if err != nil {
+					a.notify(err.Error(), a.th.Alert)
+				} else {
+					a.runPluginCommand(action, session, "command", args)
+				}
+			}
+			return
+		}
+		if _, ok := a.plugins.views[name]; ok {
+			if a.needProject() {
+				a.openPluginView(name, a.target(exCall{Args: fields[1:]}))
+			}
+			return
+		}
+	}
 	cmd, ok, bangOK := findEx(fields[0])
 	if !ok || !bangOK {
 		a.notify("not a command: "+fields[0], a.th.Alert)

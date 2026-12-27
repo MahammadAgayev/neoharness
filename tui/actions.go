@@ -36,7 +36,6 @@ func uiActions() map[string]func(a *App, args map[string]any) {
 		"ui.waits":        func(a *App, _ map[string]any) { a.openWaits() },
 		"ui.grep":         inProject((*App).pickGrep),
 		"ui.coordinator":  inProject((*App).goCoordinator),
-		"ui.todo":         inProject((*App).toggleTodo),
 		"ui.yank":         func(a *App, _ map[string]any) { a.yank() },
 		"ui.diff":         inProject(func(a *App) { a.openGitDiff("") }),
 		"ui.stack":        inProject((*App).pickStack),
@@ -101,6 +100,15 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 		fn()
 		return nil, nil
 	}
+	if a.plugins != nil {
+		if spec, ok := a.plugins.actions[name]; ok {
+			if err := model.CheckArgs(name, spec.Args, args); err != nil {
+				return nil, err
+			}
+			a.pluginJob(pluginJob{kind: "command", name: localAction + name, view: a.sessions[a.cur.Buf.Session], args: args})
+			return nil, nil
+		}
+	}
 	if t, ok := a.tuiActions[name]; ok && t.fn != nil {
 		if err := model.CheckArgs(name, t.Args, args); err != nil {
 			return nil, err
@@ -112,7 +120,7 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 		}
 		ret := L.Get(-1)
 		L.Pop(1)
-		return luaapi.ToGo(ret), nil
+		return luaapi.Result(ret)
 	}
 	if strings.HasPrefix(name, "ui.") {
 		return nil, fmt.Errorf("no action %q", name)
@@ -145,7 +153,13 @@ func (a *App) doCmd(args []string) {
 		a.notify("usage: :do <action> [KEY=VALUE...]", a.th.Fg3)
 		return
 	}
-	in, err := model.ParseArgs(args[1:], a.actionArgs(args[0]))
+	info := a.actionInfo(args[0])
+	in, err := model.ParseArgs(args[1:], info.Args)
+	if err == nil && info.Plugin != "" && info.Where != "tui" {
+		session, _ := a.here()["session"].(string)
+		a.doPluginAction(args[0], session, in)
+		return
+	}
 	if err == nil {
 		var out any
 		if out, err = a.runAction(args[0], in); err == nil && out != nil {
@@ -160,16 +174,49 @@ func (a *App) doCmd(args []string) {
 
 // actionArgs is an action's argument types, so KEY=VALUE reads as them.
 func (a *App) actionArgs(name string) map[string]string {
+	return a.actionInfo(name).Args
+}
+
+func (a *App) actionInfo(name string) model.Action {
+	if a.plugins != nil {
+		if spec, ok := a.plugins.actions[name]; ok {
+			return spec
+		}
+	}
 	if t, ok := a.tuiActions[name]; ok {
-		return t.Args
+		return t.Action
 	}
 	if d, ok := a.c.(doer); ok {
 		acts, _ := d.Actions()
 		if i := slices.IndexFunc(acts, func(x model.Action) bool { return x.Name == name }); i >= 0 {
-			return acts[i].Args
+			return acts[i]
 		}
 	}
-	return nil
+	return model.Action{}
+}
+
+func (a *App) doPluginAction(name, session string, args map[string]any) {
+	d, ok := a.c.(doer)
+	if !ok {
+		a.notify("this server runs no actions", a.th.Alert)
+		return
+	}
+	call := serverapi.Call{Name: name, Args: args, Project: a.workspace, Session: session}
+	a.notify("running "+name+"…", a.th.Fg3)
+	go func() {
+		raw, err := d.Do(call)
+		var text string
+		switch {
+		case err != nil:
+			text = err.Error()
+		case json.Unmarshal(raw, &text) != nil:
+			text = string(raw)
+		}
+		if text == "" {
+			text = name + " done"
+		}
+		a.s.PostEventWait(evNotice{workspace: call.Project, text: text})
+	}()
 }
 
 // luaSelect is neoharness.ui.select(items, opts, fn): the picker over items,
