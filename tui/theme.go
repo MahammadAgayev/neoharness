@@ -7,6 +7,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/render"
 )
 
 // rgb256 is a theme color with its xterm-256 fallback. tcell's own nearest
@@ -70,6 +71,8 @@ type Theme struct {
 	// TrueColor is false on a 256-color terminal; colors then come from the
 	// cterm values.
 	TrueColor bool
+	// Markdown draws documents; nil shows their source.
+	Markdown *render.Renderer
 }
 
 // newTheme takes the terminal's color count, tcell's Screen.Colors.
