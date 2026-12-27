@@ -1,6 +1,6 @@
 -- Draws Markdown in Neovim as neoharness does. The view is the same file,
 -- plugins/markdown.lua; this file turns its marks into extmarks.
-local root = debug.getinfo(1, "S").source:sub(2):match("^(.*)/neovim/lua/") or "."
+local root = debug.getinfo(1, "S").source:sub(2):match("^(.*)/neovim%-plugins/lua/") or "."
 local view = dofile(root .. "/plugins/markdown.lua")
 view.width = vim.fn.strdisplaywidth
 

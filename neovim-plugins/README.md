@@ -8,7 +8,7 @@ With lazy.nvim:
 ```lua
 { "MahammadAgayev/neoharness", ft = "markdown",
   config = function(plugin)
-    vim.opt.rtp:append(plugin.dir .. "/neovim")
+    vim.opt.rtp:append(plugin.dir .. "/neovim-plugins")
     require("neoharness-markdown").setup()
   end }
 ```
@@ -16,7 +16,7 @@ With lazy.nvim:
 Or, from a checkout:
 
 ```lua
-vim.opt.rtp:append("~/src/neoharness/neovim")
+vim.opt.rtp:append("~/src/neoharness/neovim-plugins")
 require("neoharness-markdown").setup()
 ```
 

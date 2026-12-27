@@ -246,7 +246,7 @@ editor can change them.
   another session's, as a diff before its next message.
 - The folder is a git repository with a commit after each turn that changed a
   document: `git log -p` there shows the history.
-- To see documents this way in Neovim, use the plugin in [`neovim/`](../neovim).
+- To see documents this way in Neovim, use the plugin in [`neovim-plugins/`](../neovim-plugins).
 
 Documents that agents wrote with the older `write_artifact` tool open from
 a `◇` line or their name in a chat, and keep their versions:
