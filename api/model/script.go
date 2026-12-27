@@ -142,7 +142,6 @@ var UIActions = []Action{
 	{Name: "ui.pick_session", Title: "pick an open session", Where: "tui"},
 	{Name: "ui.waits", Title: "what waits for you", Where: "tui"},
 	{Name: "ui.grep", Title: "search every transcript", Where: "tui"},
-	{Name: "ui.coordinator", Title: "go to the coordinator", Where: "tui"},
 	{Name: "ui.yank", Title: "copy the line or selection to the system clipboard", Where: "tui"},
 	{Name: "ui.notify", Title: "say text on the command line", Args: map[string]string{"text": "string"}, Where: "tui"},
 	{Name: "ui.diff", Title: "the changes in the folder, as :diff", Where: "tui"},

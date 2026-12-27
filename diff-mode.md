@@ -91,7 +91,7 @@ Read the diff, mark lines, give them to a session, see the fix come in.
 
 - `ga` on a hunk or Visual lines adds a note: `file:line`, the code, and a line you type. The command line counts the notes.
 - `:send [session]` sends all notes as one message: the PR title, `base..head`, then each note. One message is one turn, so the agent fixes all notes in one pass.
-- Without a name, `:send` goes to the session that opened the diff, else the coordinator.
+- Without a name, `:send` goes to the session that opened the diff, else the one that moved last.
 - `:notes` lists them; `dd` drops one. The notes stay with their source, across `]p`.
 - In the work tree view, `ga` with no notes pending keeps today's behavior: straight into the prompt.
 - After `:send` on the checked-out branch, live refresh shows the fix. On another branch, the header says `head moved +2 commits` and `:diff!` reads it again.

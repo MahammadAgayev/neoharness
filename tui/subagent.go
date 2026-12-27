@@ -51,7 +51,7 @@ func (a *App) fillSubagent(b, chat *Buffer, id string) {
 	b.Title = s.Name + "  " + subagentState(s, chat.subRunning(id, s))
 	b.blocks = nil
 	if s.Prompt != "" {
-		b.push(&block{kind: bMessage, from: chat.Session, text: s.Prompt, foldable: true})
+		b.push(&block{kind: bMessage, from: chat.Session, text: s.Prompt})
 	}
 	last := ""
 	for _, e := range chat.children[id] {

@@ -119,5 +119,4 @@ type UIChoice struct {
 type PluginTool struct {
 	Name, Description string
 	Schema            json.RawMessage
-	Roles             []Role
 }

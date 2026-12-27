@@ -35,7 +35,6 @@ func uiActions() map[string]func(a *App, args map[string]any) {
 		"ui.pick_session": inProject((*App).pickSessions),
 		"ui.waits":        func(a *App, _ map[string]any) { a.openWaits() },
 		"ui.grep":         inProject((*App).pickGrep),
-		"ui.coordinator":  inProject((*App).goCoordinator),
 		"ui.yank":         func(a *App, _ map[string]any) { a.yank() },
 		"ui.diff":         inProject(func(a *App) { a.openGitDiff("") }),
 		"ui.stack":        inProject((*App).pickStack),

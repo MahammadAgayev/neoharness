@@ -16,17 +16,15 @@ neoharness.o.chat_layout = "chronological" -- "turns" puts one tool fold below t
 
 -- The server. Its settings take effect when it starts.
 require("neoharness").setup({
-  reopen_compact = "ask",        -- the coordinator reopens a session past compactwarn: "compact" first, "ask" you, or "off"
   auto_compact = 90,             -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                 -- the widest column of chats and artifacts; 0: the full width. :setlocal textwidth=<n> in a workspace
-  coordinator = "claude",        -- the agent below that coordinators run
-  sessions = "claude",           -- the sessions' agent; left out: the coordinator's
+  sessions = "claude",           -- the agent below that sessions run
 })
 
 -- Agents, by a name you choose. kind is the adapter that runs one; leave it
 -- out when the name is the kind. The kinds are claude and opencode. Leave
--- effort out for the agent's own. In a workspace, :setlocal coordinator=<name>
--- and sessions=<name> choose others; /model and /effort change one session.
+-- effort out for the agent's own. In a workspace, :setlocal sessions=<name>
+-- chooses another; /model and /effort change one session.
 require("neoharness.agents").setup({
   claude = {
     command = "claude",          -- a wrapper works too
@@ -54,7 +52,6 @@ bind("<leader>pg", "ui.grep")      -- search every transcript
 
 -- Windows that are not pickers.
 bind("<leader>s", "ui.sessions")                  -- sessions pane
-bind("<leader>c", "ui.coordinator")
 
 -- Permissions: the card of the session in this window.
 bind("<leader>a", ":allow<CR>")

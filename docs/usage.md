@@ -12,8 +12,7 @@ the sessions list beside it, and `:open <name>` another session in its place.
 Each chat loads its recent history when you open it. You can type while it loads.
 
 ```
-:setlocal coordinator=<agent>   this project's coordinator runs that agent; sessions=<agent> for its sessions
-:setlocal reopen_compact=ask    a session the coordinator reopens past compactwarn: compact first, ask you, or off
+:setlocal sessions=<agent>      the agent this project's sessions run
 :setlocal auto_compact=90       past this context %, a session compacts before its next turn; 0 never
 :setlocal textwidth=90          the widest column of chats and artifacts; 0, the default, is the full width
 :setlocal sessions&      back to the config; sessions? shows it; no argument shows all
@@ -42,13 +41,7 @@ Each chat loads its recent history when you open it. You can type while it loads
 
 ## Sessions
 
-A project starts with one session, `main`, and `:open` adds more. For work
-you want split, `<leader>c` or `:coordinator` makes a coordinator the first
-time and opens it after that: tell it the goal, and it opens sessions for the
-parts. It has no tools to read files, run commands or change code: it
-manages, and sessions do the work. Sessions cannot message it, so its chat
-holds only your talk with it. You can open and close sessions yourself, with
-or without one:
+A project starts with one session, `main`, and you open and close more:
 
 ```
 :open <name>                      open a session, and write its brief in its prompt
@@ -64,6 +57,10 @@ in its chat. With no name, a command acts on the session in the window or on
 the sessions list's row. `<Tab>` completes the names: `:reopen` offers the
 resolved sessions, `:resolve` the open ones.
 
+Any session can follow the others. Ask one to, and it reads the project's
+recent activity with `read_journal`, a chat with `read_session`, and writes
+to a session with `send_message`. It does so only when you ask.
+
 | State | Meaning |
 |---|---|
 | idle | nothing to do |
@@ -71,7 +68,7 @@ resolved sessions, `:resolve` the open ones.
 | background | its turn ended, but work it started runs on, such as a shell or a subagent |
 | waiting | a permission request, or the loop guard paused it |
 | failed | its turn ended in an error, and nothing came after it; the next message clears it |
-| resolved | closed; `:reopen`, or a message from you or the coordinator, brings it back |
+| resolved | closed; `:reopen`, or a message from you, brings it back |
 
 - The sessions pane groups sessions by state, each group with its count
   (`waiting · 1`): what waits for you and what failed on top, then what
@@ -90,7 +87,7 @@ resolved sessions, `:resolve` the open ones.
   sessions pane or on the command line, so nothing moves under you; then it
   shows a light background for 1.5 s.
 - To delete a session, press `<C-d>` on it in a picker, then `y`. This cannot
-  be undone. This works for the coordinator too.
+  be undone.
 - A session runs at most 20 turns in a row that you did not start. Then it
   waits for you.
 
@@ -120,9 +117,8 @@ resolved sessions, `:resolve` the open ones.
   subagent's own work. A subagent that never said it ended and that the
   server no longer runs, as after its process or the server stopped, shows
   `ended with its session`.
-- A message from the coordinator longer than 3 rows, such as a session's
-  brief, folds to one row, `▎ from coordinator · brief ▸`. `za` on it
-  opens it.
+- A message from another session longer than 3 rows folds to one row,
+  `▎ from main · brief ▸`. `za` on it opens it.
 - When you read above and the session writes on below, the row over the
   prompt says `↓ more below` until the end is in view again. It moves
   nothing.
@@ -259,10 +255,9 @@ reports. They belong to the project, and every session can read them.
 | `<leader>pq` | what waits for you |
 | `]q` `[q` | next/previous thing that waits for you |
 | `<leader>s` | sessions pane |
-| `<leader>c` | the coordinator; made the first time |
 | `]m` `[m` / `]b` `[b` / `<C-^>` | next/previous message (heading in an artifact) / session / alternate buffer |
 | `gO` | outline: messages, or headings in an artifact |
-| `za` `<leader>e` | open or close a turn's tool calls, its subagents, or a brief from the coordinator |
+| `za` `<leader>e` | open or close a turn's tool calls, its subagents, or a long message from another session |
 | `<CR>` on a tool call | its diff, or what it printed, read-only; `<C-o>` goes back. The fold counts the lines a turn changed, `+12 −3` |
 | `<CR>` on a subagent | its own work, read-only: its brief, folded, its tool calls and its text, and its report; it follows the work while open, and its status line says its state; `<C-o>` goes back |
 | `:diff turn` | what the turn under the cursor and its subagents changed, by file. A `sed -i` or other command that edits a file does not show here |
@@ -278,7 +273,7 @@ reports. They belong to the project, and every session can read them.
 | `gx` | in `:diff` of a pull request: the pull request in the browser |
 | `<CR>` `gf` | in `:diff`: the file at the line, in your editor; in a range whose head is not checked out, read-only at the head |
 | `ga` `:note <text>` | in `:diff`: a review note on the hunk or the Visual lines; `ga` opens `:note` for its text |
-| `:send [session]` `:notes` `:notes!` | every note to a session as one message, so it fixes them in one turn: the session you opened `:diff` from, else the coordinator; show the notes; drop them |
+| `:send [session]` `:notes` `:notes!` | every note to a session as one message, so it fixes them in one turn: the session you opened `:diff` from, else the one that moved last; show the notes; drop them |
 | `:Git` `:G` `:Git blame <file>` | [fugitive](https://github.com/tpope/vim-fugitive) in your Neovim, on the project, with the TUI put away; `:q` comes back. It sees what commands changed too. The sessions run on meanwhile |
 | `v V y yy` `<leader>y` | select and yank; every yank also goes to the system clipboard |
 | `<C-v>` | select a block of columns; `c` types the same text on each line. In the sessions list it opens a split |

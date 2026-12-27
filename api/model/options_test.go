@@ -19,8 +19,6 @@ func TestLocalOptionCheck(t *testing.T) {
 		name, v string
 		ok      bool
 	}{
-		{"reopen_compact", "ask", true},
-		{"reopen_compact", "never", false},
 		{"auto_compact", "90", true},
 		{"auto_compact", "101", false},
 		{"auto_compact", "-1", false},

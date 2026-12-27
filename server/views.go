@@ -65,7 +65,6 @@ func (h *Server) event(ws *space, th *session, e model.Event) {
 		e.At = time.Now().UTC()
 	}
 	e.Offset, _ = workspace.AppendEvent(ws.p.Name, th.t.Name, e)
-	th.hasEvents = true
 	h.publish(model.Update{Kind: model.UpdateEvent, Workspace: ws.p.Name, Session: th.t.Name, Event: &e})
 }
 
@@ -118,11 +117,9 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 		Widgets:       th.widgets,
 		Workspace:     ws.p.Name,
 		Name:          t.Name,
-		Role:          t.Role,
 		Location:      t.Location,
 		State:         th.state,
 		Queued:        len(t.Queue),
-		Empty:         !th.hasEvents,
 		Background:    th.background,
 		Subagents:     slices.Sorted(maps.Keys(th.subagents)),
 		Pending:       unshown(t.Queue),
@@ -139,7 +136,7 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 	if th.run != nil && th.run.clock != nil {
 		v.Turn = th.run.id
 	}
-	v.Agent = h.agentOf(ws, t)
+	v.Agent = h.agentOf(ws)
 	switch {
 	case len(th.perms) > 0:
 		p := th.perms[0].Permission
@@ -193,12 +190,6 @@ func (h *Server) views(ws *space) []model.SessionView {
 		out = append(out, h.view(ws, th))
 	}
 	slices.SortFunc(out, func(a, b model.SessionView) int {
-		if (a.Role == model.RoleCoordinator) != (b.Role == model.RoleCoordinator) {
-			if a.Role == model.RoleCoordinator {
-				return -1
-			}
-			return 1
-		}
 		return a.CreatedAt.Compare(b.CreatedAt)
 	})
 	return out
@@ -206,25 +197,19 @@ func (h *Server) views(ws *space) []model.SessionView {
 
 func (h *Server) summary(ws *space) model.WorkspaceView {
 	v := model.WorkspaceView{
-		Name:             ws.p.Name,
-		Pin:              ws.p.Pin,
-		CreatedAt:        ws.p.CreatedAt,
-		Counts:           map[model.State]int{},
-		Activity:         make([]int, 24),
-		CoordinatorAgent: h.agentOf(ws, &workspace.Session{Role: model.RoleCoordinator}),
-		SessionsAgent:    h.agentOf(ws, &workspace.Session{Role: model.RoleSession}),
-		AgentNames:       slices.Sorted(maps.Keys(h.cfg.Agents)),
-		ReopenCompact:    h.reopenMode(ws),
-		AutoCompact:      h.autoCompact(ws),
-		TextWidth:        h.textWidth(ws),
+		Name:          ws.p.Name,
+		Pin:           ws.p.Pin,
+		CreatedAt:     ws.p.CreatedAt,
+		Counts:        map[model.State]int{},
+		Activity:      make([]int, 24),
+		SessionsAgent: h.agentOf(ws),
+		AgentNames:    slices.Sorted(maps.Keys(h.cfg.Agents)),
+		AutoCompact:   h.autoCompact(ws),
+		TextWidth:     h.textWidth(ws),
 	}
 	now := time.Now()
 	for _, th := range ws.sessions {
-		if th.t.Role == model.RoleSession {
-			v.Counts[th.state]++
-		} else {
-			v.Coordinator = th.state
-		}
+		v.Counts[th.state]++
 		if th.canStop() || th.state == model.StateBackground {
 			v.Live++
 		}

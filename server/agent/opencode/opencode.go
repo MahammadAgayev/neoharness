@@ -83,11 +83,6 @@ func (a *Agent) Run(ctx context.Context, req agent.Request) (agent.Result, error
 	if req.Follow {
 		return agent.Result{}, nil
 	}
-	// opencode reaches MCP tools through its own execute tool, so the harness
-	// tools cannot be kept apart from the rest yet.
-	if req.HarnessOnly {
-		return agent.Result{ExitCode: 1, Stderr: "opencode cannot run a coordinator yet; choose another agent for coordinators"}, nil
-	}
 	// A session that another kind of agent started has an id opencode never
 	// made; it starts a new conversation.
 	if req.Resume && !strings.HasPrefix(req.Conversation, "ses_") {

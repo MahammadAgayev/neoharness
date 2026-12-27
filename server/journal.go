@@ -1,26 +1,20 @@
 package server
 
 import (
-	"fmt"
 	"maps"
-	"math"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
-	"github.com/MahammadAgayev/neoharness/server/prompts"
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
 // The journal keeps the facts of a workspace's sessions that matter outside
 // their chat, in order: the transcript is the chat, the journal what
-// happened. The coordinator's board reads what came after BoardSeq. Rotation
-// drops what is old, and read where there is a coordinator.
+// happened. Rotation drops what is old.
 
-// journalKeep is how long read entries stay, and journalMax the most a
-// workspace keeps, read or not, so a journal nobody reads does not grow
-// without end.
+// journalKeep is how long entries stay, and journalMax the most a workspace
+// keeps.
 const (
 	journalKeep = 7 * 24 * time.Hour
 	journalMax  = 2000
@@ -48,7 +42,6 @@ func (h *Server) note(ws *space, th *session, e model.JournalEntry) {
 // it, and makes it agree with what the sessions kept. Callers hold h.mu.
 func (h *Server) loadJournal(ws *space) {
 	ws.journal, _ = workspace.Journal(ws.p.Name)
-	h.journalSeq = max(h.journalSeq, ws.p.BoardSeq)
 	h.migrate(ws)
 	h.fold(ws)
 	for _, n := range slices.Sorted(maps.Keys(ws.sessions)) {
@@ -186,69 +179,19 @@ func (h *Server) migrate(ws *space) {
 	}
 }
 
-// newsOf folds the entries of a session the coordinator's board has not
-// shown into what it shows: plugin news, new artifacts, and the latest
-// reply from a turn that ran tools without writing a summary.
-func newsOf(ws *space, session string) (out prompts.News) {
-	summarized, oldRecap := false, false
-	var oldDone []string
-	for _, e := range ws.journal {
-		if e.Session != session {
-			continue
-		}
-		if e.Kind == model.JournalStarted {
-			summarized = false
-		}
-		if e.Kind == model.JournalRecap || e.Kind == model.JournalPlugin && e.ID == "summary" {
-			summarized = true
-		}
-		if e.Seq <= ws.p.BoardSeq {
-			continue
-		}
-		switch e.Kind {
-		case model.JournalPlugin:
-			out.Plugins = append(out.Plugins, e.Text)
-		case model.JournalRecap:
-			oldRecap = true
-		case model.JournalDone:
-			oldDone = append(oldDone, e.Text)
-		case model.JournalArtifact:
-			if !slices.Contains(out.Artifacts, e.Text) {
-				out.Artifacts = append(out.Artifacts, e.Text)
-			}
-		case model.JournalTurn:
-			if e.Tools > 0 && e.Text != "" && !summarized {
-				out.Reply = e.Text
-			}
-		}
+// Journal is the last n entries of a workspace's journal, oldest first.
+func (h *Server) Journal(workspaceName string, n int) ([]model.JournalEntry, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ws, err := h.workspace(workspaceName)
+	if err != nil {
+		return nil, err
 	}
-	if oldRecap {
-		out.Plugins = append(out.Plugins, "recap")
-	}
-	if len(oldDone) > 0 {
-		const limit = 10
-		line := "done: " + strings.Join(oldDone[:min(len(oldDone), limit)], ", ")
-		if len(oldDone) > limit {
-			line += fmt.Sprintf(" and %d more", len(oldDone)-limit)
-		}
-		out.Plugins = append(out.Plugins, line)
-	}
-	return out
+	return slices.Clone(ws.journal[max(len(ws.journal)-n, 0):]), nil
 }
 
-// boardRead moves the coordinator's place in the journal to its end.
-// Callers hold h.mu.
-func (h *Server) boardRead(ws *space) {
-	if len(ws.journal) == 0 || ws.p.BoardSeq >= ws.journal[len(ws.journal)-1].Seq {
-		return
-	}
-	ws.p.BoardSeq = ws.journal[len(ws.journal)-1].Seq
-	_ = workspace.Save(ws.p)
-	h.rotateJournal(ws)
-}
-
-// rotateJournal drops the entries that are old and read, and writes the
-// journal when it changed. Callers hold h.mu.
+// rotateJournal drops the old entries, and writes the journal when it
+// changed. Callers hold h.mu.
 func (h *Server) rotateJournal(ws *space) {
 	live := map[int64]bool{}
 	for _, th := range ws.sessions {
@@ -256,12 +199,7 @@ func (h *Server) rotateJournal(ws *space) {
 			live[seq] = true
 		}
 	}
-	// With no coordinator nobody is left to read them.
-	read := int64(math.MaxInt64)
-	if _, ok := ws.sessions[model.Coordinator]; ok {
-		read = ws.p.BoardSeq
-	}
-	kept := rotateJournal(ws.journal, read, live, time.Now(), journalMax)
+	kept := rotateJournal(ws.journal, live, time.Now(), journalMax)
 	if len(kept) == len(ws.journal) {
 		return
 	}
@@ -269,13 +207,12 @@ func (h *Server) rotateJournal(ws *space) {
 	_ = workspace.SaveJournal(ws.p.Name, kept)
 }
 
-// rotateJournal keeps an entry unless it is read, so not after readSeq, and
-// older than journalKeep. At most max entries stay, the newest. A live entry
+// rotateJournal keeps an entry unless it is older than journalKeep. At most max entries stay, the newest. A live entry
 // always stays: what is open now rests on it.
-func rotateJournal(entries []model.JournalEntry, readSeq int64, live map[int64]bool, now time.Time, max int) []model.JournalEntry {
+func rotateJournal(entries []model.JournalEntry, live map[int64]bool, now time.Time, max int) []model.JournalEntry {
 	var out []model.JournalEntry
 	for _, e := range entries {
-		if e.Seq <= readSeq && now.Sub(e.At) > journalKeep && !live[e.Seq] {
+		if now.Sub(e.At) > journalKeep && !live[e.Seq] {
 			continue
 		}
 		out = append(out, e)

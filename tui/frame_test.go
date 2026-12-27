@@ -45,7 +45,7 @@ func TestPromptMarksOnlyTheFirstVisibleDraftRow(t *testing.T) {
 func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.press(":b auth-refactor", "<CR>", "<C-w>v", ":b coordinator", "<CR>")
+	h.press(":b auth-refactor", "<CR>", "<C-w>v", ":b main", "<CR>")
 	// left has focus, right does not.
 	left := h.a.cur
 	right := h.a.windowOf("auth-refactor")
@@ -56,7 +56,7 @@ func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 		t.Fatalf("no bar on top: the top row is blank:\n%s", h.screen())
 	}
 	foot := left.rect.Y + left.rect.H - 1
-	if !strings.Contains(h.inPane(left, foot), "coordinator") || !strings.Contains(h.inPane(right, foot), "auth-refactor") || !strings.Contains(h.inPane(right, foot), "running") {
+	if !strings.Contains(h.inPane(left, foot), "main") || !strings.Contains(h.inPane(right, foot), "auth-refactor") || !strings.Contains(h.inPane(right, foot), "running") {
 		t.Fatalf("each pane's last row names it and its state:\n%s", h.screen())
 	}
 	cells, w, _ := h.s.GetContents()
@@ -78,7 +78,7 @@ func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 func TestTheCommandLineIsTheLastRowAndNamesTheWorkspaceOnce(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions[model.Coordinator]
+	v := h.a.sessions["main"]
 	v.Model, v.Context, v.ContextWindow = "claude-opus-5", 100, 1000
 	v.Widgets = fullStatus(v)
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
@@ -115,16 +115,16 @@ func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 	_, H := h.s.Size()
 	w := h.a.cur
 	applyAll(h, model.Event{Kind: model.EventMessage, From: model.User, Text: "sent message"})
-	prompt := h.rowOf("▎ write to coordinator")
+	prompt := h.rowOf("▎ write to main")
 	messageX, _ := h.at("▎ sent message")
-	promptX, _ := h.at("▎ write to coordinator")
+	promptX, _ := h.at("▎ write to main")
 	if messageX != promptX {
 		t.Fatalf("prompt marker at column %d, want sent message column %d", promptX, messageX)
 	}
-	if got := h.fgAt("▎ write to coordinator"); got != fgOf(h.a.th.Fg3) {
+	if got := h.fgAt("▎ write to main"); got != fgOf(h.a.th.Fg3) {
 		t.Fatalf("idle prompt marker = %v, want muted", got)
 	}
-	if prompt != H-4 || h.inPane(w, H-3) != "" || !strings.HasPrefix(h.inPane(w, H-2), "coordinator") {
+	if prompt != H-4 || h.inPane(w, H-3) != "" || !strings.HasPrefix(h.inPane(w, H-2), "main") {
 		t.Fatalf("one blank row parts the prompt from the status line; prompt row %d:\n%s", prompt, h.screen())
 	}
 	promptBg := func(y int) tcell.Color {
@@ -139,7 +139,7 @@ func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 	h.press("i")
 	for i := 0; i < 40; i++ {
 		e := model.Event{Kind: model.EventText, Text: "line"}
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	}
 	h.a.draw()
 	if h.inPane(w, H-5) != "" || h.inPane(w, H-6) == "" {
@@ -160,7 +160,7 @@ func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Esc>")
-	v := h.a.sessions[model.Coordinator]
+	v := h.a.sessions["main"]
 	v.Widgets = []model.Widget{recapWidget("Cache added; review next."), todoWidget}
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
@@ -207,28 +207,28 @@ func bgOf(st tcell.Style) tcell.Color {
 }
 
 // The status line is a bar at each pane's foot, as Vim's StatusLine and
-// StatusLineNC, so every pane, the coordinator's too, shows where it ends.
+// StatusLineNC, so every pane, the first session's too, shows where it ends.
 // The focused one has its colors: branch, model and context.
 func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions[model.Coordinator]
-	v.Branch, v.Model, v.Context, v.ContextWindow = "main", "claude-opus-5", 100, 1000
+	v := h.a.sessions["main"]
+	v.Branch, v.Model, v.Context, v.ContextWindow = "trunk", "claude-opus-5", 100, 1000
 	v.Widgets = fullStatus(v)
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.press("<Esc>")
-	coord, board := h.a.cur, h.board()
+	mainWin, board := h.a.cur, h.board()
 	cells, sw, _ := h.s.GetContents()
 	at := func(w *Window, x int) tcell.Style { return cells[(w.rect.Y+w.rect.H-1)*sw+x].Style }
-	for x := coord.rect.X; x < coord.rect.X+coord.rect.W; x++ {
-		if bgOf(at(coord, x)) != bgOf(h.a.th.StatusLine) {
+	for x := mainWin.rect.X; x < mainWin.rect.X+mainWin.rect.W; x++ {
+		if bgOf(at(mainWin, x)) != bgOf(h.a.th.StatusLine) {
 			t.Fatalf("the focused pane's status line should be a StatusLine bar, col %d", x)
 		}
 	}
 	if bgOf(at(board, board.rect.X)) != bgOf(h.a.th.StatusLineNC) || bgOf(h.a.th.StatusLineNC) == bgOf(h.a.th.StatusLine) {
 		t.Fatal("a pane without focus should have a StatusLineNC bar")
 	}
-	for text, want := range map[string]tcell.Style{"main": h.a.th.Run, "opus-5": h.a.th.Peer, "ctx 10%": h.a.th.Done} {
+	for text, want := range map[string]tcell.Style{"trunk": h.a.th.Run, "opus-5": h.a.th.Peer, "ctx 10%": h.a.th.Done} {
 		if fg := h.fgAt(text); fg != fgOf(want) {
 			t.Errorf("%q should have its color in the focused pane", text)
 		}

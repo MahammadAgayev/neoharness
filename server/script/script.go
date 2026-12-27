@@ -75,11 +75,9 @@ type Engine struct {
 	resume         chan *waitingCall
 	inFlight       int
 	timers         map[*pluginTimer]bool
-	prompts        map[model.Role][]string
+	prompts        []string
 	tools          map[string]pluginTool
-	boards         map[string]*lua.LFunction
-	// reading is set while Lua renders a board line or a widget, which may
-	// only read.
+	// reading is set while Lua renders a widget, which may only read.
 	reading bool
 }
 
@@ -96,9 +94,7 @@ func Prepare(h Server, log func(string, ...any), configDir string, srcs ...Sourc
 	e := &Engine{h: h, log: log, limit: Limit, jobs: make(chan func(), 64), done: make(chan struct{}), started: make(chan struct{}),
 		actions:        map[string]luaAction{},
 		pluginHandlers: map[string][]pluginHandler{}, timers: map[*pluginTimer]bool{}}
-	e.prompts = make(map[model.Role][]string)
 	e.tools = make(map[string]pluginTool)
-	e.boards = make(map[string]*lua.LFunction)
 	e.asked = make(map[string]askedPrompt)
 	e.views, e.stale = make(map[sessionKey]model.SessionView), make(map[sessionKey]bool)
 	e.reported = make(map[string]bool)

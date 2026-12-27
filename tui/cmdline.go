@@ -179,10 +179,7 @@ func (a *App) complete(forward bool) {
 			switch fields[0] {
 			case "setlocal":
 				for _, o := range model.LocalOptions {
-					values := o.Enum
-					if o.Hints != nil {
-						values = o.Hints
-					}
+					values := o.Hints
 					if o.Agent {
 						for _, v := range a.workspaces {
 							if v.Name == a.workspace {
@@ -204,7 +201,7 @@ func (a *App) complete(forward bool) {
 					}
 				}
 			default:
-				pool = a.allSessions()
+				pool = a.listOrder()
 			}
 		}
 		for _, p := range pool {
@@ -416,7 +413,7 @@ func (a *App) helpBuf() *Buffer {
 		row("gO", "outline: pick a heading, or a message in a chat"),
 		row("ma  'a  `a  ''", "set a mark, go to its line, its place, back"),
 		row("/ ? n N", "search down, up, again, back; matches light up as you type, <Esc> goes back"),
-		row("za  <leader>e", "open or close a turn's tool calls, its subagents, a brief from the coordinator, or the todo list above the prompt"),
+		row("za  <leader>e", "open or close a turn's tool calls, its subagents, a long message from another session, or the todo list above the prompt"),
 		row("<CR>", "on a tool call: its diff, or what it printed; on a subagent: its brief, tool calls and text; <C-o> goes back"),
 		row(":diff turn", "what the turn under the cursor and its subagents changed, by file"),
 		row(":Git  :G  :Git blame <file>", "fugitive in your Neovim, on the project; :q comes back"),
@@ -457,7 +454,6 @@ func (a *App) helpBuf() *Buffer {
 		row("<leader>pa", "pick an artifact; <CR> on a name in a chat opens it too"),
 		row("<leader>pg", "search every transcript"),
 		row("<leader>s", "sessions list: goes to it, or opens it in a new column on the right; <CR> opens a session in its place, and <C-o> brings the list back"),
-		row("<leader>c  :coordinator", "the coordinator, which splits work into sessions and follows them; made the first time you ask for it"),
 		row("<leader>a A x", "allow, allow always (what the card names), deny a permission"),
 		{},
 		sec("commands"),
@@ -465,7 +461,7 @@ func (a *App) helpBuf() *Buffer {
 		row("/goal  /automation", "in an OpenCode chat, open its terminal UI to manage goals and schedules"),
 		row(":open <name>", "open a session in the project folder, and write its brief in its prompt"),
 		row(":open <name> <brief>", "open a session that starts on the brief at once"),
-		row(":resolve  :reopen [name]", "close or bring back this session, the row's, or the one named; your message or the coordinator's brings it back too"),
+		row(":resolve  :reopen [name]", "close or bring back this session, the row's, or the one named; your message brings it back too"),
 		row(":stop [name]", "stop the running turn of this session, the row's, or the one named; it keeps its work, and the queue waits for you"),
 		row(":allow :always :deny", "answer a permission (:deny <reason>)"),
 		row(":b <name>  :ls", "switch buffer"),
@@ -498,10 +494,10 @@ func (a *App) helpBuf() *Buffer {
 		row("neoharness.action{}", "an action: name, title, args, run(ctx, args); where = \"tui\" runs it here, else in the server"),
 		row("neoharness.call / on", "run an action; on session.state, session.waiting, turn.done, artifact.written (in the server)"),
 		row("neoharness.ui.select", "the picker over a list; neoharness.notify says text"),
-		row("ui.*", "sessions sessions_all pick_session waits grep coordinator yank notify: actions in the TUI"),
+		row("ui.*", "sessions sessions_all pick_session waits grep yank notify: actions in the TUI"),
 		row("neoharness.hl", "a color: Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code …; ctermfg for 256 colors"),
 		row("neoharness.cmd", "run a command"),
-		row("require(\"neoharness\").setup", "server settings; coordinator = and sessions = name agents of require(\"neoharness.agents\").setup"),
+		row("require(\"neoharness\").setup", "server settings; sessions = names an agent of require(\"neoharness.agents\").setup"),
 		row("auto_compact = 90", "in the server setup: past this context %, a session compacts before its next turn; 0 never"),
 		{},
 		sec("edit an artifact"),
@@ -526,10 +522,7 @@ func (a *App) helpBuf() *Buffer {
 	local := []helpLine{}
 	for _, o := range model.LocalOptions {
 		v := "<agent>"
-		switch {
-		case o.Enum != nil:
-			v = strings.Join(o.Enum, "|")
-		case o.Hints != nil:
+		if o.Hints != nil {
 			v = o.Hints[0]
 		}
 		local = append(local, row(":setlocal "+o.Name+"="+v, o.Help))

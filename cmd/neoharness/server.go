@@ -187,9 +187,6 @@ func printStatus(c *serverapi.Client) error {
 	running := 0
 	for _, w := range ws {
 		running += w.Counts[model.StateRunning]
-		if w.Coordinator == model.StateRunning {
-			running++
-		}
 	}
 	fmt.Printf("server   pid %d, up %s\n", info.PID, time.Since(info.Started).Round(time.Second))
 	fmt.Printf("socket   %s\n", c.Socket())

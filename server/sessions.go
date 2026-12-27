@@ -16,7 +16,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
-// Sessions lists a workspace's sessions: the coordinator first, then by age.
+// Sessions lists a workspace's sessions by age.
 func (h *Server) Sessions(workspaceName string) ([]model.SessionView, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -70,7 +70,7 @@ func (h *Server) Completions(workspaceName, sessionName, query string) (model.Co
 		c.Commands, c.CommandHelp = h.commandsNear(loc)
 	}
 	c.Commands, c.CommandHelp = withOwnCommands(c.Commands, c.CommandHelp)
-	if a, ok := h.cfg.Factory(h.agentOf(ws, th.t), ws.p, *th.t).(agent.TerminalCommander); ok {
+	if a, ok := h.cfg.Factory(h.agentOf(ws), ws.p, *th.t).(agent.TerminalCommander); ok {
 		native := a.TerminalCommands()
 		for _, name := range slices.Sorted(maps.Keys(native)) {
 			if !slices.Contains(c.Commands, name) {
@@ -200,7 +200,7 @@ func (h *Server) ReadSession(workspaceName, name string, tail int, query string)
 // --- sessions ---
 
 // OpenSession creates a session in the project's folder and, if brief is not
-// empty, sends it as the first message. by is the user or the coordinator.
+// empty, sends it as the first message. by is who opens it.
 func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -211,7 +211,7 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 	if err := model.ValidName(name); err != nil {
 		return err
 	}
-	if name == model.Coordinator || name == model.User {
+	if name == model.User {
 		return fmt.Errorf("%q is reserved", name)
 	}
 	if _, ok := ws.sessions[name]; ok {
@@ -221,7 +221,7 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 		return fmt.Errorf("the project folder %q is gone", ws.p.Pin)
 	}
 	l := model.Location{Dir: ws.p.Pin}
-	th, err := h.addSession(ws, name, model.RoleSession, l)
+	th, err := h.addSession(ws, name, l)
 	if err != nil {
 		return err
 	}
@@ -234,11 +234,10 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 	return nil
 }
 
-func (h *Server) addSession(ws *space, name string, role model.Role, l model.Location) (*session, error) {
+func (h *Server) addSession(ws *space, name string, l model.Location) (*session, error) {
 	now := time.Now().UTC()
 	t := &workspace.Session{
 		Name:         name,
-		Role:         role,
 		Location:     l,
 		Conversation: workspace.NewID(),
 		Token:        workspace.NewToken(),
@@ -258,16 +257,13 @@ func (h *Server) addSession(ws *space, name string, role model.Role, l model.Loc
 }
 
 // Resolve closes a session. A running turn is cancelled and queued messages
-// are dropped. The coordinator cannot be resolved.
+// are dropped.
 func (h *Server) Resolve(workspaceName, by, name string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(workspaceName, name)
 	if err != nil {
 		return err
-	}
-	if th.t.Role == model.RoleCoordinator {
-		return errors.New("the coordinator cannot be resolved")
 	}
 	if th.t.Resolved {
 		return nil
@@ -328,33 +324,18 @@ func (h *Server) Reopen(workspaceName, name string) error {
 		return err
 	}
 	if th.t.Resolved {
-		h.reopen(ws, th, "")
+		h.reopen(ws, th)
 	}
 	return nil
 }
 
-// reopen brings a resolved session back; by names who did, empty for the
-// person.
-func (h *Server) reopen(ws *space, th *session, by string) {
+// reopen brings a resolved session back.
+func (h *Server) reopen(ws *space, th *session) {
 	th.t.Resolved = false
 	th.t.AgentTurns = 0
-	text := "Reopened"
-	if by != "" {
-		text = "Reopened by " + by
-	}
-	h.event(ws, th, model.Event{Kind: model.EventNote, Text: text})
-	h.note(ws, th, model.JournalEntry{Kind: model.JournalReopened, Text: by})
+	h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Reopened"})
+	h.note(ws, th, model.JournalEntry{Kind: model.JournalReopened})
 	h.changed(ws, th)
-}
-
-// reopenMode is the workspace's ReopenCompact, else the config's.
-func (h *Server) reopenMode(ws *space) string {
-	for _, m := range []string{ws.p.ReopenCompact, h.cfg.ReopenCompact} {
-		if m != "" {
-			return m
-		}
-	}
-	return ReopenAsk
 }
 
 // autoCompact is the workspace's AutoCompact, else the config's.
@@ -384,31 +365,4 @@ func (h *Server) autoCompactDue(ws *space, th *session) (int, bool) {
 	}
 	pct := t.Context * 100 / t.ContextWindow
 	return pct, pct >= limit
-}
-
-// compactReopened readies a session the coordinator reopened, before its
-// message is queued. Every turn sends the whole context again, so a session
-// past CompactWarn is costly to go on with: it compacts first, or the
-// message waits for the person to choose.
-func (h *Server) compactReopened(ws *space, th *session) {
-	t := th.t
-	if h.cfg.CompactWarn <= 0 || t.ContextWindow <= 0 || !t.Started || th.canStop() {
-		return
-	}
-	pct := t.Context * 100 / t.ContextWindow
-	if pct < h.cfg.CompactWarn {
-		return
-	}
-	switch h.reopenMode(ws) {
-	case ReopenOff:
-	case ReopenCompact:
-		t.Queue = append(t.Queue, workspace.Message{From: model.User, At: time.Now().UTC(), Compact: true, Shown: true})
-		h.event(ws, th, model.Event{Kind: model.EventNote, Text: fmt.Sprintf("Context %d%% full: compacting before the coordinator's message.", pct)})
-	default:
-		// The person chooses here; auto compact does not choose for them.
-		th.autoTried = true
-		q := fmt.Sprintf("context %d%% full · /compact first, or send the message as is", pct)
-		h.note(ws, th, model.JournalEntry{Kind: model.JournalPaused, Text: q})
-		h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Paused: " + q + "."})
-	}
 }

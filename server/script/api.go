@@ -46,7 +46,7 @@ func (e *Engine) api() {
 	run["session.ask"] = e.luaAsk
 	run["prompt"] = e.luaPrompt
 	run["tool"] = e.luaTool
-	run["board"], run["journal"] = e.luaBoard, e.luaJournal
+	run["journal"] = e.luaJournal
 	luaapi.Table(e.L, run, func(name string) lua.LGFunction {
 		if !strings.HasPrefix(name, "ui.") {
 			return luaapi.Noop

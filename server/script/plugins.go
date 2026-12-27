@@ -54,12 +54,6 @@ func (e *Engine) withPlugin(c pluginCall, run func() error) error {
 }
 
 func (e *Engine) firePlugin(ev *model.PluginEvent) {
-	if ev.Name == "session.cleared" {
-		_ = e.run(func() error {
-			e.renderBoard(e.L, ev.PluginTarget)
-			return nil
-		})
-	}
 	if ev.Name == "turn.done" {
 		for t := range e.timers {
 			if t.life == "turn" && t.call.Turn == ev.Turn {
@@ -101,26 +95,12 @@ func (e *Engine) luaPrompt(l *lua.LState) int {
 		l.ArgError(1, "prompt needs text")
 		return 0
 	}
-	roles := []model.Role{model.RoleSession}
-	if t, ok := args.RawGetString("roles").(*lua.LTable); ok {
-		roles = nil
-		for i := 1; i <= t.Len(); i++ {
-			role := model.Role(lua.LVAsString(t.RawGetInt(i)))
-			if role != model.RoleSession && role != model.RoleCoordinator {
-				l.ArgError(1, "prompt roles must be session or coordinator")
-				return 0
-			}
-			roles = append(roles, role)
-		}
-	}
-	for _, role := range roles {
-		e.prompts[role] = append(e.prompts[role], text)
-	}
+	e.prompts = append(e.prompts, text)
 	return 0
 }
 
 // Prompts returns the loaded plugins' prompt additions, in startup order.
-func (e *Engine) Prompts() map[model.Role][]string { return e.prompts }
+func (e *Engine) Prompts() []string { return e.prompts }
 
 func (e *Engine) stateTarget(args *lua.LTable) model.PluginTarget {
 	target := e.active.PluginTarget
@@ -172,11 +152,9 @@ func (e *Engine) luaStateSet(l *lua.LState) int {
 			return luaFailure(l, err)
 		}
 	}
-	target := e.stateTarget(args)
-	if err := host.SetPluginState(target, e.active.name, optionString(args, "key"), optionString(args, "life"), raw); err != nil {
+	if err := host.SetPluginState(e.stateTarget(args), e.active.name, optionString(args, "key"), optionString(args, "life"), raw); err != nil {
 		return luaFailure(l, err)
 	}
-	e.renderBoard(l, target)
 	l.Push(lua.LTrue)
 	return 1
 }

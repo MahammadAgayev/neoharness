@@ -67,7 +67,7 @@ func TestHubRestartAsksWhileTurnsRun(t *testing.T) {
 	h := start(t)
 	var restarts atomic.Int32
 	h.a.server = Server{Restart: func() error { restarts.Add(1); return nil }}
-	h.a.workspaces = []model.WorkspaceView{{Name: "demo", Coordinator: model.StateRunning}}
+	h.a.workspaces = []model.WorkspaceView{{Name: "demo", Counts: map[model.State]int{model.StateRunning: 1}}}
 	h.press(":server restart", "<CR>")
 	if !strings.Contains(h.screen(), "the running turn stops with the server") {
 		t.Fatalf("screen:\n%s", h.screen())

@@ -297,7 +297,7 @@ func TestNotesGoToASessionAsOneMessage(t *testing.T) {
 		t.Fatalf("mode %v, command line %q", h.a.mode, string(h.a.cmd.text))
 	}
 	h.press("why this name?", "<CR>")
-	h.see("1 note · :send gives them to coordinator")
+	h.see("1 note · :send gives them to main")
 	h.cursorTo("+later")
 	h.press("V", "ga", "<CR>")
 	h.see("2 notes")
@@ -306,7 +306,7 @@ func TestNotesGoToASessionAsOneMessage(t *testing.T) {
 		t.Fatalf("sent %q", h.srv.sent)
 	}
 	msg := h.srv.sent[0]
-	for _, want := range []string{"coordinator: Review notes on the work tree:", "1. a.go:1\nwhy this name?\n```diff\n", "+changed", "2. a.go:25\n```diff\n+later\n```"} {
+	for _, want := range []string{"main: Review notes on the work tree:", "1. a.go:1\nwhy this name?\n```diff\n", "+changed", "2. a.go:25\n```diff\n+later\n```"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("no %q in:\n%s", want, msg)
 		}
@@ -332,7 +332,7 @@ func TestDiffRefreshShowsAnAgentsEditWithoutMovingTheCursor(t *testing.T) {
 	row := h.a.cur.Cur - h.a.cur.Top
 	// An agent edits a.go, which sorts above z.go.
 	edit(t, dir, map[int]string{3: "agent edit"})
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator,
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main",
 		Event: &model.Event{Kind: model.EventToolDone, ID: "t1", Added: 1, Removed: 1}})
 	has := func() bool {
 		for _, l := range h.a.rows(h.a.cur) {

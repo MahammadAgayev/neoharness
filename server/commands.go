@@ -40,7 +40,7 @@ func (h *Server) command(ws *space, th *session, text string) (bool, error) {
 		}
 		h.event(ws, th, model.Event{Kind: model.EventNote, Text: "Model " + f[1] + " from the next turn."})
 	case f[0] == "/effort" && len(f) == 2:
-		if e, ok := h.cfg.Factory(h.agentOf(ws, t), ws.p, *t).(agent.Efforter); ok && len(e.Efforts()) > 0 && f[1] != "default" && !slices.Contains(e.Efforts(), f[1]) {
+		if e, ok := h.cfg.Factory(h.agentOf(ws), ws.p, *t).(agent.Efforter); ok && len(e.Efforts()) > 0 && f[1] != "default" && !slices.Contains(e.Efforts(), f[1]) {
 			return true, fmt.Errorf("effort is one of %s, or default", strings.Join(e.Efforts(), ", "))
 		}
 		t.Effort = f[1]
@@ -142,8 +142,8 @@ func (h *Server) Choices(workspaceName, sessionName string) (model.Choices, erro
 		return model.Choices{}, err
 	}
 	t := *th.t
-	d := h.defaults(ws, &t)
-	a := h.cfg.Factory(h.agentOf(ws, &t), ws.p, t)
+	d := h.defaults(ws)
+	a := h.cfg.Factory(h.agentOf(ws), ws.p, t)
 	h.mu.Unlock()
 	c := model.Choices{Model: cmp.Or(t.ModelChoice, d.Model), Effort: cmp.Or(t.Effort, d.Effort), Models: []model.ModelChoice{}, Efforts: []string{}}
 	ctx, cancel := context.WithTimeout(h.ctx, 30*time.Second)

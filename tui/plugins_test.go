@@ -112,7 +112,7 @@ func TestAPluginPromptAnswersTheActionThatAsked(t *testing.T) {
 	})
 	h.press("<Esc>", ":choose", "<CR>")
 	h.waitPlugin(func() bool { return h.rowOf("choose a color") >= 0 })
-	if c := p.call(t); c.Name != "choose" || !c.UI || c.Project != "demo" || c.Session != model.Coordinator {
+	if c := p.call(t); c.Name != "choose" || !c.UI || c.Project != "demo" || c.Session != "main" {
 		t.Fatalf("first call %+v", c)
 	}
 	h.press("<CR>")
@@ -147,7 +147,7 @@ func TestAWidgetFoldOpensOnlyInItsPane(t *testing.T) {
 	h.openDemo()
 	h.usePlugins(model.PluginUI{Binds: []model.PluginBind{{Key: "<leader>T", FT: "chat", Action: "ui.toggle_widget", Args: map[string]any{"plugin": "todo"}}}}, nil)
 	h.press("<Esc>", "<C-w>o", "<C-w>v")
-	h.setWidgets(model.Coordinator, todoWidget)
+	h.setWidgets("main", todoWidget)
 	if n := strings.Count(h.screen(), "▸ 0 of 2"); n != 2 || h.rowOf("○ Ship") >= 0 {
 		t.Fatalf("%d closed folds:\n%s", n, h.screen())
 	}
@@ -174,7 +174,7 @@ func TestOpeningAWidgetCallsOnlyItsOwnAction(t *testing.T) {
 	one, two := todoWidget, todoWidget
 	one.ID, one.Fold, one.Open = "a", false, "a.open"
 	two.ID, two.Fold, two.Open, two.Rows = "b", false, "b.open", [][]model.WidgetSpan{{span("second", "Fg")}}
-	h.setWidgets(model.Coordinator, one, two)
+	h.setWidgets("main", one, two)
 	for i, row := range h.a.rows(h.a.cur) {
 		if row.Text() == "second" {
 			h.a.moveTo(h.a.cur, i)
@@ -192,17 +192,17 @@ func TestEscClosesAWidgetAtOnceAndTellsThePlugin(t *testing.T) {
 	p := h.usePlugins(model.PluginUI{}, nil)
 	h.press("<Esc>")
 	for _, key := range []string{"<Esc>", "q"} {
-		h.setWidgets(model.Coordinator, recapWidget("Cache added"))
+		h.setWidgets("main", recapWidget("Cache added"))
 		h.see("Cache added")
 		h.press(key)
 		if h.rowOf("Cache added") >= 0 {
 			t.Fatalf("%s does not close the widget", key)
 		}
-		if c := p.call(t); c.Name != "recap.widget.1.close" || c.Session != model.Coordinator {
+		if c := p.call(t); c.Name != "recap.widget.1.close" || c.Session != "main" {
 			t.Fatalf("closing called %+v", c)
 		}
 	}
-	h.setWidgets(model.Coordinator, recapWidget("Cache added"))
+	h.setWidgets("main", recapWidget("Cache added"))
 	h.press("i", "go on", "<CR>", "<Esc>")
 	if h.rowOf("Cache added") >= 0 {
 		t.Fatal("the widget stays after a message to the session")
@@ -256,14 +256,14 @@ func TestAPluginViewFollowsItsWidget(t *testing.T) {
 	h.usePlugins(model.PluginUI{Views: map[string]string{"todo": "todo"}}, nil)
 	view := todoWidget
 	view.Place = "view:todo"
-	h.setWidgets(model.Coordinator, view)
+	h.setWidgets("main", view)
 	h.press("<Esc>", ":todo", "<CR>")
 	if h.a.cur.Buf.Kind != KindPlugin {
 		t.Fatalf("buffer kind %v", h.a.cur.Buf.Kind)
 	}
 	h.see("● Write its test")
 	view.Rows = [][]model.WidgetSpan{{span("✓ Write its test", "Fg")}}
-	h.setWidgets(model.Coordinator, view)
+	h.setWidgets("main", view)
 	h.see("✓ Write its test")
 }
 

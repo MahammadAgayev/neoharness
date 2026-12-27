@@ -1,6 +1,6 @@
 // Package mcpserver exposes the server to agent sessions as the `neoharness` MCP
-// server: status, messaging, progress, permission prompts, and the
-// coordinator's session tools.
+// server: status, messaging, artifacts, transcripts, the journal and permission
+// prompts.
 //
 // Every session sends its session's token as a bearer token, and the token
 // alone decides who is calling. Tools act on the caller's own workspace and
@@ -26,8 +26,8 @@ import (
 )
 
 type PluginTools interface {
-	Tools(model.Role) []model.PluginTool
-	CallTool(context.Context, model.PluginTarget, model.Role, string, map[string]any) (any, error)
+	Tools() []model.PluginTool
+	CallTool(context.Context, model.PluginTarget, string, map[string]any) (any, error)
 }
 
 // Handler serves MCP over streamable HTTP. A nil prompt omits the permission tool.
@@ -76,13 +76,8 @@ type wakeIn struct {
 	Note    string `json:"note,omitempty" jsonschema:"what to check then; the wake-up message holds it"`
 }
 
-type openIn struct {
-	Name  string `json:"name" jsonschema:"short kebab-case name, unique in the workspace"`
-	Brief string `json:"brief" jsonschema:"the task: goal, area, what done means, who to agree with"`
-}
-
 type readIn struct {
-	Name  string `json:"name" jsonschema:"session to read, or coordinator"`
+	Name  string `json:"name" jsonschema:"session to read"`
 	Tail  int    `json:"tail" jsonschema:"how many of its last events to return, 1 to 200"`
 	Query string `json:"query,omitempty" jsonschema:"only events that contain this text; empty for all"`
 }
@@ -96,10 +91,6 @@ type artifactNameIn struct {
 	Name string `json:"name" jsonschema:"the artifact to read"`
 }
 
-type resolveIn struct {
-	Name string `json:"name" jsonschema:"session to close"`
-}
-
 type permissionIn struct {
 	ToolName  string         `json:"tool_name"`
 	Input     map[string]any `json:"input"`
@@ -110,7 +101,7 @@ func newServer(h *server.Server, id server.Identity, prompt agent.PermissionProm
 	s := mcp.NewServer(&mcp.Implementation{Name: "neoharness", Version: "1"}, nil)
 	p, me := id.Workspace, id.Session
 
-	mcp.AddTool(s, &mcp.Tool{Name: "whoami", Description: "Your name, role, workspace and location."},
+	mcp.AddTool(s, &mcp.Tool{Name: "whoami", Description: "Your name, workspace and location."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, any, error) {
 			v, err := h.Whoami(p, me)
 			if err != nil {
@@ -170,10 +161,10 @@ func newServer(h *server.Server, id server.Identity, prompt agent.PermissionProm
 		})
 
 	for _, library := range plugins {
-		for _, tool := range library.Tools(id.Role) {
+		for _, tool := range library.Tools() {
 			switch tool.Name {
 			case "whoami", "workspace_status", "write_artifact", "read_artifact", "send_message",
-				"wake_me", "permission_prompt", "read_session", "open_session", "resolve_session":
+				"wake_me", "permission_prompt", "read_session", "read_journal":
 				continue
 			}
 			s.AddTool(&mcp.Tool{Name: tool.Name, Description: tool.Description, InputSchema: tool.Schema},
@@ -185,7 +176,7 @@ func newServer(h *server.Server, id server.Identity, prompt agent.PermissionProm
 						}
 					}
 					target := model.PluginTarget{Project: p, Session: me}
-					v, err := library.CallTool(ctx, target, id.Role, tool.Name, args)
+					v, err := library.CallTool(ctx, target, tool.Name, args)
 					if err != nil {
 						return nil, err
 					}
@@ -218,35 +209,47 @@ func newServer(h *server.Server, id server.Identity, prompt agent.PermissionProm
 			})
 	}
 
-	if id.Role != model.RoleCoordinator {
-		mcp.AddTool(s, &mcp.Tool{Name: "read_session", Description: "Read the transcript of a session in this workspace: messages, replies, and tool calls, oldest first. Ask for only as much as you need."},
-			func(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
-				evs, err := h.ReadSession(p, in.Name, in.Tail, in.Query)
-				if err != nil {
-					return nil, nil, err
-				}
-				return text(Transcript(evs)), nil, nil
-			})
-		return s
-	}
-
-	mcp.AddTool(s, &mcp.Tool{Name: "open_session", Description: "Open a new session: a separate agent that starts on the brief at once."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in openIn) (*mcp.CallToolResult, any, error) {
-			if err := h.OpenSession(p, me, in.Name, in.Brief); err != nil {
+	mcp.AddTool(s, &mcp.Tool{Name: "read_session", Description: "Read the transcript of a session in this workspace: messages, replies, and tool calls, oldest first. Ask for only as much as you need."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
+			evs, err := h.ReadSession(p, in.Name, in.Tail, in.Query)
+			if err != nil {
 				return nil, nil, err
 			}
-			return text("Opened " + in.Name + "."), nil, nil
+			return text(Transcript(evs)), nil, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "resolve_session", Description: "Close a session whose work is finished. A message from you or the person reopens it."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in resolveIn) (*mcp.CallToolResult, any, error) {
-			if err := h.Resolve(p, me, in.Name); err != nil {
+	mcp.AddTool(s, &mcp.Tool{Name: "read_journal", Description: "Read recent workspace activity."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ empty) (*mcp.CallToolResult, any, error) {
+			es, err := h.Journal(p, journalTail)
+			if err != nil {
 				return nil, nil, err
 			}
-			return text("Resolved " + in.Name + "."), nil, nil
+			return text(Journal(es)), nil, nil
 		})
 
 	return s
+}
+
+// journalTail is how many entries read_journal returns.
+const journalTail = 20
+
+// Journal renders journal entries as plain text, one per line.
+func Journal(es []model.JournalEntry) string {
+	if len(es) == 0 {
+		return "No activity yet."
+	}
+	var b strings.Builder
+	for _, e := range es {
+		what := e.Kind
+		switch {
+		case e.Kind == model.JournalPlugin:
+			what = e.Text
+		case e.Text != "":
+			what += ": " + e.Text
+		}
+		fmt.Fprintf(&b, "%s %s %s\n", e.At.Local().Format("Jan 2 15:04"), e.Session, oneline.Cut(what, 200))
+	}
+	return b.String()
 }
 
 // Status renders workspace_status as plain text, one session per line.

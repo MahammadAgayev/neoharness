@@ -56,7 +56,7 @@ const (
 	bNote
 	bShell
 	bArtifact
-	// bNotice is what the coordinator told the person with notify.
+	// bNotice is what an agent told the person with notify.
 	bNotice
 	// bKey is a row of :help: a key and what it does, or a heading when
 	// there is no key.
@@ -102,14 +102,11 @@ type block struct {
 	subs    []subRow
 	live    bool
 	open    bool
-	// brief is a coordinator's message long enough to fold, as of the last
-	// render.
-	brief bool
-	// foldable makes a long message fold as a brief does: a subagent's.
-	foldable bool
-	raw      []Line
-	cacheW   int
-	cache    []Line
+	// brief is an agent's message long enough to fold, as of the last render.
+	brief  bool
+	raw    []Line
+	cacheW int
+	cache  []Line
 }
 
 // Prompt is the editable region at the end of a chat buffer.
@@ -499,7 +496,7 @@ func (b *Buffer) Toggle(i int) bool {
 	return true
 }
 
-// briefRows is the most rows of a coordinator's message that show unfolded.
+// briefRows is the most rows of an agent's message that show unfolded.
 const briefRows = 3
 
 func (b *Buffer) push(bl *block) {
@@ -694,7 +691,7 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 		label := Line{Prefix: bar, Spans: []Span{{"from " + bl.from, th.Peer.Italic(true)}}}
 		body := renderMarkdown(bl.text, w, th, bar)
 		// A long brief would push the session's own work below the fold.
-		bl.brief = (bl.from == model.Coordinator || bl.foldable) && len(body) > briefRows
+		bl.brief = len(body) > briefRows
 		if bl.brief {
 			if !bl.open {
 				label.Spans = append(label.Spans, Span{" · brief ▸", th.Fg3})

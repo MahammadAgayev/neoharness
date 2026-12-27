@@ -1,5 +1,4 @@
-// Package prompts holds the system prompts of server sessions: the coordinator
-// of a workspace and its sessions.
+// Package prompts holds what the server says to its sessions.
 package prompts
 
 import (
@@ -8,9 +7,6 @@ import (
 	"strconv"
 	"strings"
 )
-
-//go:embed coordinator.md
-var coordinatorMD string
 
 //go:embed session.md
 var sessionMD string
@@ -23,22 +19,15 @@ type SessionInput struct {
 	Workspace string
 	Name      string
 	Location  string
-	// Coordinator says the project has one, for a session's prompt.
-	Coordinator bool
 }
-
-// Coordinator is the system prompt for a project's coordinator.
-func Coordinator(in SessionInput) string { return fill(coordinatorMD, in) }
 
 // Session is the system prompt for a session.
 func Session(in SessionInput) string {
-	from, task, board := "the person or from other sessions", "", "`workspace_status()`\n  shows your state."
-	if in.Coordinator {
-		from = "the person, from the coordinator, or from other\nsessions"
-		task = " The coordinator splits the work\ninto sessions and keeps its overall status."
-		board = "the board\n  shows your state and recent changes. You cannot message the coordinator."
-	}
-	return fill(strings.NewReplacer("{{from}}", from, "{{task}}", task, "{{board}}", board).Replace(sessionMD), in)
+	return strings.NewReplacer(
+		"{{workspace}}", in.Workspace,
+		"{{name}}", in.Name,
+		"{{location}}", in.Location,
+	).Replace(sessionMD)
 }
 
 // Wake is the message a session gets when the wake-up it asked for comes.
@@ -104,97 +93,4 @@ func ArtifactStarted(name, text string) string {
 		return head + " Read it with read_artifact."
 	}
 	return head + "\n\n```markdown\n" + text + "\n```"
-}
-
-// replyLimit keeps the board short: it starts every coordinator turn.
-const replyLimit = 200
-
-// Wait is what a waiting session waits for. Permission is the tool and what
-// it would do.
-type Wait struct {
-	Permission string
-	Paused     bool
-}
-
-// News is what changed in a session since the coordinator's last board.
-type News struct {
-	Plugins   []string
-	Artifacts []string
-	Reply     string
-}
-
-// BoardSession is one session on the board.
-type BoardSession struct {
-	Name, State string
-	Wait        Wait
-	Failed      string
-	Plugins     []string
-	News        News
-}
-
-// BoardLine is one session on the board: its state, what it waits for, why
-// its last turn failed, its plugin summaries, and what is new since the
-// coordinator's last board. A failure shows until the session runs again,
-// as the session needs someone until then.
-func BoardLine(t BoardSession) string {
-	s := "- " + t.Name + ": " + t.State + "."
-	part := func(label, text string) {
-		if text = clip(text, replyLimit); text != "" {
-			s += " " + label + ": " + sentence(text)
-		}
-	}
-	switch {
-	case t.Wait.Permission != "":
-		part("Waits for permission", t.Wait.Permission)
-	case t.Wait.Paused:
-		s += " Paused by the person."
-	}
-	part("Last turn failed", t.Failed)
-	for _, text := range t.Plugins {
-		if text = clip(text, replyLimit); text != "" {
-			s += " " + sentence(text)
-		}
-	}
-	var news []string
-	news = append(news, t.News.Plugins...)
-	if len(t.News.Artifacts) > 0 {
-		news = append(news, "wrote "+strings.Join(t.News.Artifacts, ", "))
-	}
-	if r := clip(t.News.Reply, replyLimit); r != "" {
-		news = append(news, "reply: "+r)
-	}
-	if len(news) > 0 {
-		s += "\n  New: " + sentence(strings.Join(news, "; "))
-	}
-	return s
-}
-
-// sentence ends s with one full stop.
-func sentence(s string) string {
-	if strings.HasSuffix(s, "…") || strings.HasSuffix(s, "?") || strings.HasSuffix(s, "!") {
-		return s
-	}
-	return strings.TrimRight(s, ".") + "."
-}
-
-// Board starts a coordinator turn with every open session.
-func Board(lines []string) string {
-	return "Sessions:\n" + strings.Join(lines, "\n")
-}
-
-// clip puts s on one line and cuts it to n runes.
-func clip(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > n {
-		s = string(r[:n]) + "…"
-	}
-	return s
-}
-
-func fill(tmpl string, in SessionInput) string {
-	return strings.NewReplacer(
-		"{{workspace}}", in.Workspace,
-		"{{name}}", in.Name,
-		"{{location}}", in.Location,
-	).Replace(tmpl)
 }

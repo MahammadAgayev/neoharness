@@ -32,17 +32,6 @@ nh.on("todo.changed", function(ctx, ev)
   nh.state.set{ key = "turn", value = ctx.turn }
 end)
 
-nh.board(function()
-  local list = nh.state.get{ key = "list" }
-  if not list or #list == 0 then return nil end
-  local done, active = 0, nil
-  for _, item in ipairs(list) do
-    if item.state == "done" then done = done + 1
-    elseif item.state == "active" then active = item.text end
-  end
-  return ("Tasks: %d/%d done"):format(done, #list) .. (active and ", now: " .. active or "")
-end)
-
 local function summary(ctx)
   local todos = ctx.state.list
   if not todos or #todos == 0 then return nil end

@@ -17,7 +17,7 @@ left off.
 | Work on two things at once | Open a second session with `:open tests`. Open the sessions list with `<leader>s` and press `Enter` on a session to see both chats side by side. |
 | See what needs you | Press `]q` to jump to the next permission request or failed turn. |
 | Review the work | Edit an agent’s Markdown plan in place; the agent gets your edits as a diff. Use `:diff` to review and stage individual Git hunks or lines, or send a note on a hunk back to the session. |
-| Split up a larger task | Open `:coordinator` and give it a goal. It can open sessions and track their work. |
+| Split up a larger task | Open a session for each part. Any session can read the others' activity and chats and send them messages, so ask one to follow up on the rest. |
 
 ## Close the UI. Keep the work running.
 
@@ -54,8 +54,7 @@ Claude Code is the default. To use OpenCode for work sessions, put this in
 require("neoharness").setup({ sessions = "opencode" })
 ```
 
-The optional coordinator still uses Claude Code. Sessions in a project
-share its checkout, so give parallel edits separate files or use separate
+Sessions in a project share its checkout, so give parallel edits separate files or use separate
 worktrees.
 
 [Usage](docs/usage.md) · [Lua config and agent setup](docs/configuration.md) ·

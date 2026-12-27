@@ -65,16 +65,17 @@ func newHub(t *testing.T, f *fake) *Server {
 	return h
 }
 
-// CreateWorkspace makes a workspace that has only a coordinator, as most
-// tests of the turns use. pin is a folder.
+// CreateWorkspace makes a workspace with one session, as most tests of the
+// turns use. pin is a folder.
 func (h *Server) CreateWorkspace(name, pin string) error {
 	h.mu.Lock()
-	_, err := h.create(name, pin)
-	h.mu.Unlock()
+	defer h.mu.Unlock()
+	ws, err := h.create(name, pin)
 	if err != nil {
 		return err
 	}
-	return h.OpenCoordinator(name)
+	_, err = h.addSession(ws, firstSession, model.Location{Dir: pin})
+	return err
 }
 
 func pinned(t *testing.T, h *Server, name string) {
@@ -116,20 +117,6 @@ func stateIs(t *testing.T, h *Server, p, name string, s model.State) {
 	eventually(t, name+" to be "+string(s), func() bool { return view(t, h, p, name).State == s })
 }
 
-func TestAProjectGetsOneCoordinatorOnDemand(t *testing.T) {
-	h := newHub(t, &fake{})
-	name := openFolder(t, h, t.TempDir())
-	for range 2 {
-		if err := h.OpenCoordinator(name); err != nil {
-			t.Fatal(err)
-		}
-	}
-	vs, _ := h.Sessions(name)
-	if len(vs) != 2 || vs[0].Name != model.Coordinator || vs[0].Role != model.RoleCoordinator || vs[1].Name != firstSession {
-		t.Fatalf("sessions = %+v", vs)
-	}
-}
-
 func TestADeletedWorkspaceStaysHidden(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
@@ -161,18 +148,18 @@ func TestTurnLifecycleAndResume(t *testing.T) {
 	h := newHub(t, f)
 	pinned(t, h, "demo")
 
-	if err := h.Send("demo", model.User, model.Coordinator, "hello"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "hello"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
+	stateIs(t, h, "demo", firstSession, model.StateRunning)
 	gate <- struct{}{}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 
-	if err := h.Send("demo", model.User, model.Coordinator, "again"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "again"); err != nil {
 		t.Fatal(err)
 	}
 	gate <- struct{}{}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 
 	reqs := f.requests()
 	if len(reqs) != 2 {
@@ -184,11 +171,8 @@ func TestTurnLifecycleAndResume(t *testing.T) {
 	if reqs[0].Harness.URL != "http://127.0.0.1:4242/mcp" || reqs[0].Harness.Token == "" {
 		t.Errorf("turn not wired to the MCP server: %+v", reqs[0])
 	}
-	if !strings.Contains(reqs[0].SystemPrompt, "You coordinate the") {
-		t.Error("coordinator should get the coordinator prompt")
-	}
 
-	evs, _ := h.Events("demo", model.Coordinator, 0)
+	evs, _ := h.Events("demo", firstSession, 0)
 	var kinds []string
 	for _, e := range evs {
 		kinds = append(kinds, string(e.Kind))
@@ -208,7 +192,7 @@ func TestMessagesQueueWhileBusyAndBatch(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "api-tests", "write tests"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "api-tests", "write tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api-tests", model.StateRunning)
@@ -228,7 +212,7 @@ func TestMessagesQueueWhileBusyAndBatch(t *testing.T) {
 	if reqs[0].Harness.URL == "" {
 		t.Errorf("every turn reaches the harness: %+v", reqs[0])
 	}
-	if !strings.HasPrefix(reqs[0].Prompt, "Message from coordinator:\nwrite tests") {
+	if !strings.HasPrefix(reqs[0].Prompt, "Message from main:\nwrite tests") {
 		t.Errorf("first prompt = %q", reqs[0].Prompt)
 	}
 	p := reqs[1].Prompt
@@ -250,16 +234,16 @@ func TestAQueuedMessageJoinsTheTranscriptWhenItsTurnStarts(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "first")
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
-	_ = h.Send("demo", model.User, model.Coordinator, "second")
-	if v := view(t, h, "demo", model.Coordinator); len(v.Pending) != 1 || v.Pending[0].Text != "second" {
+	_ = h.Send("demo", model.User, firstSession, "first")
+	stateIs(t, h, "demo", firstSession, model.StateRunning)
+	_ = h.Send("demo", model.User, firstSession, "second")
+	if v := view(t, h, "demo", firstSession); len(v.Pending) != 1 || v.Pending[0].Text != "second" {
 		t.Fatalf("pending = %+v, want the second message", v.Pending)
 	}
 	gate <- struct{}{}
 	gate <- struct{}{}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	evs, _ := h.Events("demo", model.Coordinator, 0)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	evs, _ := h.Events("demo", firstSession, 0)
 	var got []string
 	for _, e := range evs {
 		if e.Kind == model.EventMessage || e.Kind == model.EventText {
@@ -269,83 +253,19 @@ func TestAQueuedMessageJoinsTheTranscriptWhenItsTurnStarts(t *testing.T) {
 	if want := "first reply second reply"; strings.Join(got, " ") != want {
 		t.Errorf("transcript = %q, want %q: a queued message comes after the reply it waited for", strings.Join(got, " "), want)
 	}
-	if v := view(t, h, "demo", model.Coordinator); len(v.Pending) != 0 {
+	if v := view(t, h, "demo", firstSession); len(v.Pending) != 0 {
 		t.Errorf("pending after the turn = %+v", v.Pending)
-	}
-}
-
-// TestCoordinatorTurnsStartWithTheBoard: the coordinator sees every open
-// session at the start of each turn, so it manages without asking for the
-// status. A session that ended a turn since its last turn adds the start of
-// its reply.
-func TestCoordinatorTurnsStartWithTheBoard(t *testing.T) {
-	f := &fake{}
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	for _, n := range []string{"lint", "docs"} {
-		if err := h.OpenSession("demo", model.Coordinator, n, "work"); err != nil {
-			t.Fatal(err)
-		}
-		stateIs(t, h, "demo", n, model.StateIdle)
-	}
-	_ = h.Send("demo", model.User, model.Coordinator, "lint done")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	_ = h.Send("demo", model.User, model.Coordinator, "status?")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-
-	var coord []string
-	for _, r := range f.requests() {
-		if strings.Contains(r.Prompt, "lint done") || strings.Contains(r.Prompt, "status?") {
-			coord = append(coord, r.Prompt)
-		}
-	}
-	if len(coord) != 2 {
-		t.Fatalf("%d coordinator turns, want 2", len(coord))
-	}
-	// Turns that only talked are no news.
-	for _, c := range coord {
-		if want := "Sessions:\n- docs: idle.\n- lint: idle.\n\n---\n\n"; !strings.HasPrefix(c, want) {
-			t.Errorf("turn = %q, want it to start with %q", c, want)
-		}
-	}
-}
-
-// TestOnlyTheCoordinatorIsHarnessOnly: the coordinator manages, so it gets
-// only the harness tools; sessions keep the agent's own.
-func TestOnlyTheCoordinatorIsHarnessOnly(t *testing.T) {
-	f := &fake{}
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "lint", "work"); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "lint", model.StateIdle)
-	_ = h.Send("demo", model.User, model.Coordinator, "hi")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	var coord, session int
-	for _, r := range f.requests() {
-		switch coordinator := strings.Contains(r.SystemPrompt, "You coordinate the"); {
-		case coordinator && r.HarnessOnly:
-			coord++
-		case !coordinator && !r.HarnessOnly:
-			session++
-		default:
-			t.Errorf("coordinator %v, harness only %v", coordinator, r.HarnessOnly)
-		}
-	}
-	if coord == 0 || session == 0 {
-		t.Fatalf("%d coordinator and %d session turns", coord, session)
 	}
 }
 
 func TestNamesAreChecked(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "api-tests", ""); err != nil {
+	if err := h.OpenSession("demo", firstSession, "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"api-tests", "coordinator", "Bad Name", "user"} {
-		if err := h.OpenSession("demo", model.Coordinator, name, ""); err == nil {
+	for _, name := range []string{"api-tests", "Bad Name", "user"} {
+		if err := h.OpenSession("demo", firstSession, name, ""); err == nil {
 			t.Errorf("OpenSession(%q) should fail", name)
 		}
 	}
@@ -371,20 +291,20 @@ func TestPermissionWaitsForTheUser(t *testing.T) {
 			{Tool: "Bash", Detail: "go test ./hub", Scope: "go test"},
 			{Tool: "Bash", Detail: "go vet ./...", Scope: "go vet"},
 		} {
-			ok, msg := h.Permission(ctx, "demo", model.Coordinator, q)
+			ok, msg := h.Permission(ctx, "demo", firstSession, q)
 			results <- outcome{ok, msg}
 		}
 		return agent.Result{Text: "ok"}
 	}
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "run tests")
+	_ = h.Send("demo", model.User, firstSession, "run tests")
 
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	v := view(t, h, "demo", model.Coordinator)
+	stateIs(t, h, "demo", firstSession, model.StateWaiting)
+	v := view(t, h, "demo", firstSession)
 	if v.Permission == nil || v.Permission.Tool != "Bash" || v.Permission.Detail != "go test ./..." || v.Permission.Scope != "go test" {
 		t.Fatalf("permission = %+v", v.Permission)
 	}
-	if err := h.Answer("demo", model.Coordinator, v.Permission.ID, model.Always, ""); err != nil {
+	if err := h.Answer("demo", firstSession, v.Permission.ID, model.Always, ""); err != nil {
 		t.Fatal(err)
 	}
 	if r := <-results; !r.ok {
@@ -395,14 +315,14 @@ func TestPermissionWaitsForTheUser(t *testing.T) {
 		t.Fatal("always-allow rule did not apply")
 	}
 	// But not another go command: the rule is its scope, not its first word.
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	if err := h.Answer("demo", model.Coordinator, "", model.Deny, "too risky"); err != nil {
+	stateIs(t, h, "demo", firstSession, model.StateWaiting)
+	if err := h.Answer("demo", firstSession, "", model.Deny, "too risky"); err != nil {
 		t.Fatal(err)
 	}
 	if r := <-results; r.ok || r.msg != "too risky" {
 		t.Fatalf("deny = %+v", r)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 }
 
 // A CLI that asks over its own protocol reaches the person through the
@@ -419,20 +339,20 @@ func TestRequestPermitAsksThePerson(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "push")
+	_ = h.Send("demo", model.User, firstSession, "push")
 
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	v := view(t, h, "demo", model.Coordinator)
+	stateIs(t, h, "demo", firstSession, model.StateWaiting)
+	v := view(t, h, "demo", firstSession)
 	if v.Permission == nil || v.Permission.Tool != "shell" || v.Permission.Scope != "git push" {
 		t.Fatalf("permission = %+v", v.Permission)
 	}
-	if err := h.Answer("demo", model.Coordinator, v.Permission.ID, model.Always, ""); err != nil {
+	if err := h.Answer("demo", firstSession, v.Permission.ID, model.Always, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !<-results || !<-results {
 		t.Fatal("an allowed call, or one its rule covers, was denied")
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 }
 
 // A CLI that makes its own conversation ids gets its id back on the next
@@ -448,11 +368,11 @@ func TestTheNextTurnResumesTheConversationTheAgentNamed(t *testing.T) {
 		return agent.Result{Text: "ok", Conversation: "ses_1"}
 	}
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "one")
+	_ = h.Send("demo", model.User, firstSession, "one")
 	eventually(t, "the first turn", func() bool {
-		return view(t, h, "demo", model.Coordinator).State == model.StateIdle && len(f.requests()) == 1
+		return view(t, h, "demo", firstSession).State == model.StateIdle && len(f.requests()) == 1
 	})
-	_ = h.Send("demo", model.User, model.Coordinator, "two")
+	_ = h.Send("demo", model.User, firstSession, "two")
 	eventually(t, "the second turn", func() bool { return len(f.requests()) == 2 })
 	if r := f.requests()[1]; r.Conversation != "ses_1" || !r.Resume {
 		t.Fatalf("second turn: conversation %q, resume %v; want ses_1, true", r.Conversation, r.Resume)
@@ -465,18 +385,18 @@ func TestPendingPermissionIsDeniedWhenTheTurnEnds(t *testing.T) {
 	done := make(chan bool)
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
 		go func() {
-			ok, _ := h.Permission(context.Background(), "demo", model.Coordinator, agent.Permission{Tool: "Write", Detail: "x"})
+			ok, _ := h.Permission(context.Background(), "demo", firstSession, agent.Permission{Tool: "Write", Detail: "x"})
 			done <- ok
 		}()
-		eventually(t, "permission to be pending", func() bool { return view(t, h, "demo", model.Coordinator).Permission != nil })
+		eventually(t, "permission to be pending", func() bool { return view(t, h, "demo", firstSession).Permission != nil })
 		return agent.Result{Text: "ok"}
 	}
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "go")
+	_ = h.Send("demo", model.User, firstSession, "go")
 	if <-done {
 		t.Fatal("a permission outliving its turn must be denied")
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 }
 
 func TestResolveRefusesMessagesAndReopenKeepsSession(t *testing.T) {
@@ -492,19 +412,16 @@ func TestResolveRefusesMessagesAndReopenKeepsSession(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	_ = h.OpenSession("demo", model.Coordinator, "docs", "write docs")
+	_ = h.OpenSession("demo", firstSession, "docs", "write docs")
 	stateIs(t, h, "demo", "docs", model.StateRunning)
 
 	// Resolving a running session cancels its turn.
-	if err := h.Resolve("demo", model.Coordinator, "docs"); err != nil {
+	if err := h.Resolve("demo", firstSession, "docs"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "docs", model.StateResolved)
 	if err := h.Send("demo", "api", "docs", "more"); err == nil {
 		t.Fatal("a resolved session must refuse another session's messages")
-	}
-	if err := h.Resolve("demo", model.User, model.Coordinator); err == nil {
-		t.Fatal("the coordinator cannot be resolved")
 	}
 
 	if err := h.Reopen("demo", "docs"); err != nil {
@@ -531,7 +448,7 @@ func TestLoopGuardPausesAgentPingPong(t *testing.T) {
 	pinned(t, h, "demo")
 	_ = h.OpenSession("demo", model.User, "a", "")
 	for i := range 4 {
-		_ = h.Send("demo", "coordinator", "a", "ping")
+		_ = h.Send("demo", firstSession, "a", "ping")
 		if i < 3 {
 			stateIs(t, h, "demo", "a", model.StateIdle)
 		}
@@ -568,7 +485,7 @@ func TestRestartReportsTheLostTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = h.CreateWorkspace("demo", t.TempDir())
-	_ = h.Send("demo", model.User, model.Coordinator, "work")
+	_ = h.Send("demo", model.User, firstSession, "work")
 	eventually(t, "turn to start", func() bool { return len(f.requests()) == 1 })
 
 	// Simulate a crash: the turn is on disk as in flight.
@@ -581,11 +498,11 @@ func TestRestartReportsTheLostTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	evs, _ := h2.Events("demo", model.Coordinator, 1)
+	evs, _ := h2.Events("demo", firstSession, 1)
 	if len(evs) != 1 || evs[0].Kind != model.EventError || !strings.Contains(evs[0].Text, "lost") {
 		t.Fatalf("last event = %+v", evs)
 	}
-	if v := view(t, h2, "demo", model.Coordinator); v.State != model.StateIdle {
+	if v := view(t, h2, "demo", firstSession); v.State != model.StateIdle {
 		t.Fatalf("state after restart = %s", v.State)
 	}
 	close(block)
@@ -608,8 +525,8 @@ func TestCloseDoesNotWaitForeverOnAStuckTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "work")
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
+	_ = h.Send("demo", model.User, firstSession, "work")
+	stateIs(t, h, "demo", firstSession, model.StateRunning)
 	done := make(chan struct{})
 	go func() { h.Close(); close(done) }()
 	select {
@@ -627,7 +544,7 @@ func TestSubscribersSeeUpdates(t *testing.T) {
 	ch, stop := h.Subscribe()
 	defer stop()
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "hi")
+	_ = h.Send("demo", model.User, firstSession, "hi")
 	var sawEvent, sawSession bool
 	timeout := time.After(2 * time.Second)
 	for !sawEvent || !sawSession {
@@ -664,7 +581,7 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	c, err := h.Completions("demo", model.Coordinator, "")
+	c, err := h.Completions("demo", firstSession, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -673,16 +590,16 @@ func TestCompletionsCommandsFilesAndSessions(t *testing.T) {
 		t.Fatalf("before any turn: %+v", c)
 	}
 
-	if err := h.Send("demo", model.User, model.Coordinator, "hi"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "hi"); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the turn's commands", func() bool {
-		c, _ := h.Completions("demo", model.Coordinator, "")
+		c, _ := h.Completions("demo", firstSession, "")
 		return strings.Join(c.Commands, " ") == "simplify review model effort clear compact"
 	})
 	// api has had no turn, but stands in the same folder.
 	c, _ = h.Completions("demo", "api", "")
-	if strings.Join(c.Commands, " ") != "simplify review model effort clear compact" || strings.Join(c.Sessions, " ") != model.Coordinator {
+	if strings.Join(c.Commands, " ") != "simplify review model effort clear compact" || strings.Join(c.Sessions, " ") != firstSession {
 		t.Fatalf("api: %+v", c)
 	}
 	if lists != 1 {
@@ -728,17 +645,13 @@ func TestTerminalCommandsOpenOutsideTheChat(t *testing.T) {
 }
 
 func TestComposeNotesSessionMentions(t *testing.T) {
-	sessions := map[string]*session{"api": {}, model.Coordinator: {}}
-	got := compose([]workspace.Message{{From: model.User, Text: "compare @api and @coordinator, not @api.go, @nope or a@api"}}, sessions, false)
-	if strings.Count(got, "read_session") != 2 || !strings.Contains(got, "@api is the session api") || !strings.Contains(got, "@coordinator is the session") {
+	sessions := map[string]*session{"api": {}, firstSession: {}}
+	got := compose([]workspace.Message{{From: model.User, Text: "compare @api and @main, not @api.go, @nope or a@api"}}, sessions)
+	if strings.Count(got, "read_session") != 2 || !strings.Contains(got, "@api is the session api") || !strings.Contains(got, "@main is the session") {
 		t.Fatalf("prompt = %q", got)
 	}
 	if strings.Contains(got, "nope is the session") {
 		t.Fatal("an unknown name got a note")
-	}
-	// The coordinator has no read_session: it asks the session.
-	if got := compose([]workspace.Message{{From: model.User, Text: "what did @api find?"}}, sessions, true); strings.Contains(got, "read_session") || !strings.Contains(got, "send_message") {
-		t.Fatalf("coordinator prompt = %q", got)
 	}
 }
 
@@ -746,19 +659,19 @@ func TestReadSessionNeedsATailAndFilters(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	for _, m := range []string{"first", "the token bug", "third"} {
-		if err := h.Send("demo", model.User, model.Coordinator, m); err != nil {
+		if err := h.Send("demo", model.User, firstSession, m); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A queued message joins the transcript when its turn starts.
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if _, err := h.ReadSession("demo", model.Coordinator, 0, ""); err == nil {
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	if _, err := h.ReadSession("demo", firstSession, 0, ""); err == nil {
 		t.Fatal("tail 0 should fail")
 	}
-	if _, err := h.ReadSession("demo", model.Coordinator, MaxReadTail+1, ""); err == nil {
+	if _, err := h.ReadSession("demo", firstSession, MaxReadTail+1, ""); err == nil {
 		t.Fatal("a tail over the limit should fail")
 	}
-	evs, err := h.ReadSession("demo", model.Coordinator, 5, "TOKEN")
+	evs, err := h.ReadSession("demo", firstSession, 5, "TOKEN")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -780,11 +693,11 @@ func TestReadSessionLeavesOutToolResults(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "read"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "read"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	evs, err := h.ReadSession("demo", model.Coordinator, 3, "")
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	evs, err := h.ReadSession("demo", firstSession, 3, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -856,17 +769,17 @@ func TestStatusUsageAddsCostAndReadsBranch(t *testing.T) {
 	t.Cleanup(h.Close)
 	pinned(t, h, "demo")
 	for _, m := range []string{"one", "two"} {
-		if err := h.Send("demo", model.User, model.Coordinator, m); err != nil {
+		if err := h.Send("demo", model.User, firstSession, m); err != nil {
 			t.Fatal(err)
 		}
-		stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+		stateIs(t, h, "demo", firstSession, model.StateIdle)
 	}
 	eventually(t, "both turns and the branch", func() bool {
-		v := view(t, h, "demo", model.Coordinator)
+		v := view(t, h, "demo", firstSession)
 		sp, _ := h.Cost("demo")
 		return sp.Total == 1.0 && v.Context == 2000 && v.Branch == "main"
 	})
-	v := view(t, h, "demo", model.Coordinator)
+	v := view(t, h, "demo", firstSession)
 	if v.Model != "claude-opus-5[1m]" || v.ContextWindow != 1000000 {
 		t.Fatalf("view = %+v", v)
 	}
@@ -882,23 +795,23 @@ func TestClearStartsANewSession(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	h.Send("demo", model.User, model.Coordinator, "remember pelican")
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
-	if err := h.Send("demo", model.User, model.Coordinator, "/clear"); err == nil {
+	h.Send("demo", model.User, firstSession, "remember pelican")
+	stateIs(t, h, "demo", firstSession, model.StateRunning)
+	if err := h.Send("demo", model.User, firstSession, "/clear"); err == nil {
 		t.Fatal("/clear during a turn should fail")
 	}
 	gate <- struct{}{}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 
-	if err := h.Send("demo", model.User, model.Coordinator, " /clear "); err != nil {
+	if err := h.Send("demo", model.User, firstSession, " /clear "); err != nil {
 		t.Fatal(err)
 	}
-	if v := view(t, h, "demo", model.Coordinator); v.Context != 0 || v.Queued != 0 {
+	if v := view(t, h, "demo", firstSession); v.Context != 0 || v.Queued != 0 {
 		t.Fatalf("after /clear: %+v", v)
 	}
-	h.Send("demo", model.User, model.Coordinator, "what word?")
+	h.Send("demo", model.User, firstSession, "what word?")
 	gate <- struct{}{}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 
 	reqs := f.requests()
 	if len(reqs) != 2 || reqs[1].Resume || reqs[1].Conversation == reqs[0].Conversation {
@@ -907,7 +820,7 @@ func TestClearStartsANewSession(t *testing.T) {
 	if strings.Contains(reqs[1].Prompt, "/clear") {
 		t.Fatal("/clear reached Claude")
 	}
-	evs, _ := h.Events("demo", model.Coordinator, 0)
+	evs, _ := h.Events("demo", firstSession, 0)
 	var kinds []string
 	for _, e := range evs {
 		kinds = append(kinds, string(e.Kind))
@@ -922,14 +835,14 @@ func TestModelAndEffortLastAcrossTurns(t *testing.T) {
 	f := &fake{}
 	h.cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
 	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "/effort huge"); err == nil {
+	if err := h.Send("demo", model.User, firstSession, "/effort huge"); err == nil {
 		t.Fatal("an unknown effort should fail")
 	}
 	for _, m := range []string{"/model sonnet", "/effort high", "one", "two", "/model default", "three"} {
-		if err := h.Send("demo", model.User, model.Coordinator, m); err != nil {
+		if err := h.Send("demo", model.User, firstSession, m); err != nil {
 			t.Fatal(err)
 		}
-		stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+		stateIs(t, h, "demo", firstSession, model.StateIdle)
 	}
 	reqs := f.requests()
 	if len(reqs) != 3 {
@@ -948,7 +861,7 @@ func TestBareModelAndEffortSayTheChoiceInsteadOfGoingToTheAgent(t *testing.T) {
 	h.cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
 	pinned(t, h, "demo")
 	notes := func() []string {
-		evs, _ := h.Events("demo", model.Coordinator, 50)
+		evs, _ := h.Events("demo", firstSession, 50)
 		var out []string
 		for _, e := range evs {
 			if e.Kind == model.EventNote {
@@ -959,12 +872,12 @@ func TestBareModelAndEffortSayTheChoiceInsteadOfGoingToTheAgent(t *testing.T) {
 	}
 	for _, m := range []string{"/model", "/effort"} {
 		n := len(notes())
-		if err := h.Send("demo", model.User, model.Coordinator, m); err != nil {
+		if err := h.Send("demo", model.User, firstSession, m); err != nil {
 			t.Fatal(err)
 		}
 		eventually(t, m+" note", func() bool { return len(notes()) == n+1 })
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	if n := len(f.requests()); n != 0 {
 		t.Fatalf("%d turns, want 0: a bare /model is not a message to the agent", n)
 	}
@@ -979,10 +892,10 @@ func TestChoicesListTheAgentsModelsAndWhatTheSessionHas(t *testing.T) {
 	f := &fake{}
 	h.cfg.Factory = func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }
 	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "/model big"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "/model big"); err != nil {
 		t.Fatal(err)
 	}
-	c, err := h.Choices("demo", model.Coordinator)
+	c, err := h.Choices("demo", firstSession)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1003,14 +916,14 @@ func TestCompactStartsANewSessionFromASummary(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "/compact"); err == nil {
+	if err := h.Send("demo", model.User, firstSession, "/compact"); err == nil {
 		t.Fatal("/compact before any turn should fail")
 	}
 	for _, m := range []string{"remember pelican", "/compact the word", "what word?", "and now?"} {
-		if err := h.Send("demo", model.User, model.Coordinator, m); err != nil {
+		if err := h.Send("demo", model.User, firstSession, m); err != nil {
 			t.Fatal(err)
 		}
-		stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+		stateIs(t, h, "demo", firstSession, model.StateIdle)
 	}
 	r := f.requests()
 	if len(r) != 4 {
@@ -1046,22 +959,22 @@ func TestSendNowInterruptsTheTurn(t *testing.T) {
 			}
 			h := newHub(t, f)
 			pinned(t, h, "demo")
-			if err := h.Send("demo", model.User, model.Coordinator, "long task"); err != nil {
+			if err := h.Send("demo", model.User, firstSession, "long task"); err != nil {
 				t.Fatal(err)
 			}
-			stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
+			stateIs(t, h, "demo", firstSession, model.StateRunning)
 			if queued {
-				if err := h.Send("demo", model.User, model.Coordinator, "stop, do this now"); err != nil {
+				if err := h.Send("demo", model.User, firstSession, "stop, do this now"); err != nil {
 					t.Fatal(err)
 				}
-				err = h.SendNow("demo", model.Coordinator, "")
+				err = h.SendNow("demo", firstSession, "")
 			} else {
-				err = h.SendNow("demo", model.Coordinator, "stop, do this now")
+				err = h.SendNow("demo", firstSession, "stop, do this now")
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+			stateIs(t, h, "demo", firstSession, model.StateIdle)
 
 			reqs := f.requests()
 			if len(reqs) != 2 {
@@ -1074,7 +987,7 @@ func TestSendNowInterruptsTheTurn(t *testing.T) {
 			if strings.Contains(p, "long task") != !started {
 				t.Errorf("second prompt = %q; the stopped message goes again only if Claude never saw it", p)
 			}
-			evs, _ := h.Events("demo", model.Coordinator, 50)
+			evs, _ := h.Events("demo", firstSession, 50)
 			var kinds []string
 			for _, e := range evs {
 				if e.Kind == model.EventError {
@@ -1114,14 +1027,14 @@ func TestShellCommandRunsWithoutATurnAndReachesTheNextPrompt(t *testing.T) {
 	if err := h.CreateWorkspace("demo", dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Send("demo", model.User, model.Coordinator, "!"); err == nil {
+	if err := h.Send("demo", model.User, firstSession, "!"); err == nil {
 		t.Error("! alone should ask for a command")
 	}
-	if err := h.Send("demo", model.User, model.Coordinator, "!ls nope"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "!ls nope"); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the command to end", func() bool {
-		evs, _ := h.Events("demo", model.Coordinator, 10)
+		evs, _ := h.Events("demo", firstSession, 10)
 		return len(evs) > 0 && evs[len(evs)-1].Kind == model.EventShell && evs[len(evs)-1].Text != ""
 	})
 	mu.Lock()
@@ -1132,18 +1045,18 @@ func TestShellCommandRunsWithoutATurnAndReachesTheNextPrompt(t *testing.T) {
 	if n := len(f.requests()); n != 0 {
 		t.Fatalf("! started %d turns", n)
 	}
-	evs, _ := h.Events("demo", model.Coordinator, 10)
+	evs, _ := h.Events("demo", firstSession, 10)
 	last := evs[len(evs)-1]
 	if last.Exit != 2 || last.Detail != "ls nope" || evs[len(evs)-2].ID != last.ID {
 		t.Fatalf("events = %+v", evs)
 	}
 
-	if err := h.Send("demo", model.User, model.Coordinator, "why did it fail?"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "why did it fail?"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	_ = h.Send("demo", model.User, model.Coordinator, "and now?")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	_ = h.Send("demo", model.User, firstSession, "and now?")
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	reqs := f.requests()
 	want := "<bash-input>ls nope</bash-input>\n<bash-stdout>no such file\n</bash-stdout>\n<bash-exit-code>2</bash-exit-code>\n\n---\n\nwhy did it fail?"
 	if len(reqs) != 2 || reqs[0].Prompt != want {
@@ -1159,17 +1072,17 @@ func TestWriteArtifactVersionsAndLimits(t *testing.T) {
 	pinned(t, h, "demo")
 	ch, stop := h.Subscribe()
 	defer stop()
-	a, err := h.WriteArtifact("demo", model.Coordinator, "plan", "intro\n\n## The plan\n")
+	a, err := h.WriteArtifact("demo", firstSession, "plan", "intro\n\n## The plan\n")
 	if err != nil || a.Version != 1 || a.Title != "The plan" {
 		t.Fatalf("first write = %+v, %v", a, err)
 	}
-	if a, _ = h.WriteArtifact("demo", model.Coordinator, "plan", "no heading"); a.Version != 2 || a.Title != "plan" {
+	if a, _ = h.WriteArtifact("demo", firstSession, "plan", "no heading"); a.Version != 2 || a.Title != "plan" {
 		t.Fatalf("second write = %+v", a)
 	}
 	for _, bad := range []struct{ name, text string }{
 		{"../x", "# x"}, {"plan", "  "}, {"big", strings.Repeat("x", artifactLimit+1)},
 	} {
-		if _, err := h.WriteArtifact("demo", model.Coordinator, bad.name, bad.text); err == nil {
+		if _, err := h.WriteArtifact("demo", firstSession, bad.name, bad.text); err == nil {
 			t.Errorf("WriteArtifact(%q, %d bytes) should fail", bad.name, len(bad.text))
 		}
 	}
@@ -1180,7 +1093,7 @@ func TestWriteArtifactVersionsAndLimits(t *testing.T) {
 	if len(as) != 1 || as[0].Name != "plan" {
 		t.Fatalf("artifacts = %+v", as)
 	}
-	evs, _ := h.Events("demo", model.Coordinator, 10)
+	evs, _ := h.Events("demo", firstSession, 10)
 	if e := evs[len(evs)-1]; e.Kind != model.EventArtifact || e.Detail != "plan" || e.Version != 2 {
 		t.Errorf("last event = %+v", e)
 	}
@@ -1200,7 +1113,7 @@ func TestPersonEditsReachTheWriterAsOneDiff(t *testing.T) {
 	h := newHub(t, f)
 	pinned(t, h, "demo")
 	doc := "# Plan\n\n## Store\n\none\ntwo\nthree\n\n## Tunnel\n\nssh\n"
-	if _, err := h.WriteArtifact("demo", model.Coordinator, "plan", doc); err != nil {
+	if _, err := h.WriteArtifact("demo", firstSession, "plan", doc); err != nil {
 		t.Fatal(err)
 	}
 	a, _, err := h.EditArtifact("demo", "plan", strings.Replace(doc, "two", "TWO", 1), doc, 1, false)
@@ -1216,15 +1129,15 @@ func TestPersonEditsReachTheWriterAsOneDiff(t *testing.T) {
 	if len(f.requests()) != 0 {
 		t.Fatal("an edit should not start a turn")
 	}
-	evs, _ := h.Events("demo", model.Coordinator, 10)
+	evs, _ := h.Events("demo", firstSession, 10)
 	if e := evs[len(evs)-1]; e.Kind != model.EventArtifact || e.From != model.User || e.Version != 3 {
 		t.Errorf("the writer's transcript should show the edit, got %+v", e)
 	}
 
-	_ = h.Send("demo", model.User, model.Coordinator, "go on")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	_ = h.Send("demo", model.User, model.Coordinator, "and now?")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	_ = h.Send("demo", model.User, firstSession, "go on")
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	_ = h.Send("demo", model.User, firstSession, "and now?")
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	reqs := f.requests()
 	want := "The person edited the artifact plan (v1 → v3). The change, as a unified diff:\n\n```diff\n" +
 		"@@ -5,3 +5,3 @@ ## Store\n one\n-two\n+TWO\n three\n" +
@@ -1237,13 +1150,13 @@ func TestPersonEditsReachTheWriterAsOneDiff(t *testing.T) {
 	}
 }
 
-func TestPersonStartsADocTheCoordinatorWorksFrom(t *testing.T) {
+func TestPersonStartsADocTheSessionWorksFrom(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
 	doc := "# Launch\n\n- [ ] write the API\n- [ ] ship it\n"
 	a, text, err := h.EditArtifact("demo", "launch", doc, "", 0, false)
-	if err != nil || a.Version != 1 || a.Session != model.Coordinator || !a.UserEdit || text != doc {
+	if err != nil || a.Version != 1 || a.Session != firstSession || !a.UserEdit || text != doc {
 		t.Fatalf("start = %+v, %q, %v", a, text, err)
 	}
 	if _, _, err := h.EditArtifact("demo", "other", doc, "", 3, false); err == nil {
@@ -1255,8 +1168,8 @@ func TestPersonStartsADocTheCoordinatorWorksFrom(t *testing.T) {
 	if len(f.requests()) != 0 {
 		t.Fatal("starting a doc should not start a turn")
 	}
-	_ = h.Send("demo", model.User, model.Coordinator, "go")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	_ = h.Send("demo", model.User, firstSession, "go")
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	reqs := f.requests()
 	if len(reqs) != 1 || !strings.HasPrefix(reqs[0].Prompt, "The person started the artifact launch.") || !strings.Contains(reqs[0].Prompt, "- [ ] ship it") {
 		t.Fatalf("prompt = %q", reqs[0].Prompt)
@@ -1266,16 +1179,16 @@ func TestPersonStartsADocTheCoordinatorWorksFrom(t *testing.T) {
 func TestWriteOverAnUnseenEditIsRefused(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
-	_, _ = h.WriteArtifact("demo", model.Coordinator, "plan", "# Plan\n\nold\n")
+	_, _ = h.WriteArtifact("demo", firstSession, "plan", "# Plan\n\nold\n")
 	_, _, _ = h.EditArtifact("demo", "plan", "# Plan\n\nmine\n", "# Plan\n\nold\n", 1, false)
-	_, err := h.WriteArtifact("demo", model.Coordinator, "plan", "# Plan\n\nnew\n")
+	_, err := h.WriteArtifact("demo", firstSession, "plan", "# Plan\n\nnew\n")
 	if err == nil || !strings.Contains(err.Error(), "+mine") || !strings.Contains(err.Error(), "Nothing was saved") {
 		t.Fatalf("err = %v", err)
 	}
 	if _, text, _ := h.ReadArtifact("demo", "plan"); text != "# Plan\n\nmine\n" {
 		t.Fatalf("the person's edit was lost: %q", text)
 	}
-	if a, err := h.WriteArtifact("demo", model.Coordinator, "plan", "# Plan\n\nmine and new\n"); err != nil || a.Version != 3 || a.UserEdit {
+	if a, err := h.WriteArtifact("demo", firstSession, "plan", "# Plan\n\nmine and new\n"); err != nil || a.Version != 3 || a.UserEdit {
 		t.Fatalf("a write after the refusal = %+v, %v", a, err)
 	}
 }
@@ -1293,20 +1206,20 @@ func TestWritersReadSeesTheEdit(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	_, _ = h.WriteArtifact("demo", model.Coordinator, "plan", "# Plan\n\nold\n")
+	_, _ = h.WriteArtifact("demo", firstSession, "plan", "# Plan\n\nold\n")
 	_, _, _ = h.EditArtifact("demo", "plan", "# Plan\n\nmine\n", "# Plan\n\nold\n", 1, false)
 	if text, _ := h.ReadArtifactAs("demo", "nobody", "plan"); text != "# Plan\n\nmine\n" {
 		t.Fatalf("another reader should get the text alone: %q", text)
 	}
-	text, err := h.ReadArtifactAs("demo", model.Coordinator, "plan")
+	text, err := h.ReadArtifactAs("demo", firstSession, "plan")
 	if err != nil || !strings.HasPrefix(text, "The person edited the artifact plan (v1 → v2)") || !strings.HasSuffix(text, "---\n\n# Plan\n\nmine\n") {
 		t.Fatalf("the writer's read = %q, %v", text, err)
 	}
-	if a, err := h.WriteArtifact("demo", model.Coordinator, "plan", "# Plan\n\nmine, and more\n"); err != nil || a.Version != 3 {
+	if a, err := h.WriteArtifact("demo", firstSession, "plan", "# Plan\n\nmine, and more\n"); err != nil || a.Version != 3 {
 		t.Fatalf("a write after the read should go through: %+v, %v", a, err)
 	}
-	_ = h.Send("demo", model.User, model.Coordinator, "go on")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	_ = h.Send("demo", model.User, firstSession, "go on")
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	if reqs := f.requests(); len(reqs) != 1 || reqs[0].Prompt != "go on" {
 		t.Fatalf("the edit was already seen; prompt = %q", reqs[0].Prompt)
 	}
@@ -1341,11 +1254,11 @@ func TestFailedToolCallIsRecordedOnItsID(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "push"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "push"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	evs, _ := h.Events("demo", model.Coordinator, 0)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	evs, _ := h.Events("demo", firstSession, 0)
 	var tools []model.Event
 	for _, e := range evs {
 		if e.Kind == model.EventTool {
@@ -1368,16 +1281,16 @@ func TestToolResultIsKeptOutOfTheTranscript(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "edit"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "edit"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	r, err := workspace.Tool("demo", model.Coordinator, "tu1")
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	r, err := workspace.Tool("demo", firstSession, "tu1")
 	want := model.ToolResult{ID: "tu1", Output: out, File: "a.md", Hunks: []model.Hunk{{OldStart: 2, OldLines: 1, NewStart: 2, NewLines: 1, Lines: []string{"-a", "+b"}}}}
 	if err != nil || !reflect.DeepEqual(r, want) {
 		t.Fatalf("kept result = %+v, %v", r, err)
 	}
-	evs, _ := h.Events("demo", model.Coordinator, 0)
+	evs, _ := h.Events("demo", firstSession, 0)
 	var done []model.Event
 	for _, e := range evs {
 		if strings.Contains(e.Text, out) {
@@ -1390,10 +1303,10 @@ func TestToolResultIsKeptOutOfTheTranscript(t *testing.T) {
 	if len(done) != 1 || done[0].ID != "tu1" || done[0].Added != 1 || done[0].Removed != 1 || done[0].Rows != 1 {
 		t.Fatalf("tool done events = %+v, want one with +1 -1 and 1 row", done)
 	}
-	if got, err := h.Tool("demo", model.Coordinator, "tu1"); err != nil || got.Output != out {
+	if got, err := h.Tool("demo", firstSession, "tu1"); err != nil || got.Output != out {
 		t.Fatalf("Tool = %d bytes, %v", len(got.Output), err)
 	}
-	if _, err := h.Tool("demo", model.Coordinator, "tu9"); err == nil || !strings.Contains(err.Error(), "no result") {
+	if _, err := h.Tool("demo", firstSession, "tu9"); err == nil || !strings.Contains(err.Error(), "no result") {
 		t.Errorf("a result never kept: %v", err)
 	}
 }
@@ -1416,29 +1329,29 @@ func TestContextFollowsTheTurn(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "go"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "go"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if err := h.Send("demo", model.User, model.Coordinator, "again"); err != nil {
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	if err := h.Send("demo", model.User, firstSession, "again"); err != nil {
 		t.Fatal(err)
 	}
 	<-seen
-	coordinator := func() model.SessionView {
+	first := func() model.SessionView {
 		vs, _ := h.Sessions("demo")
 		for _, v := range vs {
-			if v.Name == model.Coordinator {
+			if v.Name == firstSession {
 				return v
 			}
 		}
 		return model.SessionView{}
 	}
-	if c := coordinator().Context; c != 5000 {
+	if c := first().Context; c != 5000 {
 		t.Fatalf("context during the turn = %d, want 5000", c)
 	}
 	gate <- struct{}{}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if c := coordinator().Context; c != 6000 {
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	if c := first().Context; c != 6000 {
 		t.Fatalf("context after the turn = %d, want 6000", c)
 	}
 }
@@ -1455,10 +1368,10 @@ func TestALostConversationStartsANewOne(t *testing.T) {
 	h := newHub(t, f)
 	pinned(t, h, "demo")
 	for _, msg := range []string{"first", "second"} {
-		if err := h.Send("demo", model.User, model.Coordinator, msg); err != nil {
+		if err := h.Send("demo", model.User, firstSession, msg); err != nil {
 			t.Fatal(err)
 		}
-		stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+		stateIs(t, h, "demo", firstSession, model.StateIdle)
 	}
 	reqs := f.requests()
 	if len(reqs) != 3 {
@@ -1474,17 +1387,17 @@ func TestConfigModelUnlessTheSessionChoseOne(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
 	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242,
-		Agents: map[string]Defaults{"big": {Model: "opus"}, "small": {Model: "haiku"}}, Coordinator: "big", Sessions: "small"})
+		Agents: map[string]Defaults{"big": {Model: "opus"}, "small": {Model: "haiku"}}, Sessions: "big"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(h.Close)
 	pinned(t, h, "demo")
 	for _, msg := range []string{"one", "/model sonnet", "two", "/model default", "three"} {
-		if err := h.Send("demo", model.User, model.Coordinator, msg); err != nil {
+		if err := h.Send("demo", model.User, firstSession, msg); err != nil {
 			t.Fatal(err)
 		}
-		stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+		stateIs(t, h, "demo", firstSession, model.StateIdle)
 	}
 	var got []string
 	for _, r := range f.requests() {
@@ -1493,81 +1406,21 @@ func TestConfigModelUnlessTheSessionChoseOne(t *testing.T) {
 	if !slices.Equal(got, []string{"opus", "sonnet", "opus"}) {
 		t.Fatalf("models = %q", got)
 	}
-	if err := h.OpenSession("demo", model.Coordinator, "lint", "work"); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "lint", model.StateIdle)
-	if reqs := f.requests(); reqs[len(reqs)-1].Model != "haiku" {
-		t.Fatalf("session model = %q, want the sessions' setting", reqs[len(reqs)-1].Model)
-	}
-}
-
-// TestSessionsRunTheCoordinatorsAgentUnlessSet: an agent for the sessions is
-// optional, in the config and in a workspace.
-func TestSessionsRunTheCoordinatorsAgentUnlessSet(t *testing.T) {
-	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	var names []string
-	var mu sync.Mutex
-	f := &fake{}
-	h, err := New(Config{MCPPort: 4242, Coordinator: "big",
-		Agents: map[string]Defaults{"big": {Model: "opus"}, "small": {Model: "haiku"}},
-		Factory: func(name string, _ workspace.Workspace, _ workspace.Session) agent.Agent {
-			mu.Lock()
-			defer mu.Unlock()
-			names = append(names, name)
-			return f
-		}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(h.Close)
-	pinned(t, h, "demo")
-	last := func() string {
-		mu.Lock()
-		defer mu.Unlock()
-		return names[len(names)-1]
-	}
-	if err := h.OpenSession("demo", model.Coordinator, "lint", "work"); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "lint", model.StateIdle)
-	if got := last(); got != "big" {
-		t.Fatalf("session ran %q, want the coordinator's agent", got)
-	}
-
-	// The workspace's coordinator agent reaches its sessions too.
-	if err := h.SetLocal("demo", "coordinator", "small"); err != nil {
-		t.Fatal(err)
-	}
-	_ = h.Send("demo", model.User, "lint", "again")
-	stateIs(t, h, "demo", "lint", model.StateIdle)
-	if got := last(); got != "small" {
-		t.Fatalf("session ran %q after :setlocal coordinator=small", got)
-	}
-	if err := h.SetLocal("demo", "sessions", "big"); err != nil {
-		t.Fatal(err)
-	}
-	_ = h.Send("demo", model.User, model.Coordinator, "hi")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if got := last(); got != "small" {
-		t.Fatalf("coordinator ran %q, want small", got)
-	}
-	_ = h.Send("demo", model.User, "lint", "more")
-	stateIs(t, h, "demo", "lint", model.StateIdle)
-	if got := last(); got != "big" {
-		t.Fatalf("session ran %q after :setlocal sessions=big", got)
-	}
-	if reqs := f.requests(); reqs[len(reqs)-1].Model != "opus" {
-		t.Fatalf("model %q, want big's", reqs[len(reqs)-1].Model)
-	}
-
 	if err := h.SetLocal("demo", "sessions", "nope"); err == nil {
 		t.Error("an agent not in the config should be refused")
 	}
-	if err := h.SetLocal("demo", "coordinator", ""); err != nil {
+	if err := h.SetLocal("demo", "sessions", "small"); err != nil {
 		t.Fatal(err)
 	}
-	if v := h.Workspaces()[0]; v.CoordinatorAgent != "big" || v.SessionsAgent != "big" || !slices.Equal(v.AgentNames, []string{"big", "small"}) {
+	_ = h.Send("demo", model.User, firstSession, "four")
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	if reqs := f.requests(); reqs[len(reqs)-1].Model != "haiku" {
+		t.Fatalf("model = %q after :setlocal sessions=small", reqs[len(reqs)-1].Model)
+	}
+	if err := h.SetLocal("demo", "sessions", ""); err != nil {
+		t.Fatal(err)
+	}
+	if v := h.Workspaces()[0]; v.SessionsAgent != "big" || !slices.Equal(v.AgentNames, []string{"big", "small"}) {
 		t.Fatalf("view = %+v", v)
 	}
 }
@@ -1583,44 +1436,25 @@ func TestContextWindowSettingCapsTheModelsWindow(t *testing.T) {
 			return agent.Result{Text: "ok", Context: 1000, ContextWindow: tc.model}
 		}}
 		h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }, MCPPort: 4242,
-			Agents: map[string]Defaults{"claude": {ContextWindow: tc.setting}}, Coordinator: "claude"})
+			Agents: map[string]Defaults{"claude": {ContextWindow: tc.setting}}, Sessions: "claude"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		pinned(t, h, "demo")
-		_ = h.Send("demo", model.User, model.Coordinator, "hi")
-		stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-		if got := view(t, h, "demo", model.Coordinator).ContextWindow; got != tc.want {
+		_ = h.Send("demo", model.User, firstSession, "hi")
+		stateIs(t, h, "demo", firstSession, model.StateIdle)
+		if got := view(t, h, "demo", firstSession).ContextWindow; got != tc.want {
 			t.Errorf("model %d, setting %d: window %d, want %d", tc.model, tc.setting, got, tc.want)
 		}
 		h.Close()
 	}
 }
 
-func TestTheSummarySaysTheCoordinatorsState(t *testing.T) {
-	gate := make(chan struct{})
-	f := &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
-		<-gate
-		return agent.Result{Text: "ok"}
-	}}
-	h := newHub(t, f)
-	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "plan")
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
-	for _, s := range h.Workspaces() {
-		if s.Name == "demo" && (s.Coordinator != model.StateRunning || s.Counts[model.StateRunning] != 0) {
-			t.Fatalf("summary = %+v; the coordinator runs, and it is not a session", s)
-		}
-	}
-	close(gate)
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-}
-
 func TestTheSummarySaysWhenTheWorkspaceWasLastUsed(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	before := time.Now().UTC()
-	if err := h.PluginJournal(model.PluginTarget{Project: "demo", Session: model.Coordinator}, "picked a phase", false); err != nil {
+	if err := h.PluginJournal(model.PluginTarget{Project: "demo", Session: firstSession}, "picked a phase"); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range h.Workspaces() {
@@ -1648,11 +1482,11 @@ func TestCompletionsSearchAFolderWithManyFiles(t *testing.T) {
 	}
 	t.Cleanup(h.Close)
 	pinned(t, h, "demo")
-	c, _ := h.Completions("demo", model.Coordinator, "")
+	c, _ := h.Completions("demo", firstSession, "")
 	if !c.Many || len(c.Files) != 0 {
 		t.Fatalf("with no query: %+v", c)
 	}
-	c, _ = h.Completions("demo", model.Coordinator, "mouse")
+	c, _ = h.Completions("demo", firstSession, "mouse")
 	if !c.Many || c.Query != "mouse" || strings.Join(c.Files, " ") != "internal/tui/mouse.go" {
 		t.Fatalf("with a query: %+v", c)
 	}
@@ -1675,28 +1509,28 @@ func TestUnqueueAndStop(t *testing.T) {
 	h := newHub(t, f)
 	t.Cleanup(func() { close(gate) })
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "long task")
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
-	_ = h.Send("demo", model.User, model.Coordinator, "never mind")
-	pending := view(t, h, "demo", model.Coordinator).Pending
+	_ = h.Send("demo", model.User, firstSession, "long task")
+	stateIs(t, h, "demo", firstSession, model.StateRunning)
+	_ = h.Send("demo", model.User, firstSession, "never mind")
+	pending := view(t, h, "demo", firstSession).Pending
 	if len(pending) != 1 {
 		t.Fatalf("pending = %+v", pending)
 	}
-	if err := h.Unqueue("demo", model.Coordinator, pending[0].At); err != nil {
+	if err := h.Unqueue("demo", firstSession, pending[0].At); err != nil {
 		t.Fatal(err)
 	}
-	if v := view(t, h, "demo", model.Coordinator); len(v.Pending) != 0 || v.Queued != 0 {
+	if v := view(t, h, "demo", firstSession); len(v.Pending) != 0 || v.Queued != 0 {
 		t.Fatalf("after unqueue: pending %+v, queued %d", v.Pending, v.Queued)
 	}
 
-	if err := h.Stop("demo", model.Coordinator); err != nil {
+	if err := h.Stop("demo", firstSession); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	if n := len(f.requests()); n != 1 {
 		t.Fatalf("%d turns; a stopped turn's message must not go again", n)
 	}
-	if err := h.Stop("demo", model.Coordinator); err == nil {
+	if err := h.Stop("demo", firstSession); err == nil {
 		t.Error("Stop with nothing running should say so")
 	}
 }
@@ -1719,19 +1553,19 @@ func takeBackRun(t *testing.T, started bool) (*Server, *fake) {
 		return agent.Result{ExitCode: -1}
 	}
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "long task")
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
+	_ = h.Send("demo", model.User, firstSession, "long task")
+	stateIs(t, h, "demo", firstSession, model.StateRunning)
 	if started {
 		eventually(t, "the agent to start", func() bool {
-			evs, _ := h.Events("demo", model.Coordinator, 50)
+			evs, _ := h.Events("demo", firstSession, 50)
 			return slices.ContainsFunc(evs, func(e model.Event) bool { return e.Kind == model.EventText })
 		})
 	}
-	if err := h.TakeBack("demo", model.Coordinator); err != nil {
+	if err := h.TakeBack("demo", firstSession); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	evs, _ := h.Events("demo", model.Coordinator, 50)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	evs, _ := h.Events("demo", firstSession, 50)
 	if !slices.ContainsFunc(evs, func(e model.Event) bool { return e.Kind == model.EventTakeBack && e.Text == "long task" }) {
 		t.Fatalf("the transcript must say the message was taken back: %+v", evs)
 	}
@@ -1740,7 +1574,7 @@ func takeBackRun(t *testing.T, started bool) (*Server, *fake) {
 
 func TestTakeBackBeforeTheAgentStartedTellsItNothing(t *testing.T) {
 	h, f := takeBackRun(t, false)
-	_ = h.Send("demo", model.User, model.Coordinator, "short task")
+	_ = h.Send("demo", model.User, firstSession, "short task")
 	eventually(t, "the next turn", func() bool { return len(f.requests()) == 2 })
 	if p := f.requests()[1].Prompt; strings.Contains(p, "long task") {
 		t.Fatalf("the agent never saw it, so nothing to take back: %q", p)
@@ -1749,7 +1583,7 @@ func TestTakeBackBeforeTheAgentStartedTellsItNothing(t *testing.T) {
 
 func TestTakeBackAfterTheAgentStartedTellsItWithTheNextMessage(t *testing.T) {
 	h, f := takeBackRun(t, true)
-	_ = h.Send("demo", model.User, model.Coordinator, "short task")
+	_ = h.Send("demo", model.User, firstSession, "short task")
 	eventually(t, "the next turn", func() bool { return len(f.requests()) == 2 })
 	if p := f.requests()[1].Prompt; !strings.Contains(p, "took back") || !strings.Contains(p, "long task") || !strings.Contains(p, "short task") {
 		t.Fatalf("prompt = %q", p)
@@ -1770,14 +1604,14 @@ func TestStopHoldsTheQueue(t *testing.T) {
 	h := newHub(t, f)
 	t.Cleanup(func() { close(gate) })
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "long task")
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
-	_ = h.Send("demo", model.User, model.Coordinator, "next one")
-	if err := h.Stop("demo", model.Coordinator); err != nil {
+	_ = h.Send("demo", model.User, firstSession, "long task")
+	stateIs(t, h, "demo", firstSession, model.StateRunning)
+	_ = h.Send("demo", model.User, firstSession, "next one")
+	if err := h.Stop("demo", firstSession); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	if v := view(t, h, "demo", model.Coordinator); v.Waiting != "paused" || len(v.Pending) != 1 {
+	stateIs(t, h, "demo", firstSession, model.StateWaiting)
+	if v := view(t, h, "demo", firstSession); v.Waiting != "paused" || len(v.Pending) != 1 {
 		t.Fatalf("after stop: waiting %q, pending %+v", v.Waiting, v.Pending)
 	}
 	if n := len(f.requests()); n != 1 {
@@ -1786,8 +1620,8 @@ func TestStopHoldsTheQueue(t *testing.T) {
 
 	// A wake-up does not start it again; <CR> on the queued one does.
 	hubMessage(h, wakeFrom, "fyi")
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	if err := h.SendNow("demo", model.Coordinator, ""); err != nil {
+	stateIs(t, h, "demo", firstSession, model.StateWaiting)
+	if err := h.SendNow("demo", firstSession, ""); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the queued message to go", func() bool { return len(f.requests()) == 2 })
@@ -1811,46 +1645,46 @@ func TestUnqueueAfterStopEndsThePause(t *testing.T) {
 	h := newHub(t, f)
 	t.Cleanup(func() { close(gate) })
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "long task")
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
-	_ = h.Send("demo", model.User, model.Coordinator, "next one")
-	_ = h.Stop("demo", model.Coordinator)
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	if err := h.Unqueue("demo", model.Coordinator, view(t, h, "demo", model.Coordinator).Pending[0].At); err != nil {
+	_ = h.Send("demo", model.User, firstSession, "long task")
+	stateIs(t, h, "demo", firstSession, model.StateRunning)
+	_ = h.Send("demo", model.User, firstSession, "next one")
+	_ = h.Stop("demo", firstSession)
+	stateIs(t, h, "demo", firstSession, model.StateWaiting)
+	if err := h.Unqueue("demo", firstSession, view(t, h, "demo", firstSession).Pending[0].At); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 }
 
 func TestWakeMeStartsATurn(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.WakeMe("demo", model.Coordinator, time.Hour, "first"); err != nil {
+	if err := h.WakeMe("demo", firstSession, time.Hour, "first"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.WakeMe("demo", model.Coordinator, 0, ""); err != nil {
+	if err := h.WakeMe("demo", firstSession, 0, ""); err != nil {
 		t.Fatal(err)
 	}
-	if v := view(t, h, "demo", model.Coordinator); !v.WakeAt.IsZero() {
+	if v := view(t, h, "demo", firstSession); !v.WakeAt.IsZero() {
 		t.Fatalf("0 should cancel the wake-up; WakeAt %v", v.WakeAt)
 	}
-	if err := h.WakeMe("demo", model.Coordinator, 2*MaxWake, ""); err == nil {
+	if err := h.WakeMe("demo", firstSession, 2*MaxWake, ""); err == nil {
 		t.Error("a wake-up past MaxWake should fail")
 	}
 
-	_ = h.WakeMe("demo", model.Coordinator, time.Hour, "old note")
-	_ = h.WakeMe("demo", model.Coordinator, 50*time.Millisecond, "check the benchmark")
-	if v := view(t, h, "demo", model.Coordinator); v.WakeAt.IsZero() {
+	_ = h.WakeMe("demo", firstSession, time.Hour, "old note")
+	_ = h.WakeMe("demo", firstSession, 50*time.Millisecond, "check the benchmark")
+	if v := view(t, h, "demo", firstSession); v.WakeAt.IsZero() {
 		t.Fatal("the view should say when the session wakes")
 	}
 	eventually(t, "the wake-up turn", func() bool { return len(f.requests()) == 1 })
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	p := f.requests()[0].Prompt
 	if !strings.Contains(p, "Message from neoharness:\nYou asked to be woken now: check the benchmark") || strings.Contains(p, "old note") {
 		t.Fatalf("wake-up prompt = %q", p)
 	}
-	if v := view(t, h, "demo", model.Coordinator); !v.WakeAt.IsZero() {
+	if v := view(t, h, "demo", firstSession); !v.WakeAt.IsZero() {
 		t.Error("a wake-up that came should be gone")
 	}
 	time.Sleep(100 * time.Millisecond)
@@ -1868,7 +1702,7 @@ func TestAWakeUpOutlivesARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	pinned(t, h, "demo")
-	_ = h.WakeMe("demo", model.Coordinator, 100*time.Millisecond, "after the restart")
+	_ = h.WakeMe("demo", firstSession, 100*time.Millisecond, "after the restart")
 	h.Close()
 	time.Sleep(150 * time.Millisecond)
 
@@ -1892,7 +1726,7 @@ func TestAWakeUpComesAfterTheComputerSleeps(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	_ = h.WakeMe("demo", model.Coordinator, time.Hour, "after the sleep")
+	_ = h.WakeMe("demo", firstSession, time.Hour, "after the sleep")
 	h.mu.Lock()
 	wallClock = func() time.Time { return time.Now().Add(time.Hour) }
 	h.mu.Unlock()
@@ -1900,7 +1734,7 @@ func TestAWakeUpComesAfterTheComputerSleeps(t *testing.T) {
 		rs := f.requests()
 		return len(rs) == 1 && strings.Contains(rs[0].Prompt, "after the sleep")
 	})
-	if v := view(t, h, "demo", model.Coordinator); !v.WakeAt.IsZero() {
+	if v := view(t, h, "demo", firstSession); !v.WakeAt.IsZero() {
 		t.Error("a wake-up that came should be gone")
 	}
 }
@@ -1917,7 +1751,7 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	pinned(t, h, "demo")
-	h.SetPluginPrompts(map[model.Role][]string{model.RoleSession: {"Keep a task list."}})
+	h.SetPluginPrompts([]string{"Keep a task list."})
 	_ = h.OpenSession("demo", model.User, "api", "hello")
 	eventually(t, "the first turn", func() bool { return len(f.requests()) == 1 })
 	stateIs(t, h, "demo", "api", model.StateIdle)
@@ -1940,17 +1774,16 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 }
 
 // TestYourMessageReopensAResolvedSession: writing to a resolved session means
-// you want it back; the coordinator's message brings it back too, a
-// session's does not.
+// you want it back; another session's message does not.
 func TestYourMessageReopensAResolvedSession(t *testing.T) {
 	f := &fake{}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "docs", "work"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "docs", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "docs", model.StateIdle)
-	if err := h.Resolve("demo", model.Coordinator, "docs"); err != nil {
+	if err := h.Resolve("demo", firstSession, "docs"); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.Send("demo", model.User, "docs", "one more thing"); err != nil {
@@ -1961,119 +1794,13 @@ func TestYourMessageReopensAResolvedSession(t *testing.T) {
 		t.Fatalf("last prompt = %q, want your message to run", reqs[len(reqs)-1].Prompt)
 	}
 
-	if err := h.Resolve("demo", model.Coordinator, "docs"); err != nil {
+	if err := h.Resolve("demo", firstSession, "docs"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Send("demo", model.Coordinator, "docs", "and the tests"); err != nil {
-		t.Fatal(err)
+	if err := h.Send("demo", firstSession, "docs", "and the tests"); err == nil {
+		t.Fatal("another session's message reopened it")
 	}
-	stateIs(t, h, "demo", "docs", model.StateIdle)
-	if reqs := f.requests(); !strings.Contains(reqs[len(reqs)-1].Prompt, "and the tests") {
-		t.Fatalf("last prompt = %q, want the coordinator's message to run", reqs[len(reqs)-1].Prompt)
-	}
-	if evs, _ := h.Events("demo", "docs", 0); !slices.ContainsFunc(evs, func(e model.Event) bool { return e.Text == "Reopened by coordinator" }) {
-		t.Fatal("the session should say the coordinator reopened it")
-	}
-}
-
-// fullSession opens docs in demo, fills its context to 90% and resolves it.
-// The fake answers a summary request with a summary.
-func fullSession(t *testing.T, mode string) (*Server, *fake) {
-	t.Helper()
-	f := &fake{}
-	f.script = func(ctx context.Context, req agent.Request) agent.Result {
-		if strings.Contains(req.Prompt, "Reply with only the summary") {
-			return agent.Result{Text: "SUMMARY", Context: 100, ContextWindow: 1000}
-		}
-		return agent.Result{Text: "ok", Context: 900, ContextWindow: 1000}
-	}
-	h := newHub(t, f)
-	h.cfg.CompactWarn, h.cfg.ReopenCompact = 80, mode
-	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "docs", "work"); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "docs", model.StateIdle)
-	if err := h.Resolve("demo", model.Coordinator, "docs"); err != nil {
-		t.Fatal(err)
-	}
-	return h, f
-}
-
-func TestReopenedFullSessionCompactsFirst(t *testing.T) {
-	h, f := fullSession(t, ReopenCompact)
-	if err := h.Send("demo", model.Coordinator, "docs", "more work"); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "docs", model.StateIdle)
-	r := f.requests()
-	if len(r) != 3 || !strings.Contains(r[1].Prompt, "Reply with only the summary") {
-		t.Fatalf("want the summary turn before the message: %+v", r)
-	}
-	if !strings.Contains(r[2].Prompt, "SUMMARY") || !strings.HasSuffix(r[2].Prompt, "more work") {
-		t.Fatalf("the message should start the compacted session: %q", r[2].Prompt)
-	}
-}
-
-func TestReopenedFullSessionAsksFirst(t *testing.T) {
-	h, f := fullSession(t, "")
-	if err := h.Send("demo", model.Coordinator, "docs", "more work"); err != nil {
-		t.Fatal(err)
-	}
-	v := view(t, h, "demo", "docs")
-	if v.State != model.StateWaiting || v.Waiting != "paused" || v.Queued != 1 {
-		t.Fatalf("want the message held: %+v", v)
-	}
-	evs, _ := h.Events("demo", "docs", 20)
-	if !slices.ContainsFunc(evs, func(e model.Event) bool { return e.Kind == model.EventNote && strings.Contains(e.Text, "90% full") }) {
-		t.Fatalf("the chat should say why it paused: %+v", evs)
-	}
-	if len(f.requests()) != 1 {
-		t.Fatal("no turn should run before the person chooses")
-	}
-	// /compact: the summary first, then the held message.
-	if err := h.Send("demo", model.User, "docs", "/compact"); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "docs", model.StateIdle)
-	r := f.requests()
-	if len(r) != 3 || !strings.Contains(r[1].Prompt, "Reply with only the summary") || !strings.HasSuffix(r[2].Prompt, "more work") {
-		t.Fatalf("turns = %+v", r)
-	}
-
-	// Or send it as it is, and auto compact does not compact instead.
-	h, f = fullSession(t, "")
-	h.cfg.AutoCompact = 80
-	_ = h.Send("demo", model.Coordinator, "docs", "more work")
-	if err := h.SendNow("demo", "docs", ""); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "docs", model.StateIdle)
-	if r := f.requests(); len(r) != 2 || !r[1].Resume || !strings.HasSuffix(r[1].Prompt, "more work") {
-		t.Fatalf("turns = %+v", r)
-	}
-	if v := view(t, h, "demo", "docs"); v.Waiting != "" {
-		t.Fatalf("the question should go: %+v", v)
-	}
-}
-
-func TestReopenCompactOffAndSetlocal(t *testing.T) {
-	h, f := fullSession(t, ReopenCompact)
-	if err := h.SetLocal("demo", "reopen_compact", "never"); err == nil {
-		t.Fatal("reopen_compact takes compact, ask or off")
-	}
-	if err := h.SetLocal("demo", "reopen_compact", ReopenOff); err != nil {
-		t.Fatal(err)
-	}
-	ws := h.Workspaces()
-	if ws[0].ReopenCompact != ReopenOff {
-		t.Fatalf("workspace view = %+v", ws[0])
-	}
-	_ = h.Send("demo", model.Coordinator, "docs", "more work")
-	stateIs(t, h, "demo", "docs", model.StateIdle)
-	if r := f.requests(); len(r) != 2 || !strings.HasSuffix(r[1].Prompt, "more work") {
-		t.Fatalf("off sends the message as it is: %+v", r)
-	}
+	stateIs(t, h, "demo", "docs", model.StateResolved)
 }
 
 func TestCostAddsUpTurnsBySessionModelDayAndWorkspace(t *testing.T) {
@@ -2092,14 +1819,14 @@ func TestCostAddsUpTurnsBySessionModelDayAndWorkspace(t *testing.T) {
 	pinned(t, h, "demo")
 	pinned(t, h, "other")
 	for _, s := range []struct{ ws, prompt string }{{"demo", "big"}, {"demo", "small"}, {"demo", "fails"}, {"other", "small"}} {
-		if err := h.Send(s.ws, model.User, model.Coordinator, s.prompt); err != nil {
+		if err := h.Send(s.ws, model.User, firstSession, s.prompt); err != nil {
 			t.Fatal(err)
 		}
 		want := model.StateIdle
 		if s.prompt == "fails" {
 			want = model.StateFailed
 		}
-		stateIs(t, h, s.ws, model.Coordinator, want)
+		stateIs(t, h, s.ws, firstSession, want)
 	}
 	sp, err := h.Cost("demo")
 	if err != nil {
@@ -2108,7 +1835,7 @@ func TestCostAddsUpTurnsBySessionModelDayAndWorkspace(t *testing.T) {
 	if sp.Total != 2.75 || sp.Today != 2.75 || len(sp.Days) != 14 || sp.Days[13].Turns != 3 {
 		t.Fatalf("total %v today %v days %+v", sp.Total, sp.Today, sp.Days)
 	}
-	if len(sp.Sessions) != 1 || sp.Sessions[0].Name != model.Coordinator || sp.Sessions[0].Turns != 3 {
+	if len(sp.Sessions) != 1 || sp.Sessions[0].Name != firstSession || sp.Sessions[0].Turns != 3 {
 		t.Fatalf("sessions = %+v", sp.Sessions)
 	}
 	if len(sp.Models) != 2 || sp.Models[0].Name != "model-a" || sp.Models[1].Cost != 0.75 {
@@ -2130,11 +1857,11 @@ func TestReadArtifactStaysInItsWorkspace(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	pinned(t, h, "other")
-	if _, err := h.WriteArtifact("other", model.Coordinator, "secret", "# Secret\n"); err != nil {
+	if _, err := h.WriteArtifact("other", firstSession, "secret", "# Secret\n"); err != nil {
 		t.Fatal(err)
 	}
 	name := "../../other/artifacts/secret"
-	if text, err := h.ReadArtifactAs("demo", model.Coordinator, name); err == nil {
+	if text, err := h.ReadArtifactAs("demo", firstSession, name); err == nil {
 		t.Errorf("ReadArtifactAs(%q) read another workspace: %q", name, text)
 	}
 	if _, text, err := h.ReadArtifact("demo", name); err == nil {
@@ -2154,63 +1881,40 @@ func TestAlwaysWithNoScopeStoresNoRule(t *testing.T) {
 			{Tool: "Bash", Detail: "rm -rf build && make"},
 			{Tool: "Bash", Detail: "rm -rf ~"},
 		} {
-			ok, _ := h.Permission(ctx, "demo", model.Coordinator, q)
+			ok, _ := h.Permission(ctx, "demo", firstSession, q)
 			results <- ok
 		}
 		return agent.Result{Text: "ok"}
 	}
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "rebuild")
+	_ = h.Send("demo", model.User, firstSession, "rebuild")
 
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	if err := h.Answer("demo", model.Coordinator, "", model.Always, ""); err != nil {
+	stateIs(t, h, "demo", firstSession, model.StateWaiting)
+	if err := h.Answer("demo", firstSession, "", model.Always, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !<-results {
 		t.Fatal("the chained command was denied")
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	if v := view(t, h, "demo", model.Coordinator); v.Permission == nil || v.Permission.Detail != "rm -rf ~" {
+	stateIs(t, h, "demo", firstSession, model.StateWaiting)
+	if v := view(t, h, "demo", firstSession); v.Permission == nil || v.Permission.Detail != "rm -rf ~" {
 		t.Fatalf("permission = %+v, want a card for rm -rf ~", v.Permission)
 	}
-	if err := h.Answer("demo", model.Coordinator, "", model.Deny, ""); err != nil {
+	if err := h.Answer("demo", firstSession, "", model.Deny, ""); err != nil {
 		t.Fatal(err)
 	}
 	<-results
 }
 
-// TestAFailedTurnShowsOnTheBoardUntilTheSessionRunsAgain: the coordinator
-// cannot read transcripts, so the board says why a session's last turn failed
-// for as long as the session needs someone.
-func TestAFailedTurnShowsOnTheBoardUntilTheSessionRunsAgain(t *testing.T) {
-	f := &fake{}
-	f.script = func(ctx context.Context, req agent.Request) agent.Result {
-		if strings.Contains(req.Prompt, "try") {
-			return agent.Result{ExitCode: 1, Stderr: "panic\nfake: crashed on purpose"}
-		}
-		return agent.Result{Text: "ok"}
-	}
+func TestAFailedTurnKeepsNoReply(t *testing.T) {
+	f := &fake{script: func(context.Context, agent.Request) agent.Result {
+		return agent.Result{Text: "half", ExitCode: 1, Stderr: "panic\nfake: crashed on purpose"}
+	}}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "flaky", "try"); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "flaky", model.StateFailed)
-	for _, msg := range []string{"one", "two"} {
-		_ = h.Send("demo", model.User, model.Coordinator, msg)
-		stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	}
-	var coord []string
-	for _, r := range f.requests() {
-		if strings.HasPrefix(r.Prompt, "Sessions:") {
-			coord = append(coord, r.Prompt)
-		}
-	}
-	failed := "- flaky: failed. Last turn failed: the agent failed: fake: crashed on purpose.\n"
-	if len(coord) != 2 || !strings.Contains(coord[0], failed) || !strings.Contains(coord[1], failed) {
-		t.Fatalf("coordinator turns = %q, want the failure on both", coord)
-	}
-	if v := view(t, h, "demo", "flaky"); v.Reply != "" {
+	_ = h.Send("demo", model.User, firstSession, "try")
+	stateIs(t, h, "demo", firstSession, model.StateFailed)
+	if v := view(t, h, "demo", firstSession); v.Reply != "" {
 		t.Fatalf("reply of a failed turn = %q", v.Reply)
 	}
 }
@@ -2224,7 +1928,7 @@ func TestTheSessionsPaneShowsTheStartOfTheLastReply(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "cache", "add a cache"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "cache", "add a cache"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "cache", model.StateIdle)
@@ -2244,32 +1948,13 @@ func workspaceView(t *testing.T, h *Server, name string) model.WorkspaceView {
 	return model.WorkspaceView{}
 }
 
-// hubMessage queues a message from the server itself for the coordinator of
+// hubMessage queues a message from the server itself for the first session of
 // "demo", as a wake-up does.
 func hubMessage(h *Server, from, text string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws := h.workspaces["demo"]
-	h.enqueue(ws, ws.sessions[model.Coordinator], from, text)
-}
-
-// TestSessionsDoNotMessageTheCoordinator: the coordinator's chat is the
-// person's and the coordinator's; its board shows how sessions stand.
-func TestSessionsDoNotMessageTheCoordinator(t *testing.T) {
-	h := newHub(t, &fake{})
-	pinned(t, h, "demo")
-	for _, n := range []string{"api", "docs"} {
-		if err := h.OpenSession("demo", model.Coordinator, n, "work"); err != nil {
-			t.Fatal(err)
-		}
-		stateIs(t, h, "demo", n, model.StateIdle)
-	}
-	if err := h.Send("demo", "api", model.Coordinator, "done"); err == nil || !strings.Contains(err.Error(), "board") {
-		t.Fatalf("err = %v, want a refusal that points to the board", err)
-	}
-	if err := h.Send("demo", "api", "docs", "I change README.md"); err != nil {
-		t.Fatalf("a session messages a session: %v", err)
-	}
+	h.enqueue(ws, ws.sessions[firstSession], from, text)
 }
 
 var (
@@ -2288,17 +1973,17 @@ func TestImagesGoWithTheMessage(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "start"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "start"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
-	if err := h.Send("demo", model.User, model.Coordinator, "see [image 1]", pngImage); err != nil {
+	stateIs(t, h, "demo", firstSession, model.StateRunning)
+	if err := h.Send("demo", model.User, firstSession, "see [image 1]", pngImage); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Send("demo", model.User, model.Coordinator, "and [image 1]", gifImage); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "and [image 1]", gifImage); err != nil {
 		t.Fatal(err)
 	}
-	if p := view(t, h, "demo", model.Coordinator).Pending; len(p) != 2 || p[0].Text != "see [image 1]" {
+	if p := view(t, h, "demo", firstSession).Pending; len(p) != 2 || p[0].Text != "see [image 1]" {
 		t.Fatalf("pending = %+v, want the messages as the person wrote them", p)
 	}
 	gate <- struct{}{}
@@ -2317,18 +2002,18 @@ func TestImagesAreChecked(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	for what, send := range map[string]func() error{
-		"not an image": func() error { return h.Send("demo", model.User, model.Coordinator, "x", []byte("<svg/>")) },
+		"not an image": func() error { return h.Send("demo", model.User, firstSession, "x", []byte("<svg/>")) },
 		"too many": func() error {
-			return h.Send("demo", model.User, model.Coordinator, "x", slices.Repeat([][]byte{pngImage}, model.MaxImages+1)...)
+			return h.Send("demo", model.User, firstSession, "x", slices.Repeat([][]byte{pngImage}, model.MaxImages+1)...)
 		},
-		"with a command": func() error { return h.Send("demo", model.User, model.Coordinator, "/model big", pngImage) },
-		"from an agent":  func() error { return h.Send("demo", model.Coordinator, "api", "x", pngImage) },
+		"with a command": func() error { return h.Send("demo", model.User, firstSession, "/model big", pngImage) },
+		"from an agent":  func() error { return h.Send("demo", firstSession, "api", "x", pngImage) },
 	} {
 		if err := send(); err == nil {
 			t.Errorf("%s: want an error", what)
 		}
 	}
-	if err := h.Send("demo", model.User, model.Coordinator, "", pngImage); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "", pngImage); err != nil {
 		t.Errorf("an image alone is a message: %v", err)
 	}
 }
@@ -2345,14 +2030,14 @@ func TestAutoCompactBeforeTheNextTurn(t *testing.T) {
 	h := newHub(t, f)
 	h.cfg.AutoCompact = 90
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "docs", "work"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "docs", "work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "docs", model.StateIdle)
 	if n := len(f.requests()); n != 1 {
 		t.Fatalf("a session with nothing to do should not compact: %d turns", n)
 	}
-	if err := h.Send("demo", model.Coordinator, "docs", "more work"); err != nil {
+	if err := h.Send("demo", firstSession, "docs", "more work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "docs", model.StateIdle)
@@ -2372,7 +2057,7 @@ func TestAutoCompactBeforeTheNextTurn(t *testing.T) {
 	// A summary that fails is tried once, not before every message.
 	summary = ""
 	for _, text := range []string{"again", "and again"} {
-		if err := h.Send("demo", model.Coordinator, "docs", text); err != nil {
+		if err := h.Send("demo", firstSession, "docs", text); err != nil {
 			t.Fatal(err)
 		}
 		stateIs(t, h, "demo", "docs", model.StateIdle)
@@ -2391,9 +2076,9 @@ func TestAutoCompactBeforeTheNextTurn(t *testing.T) {
 	summary = "SUMMARY"
 	_ = h.Send("demo", model.User, "docs", "/compact")
 	stateIs(t, h, "demo", "docs", model.StateIdle)
-	_ = h.Send("demo", model.Coordinator, "docs", "one")
+	_ = h.Send("demo", firstSession, "docs", "one")
 	stateIs(t, h, "demo", "docs", model.StateIdle)
-	_ = h.Send("demo", model.Coordinator, "docs", "two")
+	_ = h.Send("demo", firstSession, "docs", "two")
 	stateIs(t, h, "demo", "docs", model.StateIdle)
 	if n := len(f.requests()); n != 9 {
 		t.Fatalf("turns = %d, want no compact with auto_compact=0", n)
@@ -2433,10 +2118,10 @@ func TestARecapStaysWithTheSession(t *testing.T) {
 	h := newHub(t, f)
 	pinned(t, h, "demo")
 	e := testPlugins(t, h, `neoharness.use("recap")`)
-	if err := toolRecap(e, model.Coordinator, model.RoleCoordinator, "  Cache added;\n tests pass.  "); err != nil {
+	if err := toolRecap(e, firstSession, "  Cache added;\n tests pass.  "); err != nil {
 		t.Fatal(err)
 	}
-	v := view(t, h, "demo", model.Coordinator)
+	v := view(t, h, "demo", firstSession)
 	if got := string(v.Plugins["recap"]["text"]); got != `"Cache added; tests pass."` {
 		t.Fatalf("recap = %s", got)
 	}
@@ -2445,7 +2130,7 @@ func TestARecapStaysWithTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	if v := view(t, h2, "demo", model.Coordinator); string(v.Plugins["recap"]["text"]) != `"Cache added; tests pass."` {
+	if v := view(t, h2, "demo", firstSession); string(v.Plugins["recap"]["text"]) != `"Cache added; tests pass."` {
 		t.Fatalf("recap after restart = %v", v.Plugins)
 	}
 }
@@ -2460,9 +2145,9 @@ func testPlugins(t *testing.T, h *Server, config string) *script.Engine {
 	return e
 }
 
-func toolRecap(e *script.Engine, name string, role model.Role, text string) error {
+func toolRecap(e *script.Engine, name, text string) error {
 	_, err := e.CallTool(context.Background(), model.PluginTarget{Project: "demo", Session: name},
-		role, "recap", map[string]any{"text": text})
+		"recap", map[string]any{"text": text})
 	return err
 }
 
@@ -2501,51 +2186,51 @@ func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 	type todo struct{ ID, Text, State string }
 	todos := func() []todo {
 		var items []todo
-		_ = json.Unmarshal(view(t, h, "demo", model.Coordinator).Plugins["todo"]["list"], &items)
+		_ = json.Unmarshal(view(t, h, "demo", firstSession).Plugins["todo"]["list"], &items)
 		return items
 	}
 
-	if err := h.Send("demo", model.User, model.Coordinator, "plan"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "plan"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	want := []todo{{ID: "1", Text: "Write the parser", State: agent.TodoActive}, {ID: "2", Text: "Add tests", State: agent.TodoPending}}
 	eventually(t, "first task list", func() bool { return slices.Equal(todos(), want) })
 	if got := todos(); !slices.Equal(got, want) {
 		t.Fatalf("todos = %+v, want %+v", got, want)
 	}
 
-	if err := h.Send("demo", model.User, model.Coordinator, "go on"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "go on"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	want = []todo{{ID: "1", Text: "Write the lexer", State: agent.TodoDone}, {ID: "3", Text: "Ship it", State: agent.TodoPending}}
 	eventually(t, "second task list", func() bool { return slices.Equal(todos(), want) })
 	if got := todos(); !slices.Equal(got, want) {
 		t.Fatalf("an update to an item it never saw must not add it: todos = %+v, want %+v", got, want)
 	}
 
-	if err := h.Send("demo", model.User, model.Coordinator, "finish"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "finish"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	want = []todo{{ID: "1", Text: "Write the lexer", State: agent.TodoDone}, {ID: "3", Text: "Ship it", State: agent.TodoDone}}
 	eventually(t, "finished task list", func() bool { return slices.Equal(todos(), want) })
 	if got := todos(); !slices.Equal(got, want) {
 		t.Fatalf("a done list stays: todos = %+v, want %+v", got, want)
 	}
 
-	if err := h.Send("demo", model.User, model.Coordinator, "next"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "next"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 	want = []todo{{ID: "8", Text: "Plan the release", State: agent.TodoPending}}
 	eventually(t, "next task list", func() bool { return slices.Equal(todos(), want) })
 	if got := todos(); !slices.Equal(got, want) {
 		t.Fatalf("a new item after a done list starts a new list: todos = %+v, want %+v", got, want)
 	}
 
-	if err := h.Send("demo", model.User, model.Coordinator, "/clear"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "/clear"); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the todo list to go with the conversation", func() bool { return len(todos()) == 0 })
@@ -2564,11 +2249,11 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 	}
 	t.Cleanup(h.Close)
 	pinned(t, h, "demo")
-	if err := h.Send("demo", model.User, model.Coordinator, "plan"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "plan"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if got := view(t, h, "demo", model.Coordinator).Plugins["todo"]; len(got) != 0 {
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	if got := view(t, h, "demo", firstSession).Plugins["todo"]; len(got) != 0 {
 		t.Fatalf("todos = %+v, want none", got)
 	}
 }
@@ -2583,7 +2268,7 @@ func newsScript(h **Server, e **script.Engine) func(ctx context.Context, req age
 		}
 		switch {
 		case strings.Contains(req.Prompt, "please recap"):
-			_ = toolRecap(*e, name, model.RoleSession, "Cache added")
+			_ = toolRecap(*e, name, "Cache added")
 			return agent.Result{Text: "Done.", Tools: 2}
 		case strings.Contains(req.Prompt, "please finish"):
 			req.OnEvent(agent.Event{Kind: agent.KindTodo, ID: "1", Text: "Add the route", State: agent.TodoActive})
@@ -2599,76 +2284,56 @@ func newsScript(h **Server, e **script.Engine) func(ctx context.Context, req age
 	}
 }
 
-// TestNewsShowsOnceAndARunWithoutARecapShowsItsReply: each piece of news is
-// on one board; a turn that ran tools and wrote no recap brings the start
-// of its reply, and one with a recap does not.
-func TestNewsShowsOnceAndARunWithoutARecapShowsItsReply(t *testing.T) {
+// TestTheJournalTellsWhatSessionsDid: replies, recaps, todo items and
+// artifacts are in the journal, a read changes nothing, and a new entry
+// starts no turn.
+func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 	f := &fake{}
 	var h *Server
 	var e *script.Engine
 	f.script = newsScript(&h, &e)
 	h = newHub(t, f)
 	pinned(t, h, "demo")
+	pinned(t, h, "other")
 	e = testPlugins(t, h, `neoharness.use("recap"); neoharness.use("todo")`)
 	for _, c := range [][2]string{{"run", "please run as run"}, {"rec", "please recap as rec"}, {"todo", "please finish as todo"}, {"art", "please write as art"}} {
-		if err := h.OpenSession("demo", model.Coordinator, c[0], c[1]); err != nil {
+		if err := h.OpenSession("demo", firstSession, c[0], c[1]); err != nil {
 			t.Fatal(err)
 		}
 		stateIs(t, h, "demo", c[0], model.StateIdle)
 	}
-	eventually(t, "todo journal and board lines", func() bool {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		ws, th, err := h.lookup("demo", "todo")
-		return err == nil && th.pluginBoard["todo"] == "Tasks: 1/1 done" && len(newsOf(ws, "todo").Plugins) == 1
-	})
-	board := func(msg string) string {
-		_ = h.Send("demo", model.User, model.Coordinator, msg)
-		stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-		rs := f.requests()
-		return rs[len(rs)-1].Prompt
-	}
-	first := board("status?")
-	for _, want := range []string{
-		"- run: idle.\n  New: reply: Moved the store.",
-		"- rec: idle. Recap: Cache added.\n  New: recap.\n",
-		"- todo: idle. Tasks: 1/1 done.\n  New: done: Add the route.",
-		"- art: idle.\n  New: wrote plan.",
-	} {
-		if !strings.Contains(first, want) {
-			t.Errorf("first board = %q, want %q", first, want)
+	read := func(h *Server, n int) []string {
+		es, err := h.Journal("demo", n)
+		if err != nil {
+			t.Fatal(err)
 		}
+		var out []string
+		for _, e := range es {
+			out = append(out, e.Session+" "+e.Kind+" "+e.Text)
+		}
+		return out
 	}
-	if second := board("and now?"); strings.Contains(second, "New:") {
-		t.Fatalf("news came twice: %q", second)
+	for _, want := range []string{"run turn Moved the store.", "rec plugin recap: Cache added", "todo plugin done: Add the route", "art artifact plan"} {
+		eventually(t, want, func() bool { return slices.Contains(read(h, 100), want) })
 	}
-}
-
-// TestNewsOutlivesARestart: news the coordinator has not seen is saved with
-// the journal, and on its board after the server starts again.
-func TestNewsOutlivesARestart(t *testing.T) {
-	f := &fake{}
-	var h *Server
-	var e *script.Engine
-	f.script = newsScript(&h, &e)
-	h = newHub(t, f)
-	pinned(t, h, "demo")
-	e = testPlugins(t, h, `neoharness.use("recap")`)
-	if err := h.OpenSession("demo", model.Coordinator, "rec", "please recap as rec"); err != nil {
-		t.Fatal(err)
+	all := read(h, 100)
+	if got := read(h, 2); !slices.Equal(got, all[len(all)-2:]) {
+		t.Fatalf("the last two = %q of %q", got, all)
 	}
-	stateIs(t, h, "demo", "rec", model.StateIdle)
+	if es, err := h.Journal("other", 100); err != nil || len(es) != 0 {
+		t.Fatalf("another workspace's journal = %+v, %v", es, err)
+	}
+	if n := len(f.requests()); n != 4 {
+		t.Fatalf("%d turns, want the four asked for", n)
+	}
 	h.Close()
-	f2 := &fake{}
-	h2, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f2 }})
+	h2, err := New(h.cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	_ = h2.Send("demo", model.User, model.Coordinator, "status?")
-	eventually(t, "the turn", func() bool { return len(f2.requests()) == 1 })
-	if p := f2.requests()[0].Prompt; !strings.Contains(p, "New: recap.") {
-		t.Fatalf("report after restart = %q", p)
+	if got := read(h2, 100); !slices.Equal(got, all) {
+		t.Fatalf("after a restart = %q\nwant %q", got, all)
 	}
 }
 
@@ -2702,7 +2367,7 @@ func TestBackgroundWorkOutlivesTheTurn(t *testing.T) {
 	f := bgFake(done)
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "api", "run the tests"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "api", "run the tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateBackground)
@@ -2740,7 +2405,7 @@ func TestAMessageDuringBackgroundWorkRunsAtOnce(t *testing.T) {
 	f := bgFake(make(chan struct{}))
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "api", "run the tests"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "api", "run the tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateBackground)
@@ -2775,7 +2440,7 @@ func TestTheEndOfBackgroundWorkIsNotIdle(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "api", "run the tests"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "api", "run the tests"); err != nil {
 		t.Fatal(err)
 	}
 	<-ended
@@ -2819,7 +2484,7 @@ func TestASubagentsWorkIsItsOwn(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "api", "read the queue"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "api", "read the queue"); err != nil {
 		t.Fatal(err)
 	}
 	<-progressed
@@ -2861,25 +2526,25 @@ func TestAPermissionSaysWhichSubagentAsks(t *testing.T) {
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
 		req.OnEvent(agent.Event{Kind: agent.KindSubagent, ID: "a1", Subagent: &agent.Subagent{Name: "run the tests", State: agent.SubagentRunning}})
 		req.OnEvent(agent.Event{Kind: agent.KindToolStart, Tool: "Bash", ID: "c1", Parent: "a1", Detail: "go test ./..."})
-		h.Permission(ctx, "demo", model.Coordinator, agent.Permission{Tool: "Bash", Detail: "go test ./...", Call: "c1"})
-		h.Permission(ctx, "demo", model.Coordinator, agent.Permission{Tool: "Bash", Detail: "go vet ./...", Call: "own"})
+		h.Permission(ctx, "demo", firstSession, agent.Permission{Tool: "Bash", Detail: "go test ./...", Call: "c1"})
+		h.Permission(ctx, "demo", firstSession, agent.Permission{Tool: "Bash", Detail: "go vet ./...", Call: "own"})
 		return agent.Result{Text: "ok"}
 	}
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "test it")
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	if v := view(t, h, "demo", model.Coordinator); v.Permission == nil || v.Permission.From != "run the tests" {
+	_ = h.Send("demo", model.User, firstSession, "test it")
+	stateIs(t, h, "demo", firstSession, model.StateWaiting)
+	if v := view(t, h, "demo", firstSession); v.Permission == nil || v.Permission.From != "run the tests" {
 		t.Fatalf("permission = %+v, want it from the subagent", v.Permission)
 	}
-	_ = h.Answer("demo", model.Coordinator, "", model.Allow, "")
+	_ = h.Answer("demo", firstSession, "", model.Allow, "")
 	eventually(t, "the session's own ask", func() bool {
-		v := view(t, h, "demo", model.Coordinator)
+		v := view(t, h, "demo", firstSession)
 		return v.Permission != nil && v.Permission.Detail == "go vet ./..."
 	})
-	if v := view(t, h, "demo", model.Coordinator); v.Permission.From != "" {
+	if v := view(t, h, "demo", firstSession); v.Permission.From != "" {
 		t.Fatalf("the session's own ask names %q", v.Permission.From)
 	}
-	_ = h.Answer("demo", model.Coordinator, "", model.Allow, "")
+	_ = h.Answer("demo", firstSession, "", model.Allow, "")
 }
 
 // TestWritingDuringASubagentKeepsItCounted: the person's message takes the
@@ -2899,12 +2564,12 @@ func TestWritingDuringASubagentKeepsItCounted(t *testing.T) {
 	}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "start")
-	stateIs(t, h, "demo", model.Coordinator, model.StateBackground)
-	_ = h.Send("demo", model.User, model.Coordinator, "how is it going?")
+	_ = h.Send("demo", model.User, firstSession, "start")
+	stateIs(t, h, "demo", firstSession, model.StateBackground)
+	_ = h.Send("demo", model.User, firstSession, "how is it going?")
 	eventually(t, "the message to run", func() bool { return len(f.requests()) >= 3 })
-	stateIs(t, h, "demo", model.Coordinator, model.StateBackground)
-	if v := view(t, h, "demo", model.Coordinator); len(v.Subagents) != 1 {
+	stateIs(t, h, "demo", firstSession, model.StateBackground)
+	if v := view(t, h, "demo", firstSession); len(v.Subagents) != 1 {
 		t.Fatalf("view lists subagents %v after the message, want one", v.Subagents)
 	}
 }
@@ -2925,23 +2590,23 @@ func TestASessionSaysWhatCanBeDoneNow(t *testing.T) {
 	h := newHub(t, f)
 	t.Cleanup(func() { close(gate) })
 	pinned(t, h, "demo")
-	if v := view(t, h, "demo", model.Coordinator); v.Allows(model.CanStop) || v.Allows(model.CanTakeBack) {
+	if v := view(t, h, "demo", firstSession); v.Allows(model.CanStop) || v.Allows(model.CanTakeBack) {
 		t.Fatalf("an idle session can %v", v.Can)
 	}
-	_ = h.Send("demo", model.User, model.Coordinator, "long task")
-	stateIs(t, h, "demo", model.Coordinator, model.StateRunning)
-	if v := view(t, h, "demo", model.Coordinator); !v.Allows(model.CanStop) || !v.Allows(model.CanTakeBack) {
+	_ = h.Send("demo", model.User, firstSession, "long task")
+	stateIs(t, h, "demo", firstSession, model.StateRunning)
+	if v := view(t, h, "demo", firstSession); !v.Allows(model.CanStop) || !v.Allows(model.CanTakeBack) {
 		t.Fatalf("a running turn can %v", v.Can)
 	}
-	_ = h.Send("demo", model.User, model.Coordinator, "next one")
-	if err := h.Stop("demo", model.Coordinator); err != nil {
+	_ = h.Send("demo", model.User, firstSession, "next one")
+	if err := h.Stop("demo", firstSession); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateWaiting)
-	if v := view(t, h, "demo", model.Coordinator); v.Allows(model.CanStop) {
+	stateIs(t, h, "demo", firstSession, model.StateWaiting)
+	if v := view(t, h, "demo", firstSession); v.Allows(model.CanStop) {
 		t.Fatalf("a paused session can %v", v.Can)
 	}
-	if err := h.Stop("demo", model.Coordinator); err == nil {
+	if err := h.Stop("demo", firstSession); err == nil {
 		t.Fatal("a paused session stopped")
 	}
 }

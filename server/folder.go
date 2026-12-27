@@ -44,7 +44,7 @@ func (h *Server) OpenFolder(dir string) (model.WorkspaceView, error) {
 		}
 	}
 	if len(ws.sessions) == 0 {
-		if _, err := h.addSession(ws, firstSession, model.RoleSession, model.Location{Dir: dir}); err != nil {
+		if _, err := h.addSession(ws, firstSession, model.Location{Dir: dir}); err != nil {
 			return model.WorkspaceView{}, err
 		}
 	}
@@ -100,12 +100,8 @@ func lastMoved(ws *space) time.Time {
 }
 
 // holder is the session that holds a document the person starts: the
-// coordinator, or without one the open session that moved last. Empty when
-// there is none. Callers hold h.mu.
+// open session that moved last. Empty when there is none. Callers hold h.mu.
 func holder(ws *space) string {
-	if _, ok := ws.sessions[model.Coordinator]; ok {
-		return model.Coordinator
-	}
 	var last *session
 	for _, th := range ws.sessions {
 		if !th.t.Resolved && (last == nil || th.t.Since.After(last.t.Since)) {
@@ -116,24 +112,4 @@ func holder(ws *space) string {
 		return ""
 	}
 	return last.t.Name
-}
-
-// OpenCoordinator gives a project its coordinator, which it makes the first
-// time.
-func (h *Server) OpenCoordinator(workspaceName string) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ws, err := h.workspace(workspaceName)
-	if err != nil {
-		return err
-	}
-	if _, ok := ws.sessions[model.Coordinator]; ok {
-		return nil
-	}
-	dir := ws.p.Pin
-	if dir == "" {
-		return fmt.Errorf("workspace %s has no folder", workspaceName)
-	}
-	_, err = h.addSession(ws, model.Coordinator, model.RoleCoordinator, model.Location{Dir: dir})
-	return err
 }

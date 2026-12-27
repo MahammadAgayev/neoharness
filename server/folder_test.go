@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,8 +52,8 @@ func TestOpenFolderIsOneProjectPerFolder(t *testing.T) {
 		t.Errorf("another folder of that name opened %q, want my-api-2", got)
 	}
 	vs, _ := h.Sessions(name)
-	if len(vs) != 1 || vs[0].Name != firstSession || vs[0].Role != model.RoleSession {
-		t.Errorf("a new project has %+v, want one plain session", vs)
+	if len(vs) != 1 || vs[0].Name != firstSession {
+		t.Errorf("a new project has %+v, want one session", vs)
 	}
 	if _, err := h.OpenFolder(filepath.Join(root, "gone")); err == nil {
 		t.Error("a folder that is not there should be refused")
@@ -105,7 +106,7 @@ func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
 	}
 }
 
-func TestADocStartedWithNoCoordinatorGoesToTheLastSession(t *testing.T) {
+func TestADocThePersonStartsGoesToTheLastSession(t *testing.T) {
 	h := newHub(t, &fake{})
 	name := openFolder(t, h, t.TempDir())
 	if err := h.OpenSession(name, model.User, "fix", "go"); err != nil {
@@ -118,40 +119,39 @@ func TestADocStartedWithNoCoordinatorGoesToTheLastSession(t *testing.T) {
 	}
 }
 
-// A coordinator is a session you can delete; the next one starts afresh, and
-// the sessions hear of a coordinator only while there is one.
-func TestTheCoordinatorComesAndGoes(t *testing.T) {
-	f := &fake{}
-	h := newHub(t, f)
-	name := openFolder(t, h, t.TempDir())
-	prompt := func(text string) string {
-		n := len(f.requests())
-		_ = h.Send(name, model.User, firstSession, text)
-		eventually(t, "the turn", func() bool { return len(f.requests()) > n })
-		stateIs(t, h, name, firstSession, model.StateIdle)
-		return f.requests()[n].SystemPrompt
-	}
-	if p := prompt("one"); strings.Contains(p, "coordinator") {
-		t.Fatalf("no coordinator, but the prompt names it: %s", p)
-	}
-	for range 2 {
-		if err := h.OpenCoordinator(name); err != nil {
+// A coordinator of an older neoharness is a session like the others: it goes
+// on with its conversation and its queue, and a session can write to it.
+func TestAnOldCoordinatorIsASession(t *testing.T) {
+	h0 := newHub(t, &fake{})
+	pinned(t, h0, "demo")
+	dir := h0.workspaces["demo"].p.Pin
+	h0.Close()
+	write := func(path, text string) {
+		if err := os.WriteFile(filepath.Join(workspace.Dir("demo"), path), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if vs, _ := h.Sessions(name); len(vs) != 2 {
-		t.Fatalf("%d sessions, want the first and one coordinator", len(vs))
-	}
-	if p := prompt("two"); !strings.Contains(p, "coordinator") {
-		t.Fatal("the prompt must name the coordinator")
-	}
-	if err := h.Delete(name, model.Coordinator); err != nil {
+	mkdir(t, workspace.Dir("demo"), "sessions", "coordinator")
+	write("workspace.json", fmt.Sprintf(`{"name":"demo","pin":%q,"coordinator":"claude","reopenCompact":"ask","boardSeq":7}`, dir))
+	write("sessions/coordinator/session.json", fmt.Sprintf(`{"name":"coordinator","role":"coordinator","location":{"dir":%q},
+		"conversation":"c-1","started":true,"token":"t-1","queue":[{"from":"user","text":"split the work"}]}`, dir))
+	f := &fake{}
+	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if p := prompt("three"); strings.Contains(p, "coordinator") {
-		t.Fatal("the coordinator is gone, but the prompt names it")
+	defer h.Close()
+	eventually(t, "the queued message", func() bool { return len(f.requests()) == 1 })
+	stateIs(t, h, "demo", "coordinator", model.StateIdle)
+	r := f.requests()[0]
+	if !r.Resume || r.Conversation != "c-1" || r.Prompt != "split the work" || !strings.HasPrefix(r.SystemPrompt, `You are the session "coordinator"`) {
+		t.Fatalf("request = %+v", r)
 	}
-	if err := h.OpenCoordinator(name); err != nil {
+	if err := h.Send("demo", firstSession, "coordinator", "done"); err != nil {
+		t.Fatal(err)
+	}
+	stateIs(t, h, "demo", "coordinator", model.StateIdle)
+	if err := h.Resolve("demo", model.User, "coordinator"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -162,7 +162,7 @@ func TestAnOldSSHSessionDoesNotRunHere(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Session{Name: "far", Role: model.RoleSession, Location: model.Location{Host: "gpu1", Dir: t.TempDir()},
+	old := &workspace.Session{Name: "far", Location: model.Location{Host: "gpu1", Dir: t.TempDir()},
 		Queue: []workspace.Message{{From: model.User, Text: "go"}}}
 	if err := workspace.SaveSession("demo", old); err != nil {
 		t.Fatal(err)

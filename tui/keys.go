@@ -300,11 +300,10 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"q":          func(int) { a.macroKey = "q" },
 		"@":          func(n int) { a.macroKey, a.macroN = "@", n },
 		// Actions with no ex command, for maps in defaults.lua and init.lua.
-		"<Plug>(neoharness-grep)":        func(int) { a.pickGrep() },
-		"<Plug>(neoharness-sessions)":    func(int) { a.pickSessions() },
-		"<Plug>(neoharness-waits)":       func(int) { a.openWaits() },
-		"<Plug>(neoharness-yank)":        func(int) { a.yank() },
-		"<Plug>(neoharness-coordinator)": func(int) { a.goCoordinator() },
+		"<Plug>(neoharness-grep)":     func(int) { a.pickGrep() },
+		"<Plug>(neoharness-sessions)": func(int) { a.pickSessions() },
+		"<Plug>(neoharness-waits)":    func(int) { a.openWaits() },
+		"<Plug>(neoharness-yank)":     func(int) { a.yank() },
 	}
 	for _, f := range []string{"f", "F", "t", "T"} {
 		binds[f] = func(n int) { a.finding, a.findN = f, n }
@@ -809,40 +808,6 @@ func findRune(l []rune, i int, kind byte, r rune, n int, again bool) (int, bool)
 	return i, false
 }
 
-// goCoordinator focuses the project's coordinator, as <leader>c, and makes
-// it the first time. The pane stays as it is.
-func (a *App) goCoordinator() {
-	if a.workspace == "" {
-		a.notify(noProject, a.th.Fg3)
-		return
-	}
-	_, had := a.sessions[model.Coordinator]
-	if !had {
-		if err := a.c.OpenCoordinator(a.workspace); err != nil {
-			a.notify(err.Error(), a.th.Alert)
-			return
-		}
-		// The view arrives over the update stream, as for :open.
-		a.sessions[model.Coordinator] = model.SessionView{Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle, Empty: true}
-		a.order = append(a.order, model.Coordinator)
-		a.renderSessions()
-	}
-	if w := a.windowOf(model.Coordinator); w != nil {
-		a.cur = w
-		return
-	}
-	for _, w := range a.root.windows() {
-		if w != a.pane {
-			a.cur = w
-			break
-		}
-	}
-	a.cur.show(a.chat(model.Coordinator))
-	if !had {
-		a.insert('i')
-	}
-}
-
 func (a *App) nextMsg(w *Window, d int) {
 	lines := w.Buf.Lines(a.textWidth(w), a.th, a.spin)
 	i := w.Cur
@@ -1077,7 +1042,7 @@ func (a *App) jumpBack() {
 
 // cycleSession shows the next or previous session in the current window.
 func (a *App) cycleSession(d int) {
-	names := a.allSessions()
+	names := a.listOrder()
 	if len(names) == 0 || a.workspace == "" {
 		return
 	}
@@ -1177,7 +1142,7 @@ func (a *App) insert(k rune) {
 		return
 	}
 	if a.cur.Buf.Prompt == nil {
-		a.notify("this buffer is read-only; i writes in a session or the coordinator", a.th.Fg3)
+		a.notify("this buffer is read-only; i writes in a session", a.th.Fg3)
 		return
 	}
 	if v := a.sessions[a.cur.Buf.Session]; v.State == model.StateResolved {

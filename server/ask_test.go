@@ -69,7 +69,7 @@ func TestReplacementRuntimeAttachesTimersToTheRunningTurn(t *testing.T) {
 		h := askingHub(t, f, Config{})
 		e := testPlugins(t, h, `neoharness.use("progress")`)
 		synctest.Wait()
-		if err := h.OpenSession("demo", model.User, "main", "run a slow turn"); err != nil {
+		if err := h.Send("demo", model.User, firstSession, "run a slow turn"); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -104,7 +104,7 @@ func TestShortTurnDoesNotAskForProgress(t *testing.T) {
 	}
 	h := askingHub(t, f, Config{})
 	useProgress(t, h)
-	if err := h.OpenSession("demo", model.User, "main", "short work"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "short work"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "main", model.StateIdle)
@@ -144,7 +144,7 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 		h := askingHub(t, f, Config{})
 		useProgress(t, h)
 		synctest.Wait()
-		if err := h.OpenSession("demo", model.User, "main", "do the work"); err != nil {
+		if err := h.Send("demo", model.User, firstSession, "do the work"); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
@@ -221,7 +221,7 @@ func TestBackgroundWaitDoesNotStartTheTurnClockOrProgress(t *testing.T) {
 		h := askingHub(t, f, Config{TurnTimeout: 40 * time.Second})
 		useProgress(t, h)
 		synctest.Wait()
-		if err := h.OpenSession("demo", model.User, "main", "start background work"); err != nil {
+		if err := h.Send("demo", model.User, firstSession, "start background work"); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Minute)
@@ -259,7 +259,7 @@ func TestPromptNotificationDoesNotWaitForTheServerLock(t *testing.T) {
 		return agent.Result{}
 	}}}
 	h := askingHub(t, f, Config{})
-	if err := h.OpenSession("demo", model.User, "main", "do the work"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "do the work"); err != nil {
 		t.Fatal(err)
 	}
 	req := <-input
@@ -292,7 +292,7 @@ func TestIdleQuestionDiscardsLateAnswers(t *testing.T) {
 		return agent.AskResult{JSON: json.RawMessage(`{"percent":39,"left":"late answer"}`)}, nil
 	}}
 	h := askingHub(t, f, Config{})
-	if err := h.OpenSession("demo", model.User, "main", "first"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "first"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "main", model.StateIdle)

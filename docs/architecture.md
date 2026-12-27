@@ -51,10 +51,8 @@ stays. If not, an update tells every TUI to take the new plugins and to run
 - Reopening loses nothing. Each session keeps its agent's conversation id
   on disk (a UUID for Claude, `ses_…` for opencode), and the next turn
   continues it. A message from the
-  person or the coordinator reopens a resolved session; another session's is
-  refused. When the coordinator reopens one past `compactwarn`,
-  `reopen_compact` compacts first, holds the message until the person
-  writes (a note in the chat says why), or does nothing. Past `auto_compact`, the next turn of any session is a
+  person reopens a resolved session; another session's is refused.
+  Past `auto_compact`, the next turn of any session is a
   `/compact` first; the server decides it in `kick`, so it runs only between
   turns.
 - A chat reads its recent transcript in the background when it opens.
@@ -90,10 +88,6 @@ UUID.
   know the flag runs without it.
 - Stopping a turn asks claude to interrupt it, and the process stays. A
   turn that does not end in 3 seconds is killed.
-- The coordinator runs with `--tools ""` and `--strict-mcp-config`: only the
-  neoharness tools. It manages and cannot do a session's work, and its context
-  stays small.
-
 - The reply streams as the model writes it. The adapter sends the text so
   far of the message it writes now; the server sends the newest of it at most
   every 50 ms as a `delta` update, with `text`. A delta is never in the
@@ -113,16 +107,6 @@ UUID.
   names them `[image 1]`, `[image 2]`; when one turn reads several messages,
   the server numbers them again for the whole turn. The Claude adapter sends
   them as image content blocks before the text, on the session's stdin.
-- Every coordinator turn starts with the board: each open session, its state,
-  the permission it waits for, the error of a failed last turn, and any
-  plugin board lines. The workspace journal keeps plugin news, artifacts
-  written, and the start of a reply after a turn ran tools without a
-  plugin summary. The board
-  shows what came after the workspace's `boardSeq` once, as a `New:` line
-  under the session, then moves `boardSeq` to the end; a restart keeps it.
-  Nothing wakes the coordinator for news: only the person's messages do.
-- The coordinator's chat is the person's. Sessions cannot message the
-  coordinator; it learns of them from the board.
 - Send now stops the running turn, so the queue goes in the next turn at
   once. Stop leaves the queue waiting: the session is paused until the
   person writes or sends now.
@@ -189,14 +173,14 @@ so no session can act for another session or another workspace.
 
 | Who | Tools |
 |---|---|
-| all sessions | `whoami`, `workspace_status`, `send_message` (to sessions only), `wake_me`, `write_artifact`, `read_artifact` |
-| sessions only | `read_session` |
-| coordinator only | `open_session`, `resolve_session` |
+| every session | `whoami`, `workspace_status`, `send_message`, `read_session`, `read_journal`, `wake_me`, `write_artifact`, `read_artifact` |
 | internal | `permission_prompt` |
 
-The coordinator has no `read_session`: it decides from the board, and asks a
-session with `send_message` when the board is not enough. So it cannot read a
-transcript and retell it; the person opens the session for its details.
+All sessions are equal: none has a special role, and only the person opens,
+closes and reopens them. `read_journal` returns the last 20 journal entries of
+the workspace, oldest first. It changes nothing, and a new entry wakes no one.
+An older neoharness had a coordinator per project; its session loads as an
+ordinary one.
 
 A turn ends when Claude's reply ends, and only a message starts the next
 one. `wake_me(minutes, note)` asks the server for that message later, for work
@@ -208,7 +192,7 @@ wake-up comes at most a minute after the computer wakes. The sessions list
 shows `wakes at 16:52` on an idle session that has one, and never a time that
 has passed.
 
-When enabled, the recap plugin registers `recap(text)` for both roles.
+When enabled, the recap plugin registers `recap(text)`.
 It stores the note in session state. The TUI shows the note above the
 prompt when the session is not running.
 
@@ -229,13 +213,11 @@ the waits list), `resolved`, `reopened`.
 The journal is the only record of what waits on a session and why its queue
 holds. The server keeps a cache of it per
 session, built from the journal at start and changed by each new entry
-through the same function, so the session's state, its view, the board and
-the waits list cannot disagree with it. `session.json` keeps none of it.
+through the same function, so the session's state, its view and the
+waits list cannot disagree with it. `session.json` keeps none of it.
 
-The coordinator's board reads what came after `boardSeq` (in
-`workspace.json`). An entry goes once it is 7 days old and, where the
-project has a coordinator, its board has read it; a journal keeps at most
-2000 entries. An entry that something open rests on, such as a failure not
+An entry goes once it is 7 days old, and a journal keeps at most 2000
+entries. An entry that something open rests on, such as a failure not
 dismissed yet, stays however old. At start the server moves what came before the
 journal into it once: the old `news.jsonl`, and the news, pause and failure a
 `session.json` kept.
@@ -283,7 +265,7 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/server.sock                                          local API socket (0600)
 ~/.neoharness/server.log                                           server log
 ~/.neoharness/server.lock                                          held while a server runs, so a home has one server
-~/.neoharness/workspaces/<workspace>/workspace.json                name, folder, deleted, the board's place in the journal
+~/.neoharness/workspaces/<workspace>/workspace.json                name, folder, deleted
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/session.json  state, queue, conversation (0600: it holds the MCP token)
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/events.jsonl  transcript, append-only
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/images/       images the person sent, named by content
@@ -304,8 +286,8 @@ began later, so they start at its first line (`since`).
 
 An artifact belongs to the session that wrote it last. The person's edit
 reaches that session as a diff before its next message. A save from version
-0 to a new name starts a document the person writes: the coordinator holds
-it and reads it in full on its next turn.
+0 to a new name starts a document the person writes: the open session that
+moved last holds it and reads it in full on its next turn.
 
 A save from an older version merges by blocks. A block is a run of lines
 between blank lines, with fenced code and lists kept whole. Changes to

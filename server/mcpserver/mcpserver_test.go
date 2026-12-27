@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -55,9 +56,6 @@ func setup(t *testing.T) (*server.Server, *httptest.Server) {
 		t.Fatal(err)
 	}
 	if _, err := h.OpenFolder(dir); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.OpenCoordinator("demo"); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(Handler(h, claude.Prompt{}))
@@ -132,14 +130,14 @@ func TestRecapToolComesFromTheSelectedLuaPlugin(t *testing.T) {
 		t.Cleanup(srv.Close)
 		return connect(t, srv, token(t, name))
 	}
-	if names := toolNames(t, makeClient(`neoharness.plugins.clear()`, model.Coordinator)); slices.Contains(names, "recap") {
+	if names := toolNames(t, makeClient(`neoharness.plugins.clear()`, "main")); slices.Contains(names, "recap") {
 		t.Fatalf("unregistered tool is visible: %v", names)
 	}
-	s := makeClient(`neoharness.use("recap")`, model.Coordinator)
+	s := makeClient(`neoharness.use("recap")`, "main")
 	if message, failed := call(t, s, "recap", map[string]any{"text": "Everything passed."}); failed || message != "Recap kept." {
 		t.Fatalf("recap tool returned %q, failed = %v", message, failed)
 	}
-	view, err := h.Whoami("demo", model.Coordinator)
+	view, err := h.Whoami("demo", "main")
 	if err != nil || string(view.Plugins["recap"]["text"]) != `"Everything passed."` {
 		t.Fatalf("recap state was not saved: %+v %v", view.Plugins, err)
 	}
@@ -172,64 +170,79 @@ func TestNoSessionGetsAnAskTool(t *testing.T) {
 	if err := h.OpenSession("demo", model.User, "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, who := range []string{model.Coordinator, "api-tests"} {
+	for _, who := range []string{"main", "api-tests"} {
 		if names := toolNames(t, connect(t, srv, token(t, who))); slices.Contains(names, "ask") {
 			t.Fatalf("%s tools = %v", who, names)
 		}
 	}
 }
 
-func TestCoordinatorOpensSessionsAndSessionsCannot(t *testing.T) {
+func TestSessionsSeeAndMessageEachOther(t *testing.T) {
 	h, srv := setup(t)
-	coord := connect(t, srv, token(t, model.Coordinator))
-	if names := toolNames(t, coord); !slices.Contains(names, "open_session") || !slices.Contains(names, "resolve_session") {
-		t.Fatalf("coordinator tools = %v", names)
+	if err := h.OpenSession("demo", model.User, "api-tests", ""); err != nil {
+		t.Fatal(err)
 	}
-	if out, isErr := call(t, coord, "open_session", map[string]any{"name": "api-tests", "brief": "write tests"}); isErr {
-		t.Fatalf("open_session failed: %s", out)
-	}
-	if out, isErr := call(t, coord, "open_session", map[string]any{"name": "api-tests", "brief": "again"}); !isErr || !strings.Contains(out, "already exists") {
-		t.Fatalf("duplicate name should be a tool error, got %q", out)
-	}
-
-	th := connect(t, srv, token(t, "api-tests"))
-	names := toolNames(t, th)
-	if slices.Contains(names, "open_session") || slices.Contains(names, "resolve_session") {
-		t.Fatalf("a session must not get coordinator tools: %v", names)
-	}
+	first, th := connect(t, srv, token(t, "main")), connect(t, srv, token(t, "api-tests"))
 	out, _ := call(t, th, "whoami", nil)
 	if !strings.Contains(out, "the session api-tests in workspace demo") {
 		t.Errorf("whoami = %q", out)
 	}
-	out, _ = call(t, coord, "workspace_status", nil)
-	if !strings.Contains(out, "api-tests") || !strings.Contains(out, "coordinator (you)") {
+	out, _ = call(t, first, "workspace_status", nil)
+	if !strings.Contains(out, "api-tests") || !strings.Contains(out, "main (you)") {
 		t.Errorf("workspace_status = %q", out)
 	}
-	if out, isErr := call(t, th, "send_message", map[string]any{"to": "coordinator", "text": "done?"}); !isErr || !strings.Contains(out, "board") {
-		t.Fatalf("a session messaged the coordinator: %q", out)
-	}
-	if out, isErr := call(t, coord, "send_message", map[string]any{"to": "api-tests", "text": "add a test"}); isErr {
+	if out, isErr := call(t, first, "send_message", map[string]any{"to": "api-tests", "text": "add a test"}); isErr {
 		t.Fatalf("send_message: %s", out)
 	}
-	_ = h
+	if out, isErr := call(t, th, "send_message", map[string]any{"to": "main", "text": "done"}); isErr {
+		t.Fatalf("send_message back: %s", out)
+	}
+}
+
+// TestEverySessionReadsTheJournal: two sessions read the same recent entries,
+// oldest first and one a line, and a read changes nothing.
+func TestEverySessionReadsTheJournal(t *testing.T) {
+	h, srv := setup(t)
+	first := connect(t, srv, token(t, "main"))
+	if out, _ := call(t, first, "read_journal", nil); out != "No activity yet." {
+		t.Fatalf("an empty journal = %q", out)
+	}
+	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 25 {
+		if err := h.PluginJournal(model.PluginTarget{Project: "demo", Session: "api"}, fmt.Sprintf("done: step\n%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _ := call(t, first, "read_journal", nil)
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 20 || !strings.HasSuffix(lines[0], " api done: step 5") || !strings.HasSuffix(lines[19], " api done: step 24") {
+		t.Fatalf("read_journal = %q", out)
+	}
+	for _, who := range []string{"main", "api"} {
+		if again, _ := call(t, connect(t, srv, token(t, who)), "read_journal", nil); again != out {
+			t.Fatalf("%s reads %q", who, again)
+		}
+	}
 }
 
 func TestPermissionPromptRoundTrip(t *testing.T) {
 	h, srv := setup(t)
-	coord := connect(t, srv, token(t, model.Coordinator))
+	first := connect(t, srv, token(t, "main"))
 
 	go func() {
 		deadline := time.Now().Add(3 * time.Second)
 		for time.Now().Before(deadline) {
 			vs, _ := h.Sessions("demo")
 			if vs[0].Permission != nil {
-				_ = h.Answer("demo", model.Coordinator, vs[0].Permission.ID, model.Allow, "")
+				_ = h.Answer("demo", "main", vs[0].Permission.ID, model.Allow, "")
 				return
 			}
 			time.Sleep(5 * time.Millisecond)
 		}
 	}()
-	out, _ := call(t, coord, "permission_prompt", map[string]any{
+	out, _ := call(t, first, "permission_prompt", map[string]any{
 		"tool_name": "Bash",
 		"input":     map[string]any{"command": "ls"},
 	})
@@ -247,8 +260,8 @@ func TestPermissionPromptRoundTrip(t *testing.T) {
 
 func TestHarnessToolsNeverAsk(t *testing.T) {
 	h, srv := setup(t)
-	coord := connect(t, srv, token(t, model.Coordinator))
-	out, _ := call(t, coord, "permission_prompt", map[string]any{
+	first := connect(t, srv, token(t, "main"))
+	out, _ := call(t, first, "permission_prompt", map[string]any{
 		"tool_name": "mcp__neoharness__whoami",
 		"input":     map[string]any{},
 	})
@@ -260,21 +273,6 @@ func TestHarnessToolsNeverAsk(t *testing.T) {
 	}
 }
 
-// TestOnlySessionsReadSessions: the coordinator decides from the board, and
-// asks a session when that is not enough, so it cannot retell a transcript.
-func TestOnlySessionsReadSessions(t *testing.T) {
-	h, srv := setup(t)
-	if slices.Contains(toolNames(t, connect(t, srv, token(t, model.Coordinator))), "read_session") {
-		t.Fatal("the coordinator has read_session")
-	}
-	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(toolNames(t, connect(t, srv, token(t, "api"))), "read_session") {
-		t.Fatal("a session has no read_session")
-	}
-}
-
 // TestNoSessionReportsProgress: the reply says what a turn did, so no one
 // writes progress lines.
 func TestNoSessionReportsProgress(t *testing.T) {
@@ -282,7 +280,7 @@ func TestNoSessionReportsProgress(t *testing.T) {
 	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{model.Coordinator, "api"} {
+	for _, n := range []string{"main", "api"} {
 		if slices.Contains(toolNames(t, connect(t, srv, token(t, n))), "report_progress") {
 			t.Errorf("%s has report_progress", n)
 		}
@@ -294,15 +292,15 @@ func TestReadSessionNeedsATail(t *testing.T) {
 	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Send("demo", model.User, model.Coordinator, "plan the token fix"); err != nil {
+	if err := h.Send("demo", model.User, "main", "plan the token fix"); err != nil {
 		t.Fatal(err)
 	}
 	th := connect(t, srv, token(t, "api"))
-	res, err := th.CallTool(context.Background(), &mcp.CallToolParams{Name: "read_session", Arguments: map[string]any{"name": model.Coordinator}})
+	res, err := th.CallTool(context.Background(), &mcp.CallToolParams{Name: "read_session", Arguments: map[string]any{"name": "main"}})
 	if err == nil && !res.IsError {
 		t.Fatal("read_session without a tail should fail")
 	}
-	out, isErr := call(t, th, "read_session", map[string]any{"name": model.Coordinator, "tail": 10, "query": "token"})
+	out, isErr := call(t, th, "read_session", map[string]any{"name": "main", "tail": 10, "query": "token"})
 	if isErr || !strings.Contains(out, "message from user: plan the token fix") {
 		t.Fatalf("read_session = %q", out)
 	}
@@ -310,8 +308,10 @@ func TestReadSessionNeedsATail(t *testing.T) {
 
 func TestArtifactsBelongToTheWorkspace(t *testing.T) {
 	h, srv := setup(t)
-	coord := connect(t, srv, token(t, model.Coordinator))
-	call(t, coord, "open_session", map[string]any{"name": "api-tests", "brief": "write tests"})
+	first := connect(t, srv, token(t, "main"))
+	if err := h.OpenSession("demo", model.User, "api-tests", ""); err != nil {
+		t.Fatal(err)
+	}
 	th := connect(t, srv, token(t, "api-tests"))
 
 	out, isErr := call(t, th, "write_artifact", map[string]any{"name": "test-plan", "content": "# Test plan\n\n- unit\n"})
@@ -321,19 +321,19 @@ func TestArtifactsBelongToTheWorkspace(t *testing.T) {
 	if out, isErr := call(t, th, "write_artifact", map[string]any{"name": "Bad Name", "content": "# x"}); !isErr {
 		t.Fatalf("a bad name should be a tool error, got %q", out)
 	}
-	out, _ = call(t, coord, "workspace_status", nil)
+	out, _ = call(t, first, "workspace_status", nil)
 	if !strings.Contains(out, `test-plan: "Test plan" by api-tests, version 1`) {
 		t.Errorf("workspace_status = %q", out)
 	}
-	if out, _ := call(t, coord, "read_artifact", map[string]any{"name": "test-plan"}); out != "# Test plan\n\n- unit\n" {
+	if out, _ := call(t, first, "read_artifact", map[string]any{"name": "test-plan"}); out != "# Test plan\n\n- unit\n" {
 		t.Errorf("read_artifact = %q", out)
 	}
-	out, _ = call(t, coord, "write_artifact", map[string]any{"name": "test-plan", "content": "# Test plan\n\n- unit\n- e2e\n"})
+	out, _ = call(t, first, "write_artifact", map[string]any{"name": "test-plan", "content": "# Test plan\n\n- unit\n- e2e\n"})
 	if !strings.Contains(out, "version 2") {
 		t.Fatalf("an update by another session = %q", out)
 	}
 	a, _, err := h.ReadArtifact("demo", "test-plan")
-	if err != nil || a.Session != model.Coordinator || a.Version != 2 {
+	if err != nil || a.Session != "main" || a.Version != 2 {
 		t.Fatalf("artifact = %+v, %v", a, err)
 	}
 }
@@ -366,36 +366,24 @@ func TestArtifactListShowsThePersonsEdit(t *testing.T) {
 	}
 }
 
-// TestTheCoordinatorPromptNamesItsTools: the prompt lists every tool the
-// coordinator has, and no other.
-// TestEachPromptNamesItsTools: the coordinator's and a session's prompts name
-// exactly the tools each gets, so neither hears of a tool it lacks or lacks
-// word of one it has.
-func TestEachPromptNamesItsTools(t *testing.T) {
-	h, srv := setup(t)
-	if err := h.OpenSession("demo", model.User, "api", ""); err != nil {
-		t.Fatal(err)
+// TestThePromptNamesTheTools: the prompt names exactly the tools a session
+// gets.
+func TestThePromptNamesTheTools(t *testing.T) {
+	_, srv := setup(t)
+	var want []string
+	for _, n := range toolNames(t, connect(t, srv, token(t, "main"))) {
+		if n != "permission_prompt" {
+			want = append(want, n)
+		}
 	}
-	named := regexp.MustCompile("`([a-z_]+)\\(")
-	for name, prompt := range map[string]string{
-		model.Coordinator: prompts.Coordinator(prompts.SessionInput{}),
-		"api":             prompts.Session(prompts.SessionInput{Coordinator: true}),
-	} {
-		var want []string
-		for _, n := range toolNames(t, connect(t, srv, token(t, name))) {
-			if n != "permission_prompt" {
-				want = append(want, n)
-			}
-		}
-		slices.Sort(want)
-		var got []string
-		for _, m := range named.FindAllStringSubmatch(prompt, -1) {
-			got = append(got, m[1])
-		}
-		slices.Sort(got)
-		if got = slices.Compact(got); !slices.Equal(got, want) {
-			t.Errorf("%s: the prompt names %v, the tools are %v", name, got, want)
-		}
+	slices.Sort(want)
+	var got []string
+	for _, m := range regexp.MustCompile("`([a-z_]+)\\(").FindAllStringSubmatch(prompts.Session(prompts.SessionInput{}), -1) {
+		got = append(got, m[1])
+	}
+	slices.Sort(got)
+	if got = slices.Compact(got); !slices.Equal(got, want) {
+		t.Errorf("the prompt names %v, the tools are %v", got, want)
 	}
 }
 

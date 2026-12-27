@@ -522,18 +522,6 @@ func TestPermissionScopeOfBash(t *testing.T) {
 	}
 }
 
-func TestHarnessOnlyDropsTheOtherTools(t *testing.T) {
-	req := agent.Request{Prompt: "hi", Harness: agent.Harness{URL: "http://127.0.0.1:4242/mcp", Token: "tok"}}
-	if got := New().args(req); slices.Contains(got, "--tools") || slices.Contains(got, "--strict-mcp-config") {
-		t.Errorf("args = %q, want the agent's own tools for a session", got)
-	}
-	req.HarnessOnly = true
-	got := New().args(req)
-	if i := slices.Index(got, "--tools"); i < 0 || got[i+1] != "" || !slices.Contains(got, "--strict-mcp-config") {
-		t.Errorf("args = %q, want --tools \"\" and --strict-mcp-config", got)
-	}
-}
-
 // --- sessions that outlive a turn ---
 
 type fakeProvider struct {

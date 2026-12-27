@@ -82,9 +82,8 @@ type (
 		Dir string `json:"dir"`
 	}
 	// Local is a :setlocal. Agent is the option's value: an agent's name,
-	// for reopen_compact compact, ask or off, or for auto_compact a percent.
-	// Empty goes back to the
-	// config's.
+	// for auto_compact a percent, or for textwidth a number.
+	// Empty goes back to the config's.
 	Local struct {
 		Option string `json:"option"`
 		Agent  string `json:"agent"`
@@ -222,11 +221,6 @@ func (c *Client) Workspaces() ([]model.WorkspaceView, error) {
 func (c *Client) OpenFolder(dir string) (model.WorkspaceView, error) {
 	var out model.WorkspaceView
 	return out, c.do(RouteOpenFolder.Method, RouteOpenFolder.Path(), Folder{Dir: dir}, &out)
-}
-
-// OpenCoordinator gives a project its coordinator, made the first time.
-func (c *Client) OpenCoordinator(workspace string) error {
-	return c.do(RouteCoordinator.Method, RouteCoordinator.Path(workspace), nil, nil)
 }
 
 func (c *Client) SetLocal(name, option, value string) error {

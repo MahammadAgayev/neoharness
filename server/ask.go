@@ -54,8 +54,8 @@ func (h *Server) AskConversation(ctx context.Context, target model.PluginTarget,
 			return nil, errors.New("unavailable")
 		}
 		t := th.t
-		defaults := h.defaults(ws, t)
-		ag = h.cfg.Factory(h.agentOf(ws, t), ws.p, *t)
+		defaults := h.defaults(ws)
+		ag = h.cfg.Factory(h.agentOf(ws), ws.p, *t)
 		req = agent.AskRequest{Conversation: t.Conversation, Dir: t.Location.Dir, SystemPrompt: h.systemPrompt(ws, th),
 			Model: cmp.Or(t.ModelChoice, t.Model, defaults.Model), Effort: cmp.Or(t.Effort, defaults.Effort)}
 	}

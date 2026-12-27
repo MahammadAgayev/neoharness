@@ -15,8 +15,8 @@ func TestHubSettingsDefaultToOpus(t *testing.T) {
 	if err := s.Check(); err != nil {
 		t.Fatal(err)
 	}
-	a := s.Agents[s.Coordinator]
-	if s.ReopenCompact != "ask" || s.CompactWarn != 80 || s.AutoCompact != 90 || s.Coordinator != "claude" || s.Sessions != "claude" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.TextWidth != 0 ||
+	a := s.Agents[s.Sessions]
+	if s.AutoCompact != 90 || s.Sessions != "claude" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.TextWidth != 0 ||
 		!slices.Equal(a.Command, []string{"claude"}) {
 		t.Fatalf("settings = %+v", s)
 	}
@@ -48,11 +48,10 @@ require("neoharness.claude").setup({ command = "authwrap agent run claude", mode
 	}
 }
 
-func TestInitLuaSetsReopenCompact(t *testing.T) {
+func TestInitLuaSetsAutoCompactAndTextwidth(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "init.lua")
 	src := `
-neoharness.o.compactwarn = 70
-require("neoharness").setup({ reopen_compact = "compact", auto_compact = 0, todos = false, progress = "off", textwidth = 100 })
+require("neoharness").setup({ auto_compact = 0, todos = false, progress = "off", textwidth = 100 })
 `
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
@@ -61,14 +60,10 @@ require("neoharness").setup({ reopen_compact = "compact", auto_compact = 0, todo
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.ReopenCompact != "compact" || s.CompactWarn != 70 || s.AutoCompact != 0 || s.TextWidth != 100 {
+	if s.AutoCompact != 0 || s.TextWidth != 100 {
 		t.Fatalf("settings = %+v", s)
 	}
-	s.ReopenCompact = "sometimes"
-	if err := s.Check(); err == nil {
-		t.Fatal("reopen_compact takes compact, ask or off")
-	}
-	s.ReopenCompact, s.AutoCompact = "", 101
+	s.AutoCompact = 101
 	if err := s.Check(); err == nil {
 		t.Fatal("auto_compact is a percent")
 	}
@@ -91,7 +86,7 @@ require("neoharness").setup({ threads = "fast" })
 		t.Fatal(err)
 	}
 	a := s.Agents[s.Sessions]
-	if s.Coordinator != "claude" || s.Kind("fast") != "claude" || a.Model != "sonnet" || a.Command != nil {
+	if s.Sessions != "fast" || s.Kind("fast") != "claude" || a.Model != "sonnet" || a.Command != nil {
 		t.Fatalf("selected = %+v", a)
 	}
 	if s.Agents["claude"].Model != "claude-opus-5-5[1m]" {
@@ -100,12 +95,27 @@ require("neoharness").setup({ threads = "fast" })
 }
 
 func TestUnknownAgentIsAnError(t *testing.T) {
-	for _, s := range []ServerSettings{
-		{Coordinator: "codex", Agents: map[string]AgentSettings{"claude": {}}},
-		{Coordinator: "claude", Sessions: "codex", Agents: map[string]AgentSettings{"claude": {}}},
+	s := ServerSettings{Sessions: "codex", Agents: map[string]AgentSettings{"claude": {}}}
+	if err := s.Check(); err == nil {
+		t.Error("want an error for an agent that is not set up")
+	}
+}
+
+// An init.lua from when there was a coordinator still loads. Its agent runs
+// the sessions only when they name none, as it did then.
+func TestAnOldCoordinatorSettingIsTheSessionsFallback(t *testing.T) {
+	for _, c := range []struct{ setup, want string }{
+		{`coordinator = "opencode", reopen_compact = "ask"`, "claude"},
+		{`coordinator = "opencode", sessions = ""`, "opencode"},
+		{`sessions = ""`, "claude"},
 	} {
-		if err := s.Check(); err == nil {
-			t.Errorf("%+v: want an error for an agent that is not set up", s)
+		path := filepath.Join(t.TempDir(), "init.lua")
+		if err := os.WriteFile(path, []byte(`require("neoharness").setup({ `+c.setup+` })`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s, err := ReadServerSettings(path)
+		if err != nil || s.Check() != nil || s.Sessions != c.want {
+			t.Errorf("%s: sessions = %q, %v; want %q", c.setup, s.Sessions, err, c.want)
 		}
 	}
 }

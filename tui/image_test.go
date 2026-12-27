@@ -52,7 +52,7 @@ func TestImageAttachesTheClipboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.press("and", "<Esc>", ":image "+file, "<CR>", "<CR>")
-	if got := h.srv.sent[len(h.srv.sent)-1]; got != "coordinator: what is in [image 1] and [image 2]" {
+	if got := h.srv.sent[len(h.srv.sent)-1]; got != "main: what is in [image 1] and [image 2]" {
 		t.Fatalf("sent = %q", got)
 	}
 	if imgs := h.srv.images[len(h.srv.sent)-1]; len(imgs) != 2 || !bytes.Equal(imgs[0], small) {
@@ -73,7 +73,7 @@ func TestADeletedImageTokenDoesNotGo(t *testing.T) {
 		t.Fatalf("prompt = %q after x on the first token", got)
 	}
 	h.press("A", "<CR>")
-	if got := h.srv.sent[len(h.srv.sent)-1]; got != "coordinator: a b [image 1]" || len(h.srv.images[len(h.srv.sent)-1]) != 1 {
+	if got := h.srv.sent[len(h.srv.sent)-1]; got != "main: a b [image 1]" || len(h.srv.images[len(h.srv.sent)-1]) != 1 {
 		t.Fatalf("sent = %q with %d images", got, len(h.srv.images[len(h.srv.sent)-1]))
 	}
 }
@@ -115,7 +115,7 @@ func TestTakingAMessageBackBringsItsImagesBack(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("i", "see", "<Esc>", ":image", "<CR>", "<CR>", "<Esc>")
-	chat := h.a.chat(model.Coordinator)
+	chat := h.a.chat("main")
 	chat.SetPending([]model.Event{{Kind: model.EventMessage, From: model.User, Text: "see [image 1]", At: time.Now()}})
 	h.press("u")
 	if got := string(chat.Prompt.Text); got != "see [image 1]" {

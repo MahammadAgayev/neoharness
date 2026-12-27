@@ -294,11 +294,6 @@ func (a *Agent) args(req agent.Request) []string {
 		// harness's ask asks the person instead.
 		args = append(args, "--permission-prompt-tool", permissionTool, "--permission-mode", permissionMode,
 			"--disallowedTools", "AskUserQuestion", "--mcp-config", string(cfg))
-		if req.HarnessOnly {
-			// No built-in tools and no MCP servers but ours. Without the
-			// built-in ToolSearch, claude must load the harness tools up front.
-			args = append(args, "--tools", "", "--strict-mcp-config")
-		}
 	}
 	if req.Conversation != "" {
 		if req.Resume {

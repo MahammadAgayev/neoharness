@@ -182,7 +182,7 @@ func (a *App) finishPicker(accept bool) {
 
 func (a *App) sessionItems() []pickItem {
 	var items []pickItem
-	for _, n := range a.allSessions() {
+	for _, n := range a.listOrder() {
 		v, ok := a.sessions[n]
 		// A resolved session only fills the list; :reopen brings it back.
 		if !ok || v.State == model.StateResolved {
@@ -305,7 +305,7 @@ func (a *App) pickGrep() {
 		fold := strings.ToLower(q) == q
 		var items []pickItem
 		reading := false
-		for _, n := range a.allSessions() {
+		for _, n := range a.listOrder() {
 			b := a.chat(n)
 			if !reading {
 				a.fetchHistory(b)

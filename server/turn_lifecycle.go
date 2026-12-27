@@ -44,7 +44,7 @@ func (h *Server) beginTurn(ws *space, th *session, run *turnRun) {
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalStarted})
 	h.changed(ws, th)
 	h.pluginEvent(ws, th, "turn.start", map[string]any{"turn": run.id,
-		"model": cmp.Or(th.t.ModelChoice, h.defaults(ws, th.t).Model), "agent": h.agentOf(ws, th.t)})
+		"model": cmp.Or(th.t.ModelChoice, h.defaults(ws).Model), "agent": h.agentOf(ws)})
 }
 
 func (th *session) holdTurnClock() {
@@ -62,24 +62,22 @@ func (run *turnRun) interrupt() {
 func (th *session) resetConversation() {
 	th.t.Conversation, th.t.Started = workspace.NewID(), false
 	th.t.ConversationPlugins = nil
-	th.pluginBoard = nil
 	th.pluginConversation = ""
 	th.cancelAsk()
 }
 
 func (h *Server) runAgent(ws *space, th *session, run *turnRun, req agent.Request) {
 	t := th.t
-	defaults := h.defaults(ws, t)
+	defaults := h.defaults(ws)
 	req.Model, req.Effort = cmp.Or(t.ModelChoice, defaults.Model), cmp.Or(t.Effort, defaults.Effort)
 	req.SystemPrompt, req.Cwd = h.systemPrompt(ws, th), t.Location.Dir
 	req.Conversation, req.Resume = t.Conversation, t.Started
 	req.Harness = agent.Harness{URL: fmt.Sprintf("http://127.0.0.1:%d/mcp", h.cfg.MCPPort), Token: t.Token}
-	req.HarnessOnly = t.Role == model.RoleCoordinator
 	wsName, name := ws.p.Name, t.Name
 	req.Permit = func(ctx context.Context, q agent.Permission) (bool, string) {
 		return h.Permission(ctx, wsName, name, q)
 	}
-	agentName := h.agentOf(ws, t)
+	agentName := h.agentOf(ws)
 	ag := h.cfg.Factory(agentName, ws.p, *t)
 	run.agent = ag
 	run.ask = agent.AskRequest{

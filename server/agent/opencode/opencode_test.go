@@ -527,19 +527,6 @@ func TestConfig(t *testing.T) {
 	}
 }
 
-// A coordinator needs the harness tools alone, which opencode cannot give:
-// the turn fails and says so, without starting opencode.
-func TestNoCoordinator(t *testing.T) {
-	a, log := fake(t, "replay")
-	res, err := a.Run(context.Background(), agent.Request{Prompt: "go", Cwd: work(t), HarnessOnly: true})
-	if err != nil || res.ExitCode == 0 || !strings.Contains(res.Stderr, "coordinator") {
-		t.Errorf("result %+v, err %v; want a failed turn that names the coordinator", res, err)
-	}
-	if len(sent(t, log)) != 0 {
-		t.Error("opencode was started")
-	}
-}
-
 func TestPermissionScopes(t *testing.T) {
 	for _, c := range []struct {
 		name, kind, input string

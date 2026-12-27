@@ -1,8 +1,7 @@
 # AGENTS.md
 
 neoharness is a Go TUI and a background server, as tmux has a server, that runs
-many Claude Code sessions: a project per folder, its sessions and, if wanted,
-a coordinator.
+many Claude Code sessions: a project per folder, and its sessions.
 
 Read first:
 

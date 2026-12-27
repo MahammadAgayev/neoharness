@@ -73,13 +73,12 @@ type Config struct {
 	Factory AgentFactory
 	// MCPPort is where the MCP server listens, on 127.0.0.1.
 	MCPPort int
-	// Agents are the agents of the config, by name. Coordinator names the
-	// coordinator's agent, and Sessions the sessions'; empty is the
-	// coordinator's. A workspace can choose others with SetLocal.
-	Agents                map[string]Defaults
-	Coordinator, Sessions string
-	MaxAgentTurns         int
-	TurnTimeout           time.Duration
+	// Agents are the agents of the config, by name, and Sessions names the
+	// one sessions run. A workspace can choose another with SetLocal.
+	Agents        map[string]Defaults
+	Sessions      string
+	MaxAgentTurns int
+	TurnTimeout   time.Duration
 	// DeferStart lets the caller install plugins before running saved work.
 	DeferStart bool
 	// Files lists a session's folder for `@` completion. Nil lists nothing.
@@ -89,12 +88,6 @@ type Config struct {
 	Branch BranchReader
 	// Shell runs `!` commands. Nil refuses them.
 	Shell ShellRunner
-	// ReopenCompact is what happens when the coordinator writes to a resolved
-	// session whose context is past CompactWarn percent: one of the Reopen
-	// constants; empty is ReopenAsk. A workspace can choose another with
-	// SetLocal. CompactWarn 0 never compacts.
-	ReopenCompact string
-	CompactWarn   int
 	// AutoCompact is the context percent at which a session compacts before
 	// its next turn; 0 never. A workspace can choose another with SetLocal.
 	AutoCompact int
@@ -103,17 +96,9 @@ type Config struct {
 	TextWidth int
 }
 
-// What a reopened session with a full context does before the coordinator's
-// message: compact first, ask the person, or nothing.
-const (
-	ReopenCompact = model.ReopenCompact
-	ReopenAsk     = model.ReopenAsk
-	ReopenOff     = model.ReopenOff
-)
-
 // Server is the running state of every workspace.
 type Server struct {
-	pluginPrompts map[model.Role][]string
+	pluginPrompts []string
 	pluginUI      model.PluginUI
 	cfg           Config
 
@@ -172,14 +157,12 @@ type session struct {
 	state model.State
 	// deleted stops a turn that is still unwinding from writing the session
 	// back to disk.
-	deleted   bool
-	branch    string
-	hasEvents bool
+	deleted bool
+	branch  string
 	// autoTried stops a summary that fails from being asked for again
 	// before every turn of the same session.
-	autoTried   bool
-	pluginBoard map[string]string
-	widgets     []model.Widget
+	autoTried bool
+	widgets   []model.Widget
 	// f is what the journal says of the session now.
 	f facts
 	// stream is the reply so far, which streamTimer sends; streamed says
@@ -205,7 +188,6 @@ type ident struct {
 type Identity struct {
 	Workspace string
 	Session   string
-	Role      model.Role
 }
 
 // New loads every workspace from disk and resumes any queued work.
@@ -271,7 +253,7 @@ func (h *Server) load(p workspace.Workspace) (*space, error) {
 	ws := &space{p: p, sessions: map[string]*session{}}
 	h.workspaces[p.Name] = ws
 	for _, t := range ts {
-		th := &session{t: t, hasEvents: workspace.HasEvents(ws.p.Name, t.Name)}
+		th := &session{t: t}
 		ws.sessions[t.Name] = th
 		h.tokens[t.Token] = ident{p.Name, t.Name}
 		if len(t.InFlight) > 0 {
@@ -361,12 +343,8 @@ func (h *Server) SetLocal(name, option, value string) error {
 	}
 	p := ws.p
 	switch option {
-	case "coordinator":
-		p.Coordinator = value
 	case "sessions":
 		p.Sessions = value
-	case "reopen_compact":
-		p.ReopenCompact = value
 	case "auto_compact":
 		p.AutoCompact = value
 	case "textwidth":
@@ -376,14 +354,6 @@ func (h *Server) SetLocal(name, option, value string) error {
 		return err
 	}
 	ws.p = p
-	if th, ok := ws.sessions[model.Coordinator]; ok && o.Agent {
-		text := fmt.Sprintf("The coordinator runs %s from the next turn.", h.agentOf(ws, th.t))
-		if option == "sessions" {
-			text = fmt.Sprintf("Sessions run %s from their next turn.", h.agentOf(ws, &workspace.Session{Role: model.RoleSession}))
-		}
-		h.event(ws, th, model.Event{Kind: model.EventNote, Text: text})
-		h.changed(ws, th)
-	}
 	h.publishWorkspace(ws)
 	return nil
 }
@@ -434,7 +404,7 @@ func lastLine(texts ...string) string {
 	return "no output"
 }
 
-// replyLimit is how much of a reply the server keeps for the board and the
+// replyLimit is how much of a reply the server keeps for the journal and the
 // sessions pane: its start says what the turn came to.
 const replyLimit = 300
 

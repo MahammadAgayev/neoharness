@@ -114,7 +114,7 @@ func TestUpdatesLostWhileAsideComeBack(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.a.runTTY = func(dir string, command ...string) error {
-		h.srv.events[model.Coordinator] = append(h.srv.events[model.Coordinator],
+		h.srv.events["main"] = append(h.srv.events["main"],
 			model.Event{Kind: model.EventText, Text: "written while you were in your editor"})
 		return nil
 	}

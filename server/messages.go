@@ -13,8 +13,8 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
-// Send queues a message for a session. from is model.User, the coordinator, or
-// another session's name. A message from the user also answers any question the
+// Send queues a message for a session. from is model.User or another
+// session's name. A message from the user also answers any question the
 // session asked and lifts a loop-guard pause. Only the user sends images.
 func (h *Server) Send(workspaceName, from, to, text string, images ...[]byte) error {
 	h.mu.Lock()
@@ -35,7 +35,7 @@ func (h *Server) SendFromTerminal(workspaceName, to, text string, images ...[]by
 	fields := strings.Fields(text)
 	if len(fields) > 0 && strings.HasPrefix(fields[0], "/") && len(images) == 0 {
 		name := fields[0][1:]
-		if a, ok := h.cfg.Factory(h.agentOf(ws, th.t), ws.p, *th.t).(agent.TerminalCommander); ok && a.TerminalCommands()[name] != "" {
+		if a, ok := h.cfg.Factory(h.agentOf(ws), ws.p, *th.t).(agent.TerminalCommander); ok && a.TerminalCommands()[name] != "" {
 			switch {
 			case th.t.Location.Host != "":
 				return model.TerminalCommand{}, errors.New("this session ran on another host")
@@ -163,19 +163,12 @@ func (h *Server) send(workspaceName, from, to, text string, images [][]byte) (*s
 	if host := th.t.Location.Host; host != "" {
 		return nil, fmt.Errorf("%s ran on %s over ssh; neoharness runs sessions on this machine only, so open a new one", to, host)
 	}
-	if to == model.Coordinator && from != model.User {
-		return nil, errors.New("sessions do not message the coordinator: its board shows your state and your recap; ask the person in your reply")
-	}
 	switch {
 	case th.t.Resolved && from == model.User:
 		// Writing to it says the person wants it back.
-		h.reopen(ws, th, "")
-	case th.t.Resolved && from == model.Coordinator:
-		// The coordinator brings it back for more of the same work.
-		h.reopen(ws, th, from)
-		h.compactReopened(ws, th)
+		h.reopen(ws, th)
 	case th.t.Resolved:
-		return nil, fmt.Errorf("session %q is resolved; only the coordinator or the person can reopen it", to)
+		return nil, fmt.Errorf("session %q is resolved; only the person can reopen it", to)
 	}
 	if from == model.User {
 		if done, err := h.command(ws, th, text); done {

@@ -15,26 +15,23 @@ import (
 )
 
 // TestNewsLeftOnASessionMovesToTheJournal: news a session kept from before the
-// journal still reaches the coordinator.
+// journal is still told.
 func TestNewsLeftOnASessionMovesToTheJournal(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Session{Name: "old", Role: model.RoleSession, News: &workspace.News{Recap: true, Done: []string{"Add the route"}}}
+	old := &workspace.Session{Name: "old", News: &workspace.News{Recap: true, Done: []string{"Add the route"}}}
 	if err := workspace.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}
-	f := &fake{}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
+	h, err := New(h0.cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer h.Close()
-	_ = h.Send("demo", model.User, model.Coordinator, "status?")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	rs := f.requests()
-	if p := rs[len(rs)-1].Prompt; !strings.Contains(p, "New: recap; done: Add the route.") {
-		t.Fatalf("board = %q", p)
+	es, _ := h.Journal("demo", 100)
+	if len(es) != 2 || es[0].Kind != model.JournalRecap || es[1].Kind != model.JournalDone || es[1].Text != "Add the route" {
+		t.Fatalf("journal = %+v", es)
 	}
 	ts, _ := workspace.Sessions("demo")
 	for _, t2 := range ts {
@@ -44,43 +41,29 @@ func TestNewsLeftOnASessionMovesToTheJournal(t *testing.T) {
 	}
 }
 
-// TestRotateJournalDropsWhatIsReadAndOld: an entry goes when it is read and
-// older than journalKeep, unless what is open rests on it; and the journal
+// TestRotateJournalDropsWhatIsOld: an entry goes when it is older than
+// journalKeep, unless what is open rests on it; and the journal
 // never holds more than journalMax.
-func TestRotateJournalDropsWhatIsReadAndOld(t *testing.T) {
+func TestRotateJournalDropsWhatIsOld(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-journalKeep - time.Hour)
 	items := []model.JournalEntry{
-		{Seq: 1, At: old, Kind: model.JournalRecap},    // read and old: goes
-		{Seq: 9, At: old, Kind: model.JournalRecap},    // the board has not passed it: stays
+		{Seq: 1, At: old, Kind: model.JournalRecap},    // old: goes
 		{Seq: 4, At: now, Kind: model.JournalArtifact}, // too new: stays
 		{Seq: 5, At: old, Kind: model.JournalFailed},   // still open: stays
 	}
 	live := map[int64]bool{5: true}
 	var seqs []int64
-	for _, it := range rotateJournal(items, 5, live, now, 10) {
+	for _, it := range rotateJournal(items, live, now, 10) {
 		seqs = append(seqs, it.Seq)
 	}
-	if !slices.Equal(seqs, []int64{9, 4, 5}) {
+	if !slices.Equal(seqs, []int64{4, 5}) {
 		t.Fatalf("kept %v", seqs)
 	}
-	got := rotateJournal(items, 0, live, now, 2)
-	if len(got) != 2 || got[0].Seq != 4 || got[1].Seq != 5 {
+	items = append(items, model.JournalEntry{Seq: 6, At: now, Kind: model.JournalTurn})
+	got := rotateJournal(items, live, now, 2)
+	if len(got) != 2 || got[0].Seq != 5 || got[1].Seq != 6 {
 		t.Fatalf("the cap keeps the newest and the live: %+v", got)
-	}
-}
-
-// With no coordinator nobody reads the journal, so what is old goes.
-func TestTheJournalIsTrimmedWithNoCoordinator(t *testing.T) {
-	h := newHub(t, &fake{})
-	name := openFolder(t, h, t.TempDir())
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	ws := h.workspaces[name]
-	h.note(ws, ws.sessions[firstSession], model.JournalEntry{At: time.Now().Add(-journalKeep - time.Hour), Kind: model.JournalRecap})
-	h.rotateJournal(ws)
-	if len(ws.journal) != 0 {
-		t.Fatalf("journal = %+v", ws.journal)
 	}
 }
 
@@ -99,7 +82,7 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 		return agent.Result{Text: "ok"}
 	}
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "api", "run tests"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "api", "run tests"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "api", model.StateWaiting)
@@ -138,11 +121,11 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 }
 
 // TestTheNewsLogBecomesTheJournal: a server that kept a news log moves it
-// into the journal once, and its board still shows what was not read.
+// into the journal once, and new entries come after it.
 func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
-	if _, err := h0.addSession(h0.workspaces["demo"], "run", model.RoleSession, model.Location{Dir: t.TempDir()}); err != nil {
+	if _, err := h0.addSession(h0.workspaces["demo"], "run", model.Location{Dir: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
 	h0.Close()
@@ -150,8 +133,7 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(workspace.Dir("demo"), "news.jsonl"), []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	f := &fake{}
-	h, err := New(Config{Factory: func(string, workspace.Workspace, workspace.Session) agent.Agent { return f }})
+	h, err := New(h0.cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,15 +141,9 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(workspace.Dir("demo"), "news.jsonl")); !os.IsNotExist(err) {
 		t.Fatal("the news log is still there")
 	}
-	_ = h.Send("demo", model.User, model.Coordinator, "status?")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	rs := f.requests()
-	if p := rs[len(rs)-1].Prompt; !strings.Contains(p, "- run: idle.\n  New: reply: Moved the store.") {
-		t.Fatalf("board = %q", p)
-	}
-	_ = h.Send("demo", model.User, model.Coordinator, "and now?")
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	if es, _ := workspace.Journal("demo"); es[0].Seq != 3 || es[len(es)-1].Seq <= 3 {
+	_ = h.Send("demo", model.User, firstSession, "go on")
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	if es, _ := workspace.Journal("demo"); es[0].Seq != 3 || es[0].Text != "Moved the store." || es[len(es)-1].Seq <= 3 {
 		t.Fatalf("new entries must come after the old ones: %+v", es)
 	}
 }
@@ -180,7 +156,7 @@ func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
 	pinned(t, h0, "demo")
 	ws := h0.workspaces["demo"]
 	for _, n := range []string{"asks", "done"} {
-		if _, err := h0.addSession(ws, n, model.RoleSession, model.Location{Dir: t.TempDir()}); err != nil {
+		if _, err := h0.addSession(ws, n, model.Location{Dir: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -251,9 +227,9 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	ws := h.workspaces["demo"]
 	h.note(ws, ws.sessions["asks"], model.JournalEntry{Kind: model.JournalAsked, ID: "q1", Text: "which branch?"})
 	h.mu.Unlock()
-	_ = h.Send("demo", model.Coordinator, "loop", "ping")
+	_ = h.Send("demo", firstSession, "loop", "ping")
 	stateIs(t, h, "demo", "loop", model.StateIdle)
-	_ = h.Send("demo", model.Coordinator, "loop", "ping")
+	_ = h.Send("demo", firstSession, "loop", "ping")
 	stateIs(t, h, "demo", "loop", model.StateWaiting)
 	_ = h.Send("demo", model.User, "fails", "break")
 	stateIs(t, h, "demo", "fails", model.StateFailed)
@@ -283,7 +259,7 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 		t.Fatalf("fails = %s, want failed", v.State)
 	}
 	// The pause still holds what others send, until the person writes.
-	_ = h2.Send("demo", model.Coordinator, "loop", "ping")
+	_ = h2.Send("demo", firstSession, "loop", "ping")
 	if v := view(t, h2, "demo", "loop"); v.State != model.StateWaiting || v.Queued != 2 {
 		t.Fatalf("loop after another ping = %s, %d queued", v.State, v.Queued)
 	}
@@ -307,7 +283,7 @@ func TestAReopenedSessionDoesNotShowItsOldFailure(t *testing.T) {
 }
 
 // TestRotationKeepsWhatStillWaits: an old pause the person did not lift
-// is not dropped with the read entries around it.
+// is not dropped with the old entries around it.
 func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
@@ -316,9 +292,6 @@ func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	h.mu.Lock()
 	ws := h.workspaces["demo"]
 	h.note(ws, ws.sessions["asks"], model.JournalEntry{At: old, Kind: model.JournalPaused, Text: "stopped"})
-	h.mu.Unlock()
-	h.mu.Lock()
-	h.boardRead(ws)
 	h.rotateJournal(ws)
 	h.mu.Unlock()
 	if v := view(t, h, "demo", "asks"); v.Waiting != "paused" {
@@ -332,7 +305,7 @@ func TestOldNewsOfAFailureThatIsOverDoesNotWait(t *testing.T) {
 	h0 := newHub(t, &fake{})
 	pinned(t, h0, "demo")
 	h0.Close()
-	old := &workspace.Session{Name: "old", Role: model.RoleSession, Reply: "Done.", News: &workspace.News{Reply: "Done.", Failed: true}}
+	old := &workspace.Session{Name: "old", Reply: "Done.", News: &workspace.News{Reply: "Done.", Failed: true}}
 	if err := workspace.SaveSession("demo", old); err != nil {
 		t.Fatal(err)
 	}

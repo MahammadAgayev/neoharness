@@ -57,40 +57,26 @@ func (e *Engine) luaTool(l *lua.LState) int {
 			}
 		})
 	}
-	roles := []model.Role{model.RoleSession}
-	if t, ok := spec.RawGetString("roles").(*lua.LTable); ok {
-		roles = nil
-		for i := 1; i <= t.Len(); i++ {
-			role := model.Role(lua.LVAsString(t.RawGetInt(i)))
-			if role != model.RoleSession && role != model.RoleCoordinator {
-				l.ArgError(1, "tool roles must be session or coordinator")
-				return 0
-			}
-			roles = append(roles, role)
-		}
-	}
 	schema, _ := json.Marshal(map[string]any{
 		"type": "object", "properties": props, "required": required, "additionalProperties": false,
 	})
-	e.tools[name] = pluginTool{model.PluginTool{Name: name, Description: description, Roles: roles, Schema: schema},
+	e.tools[name] = pluginTool{model.PluginTool{Name: name, Description: description, Schema: schema},
 		args, e.plugins.name, fn}
 	return 0
 }
 
-func (e *Engine) Tools(role model.Role) []model.PluginTool {
+func (e *Engine) Tools() []model.PluginTool {
 	var tools []model.PluginTool
 	for _, t := range e.tools {
-		if slices.Contains(t.Roles, role) {
-			tools = append(tools, t.PluginTool)
-		}
+		tools = append(tools, t.PluginTool)
 	}
 	slices.SortFunc(tools, func(a, b model.PluginTool) int { return strings.Compare(a.Name, b.Name) })
 	return tools
 }
 
-func (e *Engine) CallTool(ctx context.Context, target model.PluginTarget, role model.Role, name string, args map[string]any) (any, error) {
+func (e *Engine) CallTool(ctx context.Context, target model.PluginTarget, name string, args map[string]any) (any, error) {
 	tool, ok := e.tools[name]
-	if !ok || !slices.Contains(tool.Roles, role) {
+	if !ok {
 		return nil, errors.New("plugin tool is not available")
 	}
 	if err := model.CheckArgs(name, tool.args, args); err != nil {

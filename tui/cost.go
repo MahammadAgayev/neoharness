@@ -135,13 +135,9 @@ func (a *App) costLines(sp model.CostReport, all bool) []Line {
 		out = append(out, head("by project")...)
 		ws := make([]model.CostPart, len(sp.Workspaces))
 		for i, p := range sp.Workspaces {
-			ws[i] = model.CostPart{Workspace: p.Name, Name: model.Coordinator, Cost: p.Cost}
+			ws[i] = model.CostPart{Name: p.Name, Cost: p.Cost}
 		}
-		// A project's row holds the name of its coordinator; it shows by its name.
-		for i, l := range bar(ws, false) {
-			l.Spans[0].Text = pad(sp.Workspaces[i].Name, width(l.Spans[0].Text))
-			out = append(out, l)
-		}
+		out = append(out, bar(ws, false)...)
 		out = append(out, head("sessions that cost the most")...)
 		out = append(out, bar(sp.Sessions[:min(len(sp.Sessions), 10)], true)...)
 	} else {

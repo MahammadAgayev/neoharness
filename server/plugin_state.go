@@ -25,20 +25,7 @@ func (th *session) pluginState() model.PluginState {
 	return out
 }
 
-func (h *Server) SetPluginBoard(target model.PluginTarget, plugin, text string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	_, th, err := h.lookup(target.Project, target.Session)
-	if err != nil || target.Conversation != "" && target.Conversation != th.pluginConversation {
-		return
-	}
-	if th.pluginBoard == nil {
-		th.pluginBoard = make(map[string]string)
-	}
-	th.pluginBoard[plugin] = oneline.Cut(text, replyLimit)
-}
-
-func (h *Server) PluginJournal(target model.PluginTarget, text string, summary bool) error {
+func (h *Server) PluginJournal(target model.PluginTarget, text string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	ws, th, err := h.lookup(target.Project, target.Session)
@@ -48,11 +35,7 @@ func (h *Server) PluginJournal(target model.PluginTarget, text string, summary b
 	if target.Conversation != "" && target.Conversation != th.pluginConversation {
 		return errors.New("ended")
 	}
-	entry := model.JournalEntry{Kind: model.JournalPlugin, Text: oneline.Cut(text, replyLimit)}
-	if summary {
-		entry.ID = "summary"
-	}
-	h.note(ws, th, entry)
+	h.note(ws, th, model.JournalEntry{Kind: model.JournalPlugin, Text: oneline.Cut(text, replyLimit)})
 	h.changed(ws, th)
 	return nil
 }

@@ -17,8 +17,8 @@ func subEvent(id, name, state, doing, summary string, tools int) model.Event {
 	return model.Event{Kind: model.EventSubagent, ID: id, Subagent: s}
 }
 
-func setCoordinator(h *neoharness, state model.State, running ...string) {
-	v := h.a.sessions[model.Coordinator]
+func setMain(h *neoharness, state model.State, running ...string) {
+	v := h.a.sessions["main"]
 	v.State, v.Subagents = state, running
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
@@ -31,7 +31,7 @@ func TestSubagentsShowAsAGroupInTheChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>o")
-	setCoordinator(h, model.StateRunning, "a1")
+	setMain(h, model.StateRunning, "a1")
 	applyAll(h,
 		model.Event{Kind: model.EventMessage, From: model.User, Text: "map the code"},
 		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a1", Detail: "read the queue"},
@@ -78,7 +78,7 @@ func TestASubagentLeftRunningEndsWithItsSession(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>o")
-	setCoordinator(h, model.StateIdle)
+	setMain(h, model.StateIdle)
 	applyAll(h,
 		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a1", Detail: "read the queue"},
 		subEvent("a1", "read the queue", model.SubagentRunning, "Reading queue.go", "", 3),
@@ -96,7 +96,7 @@ func TestOnlyTheSubagentsTheServerRunsShowRunning(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>o")
-	setCoordinator(h, model.StateRunning, "a2")
+	setMain(h, model.StateRunning, "a2")
 	applyAll(h,
 		model.Event{Kind: model.EventTool, Tool: "Agent", ID: "a1", Detail: "old"},
 		subEvent("a1", "old", model.SubagentRunning, "Reading old.go", "", 3),
@@ -128,7 +128,7 @@ func TestEnterOnASubagentOpensItsWork(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>o")
-	setCoordinator(h, model.StateRunning, "a1")
+	setMain(h, model.StateRunning, "a1")
 	brief := subEvent("a1", "read the queue", model.SubagentRunning, "Reading queue.go", "", 1)
 	brief.Subagent.Prompt = "Read server/queue.go.\nSay how it drops messages.\nBe short.\nNo edits.\nOne more line."
 	applyAll(h,
@@ -142,7 +142,7 @@ func TestEnterOnASubagentOpensItsWork(t *testing.T) {
 		t.Fatalf("<CR> on the row opened %v %q", b.Kind, b.Title)
 	}
 	h.a.draw()
-	for _, want := range []string{"from coordinator · brief ▸", "▸ 1 tool call", "the queue is a slice", "● running"} {
+	for _, want := range []string{"from main · brief ▸", "▸ 1 tool call", "the queue is a slice", "● running"} {
 		h.see(want)
 	}
 	if strings.Contains(h.screen(), "Say how it drops") {
@@ -170,7 +170,7 @@ func TestThePermissionCardNamesTheSubagent(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>o")
-	v := h.a.sessions[model.Coordinator]
+	v := h.a.sessions["main"]
 	v.State = model.StateWaiting
 	v.Permission = &model.Permission{ID: "p1", Tool: "Bash", Detail: "go test ./...", From: "run the tests"}
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})

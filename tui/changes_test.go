@@ -9,7 +9,7 @@ import (
 
 func applyAll(h *neoharness, evs ...model.Event) {
 	for _, e := range evs {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	}
 	h.a.draw()
 }

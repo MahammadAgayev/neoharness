@@ -1,6 +1,7 @@
 package luaapi
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -15,15 +16,9 @@ import (
 // the TUI starts: require("neoharness").setup and
 // require("neoharness.agents").setup.
 type ServerSettings struct {
-	// Coordinator names the entry of Agents that coordinators run, and
-	// Sessions the one sessions run; empty runs the coordinator's.
-	Coordinator, Sessions string
-	Agents                map[string]AgentSettings
-	// ReopenCompact is what a session the coordinator reopens does when its
-	// context is past CompactWarn percent, neoharness.o.compactwarn: compact,
-	// ask or off.
-	ReopenCompact string
-	CompactWarn   int
+	// Sessions names the entry of Agents that sessions run.
+	Sessions string
+	Agents   map[string]AgentSettings
 	// AutoCompact is the context percent at which a session compacts before
 	// its next turn; 0 never.
 	AutoCompact int
@@ -88,6 +83,8 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 		}
 		s.Agents[name] = a
 	}
+	// An old config can name the sessions' agent only as the coordinator's.
+	coordinator := "claude"
 	set := func(module, key string, v lua.LValue) {
 		switch module {
 		case "neoharness.claude":
@@ -99,12 +96,10 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 		}
 		switch module + "." + key {
 		case "neoharness.coordinator":
-			s.Coordinator = text(v)
+			coordinator = text(v)
 		// sessions is its older name.
 		case "neoharness.sessions", "neoharness.threads":
 			s.Sessions = text(v)
-		case "neoharness.reopen_compact":
-			s.ReopenCompact = text(v)
 		case "neoharness.textwidth":
 			if n, ok := v.(lua.LNumber); ok {
 				s.TextWidth = int(n)
@@ -117,8 +112,7 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 	}
 	// Only the setup calls count here; the server's scripts and the TUI run
 	// the rest.
-	nh := Table(L, nil, func(string) lua.LGFunction { return Noop }, set)
-	o, _ := L.GetField(nh, "o").(*lua.LTable)
+	Table(L, nil, func(string) lua.LGFunction { return Noop }, set)
 
 	if err := L.DoString(Defaults); err != nil {
 		return ServerSettings{}, fmt.Errorf("defaults.lua: %w", err)
@@ -133,9 +127,7 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 			return ServerSettings{}, fmt.Errorf("%s: %w", path, err)
 		}
 	}
-	if n, ok := L.GetField(o, "compactwarn").(lua.LNumber); ok {
-		s.CompactWarn = int(n)
-	}
+	s.Sessions = cmp.Or(s.Sessions, coordinator)
 	return s, nil
 }
 
@@ -147,18 +139,12 @@ func (s ServerSettings) Kind(name string) string {
 	return name
 }
 
-// Check says what is wrong with the agents the roles name.
+// Check says what is wrong with the settings.
 func (s ServerSettings) Check() error {
-	names := []string{s.Coordinator}
-	if s.Sessions != "" {
-		names = append(names, s.Sessions)
+	if _, ok := s.Agents[s.Sessions]; !ok {
+		return fmt.Errorf("agent %q is not in require(\"neoharness.agents\").setup", s.Sessions)
 	}
-	for _, n := range names {
-		if _, ok := s.Agents[n]; !ok {
-			return fmt.Errorf("agent %q is not in require(\"neoharness.agents\").setup", n)
-		}
-	}
-	for name, v := range map[string]string{"reopen_compact": s.ReopenCompact, "textwidth": strconv.Itoa(s.TextWidth), "auto_compact": strconv.Itoa(s.AutoCompact)} {
+	for name, v := range map[string]string{"textwidth": strconv.Itoa(s.TextWidth), "auto_compact": strconv.Itoa(s.AutoCompact)} {
 		o, err := model.LocalOptionNamed(name)
 		if err != nil {
 			return err

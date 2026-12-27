@@ -60,7 +60,7 @@ func (h *Server) kick(ws *space, th *session) {
 	run := h.newTurnRun(th)
 	h.beginTurn(ws, th, run)
 
-	prompt := compose(batch, ws.sessions, t.Role == model.RoleCoordinator)
+	prompt := compose(batch, ws.sessions)
 	switch {
 	case batch[0].Compact:
 		prompt = prompts.Compact(batch[0].Text)
@@ -74,11 +74,6 @@ func (h *Server) kick(ws *space, th *session) {
 	if len(t.Edits) > 0 && !batch[0].Compact {
 		if notes := h.editNotes(ws, t); len(notes) > 0 {
 			prompt = strings.Join(notes, "\n\n") + "\n\n---\n\n" + prompt
-		}
-	}
-	if t.Role == model.RoleCoordinator && !batch[0].Compact {
-		if b := h.board(ws); b != "" {
-			prompt = b + "\n\n---\n\n" + prompt
 		}
 	}
 	h.runAgent(ws, th, run, agent.Request{Prompt: prompt, Images: h.images(ws, th, batch)})
@@ -105,7 +100,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 	}
 	if res.Context > 0 {
 		t.Context, t.ContextWindow = res.Context, res.ContextWindow
-		if c := h.defaults(ws, t).ContextWindow; c > 0 && c < t.ContextWindow {
+		if c := h.defaults(ws).ContextWindow; c > 0 && c < t.ContextWindow {
 			t.ContextWindow = c
 		}
 	}
@@ -171,7 +166,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 			t.Summary = ""
 		}
 	}
-	if t.Role == model.RoleSession && !compact {
+	if !compact {
 		t.Reply = ""
 		if ended {
 			t.Reply = oneline.Cut(res.Text, replyLimit)

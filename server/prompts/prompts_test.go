@@ -5,29 +5,15 @@ import (
 	"testing"
 )
 
-func TestSessionPromptsFillEveryPlaceholder(t *testing.T) {
-	in := SessionInput{Workspace: "demo", Name: "api-tests", Location: "/src/proj"}
-	for name, got := range map[string]string{"coordinator": Coordinator(in), "session": Session(in)} {
-		if strings.Contains(got, "{{") {
-			t.Errorf("%s prompt has an unfilled placeholder", name)
+func TestTheSessionPromptFillsEveryPlaceholder(t *testing.T) {
+	got := Session(SessionInput{Workspace: "demo", Name: "api-tests", Location: "/src/proj"})
+	if strings.Contains(got, "{{") {
+		t.Error("the prompt has an unfilled placeholder")
+	}
+	for _, want := range []string{`"demo"`, `"api-tests"`, "/src/proj"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the prompt is missing %s", want)
 		}
-		if !strings.Contains(got, "demo") || !strings.Contains(got, "/src/proj") {
-			t.Errorf("%s prompt is missing the workspace or location", name)
-		}
-	}
-	if !strings.Contains(Session(in), `"api-tests"`) {
-		t.Error("session prompt must name the session")
-	}
-}
-
-func TestSessionPromptNamesACoordinatorOnlyWhenThereIsOne(t *testing.T) {
-	in := SessionInput{Workspace: "demo", Name: "api", Location: "/src"}
-	if got := Session(in); strings.Contains(got, "coordinator") {
-		t.Errorf("no coordinator: %q", got)
-	}
-	in.Coordinator = true
-	if got := Session(in); !strings.Contains(got, "cannot message the coordinator") {
-		t.Errorf("with a coordinator: %q", got)
 	}
 }
 
@@ -37,40 +23,5 @@ func TestCompactPrompt(t *testing.T) {
 	}
 	if got := Compact(" the auth bug "); !strings.Contains(got, "Focus on: the auth bug\n") {
 		t.Errorf("focus: %q", got)
-	}
-}
-
-func TestTheBoardShowsPluginLinesAndNews(t *testing.T) {
-	got := BoardLine(BoardSession{
-		Name: "api", State: "idle",
-		Plugins: []string{"Recap: Added /healthz; tests pass", "Tasks: 3/5 done, now: Write the docs"},
-		News:    News{Plugins: []string{"recap", "done: Add the route, Add a test"}, Artifacts: []string{"health-plan"}},
-	})
-	want := "- api: idle. Recap: Added /healthz; tests pass. Tasks: 3/5 done, now: Write the docs.\n  New: recap; done: Add the route, Add a test; wrote health-plan."
-	if got != want {
-		t.Errorf("got  %q\nwant %q", got, want)
-	}
-	if got := BoardLine(BoardSession{Name: "api", State: "idle", News: News{Reply: "Moved the store."}}); got != "- api: idle.\n  New: reply: Moved the store." {
-		t.Errorf("reply: %q", got)
-	}
-	if got := BoardLine(BoardSession{Name: "api", State: "idle", Plugins: []string{"Recap: Done"}}); got != "- api: idle. Recap: Done." {
-		t.Errorf("no news: %q", got)
-	}
-}
-
-func TestTheBoardSaysWhatASessionWaitsForAndThatItsLastTurnFailed(t *testing.T) {
-	for _, c := range []struct {
-		state string
-		w     Wait
-		fail  string
-		want  string
-	}{
-		{"waiting", Wait{Permission: "Bash: rm -rf build"}, "", "- api: waiting. Waits for permission: Bash: rm -rf build."},
-		{"waiting", Wait{Paused: true}, "", "- api: waiting. Paused by the person."},
-		{"idle", Wait{}, "the agent failed: crashed", "- api: idle. Last turn failed: the agent failed: crashed."},
-	} {
-		if got := BoardLine(BoardSession{Name: "api", State: c.state, Wait: c.w, Failed: c.fail}); got != c.want {
-			t.Errorf("got  %q\nwant %q", got, c.want)
-		}
 	}
 }

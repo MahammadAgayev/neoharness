@@ -228,8 +228,8 @@ func Modules(L *lua.LState, nh *lua.LTable, set func(module, key string, v lua.L
 		"chat.layout": "chat_layout", "context.warn": "compactwarn",
 	}
 	settings := map[string]string{
-		"chat.width": "textwidth", "context.compact": "auto_compact", "context.reopen": "reopen_compact",
-		"agent.coordinator": "coordinator", "agent.sessions": "sessions",
+		"chat.width": "textwidth", "context.compact": "auto_compact",
+		"agent.sessions": "sessions",
 	}
 	L.SetField(nh, "set", L.NewFunction(func(l *lua.LState) int {
 		key, value := l.CheckString(1), l.CheckAny(2)

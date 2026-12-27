@@ -37,7 +37,7 @@ func (echo) Run(ctx context.Context, req agent.Request) (agent.Result, error) {
 	return agent.Result{Text: "ok"}, nil
 }
 
-// openDemo opens a project named demo, with a coordinator.
+// openDemo opens a project named demo.
 func openDemo(t *testing.T, c *serverapi.Client) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "demo")
@@ -46,9 +46,6 @@ func openDemo(t *testing.T, c *serverapi.Client) string {
 	}
 	if v, err := c.OpenFolder(dir); err != nil || v.Name != "demo" {
 		t.Fatalf("open = %+v, %v", v, err)
-	}
-	if err := c.OpenCoordinator("demo"); err != nil {
-		t.Fatal(err)
 	}
 	return dir
 }
@@ -119,7 +116,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 		t.Fatalf("workspaces = %+v, %v", ps, err)
 	}
 	vs, err := c.Sessions("demo")
-	if err != nil || len(vs) != 3 || vs[0].Name != model.Coordinator {
+	if err != nil || len(vs) != 2 || vs[0].Name != "main" {
 		t.Fatalf("sessions = %+v, %v", vs, err)
 	}
 	evs, err := c.Events("demo", "api-tests", 0)
@@ -265,7 +262,7 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if ws, err := c.Waits(); err != nil || len(ws) != 0 {
 		t.Fatalf("waits = %+v, %v", ws, err)
 	}
-	if err := c.Send("demo", model.Coordinator, "crash"); err != nil {
+	if err := c.Send("demo", "main", "crash"); err != nil {
 		t.Fatal(err)
 	}
 	timeout := time.After(3 * time.Second)
@@ -283,7 +280,7 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if ws, _ := c.Waits(); len(ws) != 1 || ws[0].ID != w.ID || ws[0].Kind != model.WaitFailed {
 		t.Fatalf("waits = %+v", ws)
 	}
-	if err := c.Dismiss("demo", model.Coordinator, w.ID); err != nil {
+	if err := c.Dismiss("demo", "main", w.ID); err != nil {
 		t.Fatal(err)
 	}
 	if ws, _ := c.Waits(); len(ws) != 0 {

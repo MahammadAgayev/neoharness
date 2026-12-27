@@ -30,18 +30,6 @@ const (
 	StateBackground State = "background"
 )
 
-// Role separates the one coordinator per workspace from its sessions. The
-// coordinator gets the tools that open and resolve sessions; nothing else does.
-type Role string
-
-const (
-	RoleCoordinator Role = "coordinator"
-	RoleSession     Role = "session"
-)
-
-// Coordinator is the coordinator's name and MCP address in every workspace.
-const Coordinator = "coordinator"
-
 // User is the sender name for messages typed in the TUI.
 const User = "user"
 
@@ -75,8 +63,8 @@ func (l Location) String() string {
 type EventKind string
 
 const (
-	// EventMessage is input to a session: from the user, the coordinator, or a
-	// peer. From says who.
+	// EventMessage is input to a session: from the user or another
+	// session. From says who.
 	EventMessage EventKind = "message"
 	// EventText is prose the agent wrote.
 	EventText EventKind = "text"
@@ -107,7 +95,7 @@ const (
 	// EventArtifact is a document the session wrote: Detail is its name, Text
 	// its title.
 	EventArtifact EventKind = "artifact"
-	// EventNotice is what a coordinator told the person with notify, in an old transcript;
+	// EventNotice is what an agent told the person with notify, in an old transcript;
 	// NeedsYou says the person must act.
 	EventNotice EventKind = "notice"
 	// EventTakeBack takes the person's last message, Text, off the screen:
@@ -316,11 +304,9 @@ type SessionView struct {
 	Turn      string      `json:"turn,omitempty"`
 	Workspace string      `json:"workspace"`
 	Name      string      `json:"name"`
-	Role      Role        `json:"role"`
 	Location  Location    `json:"location"`
 	State     State       `json:"state"`
 	Queued    int         `json:"queued"`
-	Empty     bool        `json:"empty,omitempty"` // the transcript has no entries
 	// Background is how many tasks the agent runs in the background.
 	Background int `json:"background,omitempty"`
 	// Subagents are the subagents that run now, in the background or not, by
@@ -432,8 +418,6 @@ type WorkspaceView struct {
 	Pin       string        `json:"pin,omitempty"`
 	CreatedAt time.Time     `json:"createdAt"`
 	Counts    map[State]int `json:"counts"`
-	// Coordinator is the coordinator's state; Counts are the sessions'.
-	Coordinator State `json:"coordinator,omitempty"`
 	// Live counts the turns a server restart would cut, also one that waits
 	// for a permission.
 	Live int `json:"live,omitempty"`
@@ -441,14 +425,10 @@ type WorkspaceView struct {
 	LastUsed time.Time `json:"lastUsed,omitzero"`
 	// Activity is turns per hour over the last 24 hours, oldest first.
 	Activity []int `json:"activity"`
-	// CoordinatorAgent and SessionsAgent are the agents the roles run here,
-	// and AgentNames every agent of the config, for :setlocal.
-	CoordinatorAgent string   `json:"coordinatorAgent,omitempty"`
-	SessionsAgent    string   `json:"sessionsAgent,omitempty"`
-	AgentNames       []string `json:"agentNames,omitempty"`
-	// ReopenCompact is what a resolved session with a full context does when
-	// the coordinator reopens it: compact, ask or off.
-	ReopenCompact string `json:"reopenCompact,omitempty"`
+	// SessionsAgent is the agent sessions run here, and AgentNames every
+	// agent of the config, for :setlocal.
+	SessionsAgent string   `json:"sessionsAgent,omitempty"`
+	AgentNames    []string `json:"agentNames,omitempty"`
 	// AutoCompact is the context percent at which a session compacts
 	// before its next turn; 0 never.
 	AutoCompact int `json:"autoCompact"`

@@ -35,14 +35,6 @@ func failed(th *session) bool {
 	return th.f.failure != nil && !th.t.Resolved && !th.canStop() && len(th.t.Queue) == 0
 }
 
-// failure is why the session's last turn failed, while that is open.
-func failure(th *session) string {
-	if th.f.failure == nil {
-		return ""
-	}
-	return th.f.failure.Text
-}
-
 // Waits is what needs the person in every workspace, oldest first.
 func (h *Server) Waits() []model.Wait {
 	h.mu.Lock()

@@ -5,7 +5,6 @@ local function key(ctx) return ctx.project .. "/" .. ctx.session end
 local function revision() return nh.state.get{ key = "version" } or nh.state.get{ key = "text" } end
 
 nh.prompt{
-  roles = { "session", "coordinator" },
   text = "Call recap(text) last in a turn where work moved. Give one or two sentences on the result and what is next.",
 }
 
@@ -13,21 +12,16 @@ nh.tool{
   name = "recap",
   description = "Keep a short recap of the result and what is next.",
   args = { text = "string" },
-  roles = { "session", "coordinator" },
   run = function(_, args)
     local text = args.text:gsub("%s+", " "):match("^%s*(.-)%s*$")
     assert(text ~= "", "recap is empty")
     assert(nh.state.set{ key = "text", value = text, life = "session" })
     local version = (tonumber(nh.state.get{ key = "version" }) or 0) + 1
     assert(nh.state.set{ key = "version", value = version, life = "session" })
-    assert(nh.journal{ text = "recap", summary = true })
+    assert(nh.journal{ text = "recap: " .. text })
     return "Recap kept."
   end,
 }
-nh.board(function()
-  local text = nh.state.get{ key = "text" }
-  return text and "Recap: " .. text
-end)
 
 nh.on("ui.back", function(ctx, ev)
   if ev.away < 120 then return end

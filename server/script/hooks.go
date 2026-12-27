@@ -78,10 +78,6 @@ func (e *Engine) watch(ch <-chan model.Update, stop func()) {
 				target := model.PluginTarget{Project: w.Name, Session: v.Name, Turn: v.Turn}
 				if err := e.onLua(func() error {
 					current := e.contextFor(target)
-					_ = e.run(func() error {
-						e.renderBoard(e.L, current)
-						return nil
-					})
 					if target.Turn != "" && current.Turn == target.Turn {
 						e.firePlugin(&model.PluginEvent{PluginTarget: current, Name: "turn.start",
 							Data: map[string]any{"turn": current.Turn, "model": v.Model, "agent": v.Agent, "reattached": true}})

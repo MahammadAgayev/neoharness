@@ -31,7 +31,7 @@ func TestTheReplyStreamsButOnlyTheTextIsKept(t *testing.T) {
 	ch, stop := h.Subscribe()
 	defer stop()
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "tea?")
+	_ = h.Send("demo", model.User, firstSession, "tea?")
 
 	var deltas []string
 	timeout := time.After(3 * time.Second)
@@ -39,7 +39,7 @@ func TestTheReplyStreamsButOnlyTheTextIsKept(t *testing.T) {
 		select {
 		case u := <-ch:
 			switch {
-			case u.Kind == model.UpdateDelta && u.Session == model.Coordinator:
+			case u.Kind == model.UpdateDelta && u.Session == firstSession:
 				deltas = append(deltas, u.Text)
 			case u.Kind == model.UpdateEvent && u.Event.Kind == model.EventText:
 				done = true
@@ -54,8 +54,8 @@ func TestTheReplyStreamsButOnlyTheTextIsKept(t *testing.T) {
 	if last := deltas[len(deltas)-1]; last != "tea is one of the most loved drinks" {
 		t.Fatalf("last delta = %q, want the whole text so far", last)
 	}
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
-	evs, _ := h.Events("demo", model.Coordinator, 0)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
+	evs, _ := h.Events("demo", firstSession, 0)
 	var texts int
 	for _, e := range evs {
 		if e.Kind == model.EventText {
@@ -82,7 +82,7 @@ func TestAStreamCutShortIsCleared(t *testing.T) {
 	ch, stop := h.Subscribe()
 	defer stop()
 	pinned(t, h, "demo")
-	_ = h.Send("demo", model.User, model.Coordinator, "go")
+	_ = h.Send("demo", model.User, firstSession, "go")
 	var deltas []string
 	timeout := time.After(3 * time.Second)
 	for len(deltas) < 2 {

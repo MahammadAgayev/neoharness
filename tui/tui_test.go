@@ -102,10 +102,6 @@ func (f *fakeClient) OpenSession(p, name, brief string) error {
 	f.briefs = append(f.briefs, brief)
 	return nil
 }
-func (f *fakeClient) OpenCoordinator(p string) error {
-	f.opened = append(f.opened, model.Coordinator)
-	return nil
-}
 func (f *fakeClient) Events(p, t string, tail int) ([]model.Event, error) { return f.events[t], nil }
 func (f *fakeClient) Choices(p, t string) (model.Choices, error) {
 	return model.Choices{Model: "test/current", Models: []model.ModelChoice{
@@ -182,17 +178,17 @@ func newFake() *fakeClient {
 	return &fakeClient{
 		workspaces: []model.WorkspaceView{{Name: "demo", Pin: "/src/demo", Counts: map[model.State]int{model.StateRunning: 1}, Activity: []int{0, 1, 3}}},
 		sessions: map[string][]model.SessionView{"demo": {
-			{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle, CreatedAt: now},
-			{Workspace: "demo", Name: "auth-refactor", Role: model.RoleSession, State: model.StateRunning, Can: []string{model.CanStop}, CreatedAt: now, Since: now},
-			{Workspace: "demo", Name: "api-tests", Role: model.RoleSession, State: model.StateIdle, CreatedAt: now},
+			{Workspace: "demo", Name: "main", State: model.StateIdle, CreatedAt: now},
+			{Workspace: "demo", Name: "auth-refactor", State: model.StateRunning, Can: []string{model.CanStop}, CreatedAt: now, Since: now},
+			{Workspace: "demo", Name: "api-tests", State: model.StateIdle, CreatedAt: now},
 		}},
 		events: map[string][]model.Event{
-			model.Coordinator: {
+			"main": {
 				{Kind: model.EventMessage, From: model.User, Text: "split the session store out"},
 				{Kind: model.EventText, Text: "Opened **auth-refactor** and `api-tests`."},
 			},
 			"auth-refactor": {
-				{Kind: model.EventMessage, From: model.Coordinator, Text: "refactor auth"},
+				{Kind: model.EventMessage, From: "main", Text: "refactor auth"},
 				{Kind: model.EventTool, Tool: "Read", Detail: "internal/auth/auth.go"},
 				{Kind: model.EventTool, Tool: "Bash", Detail: "go test ./internal/auth/..."},
 			},
@@ -322,15 +318,15 @@ func (h *neoharness) see(want string) {
 	}
 }
 
-// openDemo loads the project as the fake server has it now, and shows the coordinator on the left and the sessions list on the
-// right, with the coordinator in focus.
+// openDemo loads the project as the fake server has it now, and shows main on the left and the sessions list on the
+// right, with main in focus.
 func (h *neoharness) openDemo() {
 	h.t.Helper()
 	h.a.openProject()
-	coord := newWindow(h.a.chat(model.Coordinator))
-	h.a.root, h.a.cur, h.a.pane = leaf(coord, 1), coord, nil
+	mainWin := newWindow(h.a.chat("main"))
+	h.a.root, h.a.cur, h.a.pane = leaf(mainWin, 1), mainWin, nil
 	h.a.showList()
-	h.a.cur = coord
+	h.a.cur = mainWin
 	h.a.draw()
 }
 
@@ -338,7 +334,7 @@ func TestInsertSendsToTheFocusedSession(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("i", "hello there", "<C-j>", "second line", "<CR>")
-	if len(h.srv.sent) != 1 || h.srv.sent[0] != "coordinator: hello there\nsecond line" {
+	if len(h.srv.sent) != 1 || h.srv.sent[0] != "main: hello there\nsecond line" {
 		t.Fatalf("sent = %q", h.srv.sent)
 	}
 	if h.a.mode != modeInsert {
@@ -383,14 +379,14 @@ func TestSessionsPaneShowsTheListThenSessions(t *testing.T) {
 	h.openDemo()
 	h.press("<Space>", "s")
 	wins := h.a.root.windows()
-	if len(wins) != 2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindSessions || wins[0].Buf.Session != model.Coordinator {
+	if len(wins) != 2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindSessions || wins[0].Buf.Session != "main" {
 		t.Fatalf("<leader>s should focus the sessions pane on the right; got %d windows", len(wins))
 	}
-	coord, pane := wins[0], wins[1]
+	mainWin, pane := wins[0], wins[1]
 	// Rows: running, auth-refactor, blank, idle, api-tests. <CR> opens the
 	// session in the list's place; <C-o> brings the list back.
 	h.press("G", "<CR>")
-	if len(h.a.root.windows()) != 2 || h.a.cur != pane || pane.Buf.Session != "api-tests" || coord.Buf.Session != model.Coordinator {
+	if len(h.a.root.windows()) != 2 || h.a.cur != pane || pane.Buf.Session != "api-tests" || mainWin.Buf.Session != "main" {
 		t.Fatalf("<CR> should show api-tests in the list's place; got %q", pane.Buf.Name)
 	}
 	h.press("<C-o>", "<C-w>h", "<Space>", "s")
@@ -412,10 +408,6 @@ func TestSessionsPaneShowsTheListThenSessions(t *testing.T) {
 	if len(h.a.root.windows()) != 2 || h.a.cur != pane {
 		t.Fatalf("closing the splits should leave the pane; got %d windows", len(h.a.root.windows()))
 	}
-	h.press("<Space>", "c")
-	if h.a.cur != coord || coord.Buf.Session != model.Coordinator || pane.Buf.Kind != KindSessions {
-		t.Fatalf("<leader>c should show the coordinator on the left and leave the list; cur %q", h.a.cur.Buf.Name)
-	}
 }
 
 func TestPickerOpensInPlaceOrSplit(t *testing.T) {
@@ -423,8 +415,8 @@ func TestPickerOpensInPlaceOrSplit(t *testing.T) {
 	h.openDemo()
 	h.press("<Space>", "<Space>", "api", "<C-x>")
 	wins := h.a.root.windows()
-	if len(wins) != 3 || wins[0] != h.a.cur || h.a.cur.Buf.Session != "api-tests" || wins[1].Buf.Session != model.Coordinator {
-		t.Fatalf("<C-x> in a picker should split api-tests above the coordinator; got %d windows", len(wins))
+	if len(wins) != 3 || wins[0] != h.a.cur || h.a.cur.Buf.Session != "api-tests" || wins[1].Buf.Session != "main" {
+		t.Fatalf("<C-x> in a picker should split api-tests above main; got %d windows", len(wins))
 	}
 	h.press("<Space>", "<Space>", "auth", "<CR>")
 	if len(h.a.root.windows()) != 3 || h.a.cur != wins[0] || h.a.cur.Buf.Session != "auth-refactor" {
@@ -459,10 +451,10 @@ func TestPickerSplitsArtifactsAndBuffers(t *testing.T) {
 	h.srv.arts = []model.Artifact{{Name: "design", Title: "Session store design", Session: "auth-refactor", Version: 1}}
 	h.srv.docs = map[string]string{"design": "# Session store design\n\nFirst draft."}
 	h.openDemo()
-	coord, n := h.a.cur, len(h.a.root.windows())
+	mainWin, n := h.a.cur, len(h.a.root.windows())
 	h.press("<Space>", "<Space>", "design", "<C-v>")
 	wins := h.a.root.windows()
-	if len(wins) != n+1 || wins[0] != coord || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindArtifact || coord.Buf.Session != model.Coordinator {
+	if len(wins) != n+1 || wins[0] != mainWin || wins[1] != h.a.cur || h.a.cur.Buf.Kind != KindArtifact || mainWin.Buf.Session != "main" {
 		t.Fatalf("<C-v> on an artifact should split it on the right; got %d windows, cur %q", len(wins), h.a.cur.Buf.Name)
 	}
 	h.press("<Space>", "<Space>", "messages", "<C-x>")
@@ -615,7 +607,7 @@ func TestSessionCommandsCompleteTheSessionsTheyFit(t *testing.T) {
 	if got := string(h.a.cmd.text); got != "reopen api-tests" {
 		t.Fatalf(":reopen should complete only a resolved session; got %q", got)
 	}
-	h.press("<Esc>", ":resolve ", "<Tab>")
+	h.press("<Esc>", ":resolve a", "<Tab>")
 	if got := string(h.a.cmd.text); got != "resolve auth-refactor" {
 		t.Fatalf(":resolve should complete only an open session; got %q", got)
 	}
@@ -920,7 +912,7 @@ func TestModelPickerSelectsForTheNextTurn(t *testing.T) {
 	h.a.draw()
 	h.see("model · test/current")
 	h.press("other", "<CR>")
-	if got := h.srv.sent; !slices.Equal(got, []string{"coordinator: /model test/other"}) {
+	if got := h.srv.sent; !slices.Equal(got, []string{"main: /model test/other"}) {
 		t.Fatalf("sent %q, want the selected model command", got)
 	}
 }
@@ -993,8 +985,8 @@ func TestDeleteSessionFromThePicker(t *testing.T) {
 	if len(h.srv.deleted) != 0 {
 		t.Fatal("n deleted the session")
 	}
-	h.press("<Space>", "<Space>", "coord", "<C-d>")
-	h.see("delete coordinator and its transcript? y/n")
+	h.press("<Space>", "<Space>", "main", "<C-d>")
+	h.see("delete main and its transcript? y/n")
 	h.press("n")
 
 	h.press("<Space>", "<Space>", "auth", "<C-d>", "y")
@@ -1003,7 +995,7 @@ func TestDeleteSessionFromThePicker(t *testing.T) {
 	}
 	h.a.apply(model.Update{Kind: model.UpdateDeleted, Workspace: "demo", Session: "auth-refactor"})
 	h.a.draw()
-	if h.a.cur.Buf.Session != model.Coordinator {
+	if h.a.cur.Buf.Session != "main" {
 		t.Fatalf("the window still shows %q", h.a.cur.Buf.Session)
 	}
 	if _, ok := h.a.sessions["auth-refactor"]; ok || slices.Contains(h.a.order, "auth-refactor") {
@@ -1024,7 +1016,7 @@ func TestHalfPagesAndSearchRecenter(t *testing.T) {
 		evs = append(evs, model.Event{Kind: model.EventNote, Text: fmt.Sprintf("more %d", i)})
 	}
 	for _, e := range evs {
-		h.a.chat(model.Coordinator).AddEvent(e)
+		h.a.chat("main").AddEvent(e)
 	}
 	h.a.draw()
 	w := h.a.cur
@@ -1070,7 +1062,7 @@ func TestStatusLineShowsUsage(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>", "o")
-	v := h.a.sessions[model.Coordinator]
+	v := h.a.sessions["main"]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 81000, 1000000, "neoharness-hub-tui"
 	v.Widgets = fullStatus(v)
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
@@ -1090,7 +1082,7 @@ func TestClearEmptiesTheChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.see("split the session store out")
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator,
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main",
 		Event: &model.Event{Kind: model.EventClear, Text: "Cleared. The next message starts a new conversation."}})
 	h.a.draw()
 	if strings.Contains(h.screen(), "split the session store out") {
@@ -1116,7 +1108,7 @@ func (h *neoharness) fgAt(want string) tcell.Color {
 func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions[model.Coordinator]
+	v := h.a.sessions["main"]
 	v.State = model.StateRunning
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
@@ -1138,7 +1130,7 @@ func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 func TestStatusColorsAndPromptHeight(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions[model.Coordinator]
+	v := h.a.sessions["main"]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 100, 1000, "trunk"
 	v.Widgets = fullStatus(v)
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
@@ -1163,7 +1155,7 @@ func TestStatusColorsAndPromptHeight(t *testing.T) {
 	// cursor on it.
 	h.press("i")
 	_, H := h.s.Size()
-	if row := h.rowOf("▎ write to coordinator"); row != H-4 || h.a.cursorY != row {
+	if row := h.rowOf("▎ write to main"); row != H-4 || h.a.cursorY != row {
 		t.Fatalf("prompt at %d, cursor at %d:\n%s", row, h.a.cursorY, h.screen())
 	}
 }
@@ -1172,16 +1164,15 @@ func TestSetlocalChoosesTheWorkspacesAgents(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	i := slices.IndexFunc(h.a.workspaces, func(p model.WorkspaceView) bool { return p.Name == "demo" })
-	h.a.workspaces[i].CoordinatorAgent, h.a.workspaces[i].SessionsAgent = "big", "small"
+	h.a.workspaces[i].SessionsAgent = "small"
 	h.a.workspaces[i].AgentNames = []string{"big", "small"}
-	h.a.workspaces[i].ReopenCompact = "ask"
 
-	h.press(":setlocal sessions=small coordinator&", "<CR>")
-	if want := []string{"demo:sessions=small", "demo:coordinator="}; !slices.Equal(h.srv.locals, want) {
+	h.press(":setlocal sessions=small textwidth&", "<CR>")
+	if want := []string{"demo:sessions=small", "demo:textwidth="}; !slices.Equal(h.srv.locals, want) {
 		t.Fatalf("locals = %q, want %q", h.srv.locals, want)
 	}
 	h.press(":setlocal", "<CR>")
-	if h.a.notice != "coordinator=big  sessions=small  reopen_compact=ask  auto_compact=0  textwidth=0" {
+	if h.a.notice != "sessions=small  auto_compact=0  textwidth=0" {
 		t.Fatalf("notice = %q", h.a.notice)
 	}
 	h.press(":setlocal sessions?", "<CR>")
@@ -1192,16 +1183,12 @@ func TestSetlocalChoosesTheWorkspacesAgents(t *testing.T) {
 	if got := string(h.a.cmd.text); got != "setlocal sessions=big" {
 		t.Fatalf("completed to %q", got)
 	}
-	h.press("<Esc>", ":setlocal reopen_compact=c", "<Tab>")
-	if got := string(h.a.cmd.text); got != "setlocal reopen_compact=compact" {
-		t.Fatalf("completed to %q", got)
-	}
 }
 
 func TestSessionsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	states := map[string]model.State{"api-tests": model.StateResolved, "auth-refactor": model.StateWaiting, model.Coordinator: model.StateWaiting}
+	states := map[string]model.State{"api-tests": model.StateResolved, "auth-refactor": model.StateWaiting}
 	for name, st := range states {
 		v := h.a.sessions[name]
 		v.State = st
@@ -1218,7 +1205,7 @@ func TestSessionsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 		return out
 	}
 	got := strings.Join(rows(), " | ")
-	want := "waiting · 1 | ◆ auth-refactor now | ▸ 1 resolved"
+	want := "waiting · 1 | ◆ auth-refactor now | idle · 1 | ○ main | ▸ 1 resolved"
 	if got != want {
 		t.Fatalf("rows = %q\nwant   %q", got, want)
 	}
@@ -1234,23 +1221,14 @@ func TestSessionsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 func TestEnterOnAQueuedMessageSendsItNow(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.chat(model.Coordinator).SetPending([]model.Event{{Kind: model.EventMessage, From: model.User, Text: "stop"}})
+	h.a.chat("main").SetPending([]model.Event{{Kind: model.EventMessage, From: model.User, Text: "stop"}})
 	h.press("<Esc>", "G")
 	for !strings.HasPrefix(h.a.line(h.a.cur).Item, queuedRow) {
 		h.press("k")
 	}
 	h.press("<CR>")
-	if strings.Join(h.srv.sent, "|") != "now coordinator: " {
+	if strings.Join(h.srv.sent, "|") != "now main: " {
 		t.Fatalf("sent = %q", h.srv.sent)
-	}
-}
-
-func TestGoToTheCoordinator(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.press(":b auth-refactor", "<CR>", "<Space>c")
-	if h.a.cur.Buf.Session != model.Coordinator {
-		t.Fatalf("<leader>c showed %q", h.a.cur.Buf.Session)
 	}
 }
 
@@ -1284,7 +1262,7 @@ func TestSessionsPicker(t *testing.T) {
 func TestStoppedTurnStopsSpinning(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions[model.Coordinator]
+	v := h.a.sessions["main"]
 	v.State = model.StateWaiting
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	for _, e := range []model.Event{
@@ -1297,7 +1275,7 @@ func TestStoppedTurnStopsSpinning(t *testing.T) {
 	}
 	v.State = model.StateIdle
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
-	for _, bl := range h.a.chat(model.Coordinator).blocks {
+	for _, bl := range h.a.chat("main").blocks {
 		if bl.live {
 			t.Fatal("a tool block of a stopped turn is still live")
 		}
@@ -1315,7 +1293,7 @@ func TestShellCommandShowsAndFolds(t *testing.T) {
 		{Kind: model.EventShell, ID: "x", Detail: "ls -la"},
 		{Kind: model.EventShell, ID: "x", Detail: "ls -la", Text: strings.Join(out, "\n"), Exit: 1},
 	} {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	}
 	h.a.draw()
 	h.see("! ls -la")
@@ -1332,7 +1310,7 @@ func TestShellCommandShowsAndFolds(t *testing.T) {
 	h.press("za")
 	h.see("line12")
 	h.press("i", "!ls", "<CR>")
-	if h.srv.sent[len(h.srv.sent)-1] != "coordinator: !ls" {
+	if h.srv.sent[len(h.srv.sent)-1] != "main: !ls" {
 		t.Fatalf("sent = %q", h.srv.sent)
 	}
 }
@@ -1342,19 +1320,19 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	h.srv.arts = []model.Artifact{{Name: "design", Title: "Session store design", Session: "auth-refactor", Version: 1}}
 	h.srv.docs = map[string]string{"design": "# Session store design\n\nFirst draft."}
 	h.openDemo()
-	layout, coord := h.a.root, h.a.cur
+	layout, mainWin := h.a.root, h.a.cur
 	e := model.Event{Kind: model.EventArtifact, Detail: "design", Text: "Session store design", Version: 1}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	h.a.draw()
 	h.see("◇ Session store design  · artifact")
 
 	h.press("G")
-	for !strings.Contains(h.a.line(coord).Text(), "artifact") {
+	for !strings.Contains(h.a.line(mainWin).Text(), "artifact") {
 		h.press("k")
 	}
-	chatRow := coord.Cur
+	chatRow := mainWin.Cur
 	h.press("<CR>")
-	if h.a.root != layout || h.a.cur != coord || coord.Buf.Kind != KindArtifact {
+	if h.a.root != layout || h.a.cur != mainWin || mainWin.Buf.Kind != KindArtifact {
 		t.Fatalf("<CR> should show the artifact in the same window; cur %q", h.a.cur.Buf.Name)
 	}
 	h.see("by auth-refactor · v1")
@@ -1368,22 +1346,22 @@ func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
 	h.see("Second draft.")
 
 	h.press("<Esc>")
-	if coord.Buf.Kind != KindArtifact {
+	if mainWin.Buf.Kind != KindArtifact {
 		t.Fatal("<Esc> in Normal keeps the artifact")
 	}
 	h.press("<C-o>")
-	if coord.Buf.Session != model.Coordinator || coord.Cur != chatRow {
-		t.Fatalf("<C-o> should go back to the chat, on its line: %q row %d, want %d", coord.Buf.Name, coord.Cur, chatRow)
+	if mainWin.Buf.Session != "main" || mainWin.Cur != chatRow {
+		t.Fatalf("<C-o> should go back to the chat, on its line: %q row %d, want %d", mainWin.Buf.Name, mainWin.Cur, chatRow)
 	}
 	h.press("<C-^>")
-	if coord.Buf.Artifact != "design" {
+	if mainWin.Buf.Artifact != "design" {
 		t.Fatal("<C-^> should show the artifact again")
 	}
 	h.press("V")
 	// A fast <Esc><C-o> reaches the app as one Alt+<C-o>.
 	h.a.handle(tcell.NewEventKey(tcell.KeyCtrlO, 0, tcell.ModAlt))
-	if h.a.mode != modeNormal || coord.Buf.Session != model.Coordinator {
-		t.Fatalf("<Esc><C-o> should leave Visual and go back: mode %v, %q", h.a.mode, coord.Buf.Name)
+	if h.a.mode != modeNormal || mainWin.Buf.Session != "main" {
+		t.Fatalf("<Esc><C-o> should leave Visual and go back: mode %v, %q", h.a.mode, mainWin.Buf.Name)
 	}
 	h.press("<Space>", "p", "a", "<CR>")
 	if h.a.cur.Buf.Artifact != "design" || h.a.root != layout {
@@ -1536,7 +1514,7 @@ func TestArtifactNamesInAChatAreLinks(t *testing.T) {
 	h.srv.docs = map[string]string{"cache-design": "# Cache\n\nLRU."}
 	h.openDemo()
 	e := model.Event{Kind: model.EventText, Text: "auth-refactor wrote `cache-design`; see the cache-designer note too."}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	h.a.draw()
 	cells, w, _ := h.s.GetContents()
 	screen := h.screen()
@@ -1636,7 +1614,7 @@ func TestOutlineNamesASessionsMessageByItsText(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	e := model.Event{Kind: model.EventMessage, From: "lint", Text: "count.py is clean."}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	h.a.draw()
 	h.press("G", "g", "O")
 	items := h.a.picker.items
@@ -1918,7 +1896,7 @@ func TestArtifactKeepsItsCursorInEveryWindow(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n\ntwo\n\nthree\n")
 	e := h.a.cur.Buf.Edit
 	h.press("/three", "<CR>")
-	h.press(":b coordinator", "<CR>", ":b design", "<CR>")
+	h.press(":b main", "<CR>", ":b design", "<CR>")
 	if e.Line != 6 || !strings.Contains(h.a.line(h.a.cur).Text(), "three") {
 		t.Fatalf(":b should come back to the artifact's cursor, on line %d", e.Line)
 	}
@@ -2215,7 +2193,7 @@ func TestEditedArtifactShowsInTheWritersChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	e := model.Event{Kind: model.EventArtifact, From: model.User, Detail: "design", Text: "Design", Version: 2}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	h.a.draw()
 	h.see("◇ Design  · artifact v2 · edited by you")
 }
@@ -2343,7 +2321,7 @@ func TestGxInAChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	e := model.Event{Kind: model.EventText, Text: "See [the guide](https://guide.dev) and [other](https://other.dev)."}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	var opened string
 	h.a.openURL = func(c ...string) error { opened = c[len(c)-1]; return nil }
 	h.press("<Esc>", "/other", "<CR>", "gx")
@@ -2569,7 +2547,7 @@ func TestNormalModeEditsThePrompt(t *testing.T) {
 		t.Fatal("a search should go to the transcript")
 	}
 	h.press("G", "<CR>")
-	if len(h.srv.sent) != 1 || h.srv.sent[0] != "coordinator: new more text" || h.prompt() != "" {
+	if len(h.srv.sent) != 1 || h.srv.sent[0] != "main: new more text" || h.prompt() != "" {
 		t.Fatalf("G then <CR> should send the prompt; sent %q", h.srv.sent)
 	}
 }
@@ -2647,7 +2625,7 @@ func TestVisualSelectionStaysAsNewLinesArrive(t *testing.T) {
 	}
 	cur, top := w.Cur, w.Top
 	for i := range 60 {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator,
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main",
 			Event: &model.Event{Kind: model.EventText, Text: fmt.Sprintf("line %d", i)}})
 		h.a.draw()
 	}
@@ -2725,7 +2703,7 @@ func TestDefaultsLuaIsTheDefault(t *testing.T) {
 	if h.a.notice != "" {
 		t.Fatalf("defaults.lua should load without a notice, got %q", h.a.notice)
 	}
-	for _, k := range []string{"<Space>s", "<Space>c", "<Space>ps", "<Space>pg", "<Space>pb", "<Tab>", "<C-h>"} {
+	for _, k := range []string{"<Space>s", "<Space>a", "<Space>ps", "<Space>pg", "<Space>pb", "<Tab>", "<C-h>"} {
 		if h.a.binds[k] == nil {
 			t.Errorf("defaults.lua should map %s", k)
 		}
@@ -2789,11 +2767,11 @@ neoharness.keymap.del("n", "<C-d>")
 neoharness.hl("Iris", { fg = "#ff0000", bold = true })
 neoharness.keymap.set("c", "jk", "<Esc>")
 `, "init.lua", false)
-	if _, ok := h.a.binds[",c"]; !ok {
+	if _, ok := h.a.binds[",a"]; !ok {
 		t.Fatal("the default <leader> maps should move to the new leader")
 	}
-	if _, ok := h.a.binds["<Space>c"]; ok {
-		t.Fatal("<Space>w should be gone with leader ,")
+	if _, ok := h.a.binds["<Space>a"]; ok {
+		t.Fatal("<Space>a should be gone with leader ,")
 	}
 	if _, ok := h.a.binds["<C-d>"]; ok {
 		t.Fatal("neoharness.keymap.del should remove a default map")
@@ -2810,25 +2788,25 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 	if !strings.Contains(said, "only Normal, Visual and Insert maps") {
 		t.Fatalf("a Command-line map should give a message, got %q", said)
 	}
-	coord := h.a.cur
+	mainWin := h.a.cur
 	h.press(",", "s")
 	if h.a.cur.Buf.Kind != KindHelp {
 		t.Fatal(",s should run :help<CR>")
 	}
 	h.press(":q", "<CR>")
-	h.a.cur = coord
+	h.a.cur = mainWin
 	h.press("Q")
 	if h.a.cur.Buf.Kind != KindHelp {
 		t.Fatal("a remap map should reach the user's ,s")
 	}
 	h.press(":q", "<CR>")
-	h.a.cur = coord
+	h.a.cur = mainWin
 	h.press("R")
 	if h.a.cur.Buf.Kind != KindSessions {
 		t.Fatalf("a map that is not remap should reach the default ,s (sessions), got %v", h.a.cur.Buf.Kind)
 	}
-	h.a.pane.show(h.a.chat(model.Coordinator))
-	h.a.cur = coord
+	h.a.pane.show(h.a.chat("main"))
+	h.a.cur = mainWin
 	h.press("g", "z")
 	if h.a.cur.Buf.Kind != KindSessions {
 		t.Fatal("a Lua function map should run neoharness.cmd")
@@ -2839,7 +2817,7 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 	if !strings.Contains(h2.a.notice, "init.lua") {
 		t.Fatalf("a Lua error should give a notice, got %q", h2.a.notice)
 	}
-	if _, ok := h2.a.binds["<Space>c"]; !ok {
+	if _, ok := h2.a.binds["<Space>a"]; !ok {
 		t.Fatal("a broken config keeps the default maps")
 	}
 }
@@ -2847,19 +2825,19 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 func TestHelpOpensAtTheTop(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	coord := h.a.cur
+	mainWin := h.a.cur
 	h.press(":help", "<CR>")
 	h.a.draw()
 	h.see("neoharness  keys")
-	if h.a.cur == coord || coord.Buf.Session != model.Coordinator {
-		t.Fatal(":help should open in a split, not over the coordinator")
+	if h.a.cur == mainWin || mainWin.Buf.Session != "main" {
+		t.Fatal(":help should open in a split, not over main")
 	}
 	h.press(":help", "<CR>")
 	if len(h.a.root.windows()) != 3 {
 		t.Fatalf(":help again should focus the help window, %d windows", len(h.a.root.windows()))
 	}
 	h.press(":q", "<CR>")
-	if h.a.cur.Buf.Kind == KindHelp || len(h.a.root.windows()) != 2 || h.a.root.find(coord) == nil {
+	if h.a.cur.Buf.Kind == KindHelp || len(h.a.root.windows()) != 2 || h.a.root.find(mainWin) == nil {
 		t.Fatal(":q in help should close only the help window")
 	}
 }
@@ -2930,7 +2908,7 @@ func TestTranscriptSearchShowsTheMatch(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	e := model.Event{Kind: model.EventText, Text: "Some opening words that come first, then the needle word."}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	h.press("<Esc>", "<Space>", "p", "g", "needle")
 	items := h.a.picker.items
 	if len(items) != 1 || !strings.HasPrefix(items[0].detail, "…") || !strings.Contains(items[0].detail, "needle") || strings.Contains(items[0].detail, "Some") {
@@ -2950,7 +2928,7 @@ func TestFailedToolCallsShowOnTheFold(t *testing.T) {
 		{Kind: model.EventTool, ID: "tu1", Exit: 1, Text: "Permission to use Bash was denied by a built-in safety check, because it rewrites the remote history and only you can approve that."},
 		{Kind: model.EventTurnEnd},
 	} {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	}
 	h.a.draw()
 	h.see("2 tool calls · 1 failed")
@@ -3022,12 +3000,12 @@ func TestASearchShowsItsCountOverTheLastMessage(t *testing.T) {
 func TestOneRegisterForEveryWindow(t *testing.T) {
 	h := editDemo(t, "# D\n\nfirst\n")
 	h.press("<C-o>")
-	coord := h.a.cur
+	mainWin := h.a.cur
 	e := model.Event{Kind: model.EventText, Text: "count.py is 70 bytes"}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &e})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	h.a.draw()
 	h.press("G")
-	for !strings.Contains(h.a.line(coord).Text(), "70 bytes") {
+	for !strings.Contains(h.a.line(mainWin).Text(), "70 bytes") {
 		h.press("k")
 	}
 	h.press("y", "y", "p")
@@ -3199,7 +3177,7 @@ func TestAnOldQuestionShowsInTheChatMuted(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	q := "The roadmap has two phases. Which phase first?"
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: q}})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: q}})
 	h.press("<Esc>")
 	h.a.draw()
 	if n := strings.Count(h.screen(), "Which phase first?"); n != 1 {
@@ -3214,7 +3192,7 @@ func TestCtrlWHFromAChatWithManyLines(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	for i := 0; i < 80; i++ {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventText, Text: fmt.Sprintf("line %d", i)}})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &model.Event{Kind: model.EventText, Text: fmt.Sprintf("line %d", i)}})
 	}
 	h.press("<Esc>", "<C-w>", "v")
 	h.a.draw()
@@ -3277,7 +3255,7 @@ func TestMouseClickFocusesAWindow(t *testing.T) {
 	if h.a.cur != chat || h.a.cur.inPrompt || !strings.Contains(h.a.line(h.a.cur).Text(), "Opened auth-refactor") {
 		t.Fatal("a click on the chat should focus it, with the cursor on the clicked line")
 	}
-	h.click(h.at("▎ write to coordinator"))
+	h.click(h.at("▎ write to main"))
 	if h.a.mode != modeInsert {
 		t.Fatal("a click on the prompt should start Insert")
 	}
@@ -3297,11 +3275,11 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Esc>")
-	chat := h.a.chat(model.Coordinator)
+	chat := h.a.chat("main")
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	chat.SetPending([]model.Event{{Kind: model.EventMessage, From: model.User, Text: "queued one", At: at}})
 	h.press("u")
-	if got := string(chat.Prompt.Text); got != "queued one" || strings.Join(h.srv.sent, "|") != "unqueue coordinator 2026-01-02T03:04:05Z" {
+	if got := string(chat.Prompt.Text); got != "queued one" || strings.Join(h.srv.sent, "|") != "unqueue main 2026-01-02T03:04:05Z" {
 		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
 	}
 
@@ -3313,23 +3291,23 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 
 	chat.Prompt.Text, chat.Prompt.Cur, chat.Prompt.ed = nil, 0, nil
 	chat.SetPending(nil)
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventMessage, From: model.User, Text: "fix it"}})
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: model.Coordinator,
-		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning, Can: []string{model.CanStop, model.CanTakeBack}}})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &model.Event{Kind: model.EventMessage, From: model.User, Text: "fix it"}})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: "main",
+		View: &model.SessionView{Workspace: "demo", Name: "main", State: model.StateRunning, Can: []string{model.CanStop, model.CanTakeBack}}})
 	h.press("u")
-	if got := string(chat.Prompt.Text); got != "fix it" || h.srv.sent[len(h.srv.sent)-1] != "takeback coordinator" {
+	if got := string(chat.Prompt.Text); got != "fix it" || h.srv.sent[len(h.srv.sent)-1] != "takeback main" {
 		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
 	}
 	// The server says it is taken back: it leaves the transcript.
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventTakeBack, Text: "fix it"}})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &model.Event{Kind: model.EventTakeBack, Text: "fix it"}})
 	if chat.lastMessage() >= 0 && chat.blocks[chat.lastMessage()].text == "fix it" {
 		t.Fatal("the taken-back message still shows")
 	}
 
 	// Answered: nothing to take back.
 	chat.Prompt.Text, chat.Prompt.Cur, chat.Prompt.ed = nil, 0, nil
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: model.Coordinator,
-		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateIdle}})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: "main",
+		View: &model.SessionView{Workspace: "demo", Name: "main", State: model.StateIdle}})
 	n := len(h.srv.sent)
 	h.press("u")
 	if len(chat.Prompt.Text) != 0 || len(h.srv.sent) != n {
@@ -3348,25 +3326,29 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	if len(h.srv.sent) != 0 || h.a.notice != "api-tests has no turn running" {
 		t.Fatalf("sent %q, notice %q: nothing runs", h.srv.sent, h.a.notice)
 	}
-	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: model.Coordinator,
-		View: &model.SessionView{Workspace: "demo", Name: model.Coordinator, Role: model.RoleCoordinator, State: model.StateRunning, Can: []string{model.CanStop, model.CanTakeBack}}})
+	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: "main",
+		View: &model.SessionView{Workspace: "demo", Name: "main", State: model.StateRunning, Can: []string{model.CanStop, model.CanTakeBack}}})
 	h.press("i", "<C-c>", "<C-c>", "<Esc>", "v", "<C-c>")
 	if len(h.srv.sent) != 0 || h.a.mode != modeNormal {
 		t.Fatalf("sent %q, mode %v: <C-c> in Insert and Visual must not stop", h.srv.sent, h.a.mode)
 	}
 	h.press("<C-c>", "k", "x", ":stop", "<CR>")
-	if got := strings.Join(h.srv.sent, "|"); got != "stop coordinator|stop coordinator|stop coordinator" {
+	if got := strings.Join(h.srv.sent, "|"); got != "stop main|stop main|stop main" {
 		t.Fatalf("sent = %q", got)
 	}
 	h.srv.sent = nil
-	h.press("<C-w>l", "gg", "j", "<C-c>")
+	h.press("<C-w>l")
+	for h.a.line(h.a.cur).Item != "auth-refactor" {
+		h.press("j")
+	}
+	h.press("<C-c>")
 	if got := strings.Join(h.srv.sent, "|"); got != "stop auth-refactor" || h.a.notice != "" {
 		t.Fatalf("sent %q, notice %q", got, h.a.notice)
 	}
 	// Stopped with a message queued, it waits paused: its tool calls stop
 	// spinning, as after any stop.
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: "auth-refactor",
-		View: &model.SessionView{Workspace: "demo", Name: "auth-refactor", Role: model.RoleSession, State: model.StateWaiting, Waiting: "paused"}})
+		View: &model.SessionView{Workspace: "demo", Name: "auth-refactor", State: model.StateWaiting, Waiting: "paused"}})
 	for _, bl := range h.a.chat("auth-refactor").blocks {
 		if bl.live {
 			t.Fatalf("%+v still spins", bl)
@@ -3383,12 +3365,12 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 func TestMouseDoubleClickOnAQueuedMessageSendsItNow(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.chat(model.Coordinator).SetPending([]model.Event{{Kind: model.EventMessage, From: model.User, Text: "stop now please"}})
+	h.a.chat("main").SetPending([]model.Event{{Kind: model.EventMessage, From: model.User, Text: "stop now please"}})
 	h.a.draw()
 	x, y := h.at("stop now please")
 	h.click(x, y)
 	h.click(x, y)
-	if strings.Join(h.srv.sent, "|") != "now coordinator: " {
+	if strings.Join(h.srv.sent, "|") != "now main: " {
 		t.Fatalf("sent = %q", h.srv.sent)
 	}
 }
@@ -3397,7 +3379,7 @@ func TestMouseWheelMovesTheWindowUnderIt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	for i := 0; i < 80; i++ {
-		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventText, Text: fmt.Sprintf("line %d", i)}})
+		h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &model.Event{Kind: model.EventText, Text: fmt.Sprintf("line %d", i)}})
 	}
 	h.press("<Esc>", "<C-w>", "l")
 	h.press("<C-w>", "h", "G", "k")
@@ -3495,8 +3477,8 @@ func TestSessionPickerShowsState(t *testing.T) {
 	if d := details["auth-refactor"]; !strings.HasPrefix(d, "running · ") {
 		t.Errorf("auth-refactor: %q, want running and how long", d)
 	}
-	if d := details[model.Coordinator]; d != "idle" {
-		t.Errorf("coordinator: %q, want idle", d)
+	if d := details["main"]; d != "idle" {
+		t.Errorf("main: %q, want idle", d)
 	}
 }
 
@@ -3531,11 +3513,11 @@ func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	}
 }
 
-// An old transcript may hold what a coordinator told the person with notify.
-func TestNoticeShowsInTheCoordinatorChat(t *testing.T) {
+// An old transcript may hold what an agent told the person with notify.
+func TestAnOldNoticeShowsInTheChat(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator,
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main",
 		Event: &model.Event{Kind: model.EventNotice, Text: "tests are done"}})
 	h.a.draw()
 	h.see("notified you: tests are done")
@@ -3558,7 +3540,7 @@ func TestAnOldQuestionShowsItsOptionsNumbered(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	opts := []string{"suggest only: no one is notified", "assign"}
-	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: model.Coordinator, Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: "May I assign reviewers?", Options: opts}})
+	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &model.Event{Kind: model.EventAsk, ID: "q1", Text: "May I assign reviewers?", Options: opts}})
 	h.press("<Esc>")
 	h.a.draw()
 	for _, want := range []string{"1 suggest only: no one is notified", "2 assign"} {

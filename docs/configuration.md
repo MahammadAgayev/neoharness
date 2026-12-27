@@ -98,11 +98,10 @@ From a key or a command, `ui.pick{ title, items }` returns a choice's ID, and
 ex command in that TUI. `ui.notify(text)` works anywhere: with no key or
 command behind it, it shows in every TUI of the project.
 
-`prompt{ text, roles }` adds text to new work prompts.
-`tool{ name, description, args, roles, run }` registers a Lua MCP tool.
-`board(fn)` adds a line to the coordinator's board; it can read plugin
-state. `journal{ text }` adds news that the board shows once. Set
-`summary = true` if the entry takes the place of the turn's reply on the board.
+`prompt{ text }` adds text to new work prompts.
+`tool{ name, description, args, run }` registers a Lua MCP tool.
+`journal{ text }` adds a line to the project's journal, which every session
+can read with `read_journal`.
 Use `neoharness.hl("GroupName", { fg = "...", bold = true })` to define
 a highlight group for a widget. A group set in `init.lua` can override a
 plugin's custom group of the same name.
@@ -149,7 +148,6 @@ The actions that run in the TUI:
 | `ui.pick_session` | `<leader>ps` |
 | `ui.grep` | `<leader>pg` |
 | `ui.waits` | `<leader>pq` |
-| `ui.coordinator` | `<leader>c` |
 | `ui.yank` | `<leader>y` |
 | `ui.notify` (`text`) | |
 | `ui.diff` | `<leader>g` |
@@ -185,11 +183,9 @@ the server starts: run `neoharness server restart` after a change.
 
 ```lua
 require("neoharness").setup({
-  reopen_compact = "ask",               -- the coordinator reopens a session past compactwarn: "compact", "ask" or "off"
   auto_compact = 90,                    -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                        -- the widest column of chats and artifacts; 0: the full width
-  coordinator = "claude",               -- the agent coordinators run
-  sessions = "quick",                   -- the agent sessions run; left out: the coordinator's
+  sessions = "quick",                   -- the agent sessions run
 })
 
 require("neoharness.agents").setup({
@@ -206,14 +202,12 @@ require("neoharness.agents").setup({
 
 An agent has a name you choose. `kind` is the adapter that runs it; leave it
 out when the name is the kind. The kinds are `claude` and `opencode`. By default
-the coordinator and sessions run Claude Code with Opus. Set
+sessions run Claude Code with Opus. Set
 `sessions = "opencode"` to use OpenCode with its own default model.
 
-In a project, `:setlocal coordinator=<agent>` and `sessions=<agent>` choose
-other agents for it, from each session's next turn. `:setlocal sessions&`
-goes back to the config, and `:setlocal` alone shows both. Sessions with no
-agent of their own follow the coordinator's here too. A new model or command
-restarts claude with `--resume`, so the conversation goes on.
+In a project, `:setlocal sessions=<agent>` chooses another agent for it, from
+each session's next turn. `:setlocal sessions&` goes back to the config, and
+`:setlocal` alone shows every setting. A new model or command restarts claude with `--resume`, so the conversation goes on.
 
 ### opencode
 
@@ -245,27 +239,13 @@ require("neoharness").setup({ sessions = "oc" })
   turn.
 - The sessions live in opencode's own store, as Claude's live in Claude's:
   `opencode -s ses_…` opens one.
-- opencode cannot run a coordinator yet. It calls MCP tools through its own
-  `execute` tool, so the neoharness tools cannot be kept apart from the
-  rest. A coordinator turn on opencode fails and says so.
 - opencode counts a session's cost from its start. The first turn after a
   server restart has no total to count from, so its cost is not counted.
 - A session keeps the kind it started with. `:setlocal sessions=` to an
   agent of another kind starts a new conversation on the next turn.
 
-When the coordinator writes to a resolved session, the session comes back with
-its conversation. Every turn sends all of it again, so a session whose
-context is past `neoharness.o.compactwarn` does what `reopen_compact` says:
-
-- `"ask"` (the default) holds the message and asks you: `/compact` first,
-  or send it as it is (`<CR>` on the queued message).
-- `"compact"` compacts first, then the message starts the new session.
-- `"off"` sends the message.
-
-`:setlocal reopen_compact=<value>` sets it for one project.
-
 A session whose context is past `auto_compact` percent (90 by default)
-compacts by itself before its next turn, so a session or a coordinator that
+compacts by itself before its next turn, so a session that
 runs for a long time goes on without you. It compacts only between turns,
 when a message waits for the session, and never while a permission card
 waits. The transcript says `Context 92% full: compacting first.`,

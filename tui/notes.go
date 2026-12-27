@@ -98,7 +98,8 @@ func (g *gitView) draftFits(n *diffNote, row int) bool {
 }
 
 // sendTo is the session :send writes to: the one named, else the one :diff
-// was opened from, else the coordinator.
+// was opened from, else the one that
+// moved last.
 func (a *App) sendTo(g *gitView, name string) string {
 	switch {
 	case name != "":
@@ -108,7 +109,7 @@ func (a *App) sendTo(g *gitView, name string) string {
 			return g.session
 		}
 	}
-	return "coordinator"
+	return a.lastSession()
 }
 
 // notesText is the notes as one message.

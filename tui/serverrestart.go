@@ -30,9 +30,6 @@ func (a *App) running() int {
 	n := 0
 	for _, w := range a.workspaces {
 		live := w.Counts[model.StateRunning] + w.Counts[model.StateBackground]
-		if w.Coordinator == model.StateRunning {
-			live++
-		}
 		// An older server does not send Live.
 		n += max(live, w.Live)
 	}

@@ -40,7 +40,6 @@ type Client interface {
 	Artifact(workspace, name string) (model.Artifact, string, error)
 	EditArtifact(workspace, name, text, baseText string, base int, force bool) (model.Artifact, string, error)
 	OpenSession(workspace, name, brief string) error
-	OpenCoordinator(workspace string) error
 	Events(workspace, session string, tail int) ([]model.Event, error)
 	Tool(workspace, session, id string) (model.ToolResult, error)
 	Choices(workspace, session string) (model.Choices, error)
@@ -781,14 +780,10 @@ func (a *App) enterWorkspace(name string) {
 }
 
 // lastSession is the open session that moved last, or else the last resolved
-// one; empty when the project has none. A coordinator nobody wrote to is
-// not what the person worked in.
+// one; empty when the project has none.
 func (a *App) lastSession() string {
 	better := func(v, than model.SessionView) bool {
 		if r, s := v.State == model.StateResolved, than.State == model.StateResolved; r != s {
-			return s
-		}
-		if v, s := a.unused(v), a.unused(than); v != s {
 			return s
 		}
 		return v.Since.After(than.Since)
@@ -800,11 +795,6 @@ func (a *App) lastSession() string {
 		}
 	}
 	return last
-}
-
-// unused says a session is a coordinator with an empty chat.
-func (a *App) unused(v model.SessionView) bool {
-	return v.Role == model.RoleCoordinator && v.Empty
 }
 
 // lastBuf is the chat of lastSession, or the list when there is no session.
@@ -917,8 +907,7 @@ func (a *App) showSession(name string) {
 }
 
 // leaveList says the session opens in a.cur: from the board it does, the
-// session takes the list's place, beside the coordinator, and <C-o> brings
-// the list back.
+// session takes the list's place, and <C-o> brings the list back.
 func (a *App) leaveList() bool {
 	return a.cur.Buf.Kind == KindSessions
 }
@@ -1189,7 +1178,6 @@ func (a *App) renderSessions() {
 		return
 	}
 	th := a.th
-	// The coordinator is not a session; <leader>c goes to it.
 	names := a.listOrder()
 	nameW := 0
 	for _, n := range names {
@@ -1359,13 +1347,9 @@ func (a *App) hover() {
 }
 
 // listOrder is the sessions in display order: open ones by age, resolved last.
-// The coordinator is left out; callers that want it put it first.
 func (a *App) listOrder() []string {
 	var open, done []string
 	for _, n := range a.order {
-		if n == model.Coordinator {
-			continue
-		}
 		if a.sessions[n].State == model.StateResolved {
 			done = append(done, n)
 		} else {
@@ -1373,14 +1357,6 @@ func (a *App) listOrder() []string {
 		}
 	}
 	return append(open, done...)
-}
-
-// allSessions is listOrder with the coordinator first, when there is one.
-func (a *App) allSessions() []string {
-	if _, ok := a.sessions[model.Coordinator]; ok {
-		return append([]string{model.Coordinator}, a.listOrder()...)
-	}
-	return a.listOrder()
 }
 
 // --- notices ---

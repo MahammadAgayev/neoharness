@@ -17,7 +17,7 @@ func TestLsShowsEveryProjectAndItsSessions(t *testing.T) {
 	}
 	sessions := map[string][]model.SessionView{
 		"neoharness": {
-			{Name: "coordinator", Role: model.RoleCoordinator, State: model.StateIdle, UpdatedAt: now.Add(-2 * time.Hour)},
+			{Name: "main", State: model.StateIdle, UpdatedAt: now.Add(-2 * time.Hour)},
 			{Name: "todov2", State: model.StateRunning, UpdatedAt: now.Add(-20 * time.Second)},
 			{Name: "api", State: model.StateWaiting, Waiting: "which one?", UpdatedAt: now.Add(-5 * time.Minute)},
 			{Name: "old", State: model.StateResolved},
@@ -28,9 +28,9 @@ func TestLsShowsEveryProjectAndItsSessions(t *testing.T) {
 	var b strings.Builder
 	listSessions(&b, ws, sessions, home, now)
 	want := `neoharness  ~/src/neoharness
-  coordinator  idle     2h
-  todov2       running  now
-  api          waiting  5m  which one?
+  main    idle     2h
+  todov2  running  now
+  api     waiting  5m  which one?
   2 resolved
 
 ops  /srv/ops

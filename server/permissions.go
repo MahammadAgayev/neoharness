@@ -20,9 +20,7 @@ func (h *Server) Identify(token string) (Identity, bool) {
 	if !ok {
 		return Identity{}, false
 	}
-	ws := h.workspaces[id.workspace]
-	th := ws.sessions[id.session]
-	return Identity{Workspace: id.workspace, Session: id.session, Role: th.t.Role}, true
+	return Identity{Workspace: id.workspace, Session: id.session}, true
 }
 
 // Whoami describes a session to itself.

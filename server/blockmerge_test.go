@@ -107,14 +107,14 @@ func TestMergeArtifactIsADryRun(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	v1 := "# Plan\n\nstep one\n\nstep two\n"
-	if _, err := h.WriteArtifact("demo", model.Coordinator, "plan", v1); err != nil {
+	if _, err := h.WriteArtifact("demo", firstSession, "plan", v1); err != nil {
 		t.Fatal(err)
 	}
 	if m, err := h.MergeArtifact("demo", "plan", v1+"\nstep three\n", v1, 1); err != nil || !m.Clean || m.Version != 1 || m.Merged != v1+"\nstep three\n" {
 		t.Fatalf("merge on the same version = %+v, %v", m, err)
 	}
 	v2 := "# Plan\n\nstep ONE\n\nstep two\n"
-	if _, err := h.WriteArtifact("demo", model.Coordinator, "plan", v2); err != nil {
+	if _, err := h.WriteArtifact("demo", firstSession, "plan", v2); err != nil {
 		t.Fatal(err)
 	}
 	m, err := h.MergeArtifact("demo", "plan", "# Plan\n\nstep one\n\nstep TWO\n", v1, 1)

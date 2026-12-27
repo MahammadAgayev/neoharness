@@ -2,7 +2,6 @@ package tui
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,9 +29,9 @@ func startProject(t *testing.T, f *fakeClient, dir string) *neoharness {
 func projectFake(now time.Time) *fakeClient {
 	f := newFake()
 	f.sessions["demo"] = []model.SessionView{
-		{Workspace: "demo", Name: "main", Role: model.RoleSession, State: model.StateIdle, Since: now.Add(-time.Hour)},
-		{Workspace: "demo", Name: "fix", Role: model.RoleSession, State: model.StateIdle, Since: now},
-		{Workspace: "demo", Name: "done", Role: model.RoleSession, State: model.StateResolved, Since: now.Add(time.Hour)},
+		{Workspace: "demo", Name: "main", State: model.StateIdle, Since: now.Add(-time.Hour)},
+		{Workspace: "demo", Name: "fix", State: model.StateIdle, Since: now},
+		{Workspace: "demo", Name: "done", State: model.StateResolved, Since: now.Add(time.Hour)},
 	}
 	return f
 }
@@ -45,16 +44,6 @@ func TestStartsInTheSessionThatMovedLast(t *testing.T) {
 	h.press(":open more", "<CR>")
 	if n := len(h.a.root.windows()); n != 1 || !h.a.focusedOn("more") {
 		t.Errorf("after :open, %d windows on %s, want more alone", n, h.a.cur.Buf.Name)
-	}
-}
-
-func TestStartSkipsACoordinatorNobodyWroteTo(t *testing.T) {
-	f := projectFake(time.Now())
-	f.events = nil
-	f.sessions["demo"] = append(f.sessions["demo"], model.SessionView{Workspace: "demo", Name: model.Coordinator,
-		Role: model.RoleCoordinator, State: model.StateIdle, Empty: true, Since: time.Now().Add(time.Minute)})
-	if h := startProject(t, f, "/src/demo"); !h.a.focusedOn("fix") {
-		t.Errorf("started on %s, want fix", h.a.cur.Buf.Name)
 	}
 }
 
@@ -150,12 +139,12 @@ func TestTranscriptSearchShowsAnUnopenedChatWhenItsHistoryArrives(t *testing.T) 
 	}
 }
 
-func TestDeletedSessionFallsBackWithNoCoordinator(t *testing.T) {
+func TestDeletedSessionFallsBackToAnother(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
 	for _, n := range []string{"fix", "main", "done"} {
 		h.a.apply(model.Update{Kind: model.UpdateDeleted, Workspace: "demo", Session: n})
 		h.a.draw()
-		if h.a.focusedOn(n) || h.a.focusedOn(model.Coordinator) {
+		if h.a.focusedOn(n) {
 			t.Fatalf("after %s went, the window shows %s", n, h.a.cur.Buf.Name)
 		}
 	}
@@ -182,12 +171,12 @@ func TestAnotherProjectChangesNothingOnScreen(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
 	h.press("<Space>s")
 	before := h.screen()
-	v := model.SessionView{Workspace: "ops", Name: "deploy", Role: model.RoleSession, State: model.StateWaiting, Waiting: "which one?"}
+	v := model.SessionView{Workspace: "ops", Name: "deploy", State: model.StateWaiting, Waiting: "which one?"}
 	for _, u := range []model.Update{
 		{Kind: model.UpdateWorkspace, Workspace: "ops", Summary: &model.WorkspaceView{Name: "ops", Counts: map[model.State]int{model.StateWaiting: 1}}},
 		{Kind: model.UpdateSession, Workspace: "ops", Session: "deploy", View: &v},
 		{Kind: model.UpdateEvent, Workspace: "ops", Session: "deploy", Event: &model.Event{Kind: model.EventError, Text: "it broke"}},
-		{Kind: model.UpdateEvent, Workspace: "ops", Session: model.Coordinator, Event: &model.Event{Kind: model.EventNotice, Text: "look", NeedsYou: true}},
+		{Kind: model.UpdateEvent, Workspace: "ops", Session: "main", Event: &model.Event{Kind: model.EventNotice, Text: "look", NeedsYou: true}},
 		{Kind: model.UpdateWaits, Waits: []model.Wait{{Workspace: "ops", Session: "deploy", Kind: model.WaitPermission, ID: "p", Text: "Bash: make deploy"}}},
 		{Kind: model.UpdateDeleted, Workspace: "ops", Session: "fix"},
 	} {
@@ -206,19 +195,5 @@ func TestAnotherProjectsTurnHoldsTheRestart(t *testing.T) {
 	h.a.apply(model.Update{Kind: model.UpdateWorkspace, Workspace: "ops", Summary: &model.WorkspaceView{Name: "ops", Counts: map[model.State]int{model.StateRunning: 1}}})
 	if n := h.a.running(); n != 2 {
 		t.Errorf("running = %d, want the turn here and the other project's: they share the server", n)
-	}
-}
-
-// A project has no coordinator until you ask for one.
-func TestTheCoordinatorIsMadeWhenYouAskForIt(t *testing.T) {
-	h := startProject(t, projectFake(time.Now()), "/src/demo")
-	for range 2 {
-		h.press(":coordinator", "<CR>", "<Esc>")
-		if h.a.cur.Buf.Session != model.Coordinator {
-			t.Fatalf(":coordinator shows %q", h.a.cur.Buf.Name)
-		}
-	}
-	if !slices.Equal(h.srv.opened, []string{model.Coordinator}) {
-		t.Fatalf("made %q, want one", h.srv.opened)
 	}
 }

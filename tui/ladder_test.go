@@ -217,11 +217,11 @@ func TestAPendingPermissionLineShowsItsCommandInFg(t *testing.T) {
 	}
 }
 
-func TestALongBriefFromTheCoordinatorFoldsToOneRow(t *testing.T) {
+func TestALongMessageFromASessionFoldsToOneRow(t *testing.T) {
 	b := newChat("demo", "api")
 	brief := "Write health.go.\n\n- add GET /healthz\n- return 200 with the build\n- test it with go test\n\nTell me when gofmt and go vet pass."
-	b.AddEvent(model.Event{Kind: model.EventMessage, From: model.Coordinator, Text: brief})
-	b.AddEvent(model.Event{Kind: model.EventMessage, From: model.Coordinator, Text: "and keep it short"})
+	b.AddEvent(model.Event{Kind: model.EventMessage, From: "main", Text: brief})
+	b.AddEvent(model.Event{Kind: model.EventMessage, From: "main", Text: "and keep it short"})
 	th := newTheme(256)
 	text := func() string {
 		var out []string
@@ -235,7 +235,7 @@ func TestALongBriefFromTheCoordinatorFoldsToOneRow(t *testing.T) {
 		return strings.Join(out, "\n")
 	}
 	got := text()
-	if !strings.Contains(got, "▎ from coordinator · brief ▸") || strings.Contains(got, "healthz") {
+	if !strings.Contains(got, "▎ from main · brief ▸") || strings.Contains(got, "healthz") {
 		t.Fatalf("a long brief should fold to one row:\n%s", got)
 	}
 	if !strings.Contains(got, "and keep it short") {
@@ -244,12 +244,12 @@ func TestALongBriefFromTheCoordinatorFoldsToOneRow(t *testing.T) {
 	if !b.Toggle(0) {
 		t.Fatal("za should open the brief")
 	}
-	if got := text(); !strings.Contains(got, "from coordinator · brief ▾") || !strings.Contains(got, "add GET /healthz") {
+	if got := text(); !strings.Contains(got, "from main · brief ▾") || !strings.Contains(got, "add GET /healthz") {
 		t.Fatalf("an open brief shows all of it:\n%s", got)
 	}
 }
 
-func TestOpeningFromTheBoardTakesItsPlaceBesideTheCoordinator(t *testing.T) {
+func TestOpeningFromTheListTakesItsPlaceBesideTheChat(t *testing.T) {
 	for _, keys := range [][]string{
 		{":b api-tests", "<CR>"},
 		{"<CR>"},
@@ -267,8 +267,8 @@ func TestOpeningFromTheBoardTakesItsPlaceBesideTheCoordinator(t *testing.T) {
 			want = "fresh"
 		}
 		wins := h.a.root.windows()
-		if len(wins) != 2 || wins[0].Buf.Session != model.Coordinator || wins[1] != h.a.cur {
-			t.Fatalf("%q from the board should keep the coordinator beside it:\n%s", keys, h.screen())
+		if len(wins) != 2 || wins[0].Buf.Session != "main" || wins[1] != h.a.cur {
+			t.Fatalf("%q from the board should keep main beside it:\n%s", keys, h.screen())
 		}
 		if h.a.cur.Buf.Kind != KindChat || h.a.cur.Buf.Session != want {
 			t.Fatalf("%q should open %s in the board's place, got %q", keys, want, h.a.cur.Buf.Session)
@@ -297,23 +297,23 @@ func TestAnAnsweredPermissionHasNoGlyphSinceArtifactsUseTheDiamond(t *testing.T)
 func TestEnterFromTheBoardOpensTheSessionInItsPlaceAndCtrlOBringsItBack(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	coord := h.a.root.windows()[0]
+	mainWin := h.a.root.windows()[0]
 	h.press("<C-w>l", "gg", "j")
 	pane := h.a.cur
 	h.press("<CR>")
 	wins := h.a.root.windows()
-	if len(wins) != 2 || wins[0] != coord || coord.Buf.Session != model.Coordinator || wins[1] != pane || h.a.cur != pane || pane.Buf.Session != "auth-refactor" {
-		t.Fatalf("<CR> should open the session in the list's place, beside the coordinator; got %d windows:\n%s", len(wins), h.screen())
+	if len(wins) != 2 || wins[0] != mainWin || mainWin.Buf.Session != "main" || wins[1] != pane || h.a.cur != pane || pane.Buf.Session != "auth-refactor" {
+		t.Fatalf("<CR> should open the session in the list's place, beside main; got %d windows:\n%s", len(wins), h.screen())
 	}
-	if d := coord.rect.W - pane.rect.W; d < -2 || d > 2 {
-		t.Fatalf("the coordinator and the session should be half and half; widths %d %d", coord.rect.W, pane.rect.W)
+	if d := mainWin.rect.W - pane.rect.W; d < -2 || d > 2 {
+		t.Fatalf("main and the session should be half and half; widths %d %d", mainWin.rect.W, pane.rect.W)
 	}
 	h.press("<C-o>")
 	if pane.Buf.Kind != KindSessions || h.a.cur != pane {
 		t.Fatalf("<C-o> should bring the list back; got %q", pane.Buf.Name)
 	}
 	h.press("G", "<CR>")
-	if len(h.a.root.windows()) != 2 || pane.Buf.Session != "api-tests" || coord.Buf.Session != model.Coordinator {
+	if len(h.a.root.windows()) != 2 || pane.Buf.Session != "api-tests" || mainWin.Buf.Session != "main" {
 		t.Fatalf("a second <CR> should open in the same place; got %d windows", len(h.a.root.windows()))
 	}
 	h.press("<C-o>", ":b auth-refactor", "<CR>")

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"maps"
 	"slices"
 	"strings"
 
@@ -11,15 +10,10 @@ import (
 	"github.com/MahammadAgayev/neoharness/server/workspace"
 )
 
-// agentOf names the agent of the session's role: the workspace's choice, then
-// the config's. Sessions that have none of their own run the coordinator's.
-// A name that is no longer in the config does not count.
-func (h *Server) agentOf(ws *space, t *workspace.Session) string {
-	names := []string{ws.p.Coordinator, h.cfg.Coordinator}
-	if t.Role != model.RoleCoordinator {
-		names = []string{ws.p.Sessions, h.cfg.Sessions, ws.p.Coordinator, h.cfg.Coordinator}
-	}
-	for _, n := range names {
+// agentOf names the agent the workspace's sessions run: its own choice, then
+// the config's. A name that is no longer in the config does not count.
+func (h *Server) agentOf(ws *space) string {
+	for _, n := range []string{ws.p.Sessions, h.cfg.Sessions} {
 		if _, ok := h.cfg.Agents[n]; ok {
 			return n
 		}
@@ -27,39 +21,24 @@ func (h *Server) agentOf(ws *space, t *workspace.Session) string {
 	return ""
 }
 
-func (h *Server) defaults(ws *space, t *workspace.Session) Defaults {
-	return h.cfg.Agents[h.agentOf(ws, t)]
-}
+func (h *Server) defaults(ws *space) Defaults { return h.cfg.Agents[h.agentOf(ws)] }
 
 func (h *Server) systemPrompt(ws *space, th *session) string {
-	in := prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String()}
-	_, in.Coordinator = ws.sessions[model.Coordinator]
-	base := prompts.Session(in)
-	if th.t.Role == model.RoleCoordinator {
-		base = prompts.Coordinator(in)
-	}
-	if extra := h.pluginPrompts[th.t.Role]; len(extra) > 0 {
-		return base + "\n\n" + strings.Join(extra, "\n\n")
-	}
-	return base
+	base := prompts.Session(prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String()})
+	return strings.Join(append([]string{base}, h.pluginPrompts...), "\n\n")
 }
 
-func (h *Server) SetPluginPrompts(prompts map[model.Role][]string) {
+func (h *Server) SetPluginPrompts(prompts []string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.pluginPrompts = prompts
-	for _, ws := range h.workspaces {
-		for _, th := range ws.sessions {
-			th.pluginBoard = nil
-		}
-	}
 }
 
 // compose turns a batch of queued messages into one prompt. Messages from
 // anyone but the user are labelled, so the agent knows who to answer. An
 // `@name` of a session gets a note that says how to read it, not the session's
 // history: the agent decides how much of it it needs.
-func compose(batch []workspace.Message, sessions map[string]*session, coordinator bool) string {
+func compose(batch []workspace.Message, sessions map[string]*session) string {
 	parts := make([]string, 0, len(batch))
 	var named []string
 	images := 0
@@ -80,12 +59,8 @@ func compose(batch []workspace.Message, sessions map[string]*session, coordinato
 		}
 	}
 	prompt := strings.Join(parts, "\n\n---\n\n")
-	how := "Read its transcript with read_session if you need it."
-	if coordinator {
-		how = "Ask it with send_message if the board is not enough."
-	}
 	for _, n := range named {
-		prompt += "\n\n@" + n + " is the session " + n + " in this workspace. " + how
+		prompt += "\n\n@" + n + " is the session " + n + " in this workspace. Read its transcript with read_session if you need it."
 	}
 	return prompt
 }
@@ -119,48 +94,3 @@ func (h *Server) images(ws *space, th *session, batch []workspace.Message) []age
 	}
 	return out
 }
-
-// board is every open session, for the start of a coordinator turn, so the
-// coordinator manages without asking for the status. Each piece of news
-// shows on one board: the board moves the coordinator's place in the news
-// log past it. Callers hold h.mu.
-func (h *Server) board(ws *space) string {
-	var lines []string
-	for _, n := range slices.Sorted(maps.Keys(ws.sessions)) {
-		th := ws.sessions[n]
-		if n == model.Coordinator || th.deleted || th.t.Resolved {
-			continue
-		}
-		b := boardSession(th)
-		b.News = newsOf(ws, n)
-		lines = append(lines, prompts.BoardLine(b))
-	}
-	h.boardRead(ws)
-	if len(lines) == 0 {
-		return ""
-	}
-	return prompts.Board(lines)
-}
-
-// boardSession is a session as the board shows it, without its news, which
-// each reader takes from the news log.
-func boardSession(th *session) prompts.BoardSession {
-	t := th.t
-	b := prompts.BoardSession{Name: t.Name, State: string(th.state), Wait: boardWait(th), Failed: failure(th)}
-	for _, name := range slices.Sorted(maps.Keys(th.pluginBoard)) {
-		b.Plugins = append(b.Plugins, th.pluginBoard[name])
-	}
-	return b
-}
-
-// boardWait is what a session waits for, in the order derive ranks it.
-func boardWait(th *session) prompts.Wait {
-	switch {
-	case len(th.perms) > 0:
-		p := th.perms[0].Permission
-		return prompts.Wait{Permission: strings.TrimSuffix(p.Tool+": "+p.Detail, ": ")}
-	}
-	return prompts.Wait{Paused: th.f.hold != nil}
-}
-
-// --- state and updates ---

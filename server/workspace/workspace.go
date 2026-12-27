@@ -33,20 +33,13 @@ type Workspace struct {
 	// Deleted hides the workspace. Its data stays, so the delete can be
 	// undone by hand.
 	Deleted bool `json:"deleted,omitempty"`
-	// Coordinator and Sessions are agents :setlocal chose for the roles here;
-	// empty runs the config's.
-	Coordinator string `json:"coordinator,omitempty"`
-	Sessions    string `json:"sessions,omitempty"`
-	// ReopenCompact is the :setlocal reopen_compact here; empty is the
-	// config's.
-	ReopenCompact string `json:"reopenCompact,omitempty"`
+	// Sessions is the agent :setlocal chose here; empty runs the config's.
+	Sessions string `json:"sessions,omitempty"`
 	// AutoCompact is the :setlocal auto_compact here, a percent; empty is
 	// the config's.
 	AutoCompact string `json:"autoCompact,omitempty"`
 	// TextWidth is the :setlocal textwidth here; empty is the config's.
 	TextWidth string `json:"textWidth,omitempty"`
-	// BoardSeq is the last journal entry the coordinator's board showed.
-	BoardSeq int64 `json:"boardSeq,omitempty"`
 }
 
 // Message is one queued input for a session.
@@ -83,7 +76,6 @@ type Session struct {
 	SessionPlugins      model.PluginState `json:"sessionPlugins,omitempty"`
 	ConversationPlugins model.PluginState `json:"conversationPlugins,omitempty"`
 	Name                string            `json:"name"`
-	Role                model.Role        `json:"role"`
 	Location            model.Location    `json:"location"`
 	// Conversation is the agent conversation this session resumes. Started says
 	// whether a turn has created it yet.
@@ -134,22 +126,19 @@ type Session struct {
 	// Edits holds, per artifact the session wrote, the version it last saw
 	// before the person edited it. The next turn's prompt gets the diff.
 	Edits map[string]Edit `json:"edits,omitempty"`
-	// Reply is the start of the last turn's reply, for the coordinator's
-	// board and the sessions pane.
+	// Reply is the start of the last turn's reply, for the
+	// sessions pane.
 	Reply    string    `json:"reply,omitempty"`
 	Failed   string    `json:"failed,omitempty"`
 	FailedAt time.Time `json:"failedAt,omitzero"`
-	// News is what changed since the coordinator's last board; nil when
-	// nothing did.
-	News *News `json:"news,omitempty"`
+	News     *News     `json:"news,omitempty"`
 
 	Since     time.Time `json:"since"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// News is what a session kept for the coordinator's next board before the
-// journal. The server only reads it, to move it to the journal.
+// News is what a session kept before the journal. The server only reads it, to move it to the journal.
 type News struct {
 	Recap     bool     `json:"recap,omitempty"`
 	Done      []string `json:"done,omitempty"`
@@ -428,11 +417,6 @@ func AppendEvent(workspace, session string, e model.Event) (int64, error) {
 		return 0, err
 	}
 	return f.Seek(0, io.SeekEnd)
-}
-
-func HasEvents(workspace, session string) bool {
-	fi, err := os.Stat(eventsFile(workspace, session))
-	return err == nil && fi.Size() > 0
 }
 
 func journalFile(workspace string) string { return filepath.Join(Dir(workspace), "journal.jsonl") }

@@ -41,20 +41,20 @@ func TestTheWaitsListHoldsWhatNeedsYouAcrossWorkspaces(t *testing.T) {
 		if strings.Contains(req.Prompt, "crash") {
 			return agent.Result{ExitCode: 1, Stderr: "fake: crashed"}
 		}
-		ok, _ := h.Permission(ctx, "alpha", model.Coordinator, agent.Permission{Tool: "Bash", Detail: "rm -rf build"})
+		ok, _ := h.Permission(ctx, "alpha", firstSession, agent.Permission{Tool: "Bash", Detail: "rm -rf build"})
 		answered <- ok
 		return agent.Result{Text: "ok"}
 	}
-	_ = h.Send("alpha", model.User, model.Coordinator, "clean")
-	stateIs(t, h, "alpha", model.Coordinator, model.StateWaiting)
-	_ = h.Send("beta", model.User, model.Coordinator, "crash")
-	stateIs(t, h, "beta", model.Coordinator, model.StateFailed)
+	_ = h.Send("alpha", model.User, firstSession, "clean")
+	stateIs(t, h, "alpha", firstSession, model.StateWaiting)
+	_ = h.Send("beta", model.User, firstSession, "crash")
+	stateIs(t, h, "beta", firstSession, model.StateFailed)
 
 	ws := waitsUpdate(t, ch, 2)
 	if ws[0].Workspace != "alpha" || ws[0].Kind != model.WaitPermission || ws[0].Text != "Bash: rm -rf build" || ws[0].ID == "" {
 		t.Fatalf("first wait = %+v", ws[0])
 	}
-	if ws[1].Workspace != "beta" || ws[1].Session != model.Coordinator || ws[1].Kind != model.WaitFailed {
+	if ws[1].Workspace != "beta" || ws[1].Session != firstSession || ws[1].Kind != model.WaitFailed {
 		t.Fatalf("second wait = %+v", ws[1])
 	}
 	if got := h.Waits(); len(got) != 2 || got[0].ID != ws[0].ID {
@@ -65,23 +65,23 @@ func TestTheWaitsListHoldsWhatNeedsYouAcrossWorkspaces(t *testing.T) {
 	}
 
 	// A permission cannot be dismissed: it is answered.
-	if err := h.Dismiss("alpha", model.Coordinator, ws[0].ID); err == nil {
+	if err := h.Dismiss("alpha", firstSession, ws[0].ID); err == nil {
 		t.Fatal("dismissed a permission")
 	}
-	_ = h.Answer("alpha", model.Coordinator, ws[0].ID, model.Deny, "")
+	_ = h.Answer("alpha", firstSession, ws[0].ID, model.Deny, "")
 	<-answered
 	if got := waitsUpdate(t, ch, 1); got[0].Kind != model.WaitFailed {
 		t.Fatalf("after the answer = %+v", got)
 	}
 	// A turn that ended well waits for nobody.
-	stateIs(t, h, "alpha", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "alpha", firstSession, model.StateIdle)
 	if got := h.Waits(); len(got) != 1 {
 		t.Fatalf("after the turn = %+v", got)
 	}
 	f.mu.Lock()
 	f.script = nil
 	f.mu.Unlock()
-	_ = h.Send("beta", model.User, model.Coordinator, "SQLite")
+	_ = h.Send("beta", model.User, firstSession, "SQLite")
 	waitsUpdate(t, ch, 0)
 }
 
@@ -101,7 +101,7 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "flaky", "crash"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "flaky", "crash"); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the failure to wait", func() bool { return len(h.Waits()) == 1 })
@@ -122,7 +122,7 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 	if ws := h2.Waits(); len(ws) != 0 {
 		t.Fatalf("after dismissing the failure = %+v", ws)
 	}
-	if err := h2.Dismiss("demo", model.Coordinator, "n-nothing"); err == nil {
+	if err := h2.Dismiss("demo", firstSession, "n-nothing"); err == nil {
 		t.Fatal("dismissed a wait that does not exist")
 	}
 
@@ -134,7 +134,7 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 }
 
 // TestAFailedTurnLeavesTheSessionFailed: a session whose last turn failed
-// shows so, the coordinator too, until the person dismisses it or the
+// shows so until the person dismisses it or the
 // session runs again.
 func TestAFailedTurnLeavesTheSessionFailed(t *testing.T) {
 	f := &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
@@ -145,7 +145,7 @@ func TestAFailedTurnLeavesTheSessionFailed(t *testing.T) {
 	}}
 	h := newHub(t, f)
 	pinned(t, h, "demo")
-	if err := h.OpenSession("demo", model.Coordinator, "flaky", "crash"); err != nil {
+	if err := h.OpenSession("demo", firstSession, "flaky", "crash"); err != nil {
 		t.Fatal(err)
 	}
 	stateIs(t, h, "demo", "flaky", model.StateFailed)
@@ -161,7 +161,4 @@ func TestAFailedTurnLeavesTheSessionFailed(t *testing.T) {
 	}
 	_ = h.Send("demo", model.User, "flaky", "now work")
 	stateIs(t, h, "demo", "flaky", model.StateIdle)
-
-	_ = h.Send("demo", model.User, model.Coordinator, "crash")
-	stateIs(t, h, "demo", model.Coordinator, model.StateFailed)
 }

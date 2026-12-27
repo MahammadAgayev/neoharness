@@ -130,7 +130,6 @@ func exCmds() []exCmd {
 		}},
 		{Names: []string{"setlocal"}, Project: true, Run: func(a *App, c exCall) { a.setLocal(c.Args) }},
 		{Names: []string{"open"}, Project: true, Run: (*App).openCmd},
-		{Names: []string{"coordinator"}, Run: func(a *App, c exCall) { a.goCoordinator() }},
 		{Names: []string{"resolve"}, Project: true, Run: func(a *App, c exCall) {
 			if err := a.c.Resolve(a.workspace, a.target(c)); err != nil {
 				a.notify(err.Error(), a.th.Alert)
@@ -289,7 +288,7 @@ func (a *App) openCmd(c exCall) {
 	// The view arrives over the update stream; make the session known now
 	// so it can be shown at once.
 	if _, ok := a.sessions[name]; !ok {
-		a.sessions[name] = model.SessionView{Name: name, Role: model.RoleSession, State: model.StateIdle}
+		a.sessions[name] = model.SessionView{Name: name, State: model.StateIdle}
 		a.order = append(a.order, name)
 		a.renderSessions()
 	}

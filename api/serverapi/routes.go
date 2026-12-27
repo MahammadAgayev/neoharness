@@ -44,7 +44,6 @@ var (
 	RouteStopServer    = Route{"POST", "/hub/stop"}
 	RouteWorkspaces    = Route{"GET", "/workspaces"}
 	RouteOpenFolder    = Route{"POST", "/open"}
-	RouteCoordinator   = Route{"POST", "/workspaces/{p}/coordinator"}
 	RouteSetLocal      = Route{"PUT", "/workspaces/{p}/local"}
 	RouteArtifacts     = Route{"GET", "/workspaces/{p}/artifacts"}
 	RouteArtifact      = Route{"GET", "/workspaces/{p}/artifacts/{a}"}
@@ -73,7 +72,7 @@ var (
 // Routes are every route, for the server to check it serves each.
 var Routes = []Route{
 	RouteActions, RoutePlugins, RouteReload, RouteDo, RouteInfo, RouteStopServer, RouteWorkspaces, RouteOpenFolder,
-	RouteCoordinator, RouteSetLocal, RouteArtifacts, RouteArtifact, RouteEditArtifact,
+	RouteSetLocal, RouteArtifacts, RouteArtifact, RouteEditArtifact,
 	RouteMergeArtifact, RouteSessions, RouteOpenSession, RouteEvents, RouteTool,
 	RouteCompletions, RouteCost, RouteChoices, RouteSend, RouteStop, RouteTakeBack,
 	RouteUnqueue, RouteResolve, RouteDelete, RouteReopen, RouteAnswer, RouteWaits,

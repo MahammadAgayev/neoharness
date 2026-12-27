@@ -77,9 +77,6 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 		v, err := h.OpenFolder(in.Dir)
 		reply(w, v, err)
 	})
-	handle(serverapi.RouteCoordinator, func(w http.ResponseWriter, r *http.Request) {
-		reply(w, nil, h.OpenCoordinator(r.PathValue("p")))
-	})
 	handle(serverapi.RouteSetLocal, func(w http.ResponseWriter, r *http.Request) {
 		var in serverapi.Local
 		if !decode(w, r, &in) {

@@ -56,7 +56,7 @@ func TestCreateListSessionsEvents(t *testing.T) {
 		t.Fatalf("List = %+v, %v", ps, err)
 	}
 
-	th := &Session{Name: "api-tests", Role: model.RoleSession, Token: "secret", CreatedAt: time.Now()}
+	th := &Session{Name: "api-tests", Token: "secret", CreatedAt: time.Now()}
 	if err := SaveSession("demo", th); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestMigrateFromThreads(t *testing.T) {
 		t.Errorf("workspace = %+v", ws)
 	}
 	ss, _ := Sessions("demo")
-	if len(ss) != 1 || ss[0].Role != model.RoleSession || ss[0].Conversation != "c-1" {
+	if len(ss) != 1 || ss[0].Conversation != "c-1" {
 		t.Fatalf("sessions = %+v", ss)
 	}
 	if as, err := Artifacts("demo"); err != nil || len(as) != 1 || as[0].Session != "api" {

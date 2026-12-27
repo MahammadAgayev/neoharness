@@ -29,12 +29,12 @@ func widgetText(v model.SessionView, place string) string {
 
 func widgetsShow(t *testing.T, h *Server, place, want string) {
 	t.Helper()
-	eventually(t, place+" shows "+want, func() bool { return strings.Contains(widgetText(view(t, h, "demo", model.Coordinator), place), want) })
+	eventually(t, place+" shows "+want, func() bool { return strings.Contains(widgetText(view(t, h, "demo", firstSession), place), want) })
 }
 
 func widgetsHide(t *testing.T, h *Server, place, text string) {
 	t.Helper()
-	eventually(t, place+" hides "+text, func() bool { return !strings.Contains(widgetText(view(t, h, "demo", model.Coordinator), place), text) })
+	eventually(t, place+" hides "+text, func() bool { return !strings.Contains(widgetText(view(t, h, "demo", firstSession), place), text) })
 }
 
 func TestTheRecapShowsAfterAwayUntilItCloses(t *testing.T) {
@@ -43,7 +43,7 @@ func TestTheRecapShowsAfterAwayUntilItCloses(t *testing.T) {
 	e := testPlugins(t, h, `neoharness.use("recap")`)
 	recap := func(text string) {
 		t.Helper()
-		if err := toolRecap(e, model.Coordinator, model.RoleCoordinator, text); err != nil {
+		if err := toolRecap(e, firstSession, text); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,7 +55,7 @@ func TestTheRecapShowsAfterAwayUntilItCloses(t *testing.T) {
 	}
 	run := func(name string) model.UIReply {
 		t.Helper()
-		out, err := e.Call(script.Ctx{Project: "demo", Session: model.Coordinator, UI: true}, name, nil)
+		out, err := e.Call(script.Ctx{Project: "demo", Session: firstSession, UI: true}, name, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +67,7 @@ func TestTheRecapShowsAfterAwayUntilItCloses(t *testing.T) {
 	recap("Cache added.")
 	back(30)
 	run("recap.widget.1.close")
-	if got := widgetText(view(t, h, "demo", model.Coordinator), "above_prompt"); got != "" {
+	if got := widgetText(view(t, h, "demo", firstSession), "above_prompt"); got != "" {
 		t.Fatalf("a short break showed %q", got)
 	}
 	recap("Docs updated.")
@@ -96,14 +96,14 @@ func TestTheTodoListShowsInEveryPlace(t *testing.T) {
 	h := newHub(t, f)
 	pinned(t, h, "demo")
 	testPlugins(t, h, `neoharness.use("todo")`)
-	if err := h.Send("demo", model.User, model.Coordinator, "go"); err != nil {
+	if err := h.Send("demo", model.User, firstSession, "go"); err != nil {
 		t.Fatal(err)
 	}
 	widgetsShow(t, h, "above_prompt", "0 of 2 · Write the parser\n● Write the parser\n○ Ship")
 	widgetsShow(t, h, "session_row", "0 of 2 · Write the parser")
 	widgetsShow(t, h, "view:todo", "○ Ship")
 	close(done)
-	stateIs(t, h, "demo", model.Coordinator, model.StateIdle)
+	stateIs(t, h, "demo", firstSession, model.StateIdle)
 }
 
 func TestTheStatusLineWarnsOfAFullContext(t *testing.T) {
@@ -113,7 +113,7 @@ func TestTheStatusLineWarnsOfAFullContext(t *testing.T) {
 	set := func(context int) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		ws, th, err := h.lookup("demo", model.Coordinator)
+		ws, th, err := h.lookup("demo", firstSession)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -124,7 +124,7 @@ func TestTheStatusLineWarnsOfAFullContext(t *testing.T) {
 	widgetsShow(t, h, "statusline", " · main · opus-5 1m · ctx 70%\n")
 	set(820)
 	widgetsShow(t, h, "statusline", "ctx 82% · /compact")
-	if err := h.SetPluginState(model.PluginTarget{Project: "demo", Session: model.Coordinator}, "progress", "estimate", "session", json.RawMessage(`{"percent":45,"left":"run tests"}`)); err != nil {
+	if err := h.SetPluginState(model.PluginTarget{Project: "demo", Session: firstSession}, "progress", "estimate", "session", json.RawMessage(`{"percent":45,"left":"run tests"}`)); err != nil {
 		t.Fatal(err)
 	}
 	widgetsShow(t, h, "statusline", " ~45% · run tests")
@@ -134,8 +134,8 @@ func TestReloadedPluginsTakeTheirWidgetsWithThem(t *testing.T) {
 	h := newHub(t, &fake{})
 	pinned(t, h, "demo")
 	e := testPlugins(t, h, `neoharness.use("statusline")`)
-	widgetsShow(t, h, "statusline", model.Coordinator)
+	widgetsShow(t, h, "statusline", firstSession)
 	e.Close()
 	testPlugins(t, h, ``)
-	widgetsHide(t, h, "statusline", model.Coordinator)
+	widgetsHide(t, h, "statusline", firstSession)
 }

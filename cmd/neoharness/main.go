@@ -1,5 +1,5 @@
 // Command neoharness works with many Claude Code sessions at once, in the
-// terminal: a coordinator per workspace and the sessions it opens.
+// terminal: a workspace per folder and its sessions.
 //
 // The server that runs the sessions is a background process, as the tmux
 // server is: the first neoharness starts it, every other one shares it, and
