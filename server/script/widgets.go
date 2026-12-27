@@ -2,7 +2,6 @@ package script
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -199,65 +198,12 @@ func widgetRow(value lua.LValue) []model.WidgetSpan {
 	return out
 }
 
-// luaHighlight is neoharness.hl in a plugin. The TUI runs init.lua's own.
-func (e *Engine) luaHighlight(l *lua.LState) int {
-	name, opts := l.CheckString(1), l.CheckTable(2)
-	if e.plugins.name != "" {
-		group := map[string]any{}
-		opts.ForEach(func(k, v lua.LValue) { group[k.String()] = luaapi.ToGo(v) })
-		e.ui.Highlights[name] = group
-	}
-	return 0
-}
-
-// luaBind is neoharness.bind and unbind in a plugin.
-func (e *Engine) luaBind(remove bool) lua.LGFunction {
-	return func(l *lua.LState) int {
-		if e.plugins.name == "" {
-			return 0
-		}
-		n := 3
-		if remove {
-			n = 2
-		}
-		opts := l.OptTable(n, l.NewTable())
-		args, err := luaapi.Args(opts.RawGetString("args"))
-		if err != nil {
-			l.RaiseError("%s", err)
-		}
-		b := model.PluginBind{Key: l.CheckString(1), FT: optionString(opts, "ft"), Remove: remove, Remap: lua.LVAsBool(opts.RawGetString("remap")), Args: args}
-		if !remove {
-			b.Action = e.callback(fmt.Sprintf("%s.bind.%d", e.plugins.name, len(e.ui.Binds)+1), l.Get(2))
-			if b.Action == "" {
-				b.Keys = l.CheckString(2)
-			}
-		}
-		modes := []string{optionString(opts, "mode")}
-		if list, ok := opts.RawGetString("mode").(*lua.LTable); ok {
-			modes = nil
-			list.ForEach(func(_, m lua.LValue) { modes = append(modes, lua.LVAsString(m)) })
-		}
-		if slices.ContainsFunc(modes, func(m string) bool { return m != "i" }) {
-			e.ui.Binds = append(e.ui.Binds, b)
-		}
-		if slices.Contains(modes, "i") {
-			b.Insert = true
-			e.ui.Binds = append(e.ui.Binds, b)
-		}
-		return 0
-	}
-}
-
-// UI is what the plugins add to a TUI. A bind's target is an action when one
-// has its name or it has a dot, as in init.lua; else it is keys.
+// UI is what init.lua and the plugins add to a TUI: the binds, colors, options
+// and commands it recorded, and the plugins' commands and views.
 func (e *Engine) UI() model.PluginUI {
 	ui := e.ui
-	ui.Binds = slices.Clone(ui.Binds)
-	for i, b := range ui.Binds {
-		_, made := e.actions[b.Keys]
-		if made || strings.Contains(b.Keys, ".") && !strings.ContainsAny(b.Keys, "<: ") {
-			ui.Binds[i].Action, ui.Binds[i].Keys = b.Keys, ""
-		}
-	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.rec.Apply(&ui, func(name string) bool { _, ok := e.actions[name]; return ok })
 	return ui
 }

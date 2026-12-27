@@ -5,6 +5,7 @@
 package script
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,8 +23,11 @@ import (
 // the others, so a script waits with neoharness.system and neoharness.defer.
 const Limit = 5 * time.Second
 
-// Source is a Lua file to run: defaults.lua, then init.lua.
+// Source is a Lua file to run: defaults.lua, then init.lua. A source named
+// DefaultsName is defaults.lua, whose binds go under the others.
 type Source struct{ Name, Text string }
+
+const DefaultsName = "defaults.lua"
 
 type luaAction struct {
 	model.Action
@@ -67,6 +71,8 @@ type Engine struct {
 	L              *lua.LState
 	plugins        *startup
 	ui             model.PluginUI
+	rec            *luaapi.Recorder
+	binds          int
 	widgets        []luaWidget
 	reported       map[string]bool
 	pluginHandlers map[string][]pluginHandler
@@ -98,7 +104,12 @@ func Prepare(h Server, log func(string, ...any), configDir string, srcs ...Sourc
 	e.asked = make(map[string]askedPrompt)
 	e.views, e.stale = make(map[sessionKey]model.SessionView), make(map[sessionKey]bool)
 	e.reported = make(map[string]bool)
-	e.ui = model.PluginUI{Commands: map[string]string{}, Views: map[string]string{}, Highlights: map[string]map[string]any{}}
+	e.ui = model.PluginUI{Commands: map[string]string{}, Views: map[string]string{}}
+	e.rec = &luaapi.Recorder{Loading: true}
+	e.rec.Func = func(v lua.LValue) string {
+		e.binds++
+		return e.callback(fmt.Sprintf("%s.bind.%d", cmp.Or(e.plugins.name, "init"), e.binds), v)
+	}
 	e.plugins = &startup{dir: configDir}
 	e.resume = make(chan *waitingCall)
 	e.ctx, e.cancel = context.WithCancel(context.Background())
@@ -107,11 +118,17 @@ func Prepare(h Server, log func(string, ...any), configDir string, srcs ...Sourc
 	e.api()
 	var errs []error
 	for _, s := range srcs {
+		e.rec.Name, e.rec.From = s.Name, model.BindInit
+		if s.Name == DefaultsName {
+			e.rec.From = model.BindDefaults
+		}
 		if err := e.run(func() error { return e.L.DoString(s.Text) }); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", s.Name, err))
 		}
 	}
+	e.rec.Name, e.rec.From = "", ""
 	errs = append(errs, e.plugins.load(e.L, e.run))
+	e.rec.Loading = false
 	slices.SortStableFunc(e.widgets, func(a, b luaWidget) int { return a.order - b.order })
 	go e.loop()
 	return e, errors.Join(errs...)
@@ -269,8 +286,6 @@ func (e *Engine) call(c Ctx, name string, args map[string]any) (any, error) {
 		return nil, fmt.Errorf("%s runs in a TUI", name)
 	case !ok:
 		return nil, fmt.Errorf("no action %q; neoharness actions lists them", name)
-	case a.Where == "tui":
-		return nil, fmt.Errorf("%s runs in a TUI", name)
 	}
 	if err := model.CheckArgs(name, a.Args, args); err != nil {
 		return nil, err

@@ -1,10 +1,12 @@
 package script
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -84,12 +86,41 @@ func (e *Engine) answer(c Ctx, token string, args map[string]any) (any, error) {
 	return e.waitUI(c.request(), p.call)
 }
 
+// ask shows the person a prompt and waits for the answer, which is nil when
+// they leave it. It runs in a callback that a TUI called.
+func (e *Engine) ask(l *lua.LState, p model.UIPrompt) (*string, error) {
+	w, call := e.waiting, e.active.ui
+	if w == nil || w.thread != l || call == nil {
+		return nil, errors.New("ui.pick, ui.input and ui.select need a key or a command in a TUI")
+	}
+	answer := make(chan *string, 1)
+	e.mu.Lock()
+	e.askedCount++
+	p.Token = fmt.Sprint(e.askedCount)
+	e.asked[p.Token] = askedPrompt{call, answer}
+	e.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(w.parent(), promptLimit)
+	defer cancel()
+	var value *string
+	w.release()
+	select {
+	case call.prompts <- p:
+		select {
+		case value = <-answer:
+		case <-ctx.Done():
+		}
+	case <-ctx.Done():
+	}
+	w.acquire()
+	e.mu.Lock()
+	delete(e.asked, p.Token)
+	e.mu.Unlock()
+	return value, nil
+}
+
 func (e *Engine) luaAskPerson(input bool) lua.LGFunction {
 	return func(l *lua.LState) int {
-		w, call := e.waiting, e.active.ui
-		if w == nil || w.thread != l || call == nil {
-			return luaFailure(l, errors.New("ui.pick and ui.input need a key or a command in a TUI"))
-		}
 		opts := l.CheckTable(1)
 		p := model.UIPrompt{Title: optionString(opts, "title"), Value: optionString(opts, "value"), Input: input}
 		if p.Title == "" {
@@ -113,35 +144,45 @@ func (e *Engine) luaAskPerson(input bool) lua.LGFunction {
 				}
 			}
 		}
-		answer := make(chan *string, 1)
-		e.mu.Lock()
-		e.askedCount++
-		p.Token = fmt.Sprint(e.askedCount)
-		e.asked[p.Token] = askedPrompt{call, answer}
-		e.mu.Unlock()
-
-		ctx, cancel := context.WithTimeout(w.parent(), promptLimit)
-		defer cancel()
-		var value *string
-		w.release()
-		select {
-		case call.prompts <- p:
-			select {
-			case value = <-answer:
-			case <-ctx.Done():
-			}
-		case <-ctx.Done():
+		value, err := e.ask(l, p)
+		if err != nil {
+			return luaFailure(l, err)
 		}
-		w.acquire()
-		e.mu.Lock()
-		delete(e.asked, p.Token)
-		e.mu.Unlock()
 		if value == nil {
 			return luaFailure(l, errors.New("cancelled"))
 		}
 		l.Push(lua.LString(*value))
 		return 1
 	}
+}
+
+// luaSelect is ui.select(items, opts, fn), the older way to pick: items are
+// strings or { label, detail } tables, and fn gets the chosen one and its
+// index. Nothing is called when the person leaves the picker.
+func (e *Engine) luaSelect(l *lua.LState) int {
+	items, opts, fn := l.CheckTable(1), l.OptTable(2, l.NewTable()), l.CheckFunction(3)
+	p := model.UIPrompt{Title: cmp.Or(optionString(opts, "prompt"), "select")}
+	for i := 1; i <= items.Len(); i++ {
+		v := items.RawGetInt(i)
+		c := model.UIChoice{ID: fmt.Sprint(i), Title: v.String()}
+		if t, ok := v.(*lua.LTable); ok {
+			c.Title, c.Detail = optionString(t, "label"), optionString(t, "detail")
+		}
+		p.Items = append(p.Items, c)
+	}
+	value, err := e.ask(l, p)
+	if err != nil {
+		l.RaiseError("%s", err)
+	}
+	if value == nil {
+		return 0
+	}
+	i, _ := strconv.Atoi(*value)
+	l.Push(fn)
+	l.Push(items.RawGetInt(i))
+	l.Push(lua.LNumber(i))
+	l.Call(2, 0)
+	return 0
 }
 
 // effect asks the TUI that called to do something.
@@ -161,6 +202,10 @@ func (e *Engine) luaNotify(l *lua.LState) int {
 	if e.active.ui != nil {
 		return e.effect(l, "ui.notify", model.UIEffect{Notice: text})
 	}
+	if e.rec.Loading {
+		e.rec.Note(text)
+		return 0
+	}
 	if e.reading {
 		return luaFailure(l, errReading)
 	}
@@ -168,9 +213,30 @@ func (e *Engine) luaNotify(l *lua.LState) int {
 	return 0
 }
 
+// luaPlainNotify is notify: the TUI that called says text, in the color of
+// its own messages; a config says it when the TUI starts; else it goes in the
+// log.
+func (e *Engine) luaPlainNotify(l *lua.LState) int {
+	text := l.CheckString(1)
+	switch {
+	case e.active.ui != nil:
+		return e.effect(l, "notify", model.UIEffect{Action: "ui.notify", Args: map[string]any{"text": text}})
+	case e.rec.Loading:
+		e.rec.Note(text)
+	default:
+		e.log("init.lua: %s", text)
+	}
+	return 0
+}
+
+// luaCmd is cmd: an ex command for the TUI that called, or for every TUI at
+// start when a config loads.
 func (e *Engine) luaCmd(l *lua.LState) int {
 	line := strings.TrimPrefix(strings.TrimSpace(l.CheckString(1)), ":")
-	// The TUI runs what init.lua gives it at startup.
+	if e.rec.Loading {
+		e.rec.Cmd(line)
+		return 0
+	}
 	if e.waiting == nil {
 		return 0
 	}

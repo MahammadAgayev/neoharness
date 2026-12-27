@@ -54,7 +54,7 @@ func (s *serverScripts) Reload() error {
 		return readErr
 	}
 	next, err := script.Prepare(s.h, s.log, filepath.Dir(s.path),
-		script.Source{Name: "defaults.lua", Text: luaapi.Defaults}, script.Source{Name: s.path, Text: string(src)})
+		script.Source{Name: script.DefaultsName, Text: luaapi.Defaults}, script.Source{Name: s.path, Text: string(src)})
 	if old := s.current.Load(); old != nil {
 		if err != nil {
 			next.Close()

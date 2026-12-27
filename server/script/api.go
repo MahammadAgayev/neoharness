@@ -24,18 +24,12 @@ function nh.system(argv, fn)
 	end)
 end`
 
-// api makes the neoharness table init.lua sees in the server. The TUI's maps,
-// colors and options do nothing here; the TUI runs the same file for them.
+// api makes the neoharness table init.lua sees in the server. The binds,
+// colors and options it sets go to a TUI as data (UI); a bind to a function
+// runs here when the TUI calls it.
 func (e *Engine) api() {
-	run := map[string]lua.LGFunction{
-		"action": e.luaAction,
-		"call":   e.luaCall,
-		"invoke": e.luaInvoke,
-		"notify": func(l *lua.LState) int {
-			e.log("init.lua: %s", l.CheckString(1))
-			return 0
-		},
-	}
+	run := e.rec.Funcs()
+	run["action"], run["call"], run["invoke"], run["notify"] = e.luaAction, e.luaCall, e.luaInvoke, e.luaPlainNotify
 	run["log"] = func(l *lua.LState) int {
 		level, text := "info", l.CheckString(1)
 		if l.GetTop() > 1 {
@@ -45,9 +39,8 @@ func (e *Engine) api() {
 		return 0
 	}
 	run["use"], run["plugins.clear"] = e.plugins.use, e.plugins.clear
-	run["ui.widget"], run["hl"] = e.luaWidget, e.luaHighlight
-	run["bind"], run["unbind"] = e.luaBind(false), e.luaBind(true)
-	run["ui.pick"], run["ui.input"] = e.luaAskPerson(false), e.luaAskPerson(true)
+	run["ui.widget"] = e.luaWidget
+	run["ui.pick"], run["ui.input"], run["ui.select"] = e.luaAskPerson(false), e.luaAskPerson(true), e.luaSelect
 	run["ui.notify"], run["cmd"] = e.luaNotify, e.luaCmd
 	run["exec"] = e.luaExec
 	for _, name := range []string{"session.list", "session.view", "session.events", "session.open", "session.send", "session.stop", "session.resolve", "session.reopen"} {
@@ -60,15 +53,7 @@ func (e *Engine) api() {
 	run["prompt"] = e.luaPrompt
 	run["tool"] = e.luaTool
 	run["journal"] = e.luaJournal
-	luaapi.Table(e.L, run, func(name string) lua.LGFunction {
-		if !strings.HasPrefix(name, "ui.") {
-			return luaapi.Noop
-		}
-		return func(l *lua.LState) int {
-			l.RaiseError("neoharness.%s runs in a TUI; make the action in init.lua with where = \"tui\"", name)
-			return 0
-		}
-	}, nil)
+	e.rec.Attach(luaapi.Table(e.L, run, func(string) lua.LGFunction { return luaapi.Noop }, e.rec.Set))
 	if err := e.L.DoString(compatLua); err != nil {
 		panic(err)
 	}
@@ -88,14 +73,16 @@ func (e *Engine) luaAction(l *lua.LState) int {
 			e.ui.Commands[command] = a.Name
 		}
 	}
-	// "hub" is the server's old name, and its name on the wire.
-	if a.Where == "" || a.Where == "server" {
+	// "hub" is the server's old name, and its name on the wire. "tui" is
+	// an older way to say init.lua's actions run here: they did run in the
+	// TUI, with a Lua of its own, and now run in the server.
+	if a.Where == "" || a.Where == "server" || a.Where == "tui" {
 		a.Where = "hub"
 	}
 	switch {
 	case a.Name == "":
 		l.ArgError(1, "an action needs a name")
-	case a.Where != "hub" && a.Where != "tui":
+	case a.Where != "hub":
 		l.ArgError(1, fmt.Sprintf("where is \"server\" or \"tui\", not %q", a.Where))
 	case strings.HasPrefix(a.Name, "ui.") || e.builtins[a.Name].Name != "":
 		l.ArgError(1, fmt.Sprintf("%s is a built-in action", a.Name))
@@ -108,10 +95,7 @@ func (e *Engine) luaAction(l *lua.LState) int {
 	if !ok {
 		l.ArgError(1, "an action needs run = function(ctx, args) ... end")
 	}
-	// A TUI action runs in the TUI; the server only lists it.
-	if a.Where == "hub" {
-		a.fn = fn
-	}
+	a.fn = fn
 	e.mu.Lock()
 	e.actions[a.Name] = a
 	e.mu.Unlock()
@@ -123,6 +107,12 @@ func (e *Engine) luaCall(l *lua.LState) int {
 	name := l.CheckString(1)
 	if strings.HasPrefix(name, "ui.") {
 		return e.luaUIAction(l, name)
+	}
+	e.mu.Lock()
+	_, made := e.actions[name]
+	e.mu.Unlock()
+	if _, builtin := e.builtins[name]; made && !builtin {
+		return e.luaInvoke(l)
 	}
 	return e.luaBuiltin(l, name, 2)
 }
