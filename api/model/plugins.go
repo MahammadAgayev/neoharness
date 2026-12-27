@@ -36,15 +36,38 @@ type PluginUI struct {
 	Views      map[string]string         `json:"views,omitempty"`
 	Binds      []PluginBind              `json:"binds,omitempty"`
 	Highlights map[string]map[string]any `json:"highlights,omitempty"`
+	// Colors are the hl calls of defaults.lua and init.lua; a TUI sets its
+	// theme with them. Highlights are the plugins' own groups.
+	Colors map[string]map[string]any `json:"colors,omitempty"`
+	// Options is neoharness.o: leader, equalalways, compactwarn, chat_layout
+	// and prompt_marker.
+	Options map[string]any `json:"options,omitempty"`
+	// Cmds are the ex commands init.lua gave while it loaded; a TUI runs them
+	// once the binds are in place.
+	Cmds []string `json:"cmds,omitempty"`
+	// Notes are messages about the config that are not errors: old names, and
+	// maps that cannot work.
+	Notes []string `json:"notes,omitempty"`
 	// Back says a plugin wants to know when the person comes back.
 	Back bool `json:"back,omitempty"`
 	// Error is why part of the config did not load.
 	Error string `json:"error,omitempty"`
 }
 
+// The files a bind comes from; a plugin's has none. A TUI puts the binds of
+// defaults.lua under the others, and a plugin's under init.lua's.
+const (
+	BindDefaults = "defaults"
+	BindInit     = "init"
+)
+
 // PluginBind is a key that runs Action, or types Keys when Action is empty.
+// Leader is neoharness.o.leader when init.lua made the bind, as Neovim takes
+// it then; the binds of defaults.lua take the final one.
 type PluginBind struct {
 	Key    string         `json:"key"`
+	From   string         `json:"from,omitempty"`
+	Leader string         `json:"leader,omitempty"`
 	Action string         `json:"action,omitempty"`
 	Keys   string         `json:"keys,omitempty"`
 	FT     string         `json:"ft,omitempty"`

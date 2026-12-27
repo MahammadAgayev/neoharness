@@ -46,7 +46,7 @@ type AgentSettings struct {
 
 // ReadServerSettings runs defaults.lua, then the init.lua at path if there is
 // one, for their setup calls. Maps, colors and commands do nothing here; the
-// TUI runs the same files again for those.
+// server's script engine runs the same files again and records those.
 func ReadServerSettings(path string) (ServerSettings, error) {
 	s := ServerSettings{Agents: map[string]AgentSettings{}}
 	L := lua.NewState()

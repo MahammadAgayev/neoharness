@@ -123,8 +123,8 @@ func withName(s Signal, name string) Signal {
 
 // Action is a thing a key, :do, `neoharness do` or a script can run. Args
 // names each argument's type: string, number or boolean, with ? when it may
-// be left out. Where is "hub" (the server, by its old name on the wire), or "tui" for one that runs in the TUI that
-// calls it.
+// be left out. Where is "hub" (the server, by its old name on the wire), or
+// "tui" for a ui.* action, which runs in the TUI that calls it.
 type Action struct {
 	Name   string            `json:"name"`
 	Title  string            `json:"title,omitempty"`

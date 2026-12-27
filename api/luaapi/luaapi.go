@@ -1,8 +1,8 @@
-// Package luaapi is the Lua side that the server and the TUI share: the
+// Package luaapi is the Lua side that the server shares with its tools: the
 // neoharness table that init.lua sees, its modules, and how values cross
-// between Lua and Go. Each side runs the same init.lua in its own Lua state
-// and gives the functions it runs; the others do nothing there, or fail when
-// called at the wrong time.
+// between Lua and Go. The server runs init.lua and gives the functions it
+// runs; a reader of the settings gives none, so the other names do nothing.
+// What a config adds to a TUI is recorded as data (Recorder), for the TUI.
 package luaapi
 
 import (

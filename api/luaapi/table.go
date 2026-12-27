@@ -9,7 +9,7 @@ import (
 )
 
 // Names are the functions of the neoharness table; "keymap.set" is set in
-// the keymap table. The server, the TUI and the settings reader all build the
+// the keymap table. The server and the settings reader both build the
 // table from this list, so init.lua finds the same names in each.
 var Names = []string{
 	"action", "bind", "call", "invoke", "cmd", "defer", "exec", "hl", "log", "notify", "on", "system", "unbind",
