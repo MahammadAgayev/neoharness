@@ -41,6 +41,8 @@ type Editor struct {
 	diff *diffMode
 
 	undo, redo []snapshot
+	// savedRev is rev when the newest undo step was saved.
+	savedRev int
 	// reg is the unnamed register, for p and P: the app's, shared by every
 	// window, once the editor is in one.
 	reg *register
@@ -105,6 +107,15 @@ func (e *Editor) save() {
 	}
 	e.undo = append(e.undo, snapshot{src, e.Line, e.Off})
 	e.redo = nil
+	e.savedRev = e.rev
+}
+
+// dropEmptySave takes back the newest undo step when nothing changed after
+// it, as for an Insert that typed nothing.
+func (e *Editor) dropEmptySave() {
+	if len(e.undo) > 0 && e.rev == e.savedRev {
+		e.undo = e.undo[:len(e.undo)-1]
+	}
 }
 
 func (e *Editor) changed() {
@@ -867,8 +878,7 @@ func (a *App) takeBack(w *Window) bool {
 		a.notify(err.Error(), a.th.Alert)
 		return true
 	}
-	b.Prompt.Text, b.Prompt.ed = []rune(text), nil
-	b.Prompt.Cur = len(b.Prompt.Text)
+	b.Prompt.Editor = promptText(text)
 	if s := b.Prompt.sent; s.text == text && len(b.Prompt.Images) == 0 {
 		b.Prompt.Images = s.images
 	}
@@ -886,7 +896,7 @@ func (a *App) takeBack(w *Window) bool {
 func (a *App) editNormal(k string, n int) {
 	w := a.cur
 	e := w.Buf.Edit
-	if k == "u" && w.Buf.Kind == KindChat && len(w.Buf.Prompt.Text) == 0 && a.takeBack(w) {
+	if k == "u" && w.Buf.Kind == KindChat && w.Buf.Prompt.empty() && a.takeBack(w) {
 		return
 	}
 	if w.inPrompt {
@@ -952,12 +962,11 @@ func (a *App) editVisual(k string) {
 	w := a.cur
 	vmode := w.vmode
 	if w.inPrompt {
-		rows := a.promptRows(w)
-		l1, o1 := promptPos(rows, w.vLine, w.vCol)
-		l2, o2 := promptPos(rows, w.Cur, w.Col)
+		p, rows := w.Buf.Prompt, a.promptRows(w, a.textWidth(w))
+		p1, p2 := p.posAt(rows, w.vLine, w.vCol), p.posAt(rows, w.Cur, w.Col)
 		w.vmode = 0
 		a.mode = modeNormal
-		a.onPrompt(func(e *Editor) (bool, bool) { return a.visualOp(e, pos{l1, o1}, pos{l2, o2}, vmode, k), true })
+		a.onPrompt(func(e *Editor) (bool, bool) { return a.visualOp(e, p1, p2, vmode, k), true })
 		return
 	}
 	e := w.Buf.Edit
@@ -1027,6 +1036,7 @@ func (a *App) editInsert(k string, r rune, isRune bool) {
 	e := w.Buf.Edit
 	switch k {
 	case "<Esc>":
+		e.dropEmptySave()
 		a.endBlock(e)
 		a.mode = modeNormal
 		e.Off = max(e.Off-1, 0)

@@ -181,7 +181,7 @@ type App struct {
 	cmd      *cmdline
 	picker   *picker
 	menu     *menu
-	menuShut int // the word whose menu <Esc> closed, or -1
+	menuShut pos // the word whose menu <Esc> closed, or noPos
 	// mouseDown is the left button's state, as the terminal sends a press
 	// and a release; lastClick is the last press, for double clicks.
 	mouseDown              bool
@@ -331,7 +331,7 @@ func newApp(s tcell.Screen, c Client) *App {
 		sessions:    map[string]model.SessionView{},
 		comps:       map[string]model.Completions{},
 		compBusy:    map[string]bool{},
-		menuShut:    -1,
+		menuShut:    noPos,
 		now:         time.Now,
 		boardAt:     map[string]model.State{},
 		settleUntil: map[string]time.Time{},

@@ -292,7 +292,7 @@ func (h *neoharness) settle() {
 	h.a.draw()
 }
 
-func (h *neoharness) prompt() string { return string(h.a.cur.Buf.Prompt.Text) }
+func (h *neoharness) prompt() string { return h.a.cur.Buf.Prompt.Text() }
 
 func (h *neoharness) screen() string {
 	cells, w, ht := h.s.GetContents()
@@ -2659,7 +2659,7 @@ func TestPromptMotionsFollowItsWrappedRows(t *testing.T) {
 	w := h.a.cur
 	long := strings.Repeat("word ", 40) + "end"
 	h.press("i", long, "<Esc>")
-	rows := h.a.promptRows(w)
+	rows := h.a.promptRows(w, h.a.textWidth(w))
 	if len(rows) < 2 || w.Cur != len(rows)-1 {
 		t.Fatalf("the cursor should be on the last of %d rows, on %d", len(rows), w.Cur)
 	}
@@ -2668,9 +2668,9 @@ func TestPromptMotionsFollowItsWrappedRows(t *testing.T) {
 		t.Fatalf("wrapped rows should share the same inset with one marker: %v, %v", first[0].Prefix, first[1].Prefix)
 	}
 	h.press("k", "$")
-	line, off := promptPos(rows, w.Cur, w.Col)
-	if line != 0 || off != rows[len(rows)-1].Off-1 {
-		t.Fatalf("k $ should end the row above: line %d off %d, want off %d", line, off, rows[len(rows)-1].Off-1)
+	p := w.Buf.Prompt.posAt(rows, w.Cur, w.Col)
+	if p.line != 0 || p.off != rows[len(rows)-1].Off-1 {
+		t.Fatalf("k $ should end the row above: line %d off %d, want off %d", p.line, p.off, rows[len(rows)-1].Off-1)
 	}
 	h.press("x")
 	if got := h.prompt(); len(got) != len(long)-1 {
@@ -3279,7 +3279,7 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	chat.SetPending([]model.Event{{Kind: model.EventMessage, From: model.User, Text: "queued one", At: at}})
 	h.press("u")
-	if got := string(chat.Prompt.Text); got != "queued one" || strings.Join(h.srv.sent, "|") != "unqueue main 2026-01-02T03:04:05Z" {
+	if got := chat.Prompt.Text(); got != "queued one" || strings.Join(h.srv.sent, "|") != "unqueue main 2026-01-02T03:04:05Z" {
 		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
 	}
 
@@ -3289,13 +3289,13 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 		t.Fatalf("sent = %q, want nothing more with a draft", h.srv.sent)
 	}
 
-	chat.Prompt.Text, chat.Prompt.Cur, chat.Prompt.ed = nil, 0, nil
+	chat.Prompt.Editor = promptText("")
 	chat.SetPending(nil)
 	h.a.apply(model.Update{Kind: model.UpdateEvent, Workspace: "demo", Session: "main", Event: &model.Event{Kind: model.EventMessage, From: model.User, Text: "fix it"}})
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: "main",
 		View: &model.SessionView{Workspace: "demo", Name: "main", State: model.StateRunning, Can: []string{model.CanStop, model.CanTakeBack}}})
 	h.press("u")
-	if got := string(chat.Prompt.Text); got != "fix it" || h.srv.sent[len(h.srv.sent)-1] != "takeback main" {
+	if got := chat.Prompt.Text(); got != "fix it" || h.srv.sent[len(h.srv.sent)-1] != "takeback main" {
 		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
 	}
 	// The server says it is taken back: it leaves the transcript.
@@ -3305,13 +3305,13 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 	}
 
 	// Answered: nothing to take back.
-	chat.Prompt.Text, chat.Prompt.Cur, chat.Prompt.ed = nil, 0, nil
+	chat.Prompt.Editor = promptText("")
 	h.a.apply(model.Update{Kind: model.UpdateSession, Workspace: "demo", Session: "main",
 		View: &model.SessionView{Workspace: "demo", Name: "main", State: model.StateIdle}})
 	n := len(h.srv.sent)
 	h.press("u")
-	if len(chat.Prompt.Text) != 0 || len(h.srv.sent) != n {
-		t.Fatalf("prompt %q, sent %q: an answered message stays", string(chat.Prompt.Text), h.srv.sent)
+	if !chat.Prompt.empty() || len(h.srv.sent) != n {
+		t.Fatalf("prompt %q, sent %q: an answered message stays", chat.Prompt.Text(), h.srv.sent)
 	}
 }
 

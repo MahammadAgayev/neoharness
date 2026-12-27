@@ -118,7 +118,7 @@ func TestTakingAMessageBackBringsItsImagesBack(t *testing.T) {
 	chat := h.a.chat("main")
 	chat.SetPending([]model.Event{{Kind: model.EventMessage, From: model.User, Text: "see [image 1]", At: time.Now()}})
 	h.press("u")
-	if got := string(chat.Prompt.Text); got != "see [image 1]" {
+	if got := chat.Prompt.Text(); got != "see [image 1]" {
 		t.Fatalf("prompt = %q", got)
 	}
 	h.press("A", "<CR>")

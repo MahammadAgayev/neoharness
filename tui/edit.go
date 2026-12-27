@@ -1,6 +1,24 @@
 package tui
 
-import "strings"
+import (
+	"math"
+	"strings"
+)
+
+var noPos = pos{-1, 0}
+
+// promptText is an editor on a prompt's text, the cursor at its end. All of
+// it shows as source.
+func promptText(text string) *Editor {
+	e := newEditor("", text, 0)
+	e.shown, e.shownTo = 0, math.MaxInt
+	e.toEnd()
+	return e
+}
+
+func (e *Editor) toEnd() { e.Line = len(e.Src) - 1; e.Off = len(e.Src[e.Line]) }
+
+func (e *Editor) empty() bool { return len(e.Src) == 1 && len(e.Src[0]) == 0 }
 
 // posAt is the source position under a row and column of lines.
 func (e *Editor) posAt(lines []Line, row, col int) pos {
@@ -45,3 +63,20 @@ func (e *Editor) rowCol(lines []Line, p pos) (int, int) {
 }
 
 func (a *App) posAt(w *Window, row, col int) pos { return w.Buf.Edit.posAt(a.rows(w), row, col) }
+
+// back is the position one rune before the cursor, over the end of a line.
+func (e *Editor) back() pos {
+	if e.Off > 0 || e.Line == 0 {
+		return pos{e.Line, max(e.Off-1, 0)}
+	}
+	return pos{e.Line - 1, len(e.Src[e.Line-1])}
+}
+
+func (e *Editor) next() pos {
+	if e.Off < len(e.Src[e.Line]) || e.Line == len(e.Src)-1 {
+		return pos{e.Line, min(e.Off+1, len(e.Src[e.Line]))}
+	}
+	return pos{e.Line + 1, 0}
+}
+
+var promptKeys = map[string]string{"<C-b>": "<Left>", "<C-f>": "<Right>", "<C-a>": "<Home>", "<C-e>": "<End>"}

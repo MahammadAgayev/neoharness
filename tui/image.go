@@ -180,7 +180,7 @@ func (a *App) attachImage(path string) {
 	if p.Images == nil {
 		p.Images = map[int][]byte{}
 	}
-	if len(usedImages(string(p.Text), p.Images)) >= model.MaxImages {
+	if len(usedImages(p.Text(), p.Images)) >= model.MaxImages {
 		a.notify(fmt.Sprintf("a message takes at most %d images", model.MaxImages), a.th.Alert)
 		return
 	}
@@ -190,19 +190,21 @@ func (a *App) attachImage(path string) {
 		n = slices.Max(slices.Collect(maps.Keys(p.Images))) + 1
 	}
 	p.Images[n] = data
-	at := len(p.Text)
 	if w.inPrompt {
 		a.leavePrompt(w)
-		at = min(p.Cur+1, len(p.Text))
+		p.Off = min(p.Off+1, len(p.Src[p.Line]))
+	} else {
+		p.toEnd()
 	}
 	tok := model.ImageToken(n) + " "
-	if at > 0 && !unicode.IsSpace(p.Text[at-1]) {
+	if p.Off > 0 && !unicode.IsSpace(p.Src[p.Line][p.Off-1]) {
 		tok = " " + tok
 	}
-	p.Text = slices.Insert(p.Text, at, []rune(tok)...)
+	at := p.cursor()
 	a.enterPrompt(w)
 	a.insert('i')
-	p.Cur = at + len([]rune(tok))
+	p.Line, p.Off = at.line, at.off
+	p.insertText(tok)
 }
 
 func readImage(path string) ([]byte, error) {

@@ -481,8 +481,8 @@ func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
 	writing := focused && a.mode == modeInsert
 	bottom := w.rect.Y + w.rect.H - 1 - promptGap
 	a.fitPrompt(w)
-	rows := a.promptRows(w)
-	if len(p.Text) == 0 {
+	rows := a.promptRows(w, a.textWidth(w))
+	if p.empty() {
 		// An empty prompt says who you write to.
 		rows[0].Spans = []Span{{"write to " + w.Buf.Session, a.th.Fg3}}
 	}
@@ -490,8 +490,7 @@ func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
 	row, col := -1, 0
 	switch {
 	case writing:
-		line, off := lineOff(p.Text, p.Cur)
-		row, col = promptAt(rows, line, off)
+		row, col = p.rowCol(rows, p.cursor())
 	case focused && w.inPrompt && (a.mode == modeNormal || a.mode == modeVisual):
 		row, col = min(w.Cur, len(rows)-1), w.Col
 	}

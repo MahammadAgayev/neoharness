@@ -65,16 +65,3 @@ func wordStart(text []rune, cur int) int {
 	}
 	return i
 }
-
-// lineStart is where <C-u> deletes back to from cur in a text of several
-// lines: the start of the line, or, at the start, the line above's end.
-func lineStart(text []rune, cur int) int {
-	i := cur
-	for i > 0 && text[i-1] != '\n' {
-		i--
-	}
-	if i == cur && i > 0 {
-		i--
-	}
-	return i
-}

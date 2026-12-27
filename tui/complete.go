@@ -9,7 +9,7 @@ const menuRows = 8
 // of the prompt, `@` sessions and files at the start of a word. Session rows
 // carry a `#` so they stand out from files.
 type menu struct {
-	start int // where the word with the sigil starts in the prompt
+	start pos // where the word with the sigil starts in the prompt
 	sigil rune
 	items []pickItem
 	sel   int
@@ -34,32 +34,30 @@ func (a *App) updateMenu() {
 	if a.mode != modeInsert || p == nil {
 		return
 	}
-	i := p.Cur
-	for i > 0 && !unicode.IsSpace(p.Text[i-1]) {
-		i--
+	l, start := p.Src[p.Line], p.cursor()
+	for start.off > 0 && !unicode.IsSpace(l[start.off-1]) {
+		start.off--
 	}
-	if i == p.Cur {
-		a.menuShut = -1
+	if start != p.cursor() && start == a.menuShut {
 		return
 	}
-	if i != a.menuShut {
-		a.menuShut = -1
-	}
-	if a.menuShut == i {
+	a.menuShut = noPos
+	if start == p.cursor() {
 		return
 	}
+	word := string(l[start.off+1 : p.Off])
 	c := a.comps[a.cur.Buf.Name]
 	var items []pickItem
-	switch sigil := p.Text[i]; {
-	case sigil == '/' && i == 0:
+	switch sigil := l[start.off]; {
+	case sigil == '/' && start == pos{}:
 		for _, s := range c.Commands {
 			items = append(items, pickItem{glyph: Span{"/", a.th.Fg3}, label: s, note: flatten(c.CommandHelp[s])})
 		}
 	case sigil == '@':
 		// A folder with too many files is searched as the word changes, one
 		// search at a time; the last results show meanwhile.
-		if q := string(p.Text[i+1 : p.Cur]); c.Many && q != c.Query && !a.compBusy[a.cur.Buf.Name] {
-			a.fetchCompletions(a.cur.Buf, q)
+		if c.Many && word != c.Query && !a.compBusy[a.cur.Buf.Name] {
+			a.fetchCompletions(a.cur.Buf, word)
 		}
 		// Sessions first: fuzzy keeps this order between equal scores.
 		for _, s := range c.Sessions {
@@ -69,7 +67,7 @@ func (a *App) updateMenu() {
 			items = append(items, pickItem{label: s})
 		}
 	}
-	m := &menu{start: i, sigil: p.Text[i], items: fuzzy(items, string(p.Text[i+1:p.Cur]))}
+	m := &menu{start: start, sigil: l[start.off], items: fuzzy(items, word)}
 	if len(m.items) == 0 {
 		return
 	}
@@ -93,9 +91,8 @@ func (a *App) menuKey(k string) bool {
 		m.sel = (m.sel - 1 + len(m.items)) % len(m.items)
 	case "<Tab>", "<CR>":
 		p := a.cur.Buf.Prompt
-		word := []rune(string(m.sigil) + m.items[m.sel].label + " ")
-		p.Text = append(append(append([]rune{}, p.Text[:m.start]...), word...), p.Text[p.Cur:]...)
-		p.Cur = m.start + len(word)
+		p.remove(m.start, p.cursor())
+		p.insertText(string(m.sigil) + m.items[m.sel].label + " ")
 		a.menu = nil
 	case "<Esc>":
 		a.menuShut = m.start

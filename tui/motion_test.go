@@ -115,3 +115,44 @@ func TestTheCursorInASourceLineCountsCellsNotRunes(t *testing.T) {
 		t.Fatalf("$ x on a line with a combining mark = %q, want the last rune gone", got)
 	}
 }
+
+func TestAnInsertThatTypesNothingIsNoUndoStep(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("i", "abc", "<Esc>", "i", "<Esc>", "u")
+	if h.prompt() != "" {
+		t.Fatalf("u after i<Esc> should take back the typing: prompt %q", h.prompt())
+	}
+
+	h, ed := srcEdit(t, "alpha")
+	h.press("A", "!", "<Esc>", "i", "<Esc>", "a", "<Esc>", "u")
+	if got := ed.Text(); got != "# D\n\nalpha\n" {
+		t.Fatalf("u after i<Esc> should take back the typing: %q", got)
+	}
+}
+
+func TestDotRepeatsTextTypedInThePrompt(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("i", "one two", "<Esc>", "0", "A", "!", "<Esc>", "b", ".")
+	if got := h.prompt(); got != "one two!!" {
+		t.Fatalf("A ! <Esc> . = %q", got)
+	}
+	h.press("0", "i", ">", "<Esc>", "w", "w", ".")
+	if got := h.prompt(); got != ">one >two!!" {
+		t.Fatalf("i > <Esc> w w . = %q", got)
+	}
+}
+
+func TestCtrlWInThePromptStopsAtTheStartOfItsLine(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("i", "one", "<S-CR>", "  ", "<C-w>")
+	if got := h.prompt(); got != "one\n" {
+		t.Fatalf("<C-w> after blanks took %q, want only the blanks", got)
+	}
+	h.press("<C-w>")
+	if got := h.prompt(); got != "" {
+		t.Fatalf("<C-w> at the start of a line should take the line break and the word before it, left %q", got)
+	}
+}

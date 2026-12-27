@@ -103,7 +103,7 @@ func (a *App) key(ev *tcell.EventKey) {
 	ed := b.Edit
 	recording := (b.Edit != nil || b.Kind == KindArtifact || a.cur.inPrompt) && !a.replaying
 	if ed == nil && b.Prompt != nil {
-		ed = b.Prompt.ed
+		ed = b.Prompt.Editor
 	}
 	idle := func() bool {
 		return a.mode == modeNormal && len(a.pending) == 0 && a.count == 0 && a.waiting == nil
@@ -140,11 +140,10 @@ func (a *App) key(ev *tcell.EventKey) {
 	a.settle(a.cur)
 	// A change ends back in Normal; its keys are what `.` types again.
 	if recording && idle() && a.cur.Buf == b {
-		e := b.Edit
-		if e == nil && b.Prompt != nil {
-			e = b.Prompt.ed
+		if ed == nil {
+			ed = b.Edit // the key opened it
 		}
-		if e != nil && (e != ed && e.Dirty || e == ed && e.rev != a.recRev) && !a.noRepeat {
+		if ed != nil && ed.rev != a.recRev && !a.noRepeat {
 			a.lastChange = slices.Clone(a.rec)
 		}
 		a.noRepeat = false
@@ -452,7 +451,7 @@ func (a *App) lineCount(w *Window) int { return len(a.rows(w)) }
 func (a *App) rows(w *Window) []Line {
 	if w.inPrompt {
 		a.fitPrompt(w)
-		return a.promptRows(w)
+		return a.promptRows(w, a.textWidth(w))
 	}
 	return w.displayLines(a.textWidth(w), a.th, a.spin)
 }
@@ -955,6 +954,8 @@ func (a *App) insert(k rune) {
 	}
 	if a.cur.inPrompt {
 		a.insertInPrompt(k)
+	} else {
+		a.cur.Buf.Prompt.save()
 	}
 	a.mode = modeInsert
 	a.cur.vmode = 0
@@ -972,9 +973,7 @@ func (a *App) insertKey(k string, ev *tcell.EventKey) {
 				e.insertText(a.reg.text)
 				a.toWindow(a.cur)
 			} else if p := a.cur.Buf.Prompt; p != nil {
-				for _, r := range a.reg.text {
-					p.insert(r)
-				}
+				p.insertText(a.reg.text)
 			}
 		}
 		return
@@ -996,71 +995,64 @@ func (a *App) insertKey(k string, ev *tcell.EventKey) {
 		return
 	}
 	defer a.updateMenu()
+	e := p.Editor
+	if long := promptKeys[k]; long != "" {
+		k = long
+	}
 	switch k {
 	case "<Esc>":
-		if a.block != nil {
-			e := a.promptEditor(p)
-			e.Line, e.Off = lineOff(p.Text, p.Cur)
-			a.endBlock(e)
-			p.Text = []rune(e.Text())
-		}
+		e.dropEmptySave()
+		a.endBlock(e)
 		a.mode = modeNormal
 		// As in Vim, the cursor stays where you typed, one rune back.
-		if _, off := lineOff(p.Text, p.Cur); off > 0 {
-			p.Cur--
-		}
+		e.Off = max(e.Off-1, 0)
 		a.cur.outOfPrompt()
 		a.enterPrompt(a.cur)
 	case "<CR>":
 		if a.pasting {
-			p.insert('\n')
+			e.insertText("\n")
 			return
 		}
 		a.send()
 	case "<S-CR>", "<C-j>", "<M-\r>":
-		p.insert('\n')
+		e.insertText("\n")
 	case "<BS>":
-		if p.Cur > 0 {
-			p.Text = append(p.Text[:p.Cur-1], p.Text[p.Cur:]...)
-			p.Cur--
-		}
+		e.remove(e.back(), e.cursor())
 	case "<Del>":
-		if p.Cur < len(p.Text) {
-			p.Text = append(p.Text[:p.Cur], p.Text[p.Cur+1:]...)
-		}
-	case "<Left>", "<C-b>":
-		p.Cur = max(p.Cur-1, 0)
-	case "<Right>", "<C-f>":
-		p.Cur = min(p.Cur+1, len(p.Text))
-	case "<Home>", "<C-a>":
-		p.Cur = 0
-	case "<End>", "<C-e>":
-		p.Cur = len(p.Text)
+		e.remove(e.cursor(), e.next())
+	case "<Left>":
+		to := e.back()
+		e.Line, e.Off = to.line, to.off
+	case "<Right>":
+		to := e.next()
+		e.Line, e.Off = to.line, to.off
+	case "<Home>":
+		e.Line, e.Off = 0, 0
+	case "<End>":
+		e.toEnd()
 	case "<C-u>", "<C-w>":
-		i := lineStart(p.Text, p.Cur)
-		if k == "<C-w>" {
-			i = wordStart(p.Text, p.Cur)
+		start := pos{e.Line, 0}
+		if e.Off == 0 {
+			if start = e.back(); k == "<C-w>" {
+				start.off = wordStart(e.Src[start.line], start.off)
+			}
+		} else if k == "<C-w>" {
+			start.off = wordStart(e.Src[e.Line], e.Off)
 		}
-		p.Text = append(p.Text[:i], p.Text[p.Cur:]...)
-		p.Cur = i
+		e.remove(start, e.cursor())
 	case "<Tab>":
-		p.insert('\t')
+		e.insertText("\t")
 	default:
 		if ev.Key() == tcell.KeyRune {
-			p.insert(ev.Rune())
+			e.insertText(string(ev.Rune()))
 		}
 	}
-}
-
-func (p *Prompt) insert(r rune) {
-	p.Text = append(p.Text[:p.Cur], append([]rune{r}, p.Text[p.Cur:]...)...)
-	p.Cur++
 }
 
 func (a *App) send() {
 	b := a.cur.Buf
 	p := b.Prompt
-	text, images := withImages(strings.TrimSpace(string(p.Text)), p.Images)
+	text, images := withImages(strings.TrimSpace(p.Text()), p.Images)
 	if text == "" && len(images) == 0 {
 		return
 	}
@@ -1081,7 +1073,7 @@ func (a *App) send() {
 			p.sent.images[i+1] = data
 		}
 	}
-	p.Text, p.Cur, p.ed, p.Images = nil, 0, nil, nil
+	p.Editor, p.Images = promptText(""), nil
 	a.closeWidgets(a.cur)
 	if a.cur.inPrompt {
 		a.cur.Cur, a.cur.Col = 0, width(a.th.promptMarker())
@@ -1156,9 +1148,8 @@ func (a *App) putPrompt() {
 	if p == nil || a.reg.text == "" {
 		return
 	}
-	for _, r := range a.reg.text {
-		p.insert(r)
-	}
+	p.save()
+	p.insertText(a.reg.text)
 	a.cur.Follow = true
 }
 

@@ -111,15 +111,12 @@ type block struct {
 
 // Prompt is the editable region at the end of a chat buffer.
 type Prompt struct {
-	Text []rune
-	Cur  int
+	*Editor
 	// Images are the pictures :image put in, by the number of their token;
 	// sent is the last message that went with images, so taking it back
 	// brings them back.
 	Images map[int][]byte
 	sent   sentImages
-	// ed runs Normal mode changes on the text, with their undo.
-	ed *Editor
 }
 
 type sentImages struct {
@@ -185,7 +182,7 @@ func newBuffer(name string, kind BufKind) *Buffer {
 func newChat(workspace, session string) *Buffer {
 	b := newBuffer(chatName(workspace, session), KindChat)
 	b.Workspace, b.Session = workspace, session
-	b.Prompt = &Prompt{}
+	b.Prompt = &Prompt{Editor: promptText("")}
 	return b
 }
 
