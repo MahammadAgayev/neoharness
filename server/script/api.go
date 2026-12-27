@@ -1,6 +1,7 @@
 package script
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -16,14 +17,33 @@ func (e *Engine) api() {
 	run := map[string]lua.LGFunction{
 		"action": e.luaAction,
 		"call":   e.luaCall,
+		"invoke": e.luaInvoke,
 		"notify": func(l *lua.LState) int {
 			e.log("init.lua: %s", l.CheckString(1))
 			return 0
 		},
 	}
+	run["log"] = func(l *lua.LState) int {
+		level, text := "info", l.CheckString(1)
+		if l.GetTop() > 1 {
+			level, text = text, l.CheckString(2)
+		}
+		e.log("lua %s %s: %s", level, e.pluginName(), text)
+		return 0
+	}
+	run["exec"] = e.luaExec
+	for _, name := range []string{"session.list", "session.view", "session.events", "session.open", "session.send", "session.stop", "session.resolve", "session.reopen"} {
+		run[name] = func(l *lua.LState) int { return e.luaBuiltin(l, name, 1) }
+	}
 	maps.Copy(run, e.helpers())
+	run["state.get"], run["state.set"] = e.luaStateGet, e.luaStateSet
+	run["after"], run["every"] = e.luaTimer(false), e.luaTimer(true)
+	run["session.ask"] = e.luaAsk
+	run["prompt"] = e.luaPrompt
+	run["tool"] = e.luaTool
+	run["board"], run["journal"] = e.luaBoard, e.luaJournal
 	luaapi.Table(e.L, run, func(name string) lua.LGFunction {
-		if !strings.HasPrefix(name, "ui.") {
+		if name == "ui.slot" || !strings.HasPrefix(name, "ui.") {
 			return luaapi.Noop
 		}
 		return func(l *lua.LState) int {
@@ -37,7 +57,8 @@ func (e *Engine) api() {
 func (e *Engine) luaAction(l *lua.LState) int {
 	t := l.CheckTable(1)
 	a := luaAction{Action: model.Action{Name: lua.LVAsString(t.RawGetString("name")),
-		Title: lua.LVAsString(t.RawGetString("title")), Where: lua.LVAsString(t.RawGetString("where"))}}
+		Title: lua.LVAsString(t.RawGetString("title")), Where: lua.LVAsString(t.RawGetString("where"))}, plugin: e.pluginName()}
+	a.Plugin = a.plugin
 	// "hub" is the server's old name, and its name on the wire.
 	if a.Where == "" || a.Where == "server" {
 		a.Where = "hub"
@@ -68,30 +89,64 @@ func (e *Engine) luaAction(l *lua.LState) int {
 	return 0
 }
 
-// luaCall is neoharness.call(name, args), on the Lua goroutine. It has no
-// context: args name the project and session. Another Lua
-// action runs at once, inside this call's time limit.
+// luaCall runs a built-in action in the active callback's context.
 func (e *Engine) luaCall(l *lua.LState) int {
-	name := l.CheckString(1)
-	args, _ := luaapi.ToGo(l.OptTable(2, l.NewTable())).(map[string]any)
-	if args == nil {
-		args = map[string]any{}
+	return e.luaBuiltin(l, l.CheckString(1), 2)
+}
+
+func (e *Engine) luaBuiltin(l *lua.LState, name string, at int) int {
+	if e.readingBoard {
+		return luaFailure(l, errors.New("only state.get is available in board callbacks"))
 	}
-	var c Ctx
+	b, ok := e.builtins[name]
+	if !ok {
+		return luaFailure(l, fmt.Errorf("no built-in action %q", name))
+	}
+	args, err := luaapi.Args(l.Get(at))
+	if err != nil {
+		return luaFailure(l, err)
+	}
+	if err := model.CheckArgs(name, b.Args, args); err != nil {
+		return luaFailure(l, err)
+	}
+	out, err := b.fn(Ctx{Project: e.active.Project, Session: e.active.Session}, args)
+	if err != nil {
+		return luaFailure(l, err)
+	}
+	if out == nil {
+		out = true
+	}
+	l.Push(luaapi.ActionResult(name, luaapi.ViaJSON(l, out)))
+	return 1
+}
+
+func (e *Engine) luaInvoke(l *lua.LState) int {
+	if e.waiting == nil || e.waiting.thread != l || e.readingBoard {
+		return luaFailure(l, errors.New("invoke needs a server callback"))
+	}
+	name := l.CheckString(1)
+	args, err := luaapi.Args(l.Get(2))
+	if err != nil {
+		return luaFailure(l, err)
+	}
 	var out any
-	var err error
 	e.mu.Lock()
 	a, made := e.actions[name]
 	e.mu.Unlock()
 	if made && a.fn != nil {
 		if err = model.CheckArgs(name, a.Args, args); err == nil {
-			out, err = e.callLua(a.fn, c, args)
+			active := e.active
+			active.name = a.plugin
+			err = e.withPlugin(active, func() error {
+				out, err = callLua(l, a.fn, active, args)
+				return err
+			})
 		}
 	} else {
-		out, err = e.Call(c, name, args)
+		err = fmt.Errorf("no server Lua action %q", name)
 	}
 	if err != nil {
-		l.RaiseError("%s: %v", name, err)
+		return luaFailure(l, err)
 	}
 	l.Push(luaapi.ViaJSON(l, out))
 	return 1

@@ -1,6 +1,7 @@
 package script
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
@@ -24,8 +25,10 @@ type Server interface {
 
 // Ctx is where an action runs from.
 type Ctx struct {
-	Project string `json:"project,omitempty"`
-	Session string `json:"session,omitempty"`
+	Project string          `json:"project,omitempty"`
+	Session string          `json:"session,omitempty"`
+	Kind    string          `json:"-"`
+	Request context.Context `json:"-"`
 }
 
 type builtin struct {
@@ -94,6 +97,18 @@ func builtins(h Server) map[string]builtin {
 			return nil, fmt.Errorf("%s asks no permission", s)
 		})
 	}
+	view := func(p, s string) (model.SessionView, error) {
+		vs, err := h.Sessions(p)
+		for _, v := range vs {
+			if v.Name == s {
+				return v, err
+			}
+		}
+		if err == nil {
+			err = fmt.Errorf("no session %q", s)
+		}
+		return model.SessionView{}, err
+	}
 	list := []builtin{
 		{model.Action{Name: "project.list", Title: "every project"}, func(Ctx, map[string]any) (any, error) {
 			return h.Workspaces(), nil
@@ -103,15 +118,40 @@ func builtins(h Server) map[string]builtin {
 			if err != nil {
 				return nil, err
 			}
-			return h.Sessions(p)
+			views, err := h.Sessions(p)
+			return append([]model.SessionView{}, views...), err
 		}},
+		{model.Action{Name: "session.view", Title: "one session", Args: on},
+			session(func(p, s string, _ map[string]any) (any, error) { return view(p, s) })},
+		{model.Action{Name: "session.events", Title: "recent transcript events", Args: with(on, "tail", "number?", "query", "string?")},
+			session(func(p, s string, args map[string]any) (any, error) {
+				reader, ok := h.(interface {
+					ReadSession(string, string, int, string) ([]model.Event, error)
+				})
+				if !ok {
+					return nil, fmt.Errorf("this server cannot read transcripts")
+				}
+				tail, _ := args["tail"].(float64)
+				if tail == 0 {
+					tail = 20
+				}
+				events, err := reader.ReadSession(p, s, int(tail), str(args, "query"))
+				if events == nil && err == nil {
+					events = []model.Event{}
+				}
+				return events, err
+			})},
 		{model.Action{Name: "session.open", Title: "open a session, on a brief if given", Args: with(in, "name", "string", "brief", "string?")},
 			func(c Ctx, args map[string]any) (any, error) {
 				p, _, err := where(c, args)
 				if err != nil {
 					return nil, err
 				}
-				return nil, h.OpenSession(p, model.User, str(args, "name"), str(args, "brief"))
+				name := str(args, "name")
+				if err := h.OpenSession(p, model.User, name, str(args, "brief")); err != nil {
+					return nil, err
+				}
+				return view(p, name)
 			}},
 		{model.Action{Name: "session.send", Title: "write to a session as you", Args: with(on, "text", "string")},
 			session(func(p, s string, args map[string]any) (any, error) {

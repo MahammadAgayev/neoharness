@@ -46,21 +46,53 @@ func (e *Engine) helpers() map[string]lua.LGFunction {
 // luaOn is neoharness.on(signal, fn).
 func (e *Engine) luaOn(l *lua.LState) int {
 	name, fn := l.CheckString(1), l.CheckFunction(2)
-	if !slices.Contains(model.Signals, name) {
-		l.ArgError(1, fmt.Sprintf("the signals are %s, not %q", strings.Join(model.Signals, ", "), name))
+	plugin := e.pluginName()
+	if name == "ui.back" {
+		return 0
 	}
-	e.handlers[name] = append(e.handlers[name], fn)
+	if !slices.Contains(model.Signals, name) && !slices.Contains([]string{
+		"turn.start", "todo.changed", "message.sent", "tool.start", "tool.done",
+		"session.opened", "session.resolved", "session.cleared",
+	}, name) {
+		l.ArgError(1, fmt.Sprintf("unknown event %q", name))
+		return 0
+	}
+	if l != e.L || e.readingBoard {
+		l.RaiseError("register events at startup")
+		return 0
+	}
+	e.pluginHandlers[name] = append(e.pluginHandlers[name], pluginHandler{plugin, fn})
 	return 0
 }
 
 // watch turns server updates into signals for the handlers.
-func (e *Engine) watch() {
+func (e *Engine) watch(ch <-chan model.Update, stop func()) {
 	var tr model.SignalTracker
-	ch, stop := e.h.Subscribe()
+	reattached := map[string]bool{}
 	defer stop()
 	for _, w := range e.h.Workspaces() {
 		if vs, err := e.h.Sessions(w.Name); err == nil {
 			tr.Seed(w.Name, vs)
+			for _, v := range vs {
+				target := model.PluginTarget{Project: w.Name, Session: v.Name, Turn: v.Turn}
+				if err := e.onLua(func() error {
+					current := e.contextFor(target)
+					_ = e.run(func() error {
+						e.renderBoard(e.L, current)
+						return nil
+					})
+					if target.Turn != "" && current.Turn == target.Turn {
+						e.firePlugin(&model.PluginEvent{PluginTarget: current, Name: "turn.start",
+							Data: map[string]any{"turn": current.Turn, "model": v.Model, "agent": v.Agent, "reattached": true}})
+					}
+					return nil
+				}); err != nil {
+					return
+				}
+				if target.Turn != "" {
+					reattached[target.Turn] = true
+				}
+			}
 		}
 	}
 	for {
@@ -68,6 +100,20 @@ func (e *Engine) watch() {
 		case u, ok := <-ch:
 			if !ok {
 				return
+			}
+			if ev := u.PluginEvent; ev != nil {
+				if ev.Name == "turn.start" && reattached[ev.Turn] {
+					continue
+				}
+				if ev.Name == "turn.done" {
+					delete(reattached, ev.Turn)
+				}
+				select {
+				case e.jobs <- func() { e.firePlugin(ev) }:
+				case <-e.done:
+					return
+				}
+				continue
 			}
 			// This one goroutine queues the signals, so handlers see them in
 			// the order they happened.
@@ -93,13 +139,11 @@ func (e *Engine) watch() {
 // fire calls a signal's handlers, on the Lua goroutine. One that fails is
 // logged and the others still run.
 func (e *Engine) fire(s model.Signal) {
-	for _, fn := range e.handlers[s.Name] {
-		err := e.run(func() error {
-			return e.L.CallByParam(lua.P{Fn: fn, NRet: 0, Protect: true}, luaapi.ViaJSON(e.L, s))
+	if s.Name != "turn.done" {
+		e.firePlugin(&model.PluginEvent{
+			PluginTarget: e.contextFor(model.PluginTarget{Project: s.Project, Session: s.Session}), Name: s.Name,
+			Data: map[string]any{"old": string(s.Old), "new": string(s.New), "why": s.Why, "artifact": s.Artifact},
 		})
-		if err != nil {
-			e.log("init.lua: on %s: %v", s.Name, err)
-		}
 	}
 }
 

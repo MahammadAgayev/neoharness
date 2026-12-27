@@ -12,11 +12,13 @@ func TestASignalRunsItsHandler(t *testing.T) {
 	f.sessions = []model.SessionView{{Name: "api", State: model.StateRunning}}
 	engine(t, f, `
 local nh = require("neoharness")
-nh.on("turn.done", function(ev)
-  nh.call("session.send", { project = ev.project, session = ev.session, text = "next: " .. ev.new })
+nh.on("turn.done", function(ctx, ev)
+  nh.call("session.send", { project = ctx.project, session = ctx.session, text = "next: " .. ev.why })
 end)`)
-	f.updates <- model.Update{Kind: model.UpdateSession, Workspace: "demo", View: &model.SessionView{Name: "api", State: model.StateIdle}}
-	waitFor(t, f, `send demo/api "next: idle"`)
+	f.updates <- model.Update{Kind: model.UpdatePluginEvent, PluginEvent: &model.PluginEvent{
+		PluginTarget: model.PluginTarget{Project: "demo", Session: "api"}, Name: "turn.done", Data: map[string]any{"why": "done"},
+	}}
+	waitFor(t, f, `send demo/api "next: done"`)
 }
 
 func TestSystemCallsBackWithTheOutput(t *testing.T) {
@@ -55,8 +57,8 @@ func TestSignalsReachHandlersInOrder(t *testing.T) {
 	f.updates = make(chan model.Update, 64)
 	engine(t, f, `
 local nh = require("neoharness")
-nh.on("session.state", function(ev)
-  nh.call("session.stop", { project = ev.project, session = ev.new })
+nh.on("session.state", function(ctx, ev)
+  nh.call("session.stop", { project = ctx.project, session = ev.new })
 end)`)
 	want := ""
 	for i := range 30 {

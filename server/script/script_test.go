@@ -58,7 +58,7 @@ func (f *fakeHub) Subscribe() (<-chan model.Update, func()) { return f.updates, 
 
 func engine(t *testing.T, f *fakeHub, src string) *Engine {
 	t.Helper()
-	e, err := New(f, t.Logf, Source{"init.lua", src})
+	e, err := New(f, t.Logf, "", Source{"init.lua", src})
 	if err != nil {
 		t.Fatal(err)
 	}

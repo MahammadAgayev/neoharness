@@ -27,17 +27,20 @@ type Source struct{ Name, Text string }
 
 type luaAction struct {
 	model.Action
-	fn *lua.LFunction
+	fn     *lua.LFunction
+	plugin string
 }
 
 // Engine runs actions and signal handlers.
 type Engine struct {
-	h        Server
-	log      func(format string, args ...any)
-	builtins map[string]builtin
-	jobs     chan func()
-	done     chan struct{}
-	stopOnce sync.Once
+	h         Server
+	log       func(format string, args ...any)
+	builtins  map[string]builtin
+	jobs      chan func()
+	done      chan struct{}
+	started   chan struct{}
+	stopOnce  sync.Once
+	startOnce sync.Once
 	// ctx ends with Close, and with it the commands of neoharness.system.
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -47,28 +50,65 @@ type Engine struct {
 	actions map[string]luaAction
 
 	// Touched only on the Lua goroutine.
-	L        *lua.LState
-	handlers map[string][]*lua.LFunction
+	L              *lua.LState
+	plugins        *luaapi.Plugins
+	pluginHandlers map[string][]pluginHandler
+	active         pluginCall
+	waiting        *waitingCall
+	resume         chan *waitingCall
+	inFlight       int
+	timers         map[*pluginTimer]bool
+	prompts        map[model.Role][]string
+	tools          map[string]pluginTool
+	boards         map[string]*lua.LFunction
+	readingBoard   bool
 }
 
 // New runs the sources and starts the Lua goroutine. A Lua error in a
 // source is returned and the engine still runs, with what loaded before it.
-func New(h Server, log func(string, ...any), srcs ...Source) (*Engine, error) {
-	e := &Engine{h: h, log: log, limit: Limit, jobs: make(chan func(), 64), done: make(chan struct{}),
-		actions: map[string]luaAction{}, handlers: map[string][]*lua.LFunction{}}
+func New(h Server, log func(string, ...any), configDir string, srcs ...Source) (*Engine, error) {
+	e, err := Prepare(h, log, configDir, srcs...)
+	e.Start()
+	return e, err
+}
+
+// Prepare loads a runtime without subscribing to server events yet.
+func Prepare(h Server, log func(string, ...any), configDir string, srcs ...Source) (*Engine, error) {
+	e := &Engine{h: h, log: log, limit: Limit, jobs: make(chan func(), 64), done: make(chan struct{}), started: make(chan struct{}),
+		actions:        map[string]luaAction{},
+		pluginHandlers: map[string][]pluginHandler{}, timers: map[*pluginTimer]bool{}}
+	e.prompts = make(map[model.Role][]string)
+	e.tools = make(map[string]pluginTool)
+	e.boards = make(map[string]*lua.LFunction)
+	e.resume = make(chan *waitingCall)
 	e.ctx, e.cancel = context.WithCancel(context.Background())
 	e.builtins = builtins(h)
 	e.L = lua.NewState()
 	e.api()
 	var errs []error
+	plugins, err := luaapi.NewPlugins(e.L, configDir)
+	e.plugins = plugins
+	if err != nil {
+		errs = append(errs, err)
+	}
 	for _, s := range srcs {
 		if err := e.run(func() error { return e.L.DoString(s.Text) }); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", s.Name, err))
 		}
 	}
+	if plugins != nil {
+		errs = append(errs, plugins.Load(e.run))
+	}
 	go e.loop()
-	go e.watch()
 	return e, errors.Join(errs...)
+}
+
+func (e *Engine) Start() {
+	e.startOnce.Do(func() {
+		ch, stop := e.h.Subscribe()
+		close(e.started)
+		go e.watch(ch, stop)
+	})
 }
 
 // Close stops the Lua goroutine; calls after it fail.
@@ -78,11 +118,30 @@ func (e *Engine) Close() {
 
 func (e *Engine) loop() {
 	defer e.L.Close()
+	defer func() {
+		for t := range e.timers {
+			t.cancel()
+		}
+	}()
+	select {
+	case <-e.started:
+	case <-e.done:
+		return
+	}
+	resume := func(w *waitingCall) {
+		w.ready <- struct{}{}
+		<-w.paused
+	}
 	for {
 		select {
 		case job := <-e.jobs:
 			job()
+		case w := <-e.resume:
+			resume(w)
 		case <-e.done:
+			for e.inFlight > 0 {
+				resume(<-e.resume)
+			}
 			return
 		}
 	}
@@ -153,11 +212,18 @@ func (e *Engine) Call(c Ctx, name string, args map[string]any) (any, error) {
 	if args == nil {
 		args = map[string]any{}
 	}
-	if b, ok := e.builtins[name]; ok {
+	if b, ok := e.builtins[name]; ok && c.Kind != "lua" {
 		if err := model.CheckArgs(name, b.Args, args); err != nil {
 			return nil, err
 		}
-		return b.fn(c, args)
+		out, err := b.fn(c, args)
+		if out == nil && err == nil && c.Kind == "builtin" {
+			out = true
+		}
+		return out, err
+	}
+	if c.Kind == "builtin" {
+		return nil, fmt.Errorf("no built-in action %q", name)
 	}
 	e.mu.Lock()
 	a, ok := e.actions[name]
@@ -173,25 +239,54 @@ func (e *Engine) Call(c Ctx, name string, args map[string]any) (any, error) {
 	if err := model.CheckArgs(name, a.Args, args); err != nil {
 		return nil, err
 	}
-	var out any
+	type result struct {
+		value any
+		err   error
+	}
+	ch := make(chan result, 1)
+	parent := e.ctx
+	if c.Request != nil {
+		ctx, cancel := context.WithCancel(e.ctx)
+		defer cancel()
+		stop := context.AfterFunc(c.Request, cancel)
+		defer stop()
+		parent = ctx
+	}
 	err := e.onLua(func() error {
-		return e.run(func() error {
-			var err error
-			out, err = e.callLua(a.fn, c, args)
+		if err := parent.Err(); err != nil {
 			return err
+		}
+		active := pluginCall{PluginTarget: e.contextFor(model.PluginTarget{Project: c.Project, Session: c.Session}),
+			name: a.plugin, origin: "command", parent: parent}
+		e.runPlugin(active, a.fn, []lua.LValue{active.luaContext(e.L), luaapi.ViaJSON(e.L, args)}, func(v lua.LValue, err error) {
+			var value any
+			if err == nil {
+				value, err = luaapi.Result(v)
+			}
+			ch <- result{value, err}
 		})
+		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	select {
+	case r := <-ch:
+		return r.value, r.err
+	case <-parent.Done():
+		return nil, parent.Err()
+	case <-e.done:
+		return nil, errors.New("the script engine stopped")
+	}
 }
 
 // callLua calls an action's function as fn(ctx, args) and returns its first
 // result. It runs on the Lua goroutine.
-func (e *Engine) callLua(fn *lua.LFunction, c Ctx, args map[string]any) (any, error) {
-	L := e.L
-	if err := L.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, luaapi.ViaJSON(L, c), luaapi.ViaJSON(L, args)); err != nil {
+func callLua(L *lua.LState, fn *lua.LFunction, c pluginCall, args map[string]any) (any, error) {
+	if err := L.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, c.luaContext(L), luaapi.ViaJSON(L, args)); err != nil {
 		return nil, err
 	}
 	ret := L.Get(-1)
 	L.Pop(1)
-	return luaapi.ToGo(ret), nil
+	return luaapi.Result(ret)
 }
