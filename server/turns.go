@@ -240,6 +240,7 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 		}
 		h.event(ws, th, done)
 	case agent.KindTodo:
+		h.pluginEvent(ws, th, "todo.changed", map[string]any{"id": e.ID, "text": e.Text, "state": e.State})
 		if h.cfg.NoTodos {
 			break
 		}

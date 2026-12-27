@@ -35,10 +35,20 @@ func (h *Server) defaults(ws *space, t *workspace.Session) Defaults {
 func (h *Server) systemPrompt(ws *space, th *session) string {
 	in := prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String(), Todos: !h.cfg.NoTodos}
 	_, in.Coordinator = ws.sessions[model.Coordinator]
+	base := prompts.Session(in)
 	if th.t.Role == model.RoleCoordinator {
-		return prompts.Coordinator(in)
+		base = prompts.Coordinator(in)
 	}
-	return prompts.Session(in)
+	if extra := h.pluginPrompts[th.t.Role]; len(extra) > 0 {
+		return base + "\n\n" + strings.Join(extra, "\n\n")
+	}
+	return base
+}
+
+func (h *Server) SetPluginPrompts(prompts map[model.Role][]string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pluginPrompts = prompts
 }
 
 // compose turns a batch of queued messages into one prompt. Messages from

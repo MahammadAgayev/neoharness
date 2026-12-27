@@ -314,13 +314,14 @@ const RecapAway = 2 * time.Minute
 
 // SessionView is a session as the API shows it.
 type SessionView struct {
-	Workspace string   `json:"workspace"`
-	Name      string   `json:"name"`
-	Role      Role     `json:"role"`
-	Location  Location `json:"location"`
-	State     State    `json:"state"`
-	Queued    int      `json:"queued"`
-	Empty     bool     `json:"empty,omitempty"` // the transcript has no entries
+	Plugins   PluginState `json:"plugins,omitempty"`
+	Workspace string      `json:"workspace"`
+	Name      string      `json:"name"`
+	Role      Role        `json:"role"`
+	Location  Location    `json:"location"`
+	State     State       `json:"state"`
+	Queued    int         `json:"queued"`
+	Empty     bool        `json:"empty,omitempty"` // the transcript has no entries
 	// Background is how many tasks the agent runs in the background.
 	Background int `json:"background,omitempty"`
 	// Subagents are the subagents that run now, in the background or not, by
@@ -412,17 +413,19 @@ type TurnCost struct {
 	Cost      float64   `json:"cost"`
 	Tools     int       `json:"tools,omitempty"`
 	Progress  bool      `json:"progress,omitempty"`
+	Plugin    string    `json:"plugin,omitempty"`
 }
 
 // CostReport is what a workspace, or every workspace, cost. Total and Sessions
 // count every turn ever; Days, Models and Top only the turns in the cost
 // logs, which began later: Since is the first of them.
 type CostReport struct {
-	Total        float64    `json:"total"`
-	Today        float64    `json:"today"`
-	ProgressCost float64    `json:"progressCost,omitempty"`
-	Since        time.Time  `json:"since"`
-	Sessions     []CostPart `json:"sessions"`
+	Total        float64            `json:"total"`
+	Today        float64            `json:"today"`
+	ProgressCost float64            `json:"progressCost,omitempty"`
+	PluginCosts  map[string]float64 `json:"pluginCosts,omitempty"`
+	Since        time.Time          `json:"since"`
+	Sessions     []CostPart         `json:"sessions"`
 	// Workspaces is filled only for every workspace.
 	Workspaces []CostPart `json:"workspaces"`
 	Models     []CostPart `json:"models"`
@@ -514,15 +517,16 @@ const (
 
 // Update is one change pushed to subscribers.
 type Update struct {
-	Kind      UpdateKind     `json:"kind"`
-	Workspace string         `json:"workspace"`
-	Session   string         `json:"session,omitempty"`
-	Event     *Event         `json:"event,omitempty"`
-	View      *SessionView   `json:"view,omitempty"`
-	Summary   *WorkspaceView `json:"summary,omitempty"`
-	Artifact  *Artifact      `json:"artifact,omitempty"`
-	Waits     []Wait         `json:"waits,omitempty"`
-	Text      string         `json:"text,omitempty"`
+	PluginEvent *PluginEvent   `json:"pluginEvent,omitempty"`
+	Kind        UpdateKind     `json:"kind"`
+	Workspace   string         `json:"workspace"`
+	Session     string         `json:"session,omitempty"`
+	Event       *Event         `json:"event,omitempty"`
+	View        *SessionView   `json:"view,omitempty"`
+	Summary     *WorkspaceView `json:"summary,omitempty"`
+	Artifact    *Artifact      `json:"artifact,omitempty"`
+	Waits       []Wait         `json:"waits,omitempty"`
+	Text        string         `json:"text,omitempty"`
 }
 
 // Decision is the user's answer to a permission request.

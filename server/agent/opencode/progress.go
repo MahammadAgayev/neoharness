@@ -19,6 +19,27 @@ import (
 const progressPrompt = `Estimate progress toward the current user's task from this conversation. Do not do any work. Reply with only a JSON object: {"percent":0,"left":"what remains"}. Use an integer from 0 to 99 and at most 12 words for what remains. If there is no clear task or not enough evidence, reply {"percent":null,"left":""}.`
 
 func (a *Agent) EstimateProgress(ctx context.Context, req agent.ProgressRequest) (result agent.ProgressEstimate, err error) {
+	answer, err := a.Ask(ctx, agent.AskRequest{
+		Conversation: req.Conversation, Dir: req.Dir, SystemPrompt: req.SystemPrompt, Prompt: progressPrompt,
+	})
+	result.Cost = answer.Cost
+	if err != nil {
+		return result, err
+	}
+	var estimate struct {
+		Percent *int
+		Left    string
+	}
+	if json.Unmarshal(answer.JSON, &estimate) != nil {
+		return result, errors.New("the model did not return a progress estimate")
+	}
+	words := strings.Fields(estimate.Left)
+	result.Percent = estimate.Percent
+	result.Left = strings.Join(words[:min(12, len(words))], " ")
+	return result, nil
+}
+
+func (a *Agent) Ask(ctx context.Context, req agent.AskRequest) (result agent.AskResult, err error) {
 	conversation := req.Conversation
 	if !strings.HasPrefix(conversation, "ses_") {
 		return result, agent.ErrProgressUnavailable
@@ -53,7 +74,11 @@ func (a *Agent) EstimateProgress(ctx context.Context, req agent.ProgressRequest)
 	if err != nil {
 		return result, err
 	}
-	body, _ := json.Marshal(map[string]string{"prompt": progressPrompt})
+	prompt := req.Prompt
+	if len(req.Schema) > 0 {
+		prompt += "\nReturn only a JSON object matching this schema:\n" + string(req.Schema)
+	}
+	body, _ := json.Marshal(map[string]string{"prompt": prompt})
 	path := sessionPath(conversation) + "/generate"
 	raw, err := a.sessionAPI(ctx, req.Dir, cfg, "post", path, "--data", string(body))
 	if err != nil {
@@ -71,7 +96,7 @@ func (a *Agent) EstimateProgress(ctx context.Context, req agent.ProgressRequest)
 				err = errors.New(agentproc.Trim(message, 200))
 			}
 		}
-		return result, fmt.Errorf("OpenCode progress: %w", err)
+		return result, fmt.Errorf("OpenCode side question: %w", err)
 	}
 	var reply struct {
 		Data *struct {
@@ -80,19 +105,10 @@ func (a *Agent) EstimateProgress(ctx context.Context, req agent.ProgressRequest)
 		}
 	}
 	if json.Unmarshal(raw, &reply) != nil || reply.Data == nil || reply.Data.Cost < 0 {
-		return result, errors.New("OpenCode returned an invalid progress response")
+		return result, errors.New("OpenCode returned an invalid generation response")
 	}
 	result.Cost = reply.Data.Cost
-	var estimate struct {
-		Percent *int
-		Left    string
-	}
-	if json.Unmarshal([]byte(reply.Data.Text), &estimate) != nil {
-		return result, errors.New("the model did not return a progress estimate")
-	}
-	words := strings.Fields(estimate.Left)
-	result.Percent = estimate.Percent
-	result.Left = strings.Join(words[:min(12, len(words))], " ")
+	result.JSON = json.RawMessage(reply.Data.Text)
 	return result, nil
 }
 

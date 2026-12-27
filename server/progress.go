@@ -58,6 +58,9 @@ func (h *Server) startProgress(ws *space, th *session) (*progressRun, error) {
 	if !t.Started {
 		return nil, errors.New("send a message before asking for progress")
 	}
+	if th.askCancel != nil {
+		return nil, errors.New("a side question is already running")
+	}
 	if th.progress != nil {
 		if th.progress.ctx.Err() != nil {
 			return nil, errors.New("the last progress request is stopping; try again")
@@ -148,7 +151,7 @@ func (h *Server) startTurnProgress(ws *space, th *session, turn *turnRun, ag age
 					h.mu.Unlock()
 					return
 				}
-				if th.progress == nil && th.derive() == model.StateRunning {
+				if th.progress == nil && th.askCancel == nil && th.derive() == model.StateRunning {
 					h.estimateProgress(ctx, ws, th, turn, estimator, req, scope, prompt.Model)
 				}
 				h.mu.Unlock()
@@ -165,6 +168,9 @@ func (th *session) liveProgress() *model.Progress {
 }
 
 func (th *session) cancelProgress() {
+	if th.askCancel != nil {
+		th.askCancel()
+	}
 	if th.progress != nil {
 		th.progress.cancel()
 	}

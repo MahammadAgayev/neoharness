@@ -114,6 +114,7 @@ const (
 
 // Server is the running state of every workspace.
 type Server struct {
+	pluginPrompts   map[model.Role][]string
 	cfg             Config
 	promptListeners []promptListener
 
@@ -150,10 +151,12 @@ type space struct {
 }
 
 type session struct {
-	t          *workspace.Session
-	started    bool // the current turn produced output, so its session exists
-	run        *turnRun
-	background int
+	askCancel          context.CancelFunc
+	pluginConversation string
+	t                  *workspace.Session
+	started            bool // the current turn produced output, so its session exists
+	run                *turnRun
+	background         int
 	// subagents are the subagents that run now, by the tool call that
 	// started them.
 	subagents map[string]bool
@@ -294,7 +297,9 @@ var closeWait = 5 * time.Second
 // Close cancels every running turn and waits for them to unwind, for
 // closeWait at most.
 func (h *Server) Close() {
+	h.mu.Lock()
 	h.cancel()
+	h.mu.Unlock()
 	done := make(chan struct{})
 	go func() { h.wg.Wait(); close(done) }()
 	select {

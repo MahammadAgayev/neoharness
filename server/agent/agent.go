@@ -40,6 +40,21 @@ type ProgressEstimate struct {
 	Cost    float64
 }
 
+// ConversationAsker reads a conversation in a separate, tool-free request.
+type ConversationAsker interface {
+	Ask(context.Context, AskRequest) (AskResult, error)
+}
+
+type AskRequest struct {
+	Conversation, Dir, SystemPrompt, Model, Effort, Prompt string
+	Schema                                                 json.RawMessage
+}
+
+type AskResult struct {
+	JSON json.RawMessage
+	Cost float64
+}
+
 // Kind classifies an event from an adapter.
 type Kind int
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
@@ -18,6 +19,11 @@ type promptListener func(*space, *session, *turnRun, agent.Agent, string, agent.
 // A run can wait on background work before it owns an active turn. Its
 // identity keeps output from an earlier run out of a newer one.
 type turnRun struct {
+	id       string
+	plugins  model.PluginState
+	prompt   atomic.Pointer[agent.Prompt]
+	ask      agent.AskRequest
+	agent    agent.Agent
 	ctx      context.Context
 	cancel   context.CancelCauseFunc
 	clock    *turnClock
@@ -27,7 +33,7 @@ type turnRun struct {
 
 func (h *Server) newTurnRun(th *session) *turnRun {
 	ctx, cancel := context.WithCancelCause(h.ctx)
-	th.run = &turnRun{ctx: ctx, cancel: cancel}
+	th.run = &turnRun{id: workspace.NewID(), ctx: ctx, cancel: cancel}
 	th.run.compact = len(th.t.InFlight) > 0 && th.t.InFlight[0].Compact
 	return th.run
 }
@@ -42,6 +48,7 @@ func (h *Server) beginTurn(ws *space, th *session, run *turnRun) {
 	th.holdTurnClock()
 	h.note(ws, th, model.JournalEntry{Kind: model.JournalStarted})
 	h.changed(ws, th)
+	h.pluginEvent(ws, th, "turn.start", nil)
 }
 
 func (th *session) holdTurnClock() {
@@ -58,6 +65,8 @@ func (run *turnRun) interrupt() {
 
 func (th *session) resetConversation() {
 	th.t.Conversation, th.t.Started, th.t.Todos = workspace.NewID(), false, nil
+	th.t.ConversationPlugins = nil
+	th.pluginConversation = ""
 	th.cancelProgress()
 }
 
@@ -75,8 +84,15 @@ func (h *Server) runAgent(ws *space, th *session, run *turnRun, req agent.Reques
 	}
 	agentName := h.agentOf(ws, t)
 	ag := h.cfg.Factory(agentName, ws.p, *t)
+	run.agent = ag
+	run.ask = agent.AskRequest{
+		Conversation: req.Conversation, Dir: req.Cwd, SystemPrompt: req.SystemPrompt, Model: req.Model, Effort: req.Effort,
+	}
 	req.OnEvent = func(e agent.Event) {
 		prompt := e.Kind == agent.KindPromptStarted
+		if prompt && e.Prompt != nil {
+			run.prompt.Store(e.Prompt)
+		}
 		if !prompt || req.Follow {
 			h.mu.Lock()
 			defer h.mu.Unlock()
@@ -105,6 +121,9 @@ func (h *Server) runAgent(ws *space, th *session, run *turnRun, req agent.Reques
 		defer h.mu.Unlock()
 		if th.run != run {
 			return
+		}
+		if run.clock != nil {
+			h.pluginEvent(ws, th, "turn.end", nil)
 		}
 		th.run = nil
 		run.clock.stop()

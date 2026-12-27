@@ -1,0 +1,115 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"maps"
+
+	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/server/workspace"
+)
+
+func (th *session) pluginState() model.PluginState {
+	out := make(model.PluginState)
+	for _, state := range []model.PluginState{th.t.SessionPlugins, th.t.ConversationPlugins, th.turnPluginState()} {
+		for plugin, values := range state {
+			if out[plugin] == nil {
+				out[plugin] = make(map[string]json.RawMessage)
+			}
+			maps.Copy(out[plugin], values)
+		}
+	}
+	return out
+}
+
+func (th *session) turnPluginState() model.PluginState {
+	if th.run != nil {
+		return th.run.plugins
+	}
+	return nil
+}
+
+func (h *Server) PluginState(target model.PluginTarget, plugin, key string) (json.RawMessage, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, th, err := h.lookup(target.Project, target.Session)
+	if err != nil {
+		return nil, err
+	}
+	for _, state := range []model.PluginState{th.turnPluginState(), th.t.ConversationPlugins, th.t.SessionPlugins} {
+		if v := state[plugin][key]; v != nil {
+			return v, nil
+		}
+	}
+	return nil, nil
+}
+
+func (h *Server) SetPluginState(target model.PluginTarget, plugin, key, life string, value json.RawMessage) error {
+	if plugin == "" || key == "" || len(key) > 128 || len(value) > 64<<10 || value != nil && !json.Valid(value) {
+		return errors.New("invalid plugin state")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ws, th, err := h.lookup(target.Project, target.Session)
+	if err != nil {
+		return err
+	}
+	var state *model.PluginState
+	switch life {
+	case "turn":
+		if th.run == nil || th.run.id != target.Turn || th.run.ctx.Err() != nil {
+			return errors.New("ended")
+		}
+		state = &th.run.plugins
+	case "", "conversation":
+		if target.Conversation != "" && target.Conversation != th.pluginConversation {
+			return errors.New("ended")
+		}
+		state = &th.t.ConversationPlugins
+	case "session":
+		state = &th.t.SessionPlugins
+	default:
+		return errors.New("unknown plugin state lifetime")
+	}
+	next := maps.Clone(*state)
+	if next == nil {
+		next = make(model.PluginState)
+	}
+	values := maps.Clone(next[plugin])
+	if values == nil {
+		values = make(map[string]json.RawMessage)
+	}
+	if value == nil {
+		delete(values, key)
+	} else {
+		values[key] = value
+	}
+	if len(values) == 0 {
+		delete(next, plugin)
+	} else {
+		next[plugin] = values
+	}
+	previous := *state
+	*state = next
+	if life != "turn" {
+		if err := workspace.SaveSessionSnapshot(ws.p.Name, th.t); err != nil {
+			*state = previous
+			return err
+		}
+	}
+	v := h.view(ws, th)
+	h.publish(model.Update{Kind: model.UpdateSession, Workspace: target.Project, Session: target.Session, View: &v})
+	return nil
+}
+
+func (h *Server) pluginEvent(ws *space, th *session, name string, data map[string]any) {
+	if th.pluginConversation == "" {
+		th.pluginConversation = workspace.NewID()
+	}
+	target := model.PluginTarget{Project: ws.p.Name, Session: th.t.Name, Conversation: th.pluginConversation}
+	if th.run != nil {
+		target.Turn = th.run.id
+	}
+	h.publish(model.Update{Kind: model.UpdatePluginEvent, Workspace: target.Project, Session: target.Session,
+		PluginEvent: &model.PluginEvent{PluginTarget: target, Name: name, Data: data}})
+}

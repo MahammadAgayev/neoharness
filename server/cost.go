@@ -74,7 +74,7 @@ func (h *Server) Cost(workspaceName string) (model.CostReport, error) {
 			}
 			if d, ok := days[day(c.At)]; ok {
 				d.Cost += c.Cost
-				if !c.Progress {
+				if !c.Progress && c.Plugin == "" {
 					d.Turns++
 				}
 			}
@@ -83,6 +83,13 @@ func (h *Server) Cost(workspaceName string) (model.CostReport, error) {
 				models[m] = &model.CostPart{Name: m}
 			}
 			models[m].Cost += c.Cost
+			if c.Plugin != "" {
+				if out.PluginCosts == nil {
+					out.PluginCosts = make(map[string]float64)
+				}
+				out.PluginCosts[c.Plugin] += c.Cost
+				continue
+			}
 			if c.Progress {
 				out.ProgressCost += c.Cost
 				continue

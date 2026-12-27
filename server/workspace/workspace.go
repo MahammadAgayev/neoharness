@@ -80,9 +80,11 @@ type Rule struct {
 // Session is the persisted part of a session. The visible state is derived from
 // these fields by the server, not stored, so it cannot drift from them.
 type Session struct {
-	Name     string         `json:"name"`
-	Role     model.Role     `json:"role"`
-	Location model.Location `json:"location"`
+	SessionPlugins      model.PluginState `json:"sessionPlugins,omitempty"`
+	ConversationPlugins model.PluginState `json:"conversationPlugins,omitempty"`
+	Name                string            `json:"name"`
+	Role                model.Role        `json:"role"`
+	Location            model.Location    `json:"location"`
 	// Conversation is the agent conversation this session resumes. Started says
 	// whether a turn has created it yet.
 	Conversation string `json:"conversation"`
