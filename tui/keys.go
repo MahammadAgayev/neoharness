@@ -212,7 +212,6 @@ func (a *App) normalBindings() map[string]func(n int) {
 		":":          func(int) { a.startCmd(':') },
 		"n":          func(int) { a.findNext(a.searchDir()); center(w()) },
 		"N":          func(int) { a.findNext(-a.searchDir()); center(w()) },
-		"yy":         func(n int) { a.editNormal("yy", n) },
 		"y":          func(int) { a.yankVisual() },
 		"v":          func(int) { a.visual('v') },
 		"V":          func(int) { a.visual('V') },
@@ -222,18 +221,6 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"O":          func(int) { a.insert('O') },
 		"A":          func(int) { a.insert('A') },
 		"I":          func(int) { a.insert('I') },
-		"x":          func(n int) { a.editNormal("x", n) },
-		"D":          func(n int) { a.editNormal("D", n) },
-		"dd":         func(n int) { a.editNormal("dd", n) },
-		"p":          func(n int) { a.editNormal("p", n) },
-		"P":          func(n int) { a.editNormal("P", n) },
-		"u":          func(n int) { a.editNormal("u", n) },
-		"<C-r>":      func(n int) { a.editNormal("<C-r>", n) },
-		"J":          func(n int) { a.editNormal("J", n) },
-		"s":          func(n int) { a.editNormal("s", n) },
-		"S":          func(n int) { a.editNormal("S", n) },
-		"C":          func(n int) { a.editNormal("C", n) },
-		"cc":         func(n int) { a.editNormal("cc", n) },
 		".":          func(int) { a.repeat() },
 		"r": func(n int) {
 			if a.cur.Buf.Edit != nil || a.cur.inPrompt {
@@ -273,26 +260,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<Plug>(neoharness-yank)":     func(int) { a.yank() },
 	}
 	a.motionBinds(binds)
-	for _, f := range []string{"f", "F", "t", "T"} {
-		binds[f] = func(n int) { a.waiting = func(r rune) { a.find(f, r, n) } }
-	}
-	for _, op := range []string{"d", "c", "y"} {
-		for _, m := range []string{"w", "e", "b", "$", "0", "^", "iw", "aw", "ip", "ap", "j", "k", "G", "gg"} {
-			k := op + m
-			binds[k] = func(n int) { a.editNormal(k, n) }
-		}
-		for _, f := range []string{"f", "F", "t", "T"} {
-			k := op + f
-			binds[k] = func(n int) { a.waiting = func(r rune) { a.find(k, r, n) } }
-		}
-		binds[op+"%"] = func(n int) { a.editNormal(op+"%", n) }
-		for obj := range textObjects {
-			for _, ia := range []string{"i", "a"} {
-				k := op + ia + string(obj)
-				binds[k] = func(n int) { a.editNormal(k, n) }
-			}
-		}
-	}
+	a.operatorBinds(binds)
 	return binds
 }
 
@@ -1038,18 +1006,4 @@ func (a *App) clip(s string, n int) {
 	} else {
 		a.notify(fmt.Sprintf("yanked %d lines", n), a.th.Fg2)
 	}
-}
-
-// cellSlice cuts s between two cell positions.
-func cellSlice(s string, from, to int) string {
-	var b strings.Builder
-	c := 0
-	for _, r := range s {
-		rw := width(string(r))
-		if c >= from && c+rw <= to {
-			b.WriteRune(r)
-		}
-		c += rw
-	}
-	return b.String()
 }

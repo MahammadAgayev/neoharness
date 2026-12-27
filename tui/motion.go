@@ -1,6 +1,9 @@
 package tui
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // stretch is a stretch of text: from from up to to, or the whole lines of both.
 type stretch struct {
@@ -119,6 +122,29 @@ func (a *App) findAgain(reverse bool, n int) {
 func (a *App) motionBinds(binds map[string]func(int)) {
 	for k, m := range map[string]string{"h": "h", "<Left>": "h", "l": "l", "<Right>": "l", "0": "0", "$": "$", "w": "w", "b": "b", "e": "e", "%": "%"} {
 		binds[k] = func(n int) { a.along(m, n) }
+	}
+	for _, f := range []string{"f", "F", "t", "T"} {
+		binds[f] = func(n int) { a.waiting = func(r rune) { a.find(f, r, n) } }
+	}
+}
+
+// operatorBinds are the keys that change text: each operator with each
+// motion and text object, and the short forms of some of them.
+func (a *App) operatorBinds(binds map[string]func(int)) {
+	motions := []string{"w", "e", "b", "$", "0", "^", "%", "iw", "aw", "ip", "ap", "j", "k", "G", "gg"}
+	for obj := range textObjects {
+		motions = append(motions, "i"+string(obj), "a"+string(obj))
+	}
+	for _, op := range []string{"d", "c", "y"} {
+		for _, f := range []string{"f", "F", "t", "T"} {
+			binds[op+f] = func(n int) { a.waiting = func(r rune) { a.find(op+f, r, n) } }
+		}
+		for _, m := range append(slices.Clone(motions), op) {
+			binds[op+m] = func(n int) { a.editNormal(op+m, n) }
+		}
+	}
+	for _, k := range []string{"x", "D", "p", "P", "u", "<C-r>", "J", "s", "S", "C"} {
+		binds[k] = func(n int) { a.editNormal(k, n) }
 	}
 }
 
@@ -368,6 +394,20 @@ func (a *App) yankBlock(w *Window) {
 	}
 	a.reg = register{text: strings.Join(parts, "\n")}
 	a.clip(a.reg.text, l2-l1+1)
+}
+
+// cellSlice is the runes of s that lie in cells from up to to.
+func cellSlice(s string, from, to int) string {
+	var b strings.Builder
+	c := 0
+	for _, r := range s {
+		rw := width(string(r))
+		if c >= from && c+rw <= to {
+			b.WriteRune(r)
+		}
+		c += rw
+	}
+	return b.String()
 }
 
 func (a *App) yank() {

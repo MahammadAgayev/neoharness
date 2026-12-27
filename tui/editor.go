@@ -215,24 +215,6 @@ func rule(l string) bool {
 	return len(t) >= 3 && strings.Count(t, t[:1]) == len(t)
 }
 
-func (e *Editor) backspace() {
-	switch {
-	case e.Off > 0:
-		e.remove(pos{e.Line, e.Off - 1}, e.cursor())
-	case e.Line > 0:
-		e.remove(pos{e.Line - 1, len(e.Src[e.Line-1])}, e.cursor())
-	}
-}
-
-func (e *Editor) del() {
-	switch {
-	case e.Off < len(e.Src[e.Line]):
-		e.remove(e.cursor(), pos{e.Line, e.Off + 1})
-	case e.Line < len(e.Src)-1:
-		e.remove(e.cursor(), pos{e.Line + 1, 0})
-	}
-}
-
 // cutLines removes lines a..b.
 func (e *Editor) cutLines(a, b int) {
 	b = min(b, len(e.Src)-1)
