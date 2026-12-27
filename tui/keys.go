@@ -109,7 +109,7 @@ func (a *App) key(ev *tcell.EventKey) {
 		return a.mode == modeNormal && len(a.pending) == 0 && a.count == 0 && !a.replacing && a.finding == "" && a.selecting == "" && a.marking == "" && a.macroKey == ""
 	}
 	if !back && a.recordInto == 0 && (idle() && (k == "q" || k == "<Esc>") || a.mode == modeInsert && k == "<Esc>") {
-		if a.closePluginRows(a.cur) && a.mode != modeInsert {
+		if a.closeWidgets(a.cur) && a.mode != modeInsert {
 			return
 		}
 	}
@@ -923,7 +923,7 @@ func (a *App) openArtifactAt() {
 }
 
 func (a *App) toggleFold(w *Window) {
-	if a.togglePluginFold(w) {
+	if a.openWidget(w) {
 		return
 	}
 	if !w.Buf.Toggle(a.line(w).Block) {
@@ -1124,7 +1124,7 @@ func (a *App) enter() {
 			a.showSession(l.Item)
 		}
 	default:
-		if a.togglePluginFold(a.cur) {
+		if a.openWidget(a.cur) {
 			return
 		}
 		if id, ok := strings.CutPrefix(l.Item, toolRow); ok {
@@ -1313,7 +1313,7 @@ func (a *App) send() {
 		}
 	}
 	p.Text, p.Cur, p.ed, p.Images = nil, 0, nil, nil
-	a.closePluginRows(a.cur)
+	a.closeWidgets(a.cur)
 	if a.cur.inPrompt {
 		a.cur.Cur, a.cur.Col = 0, width(a.th.promptMarker())
 	}

@@ -39,6 +39,10 @@ func uiActions() map[string]func(a *App, args map[string]any) {
 		"ui.yank":         func(a *App, _ map[string]any) { a.yank() },
 		"ui.diff":         inProject(func(a *App) { a.openGitDiff("") }),
 		"ui.stack":        inProject((*App).pickStack),
+		"ui.toggle_widget": func(a *App, args map[string]any) {
+			plugin, _ := args["plugin"].(string)
+			a.toggleWidgets(plugin)
+		},
 		"ui.stack_next":   func(a *App, _ map[string]any) { a.stackMove(1) },
 		"ui.stack_prev":   func(a *App, _ map[string]any) { a.stackMove(-1) },
 		"ui.stage":        func(a *App, _ map[string]any) { a.gitStage(opStage) },
@@ -100,15 +104,6 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 		fn()
 		return nil, nil
 	}
-	if a.plugins != nil {
-		if spec, ok := a.plugins.actions[name]; ok {
-			if err := model.CheckArgs(name, spec.Args, args); err != nil {
-				return nil, err
-			}
-			a.pluginJob(pluginJob{kind: "command", name: localAction + name, view: a.sessions[a.cur.Buf.Session], args: args})
-			return nil, nil
-		}
-	}
 	if t, ok := a.tuiActions[name]; ok && t.fn != nil {
 		if err := model.CheckArgs(name, t.Args, args); err != nil {
 			return nil, err
@@ -157,7 +152,7 @@ func (a *App) doCmd(args []string) {
 	in, err := model.ParseArgs(args[1:], info.Args)
 	if err == nil && info.Plugin != "" && info.Where != "tui" {
 		session, _ := a.here()["session"].(string)
-		a.doPluginAction(args[0], session, in)
+		a.runPluginAction(args[0], session, in, true)
 		return
 	}
 	if err == nil {
@@ -178,11 +173,6 @@ func (a *App) actionArgs(name string) map[string]string {
 }
 
 func (a *App) actionInfo(name string) model.Action {
-	if a.plugins != nil {
-		if spec, ok := a.plugins.actions[name]; ok {
-			return spec
-		}
-	}
 	if t, ok := a.tuiActions[name]; ok {
 		return t.Action
 	}
@@ -193,30 +183,6 @@ func (a *App) actionInfo(name string) model.Action {
 		}
 	}
 	return model.Action{}
-}
-
-func (a *App) doPluginAction(name, session string, args map[string]any) {
-	d, ok := a.c.(doer)
-	if !ok {
-		a.notify("this server runs no actions", a.th.Alert)
-		return
-	}
-	call := serverapi.Call{Name: name, Args: args, Project: a.workspace, Session: session}
-	a.notify("running "+name+"…", a.th.Fg3)
-	go func() {
-		raw, err := d.Do(call)
-		var text string
-		switch {
-		case err != nil:
-			text = err.Error()
-		case json.Unmarshal(raw, &text) != nil:
-			text = string(raw)
-		}
-		if text == "" {
-			text = name + " done"
-		}
-		a.s.PostEventWait(evNotice{workspace: call.Project, text: text})
-	}()
 }
 
 // luaSelect is neoharness.ui.select(items, opts, fn): the picker over items,

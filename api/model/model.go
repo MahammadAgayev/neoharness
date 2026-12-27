@@ -312,6 +312,7 @@ type Permission struct {
 // SessionView is a session as the API shows it.
 type SessionView struct {
 	Plugins   PluginState `json:"plugins,omitempty"`
+	Widgets   []Widget    `json:"widgets,omitempty"`
 	Turn      string      `json:"turn,omitempty"`
 	Workspace string      `json:"workspace"`
 	Name      string      `json:"name"`
@@ -482,6 +483,8 @@ const (
 // Update is one change pushed to subscribers.
 type Update struct {
 	PluginEvent *PluginEvent   `json:"pluginEvent,omitempty"`
+	Plugins     *PluginUI      `json:"plugins,omitempty"`
+	Widgets     []Widget       `json:"widgets,omitempty"`
 	Kind        UpdateKind     `json:"kind"`
 	Workspace   string         `json:"workspace"`
 	Session     string         `json:"session,omitempty"`

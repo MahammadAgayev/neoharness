@@ -37,6 +37,10 @@ require("neoharness.agents").setup({
   -- oc = { kind = "opencode", model = "openai/gpt-6.2-sol" },  -- any model opencode reaches
 })
 
+-- Plugins, from ~/.neoharness/plugins or the built-in ones: statusline,
+-- progress, todo, recap and blocked.
+neoharness.use("statusline")
+
 local bind = neoharness.bind
 local hl = neoharness.hl
 
@@ -67,7 +71,6 @@ bind("<leader>Y", "ui.yank", { mode = { "n", "x" } })
 -- Write to the session; open or close a turn's tool calls.
 bind("<leader>r", "i")
 bind("<leader>e", "za")
-bind("<leader>T", "ui.todo") -- the todo list above the prompt
 
 -- :diff, the work tree, a line per file; = shows its diff inline. The keys are fugitive's,
 -- and ft = "diff" keeps them to that buffer. s u - X take a file, a hunk

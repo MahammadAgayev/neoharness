@@ -28,6 +28,8 @@ type Window struct {
 	linesW   int
 	linesBuf *Buffer
 	dock     promptDock
+	// folds are the plugin widgets open in this window, by session and ID.
+	folds map[string]bool
 	// dockFrom is the first line of the prompt dock, and dockGap the rows
 	// drawn between it and the stream above, to keep it on the prompt.
 	dockFrom, dockGap int

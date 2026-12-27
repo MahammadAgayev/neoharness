@@ -6,6 +6,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/uniseg"
+
+	"github.com/MahammadAgayev/neoharness/api/model"
 )
 
 // Span is a run of text in one style.
@@ -33,8 +35,8 @@ type Line struct {
 	Dock bool
 	// Item is what <CR> on this line opens: a workspace or session name.
 	Item string
-	// widget keeps actions on the same row when a widget is wrapped or scrolled.
-	widget *widgetActions
+	// widget is the plugin widget a row belongs to, kept when it wraps.
+	widget *model.Widget
 	// Ranks are set only on statusline spans that may be dropped to fit.
 	Ranks []int
 	// Tint draws the line on the cursor line's color: a board row that has

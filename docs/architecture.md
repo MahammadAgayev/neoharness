@@ -12,18 +12,29 @@ an agent resumes is its `Conversation`. Data an older neoharness wrote with
 `thread` names is moved to `session` names when the server starts
 (`server/workspace/migrate.go`).
 
-Lua returns rows and Go builds widgets from them. The widget tree
-(`tui/widget.go`) lays out and clips prepared rows. Widget action IDs
-route input to the matching Go widget or Lua callback. The prompt dock
-holds its widgets still while typing.
+Lua plugins run only in the server, in one Lua state. The built-in ones are
+in [`plugins/`](../plugins); a file of the same name in
+`~/.neoharness/plugins` takes the place of one.
 
-Built-in Lua plugins are listed in [`plugins.lua`](../api/luaapi/plugins.lua).
-The server runs plugin events, timers and model questions on its Lua runtime;
-the TUI runs plugin renderers on a separate goroutine so rendering cannot
-hold up keys. A plugin publishes named state to session views. The server
-clears it at the end of its lifetime: turn, conversation, or session.
-The TUI uses the same state when drawing above the prompt, on the sessions
-list, or in the footer.
+```text
+init.lua + plugins/*.lua -> server -> rows, keys, commands, colors -> every TUI
+TUI key or command       -> an action in the server               -> new rows
+```
+
+A plugin's widgets render when its session or its state changes
+(`server/script/widgets.go`). The rows go to every TUI in the session's view,
+and Go wraps, clips and draws them (`tui/widget.go`). Folds belong to a
+window, so the TUI keeps them. The prompt dock holds its widgets still while
+typing.
+
+When a plugin asks the person (`ui.pick`, `ui.input`), the prompt is the
+reply to the TUI that called the action. The answer is a new call, with the
+prompt's token, and its reply is what the plugin does next
+(`server/script/ui.go`).
+
+`:reload` loads a new Lua state in the server. If that fails, the old one
+stays. If not, an update tells every TUI to take the new plugins and to run
+`init.lua` again for its own options, keys and colors.
 
 ## The server
 

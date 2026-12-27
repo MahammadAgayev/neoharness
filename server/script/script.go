@@ -29,7 +29,14 @@ type luaAction struct {
 	model.Action
 	fn     *lua.LFunction
 	plugin string
+	// hidden is a function of a bind or a widget, for the TUI only.
+	hidden bool
 }
+
+var (
+	errStopped = errors.New("the script engine stopped")
+	errReading = errors.New("only state.get works while a board line or a widget renders")
+)
 
 // Engine runs actions and signal handlers.
 type Engine struct {
@@ -48,10 +55,20 @@ type Engine struct {
 
 	mu      sync.Mutex
 	actions map[string]luaAction
+	// asked are the prompts that wait for the person, by token.
+	asked      map[string]askedPrompt
+	askedCount int
+
+	drawMu sync.Mutex
+	views  map[sessionKey]model.SessionView
+	stale  map[sessionKey]bool
 
 	// Touched only on the Lua goroutine.
 	L              *lua.LState
-	plugins        *luaapi.Plugins
+	plugins        *startup
+	ui             model.PluginUI
+	widgets        []luaWidget
+	reported       map[string]bool
 	pluginHandlers map[string][]pluginHandler
 	active         pluginCall
 	waiting        *waitingCall
@@ -61,7 +78,9 @@ type Engine struct {
 	prompts        map[model.Role][]string
 	tools          map[string]pluginTool
 	boards         map[string]*lua.LFunction
-	readingBoard   bool
+	// reading is set while Lua renders a board line or a widget, which may
+	// only read.
+	reading bool
 }
 
 // New runs the sources and starts the Lua goroutine. A Lua error in a
@@ -80,25 +99,24 @@ func Prepare(h Server, log func(string, ...any), configDir string, srcs ...Sourc
 	e.prompts = make(map[model.Role][]string)
 	e.tools = make(map[string]pluginTool)
 	e.boards = make(map[string]*lua.LFunction)
+	e.asked = make(map[string]askedPrompt)
+	e.views, e.stale = make(map[sessionKey]model.SessionView), make(map[sessionKey]bool)
+	e.reported = make(map[string]bool)
+	e.ui = model.PluginUI{Commands: map[string]string{}, Views: map[string]string{}, Highlights: map[string]map[string]any{}}
+	e.plugins = &startup{dir: configDir}
 	e.resume = make(chan *waitingCall)
 	e.ctx, e.cancel = context.WithCancel(context.Background())
 	e.builtins = builtins(h)
 	e.L = lua.NewState()
 	e.api()
 	var errs []error
-	plugins, err := luaapi.NewPlugins(e.L, configDir)
-	e.plugins = plugins
-	if err != nil {
-		errs = append(errs, err)
-	}
 	for _, s := range srcs {
 		if err := e.run(func() error { return e.L.DoString(s.Text) }); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", s.Name, err))
 		}
 	}
-	if plugins != nil {
-		errs = append(errs, plugins.Load(e.run))
-	}
+	errs = append(errs, e.plugins.load(e.L, e.run))
+	slices.SortStableFunc(e.widgets, func(a, b luaWidget) int { return a.order - b.order })
 	go e.loop()
 	return e, errors.Join(errs...)
 }
@@ -153,13 +171,13 @@ func (e *Engine) onLua(fn func() error) error {
 	select {
 	case e.jobs <- func() { errc <- fn() }:
 	case <-e.done:
-		return errors.New("the script engine stopped")
+		return errStopped
 	}
 	select {
 	case err := <-errc:
 		return err
 	case <-e.done:
-		return errors.New("the script engine stopped")
+		return errStopped
 	}
 }
 
@@ -174,8 +192,10 @@ func (e *Engine) later(fn func()) {
 }
 
 // run runs Lua with the time limit.
-func (e *Engine) run(fn func() error) error {
-	ctx, cancel := context.WithTimeout(context.Background(), e.limit)
+func (e *Engine) run(fn func() error) error { return e.runFor(e.limit, fn) }
+
+func (e *Engine) runFor(limit time.Duration, fn func() error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	e.L.SetContext(ctx)
 	defer e.L.RemoveContext()
@@ -186,7 +206,7 @@ func (e *Engine) run(fn func() error) error {
 		err = errors.New(first)
 	}
 	if ctx.Err() != nil {
-		return fmt.Errorf("stopped after %s; wait with neoharness.system or neoharness.defer", e.limit)
+		return fmt.Errorf("stopped after %s; wait with neoharness.system or neoharness.defer", limit)
 	}
 	return err
 }
@@ -200,15 +220,35 @@ func (e *Engine) Actions() []model.Action {
 	out = append(out, model.UIActions...)
 	e.mu.Lock()
 	for _, a := range e.actions {
-		out = append(out, a.Action)
+		if !a.hidden {
+			out = append(out, a.Action)
+		}
 	}
 	e.mu.Unlock()
 	slices.SortFunc(out, func(a, b model.Action) int { return strings.Compare(a.Name, b.Name) })
 	return out
 }
 
-// Call runs an action and returns its result.
+// Call runs an action and returns its result: a model.UIReply for a TUI.
 func (e *Engine) Call(c Ctx, name string, args map[string]any) (any, error) {
+	switch c.Kind {
+	case "event":
+		if name != "ui.back" {
+			return nil, fmt.Errorf("no event %q from a TUI", name)
+		}
+		e.back(c.Project, args)
+		return nil, nil
+	case "answer":
+		return e.answer(c, name, args)
+	}
+	out, err := e.call(c, name, args)
+	if _, replied := out.(model.UIReply); c.UI && err == nil && !replied {
+		out = model.UIReply{Result: out}
+	}
+	return out, err
+}
+
+func (e *Engine) call(c Ctx, name string, args map[string]any) (any, error) {
 	if args == nil {
 		args = map[string]any{}
 	}
@@ -239,44 +279,43 @@ func (e *Engine) Call(c Ctx, name string, args map[string]any) (any, error) {
 	if err := model.CheckArgs(name, a.Args, args); err != nil {
 		return nil, err
 	}
-	type result struct {
-		value any
-		err   error
-	}
-	ch := make(chan result, 1)
-	parent := e.ctx
-	if c.Request != nil {
-		ctx, cancel := context.WithCancel(e.ctx)
+	parent, cancel := context.WithCancel(e.ctx)
+	done := make(chan outcome, 1)
+	var ui *uiCall
+	if c.UI {
+		ui = &uiCall{prompts: make(chan model.UIPrompt), done: done, cancel: cancel}
+	} else {
 		defer cancel()
-		stop := context.AfterFunc(c.Request, cancel)
-		defer stop()
-		parent = ctx
 	}
 	err := e.onLua(func() error {
-		if err := parent.Err(); err != nil {
+		if err := c.request().Err(); err != nil {
 			return err
 		}
 		active := pluginCall{PluginTarget: e.contextFor(model.PluginTarget{Project: c.Project, Session: c.Session}),
-			name: a.plugin, origin: "command", parent: parent}
+			name: a.plugin, origin: "command", parent: parent, ui: ui}
 		e.runPlugin(active, a.fn, []lua.LValue{active.luaContext(e.L), luaapi.ViaJSON(e.L, args)}, func(v lua.LValue, err error) {
 			var value any
 			if err == nil {
 				value, err = luaapi.Result(v)
 			}
-			ch <- result{value, err}
+			done <- outcome{value, err}
 		})
 		return nil
 	})
 	if err != nil {
+		cancel()
 		return nil, err
 	}
+	if ui != nil {
+		return e.waitUI(c.request(), ui)
+	}
 	select {
-	case r := <-ch:
+	case r := <-done:
 		return r.value, r.err
-	case <-parent.Done():
-		return nil, parent.Err()
+	case <-c.request().Done():
+		return nil, c.request().Err()
 	case <-e.done:
-		return nil, errors.New("the script engine stopped")
+		return nil, errStopped
 	}
 }
 

@@ -64,6 +64,11 @@ func (s *serverScripts) Reload() error {
 	}
 	s.h.SetPluginPrompts(next.Prompts())
 	s.current.Store(&luaRuntime{next, mcpserver.Handler(s.h, claude.Prompt{}, next)})
+	ui := next.UI()
+	if err != nil {
+		ui.Error = err.Error()
+	}
+	s.h.SetPluginUI(ui)
 	next.Start()
 	return errors.Join(readErr, err)
 }

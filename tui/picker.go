@@ -46,14 +46,13 @@ type picker struct {
 	waits  bool
 	grep   bool
 	plugin *pluginPrompt
-	id     widgetID
 }
 
 func (a *App) openPicker(title string, source func(q string) []pickItem) {
 	if a.picker != nil && a.picker.plugin != nil {
 		a.closePicker()
 	}
-	a.picker = &picker{title: title, source: source, id: widgetID{generation: a.nextWidgetGeneration()}}
+	a.picker = &picker{title: title, source: source}
 	a.picker.items = source("")
 	a.picker.all = len(a.picker.items)
 	a.mode = modePicker
@@ -111,7 +110,7 @@ func (a *App) pickerKey(k string, ev *tcell.EventKey) {
 	case "<Esc>", "<C-c>":
 		a.closePicker()
 	case "<CR>":
-		a.dispatchWidgetAction(widgetActionID{p.id, widgetAccept})
+		a.finishPicker(true)
 	case "<C-d>":
 		if p.sel >= len(p.items) {
 			break
@@ -165,28 +164,20 @@ func (p *picker) refreshGrep() {
 	}
 }
 
-func (a *App) closePicker() {
-	if a.picker != nil {
-		a.dispatchWidgetAction(widgetActionID{a.picker.id, widgetCancel})
-		return
-	}
-	a.mode = modeNormal
-}
+func (a *App) closePicker() { a.finishPicker(false) }
 
-func (a *App) finishPicker(action widgetActionID) bool {
+func (a *App) finishPicker(accept bool) {
 	p := a.picker
-	if p == nil || p.id != action.owner {
-		return false
-	}
 	a.picker, a.mode, a.dirty = nil, modeNormal, true
-	if p.plugin != nil {
-		p.completePluginPrompt(action.action == widgetAccept)
-	} else if action.action == widgetAccept && p.sel < len(p.items) {
+	switch {
+	case p == nil:
+	case p.plugin != nil:
+		p.answerPlugin(accept)
+	case accept && p.sel < len(p.items):
 		if run := p.items[p.sel].run; run != nil {
 			run()
 		}
 	}
-	return true
 }
 
 func (a *App) sessionItems() []pickItem {

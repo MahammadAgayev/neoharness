@@ -87,8 +87,7 @@ type (
 		ok  bool
 	}
 	// evError is an error from work in the background.
-	evError  struct{ text string }
-	evNotice struct{ workspace, text string }
+	evError struct{ text string }
 )
 
 func (evUpdate) When() time.Time     { return time.Now() }
@@ -98,15 +97,13 @@ func (evTick) When() time.Time       { return time.Now() }
 func (evKeyTimeout) When() time.Time { return time.Now() }
 func (evComplete) When() time.Time   { return time.Now() }
 func (evError) When() time.Time      { return time.Now() }
-func (evNotice) When() time.Time     { return time.Now() }
 
 // App is the whole UI.
 type App struct {
-	plugins          *uiPlugins
-	widgetGeneration uint64
-	s                *canvas
-	c                Client
-	th               *Theme
+	plugins pluginSet
+	s       *canvas
+	c       Client
+	th      *Theme
 	// openURL runs the system opener on a URL; tests replace it.
 	openURL func(command ...string) error
 	// runTTY runs a program on the terminal and waits; tests replace it.
@@ -327,11 +324,6 @@ func Run(c Client, srv Server, dir string) error {
 	a.dir = dir
 	a.openProject()
 	a.loadConfig(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
-	defer func() {
-		if a.plugins != nil {
-			a.plugins.close()
-		}
-	}()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.listen(ctx)
@@ -394,11 +386,9 @@ func (a *App) handle(ev tcell.Event) {
 	case evReload:
 		if ev.err != nil {
 			a.notify(ev.err.Error(), a.th.Alert)
-		} else {
-			a.reloadUI()
 		}
-	case evPluginFrame:
-		a.receivePluginFrame(ev)
+	case evPluginReply:
+		a.receivePluginReply(ev)
 	case nil:
 		a.quit = true
 	case *tcell.EventKey:
@@ -455,10 +445,6 @@ func (a *App) handle(ev tcell.Event) {
 	case evHistory:
 		if a.setHistory(ev) && a.picker != nil && a.picker.grep {
 			a.picker.refreshGrep()
-		}
-	case evNotice:
-		if ev.workspace == a.workspace && ev.text != "" {
-			a.notify(ev.text, a.th.Fg3)
 		}
 	case evTick:
 		if ev.at.Equal(a.wakeAt) {
@@ -556,6 +542,7 @@ func (a *App) resync() {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
+	a.loadPlugins()
 	a.sessions = map[string]model.SessionView{}
 	a.order = nil
 	for _, b := range a.bufs {
@@ -568,16 +555,6 @@ func (a *App) resync() {
 		a.sessions[v.Name] = v
 		a.order = append(a.order, v.Name)
 		a.setChatView(a.chat(v.Name), v)
-		if a.plugins != nil {
-			a.plugins.trackTurn(v)
-		}
-	}
-	if a.plugins != nil {
-		for name := range a.plugins.turns {
-			if _, ok := a.sessions[name]; !ok {
-				a.plugins.endTurn(name)
-			}
-		}
 	}
 	a.renderSessions()
 	if a.artifacts, err = a.c.Artifacts(a.workspace); err != nil {
@@ -615,14 +592,20 @@ func (a *App) apply(u model.Update) {
 		if u.View != nil && u.Workspace == a.workspace {
 			a.onView(*u.View)
 		}
-	case model.UpdatePluginEvent:
-		if ev := u.PluginEvent; ev != nil && ev.Project == a.workspace {
-			if a.plugins != nil && ev.Name == "turn.done" && a.plugins.turns[ev.Session].id == ev.Turn {
-				a.plugins.endTurn(ev.Session)
-			}
-			v := a.sessions[ev.Session]
-			v.Workspace, v.Name, v.Turn = ev.Project, ev.Session, ev.Turn
-			a.pluginEvent(ev.Name, v, ev.Data)
+	case model.UpdatePlugins:
+		if u.Plugins != nil {
+			a.reloadUI()
+			a.setPlugins(*u.Plugins)
+		}
+	case model.UpdateWidgets:
+		if v, ok := a.sessions[u.Session]; ok && u.Workspace == a.workspace {
+			v.Widgets = u.Widgets
+			a.sessions[u.Session] = v
+			a.renderSessions()
+		}
+	case model.UpdateNotice:
+		if u.Workspace == a.workspace {
+			a.notify(u.Text, a.th.Fg3)
 		}
 	case model.UpdateEvent:
 		if u.Event == nil || u.Workspace != a.workspace {
@@ -643,9 +626,6 @@ func (a *App) apply(u model.Update) {
 		if u.Workspace != a.workspace || u.Artifact == nil {
 			return
 		}
-		v := a.sessions[u.Artifact.Session]
-		v.Workspace, v.Name = u.Workspace, u.Artifact.Session
-		a.pluginEvent("artifact.written", v, map[string]any{"artifact": u.Artifact.Name})
 		a.artifacts = slices.DeleteFunc(a.artifacts, func(x model.Artifact) bool { return x.Name == u.Artifact.Name })
 		a.artifacts = append([]model.Artifact{*u.Artifact}, a.artifacts...)
 		if b, ok := a.bufs[artifactName(a.workspace, u.Artifact.Name)]; ok {
@@ -666,9 +646,6 @@ func (a *App) apply(u model.Update) {
 func (a *App) dropSession(name string) {
 	if _, ok := a.sessions[name]; !ok {
 		return
-	}
-	if a.plugins != nil {
-		a.plugins.endTurn(name)
 	}
 	delete(a.sessions, name)
 	a.order = slices.DeleteFunc(a.order, func(n string) bool { return n == name })
@@ -743,20 +720,10 @@ func (a *App) askDelete(name string) {
 func (a *App) onView(v model.SessionView) {
 	old, had := a.sessions[v.Name]
 	a.sessions[v.Name] = v
-	if a.plugins != nil {
-		a.plugins.trackTurn(v)
-	}
 	if !had {
 		a.order = append(a.order, v.Name)
 	}
 	a.setChatView(a.chat(v.Name), v)
-	if had && old.State != v.State {
-		a.pluginEvent("session.state", v, map[string]any{"old": old.State, "new": v.State})
-	}
-	if v.State == model.StateWaiting && (old.State != v.State ||
-		v.Permission != nil && (old.Permission == nil || old.Permission.ID != v.Permission.ID)) {
-		a.pluginEvent("session.waiting", v, map[string]any{"why": viewLabel(v)})
-	}
 	// A turn that ended may have reported the session's first command list.
 	if had && old.State == model.StateRunning && v.State != model.StateRunning {
 		if b := a.chat(v.Name); a.mode == modeInsert && a.cur.Buf == b {
@@ -798,11 +765,6 @@ func (a *App) chat(session string) *Buffer {
 func (a *App) enterWorkspace(name string) {
 	if a.workspace != name {
 		a.rexDone, a.rexDoneSession = 0, ""
-		if a.plugins != nil {
-			for session := range a.plugins.turns {
-				a.plugins.endTurn(session)
-			}
-		}
 		if a.picker != nil && a.picker.plugin != nil {
 			a.closePicker()
 		}
@@ -1297,8 +1259,8 @@ func (a *App) renderSessions() {
 		if need != nil {
 			out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: need, Item: n, Tint: tint(n)})
 		}
-		for _, row := range a.pluginWidgets("session_row", v, boardW-3, false).lines(boardW - 3) {
-			if len(row.Spans) != 0 {
+		for _, w := range widgetsAt("session_row", v) {
+			if row := a.widgetLine(w.Rows[0], v, true); len(row.Spans) != 0 {
 				out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: row.Spans, Item: n, Tint: tint(n)})
 			}
 		}
@@ -1476,7 +1438,7 @@ func (a *App) cameBack(away time.Duration) {
 	if away >= 2*time.Minute {
 		a.waitAt = ""
 	}
-	for _, v := range a.sessions {
-		a.pluginEvent("ui.back", v, map[string]any{"away": away.Seconds()})
+	if a.plugins.Back && a.workspace != "" {
+		a.callPlugin(serverapi.Call{Kind: "event", Name: "ui.back", Project: a.workspace, Args: map[string]any{"away": away.Seconds()}})
 	}
 }

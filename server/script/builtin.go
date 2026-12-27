@@ -25,10 +25,19 @@ type Server interface {
 
 // Ctx is where an action runs from.
 type Ctx struct {
-	Project string          `json:"project,omitempty"`
-	Session string          `json:"session,omitempty"`
-	Kind    string          `json:"-"`
+	Project string `json:"project,omitempty"`
+	Session string `json:"session,omitempty"`
+	Kind    string `json:"-"`
+	// UI says a TUI calls.
+	UI      bool            `json:"-"`
 	Request context.Context `json:"-"`
+}
+
+func (c Ctx) request() context.Context {
+	if c.Request == nil {
+		return context.Background()
+	}
+	return c.Request
 }
 
 type builtin struct {

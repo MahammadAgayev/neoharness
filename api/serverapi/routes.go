@@ -37,6 +37,7 @@ func (r Route) Path(vals ...string) string {
 // still finds the server's version and can restart it.
 var (
 	RouteActions       = Route{"GET", "/actions"}
+	RoutePlugins       = Route{"GET", "/plugins"}
 	RouteReload        = Route{"POST", "/reload"}
 	RouteDo            = Route{"POST", "/actions/do"}
 	RouteInfo          = Route{"GET", "/hub"}
@@ -71,7 +72,7 @@ var (
 
 // Routes are every route, for the server to check it serves each.
 var Routes = []Route{
-	RouteActions, RouteReload, RouteDo, RouteInfo, RouteStopServer, RouteWorkspaces, RouteOpenFolder,
+	RouteActions, RoutePlugins, RouteReload, RouteDo, RouteInfo, RouteStopServer, RouteWorkspaces, RouteOpenFolder,
 	RouteCoordinator, RouteSetLocal, RouteArtifacts, RouteArtifact, RouteEditArtifact,
 	RouteMergeArtifact, RouteSessions, RouteOpenSession, RouteEvents, RouteTool,
 	RouteCompletions, RouteCost, RouteChoices, RouteSend, RouteStop, RouteTakeBack,

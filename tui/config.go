@@ -37,18 +37,15 @@ type mapOp struct {
 // It takes a small part of Neovim's Lua API, so maps copy over from a Neovim
 // config; defaults.lua shows all of it.
 func (a *App) loadConfig(path string) {
-	plugins, err := luaapi.NewPlugins(a.lua, filepath.Dir(path))
-	if err != nil {
-		a.notify(err.Error(), a.th.Alert)
-		return
-	}
 	src, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		a.notify(err.Error(), a.th.Alert)
 	}
-	a.runConfigAndPlugins(string(src), path, false, plugins)
+	a.runConfig(string(src), path, false)
 }
 
+// reloadConfig is :reload. The server loads Lua first; its update then
+// reloads every TUI, this one too.
 func (a *App) reloadConfig() {
 	if client, ok := a.c.(interface{ Reload() error }); ok {
 		go func() { a.s.PostEventWait(evReload{client.Reload()}) }()
@@ -84,10 +81,6 @@ func (a *App) reloadUI() {
 // Lua state stays, as maps may call its functions later. The maps are built
 // again after each: the Go bindings, then defaults.lua's, then the user's.
 func (a *App) runConfig(src, name string, defaults bool) {
-	a.runConfigAndPlugins(src, name, defaults, nil)
-}
-
-func (a *App) runConfigAndPlugins(src, name string, defaults bool, plugins *luaapi.Plugins) {
 	if a.lua == nil {
 		a.luaAPI()
 	}
@@ -99,9 +92,6 @@ func (a *App) runConfigAndPlugins(src, name string, defaults bool, plugins *luaa
 	cancel()
 	if err != nil {
 		a.notify(fmt.Sprintf("%s: %v", name, err), a.th.Alert)
-	}
-	if plugins != nil {
-		a.startPlugins(plugins)
 	}
 	a.cfgLoading = false
 	if a.cfgKeymap {
@@ -456,10 +446,7 @@ func (a *App) buildMaps() {
 	}
 	a.baseBinds = base
 	a.binds = maps.Clone(base)
-	userMaps := a.userMaps
-	if a.plugins != nil {
-		userMaps = slices.Concat(a.plugins.binds, userMaps)
-	}
+	userMaps := slices.Concat(a.plugins.maps, a.userMaps)
 	for _, op := range userMaps {
 		if op.insert {
 			apply(a.imaps, op)
@@ -579,10 +566,8 @@ func (a *App) highlight(group string) *tcell.Style {
 	if style, ok := a.highlights[group]; ok {
 		return &style
 	}
-	if a.plugins != nil {
-		if style, ok := a.plugins.highlights[group]; ok {
-			return &style
-		}
+	if style, ok := a.plugins.highlights[group]; ok {
+		return &style
 	}
 	return a.themeHighlight(group)
 }

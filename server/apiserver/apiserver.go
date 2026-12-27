@@ -35,6 +35,9 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 	handle(serverapi.RouteActions, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, acts.Actions(), nil)
 	})
+	handle(serverapi.RoutePlugins, func(w http.ResponseWriter, r *http.Request) {
+		reply(w, h.PluginUI(), nil)
+	})
 	handle(serverapi.RouteReload, func(w http.ResponseWriter, r *http.Request) {
 		reload, ok := acts.(interface{ Reload() error })
 		if !ok {
@@ -48,7 +51,7 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 		if !decode(w, r, &in) {
 			return
 		}
-		out, err := acts.Call(script.Ctx{Project: in.Project, Session: in.Session, Kind: in.Kind, Request: r.Context()}, in.Name, in.Args)
+		out, err := acts.Call(script.Ctx{Project: in.Project, Session: in.Session, Kind: in.Kind, UI: in.UI, Request: r.Context()}, in.Name, in.Args)
 		if out == nil && in.Kind != "" {
 			out = json.RawMessage("null")
 		}
@@ -212,6 +215,9 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 			case u, ok := <-ch:
 				if !ok {
 					return
+				}
+				if u.Kind == model.UpdatePluginEvent {
+					continue
 				}
 				data, _ := json.Marshal(u)
 				fmt.Fprintf(w, "data: %s\n\n", data)

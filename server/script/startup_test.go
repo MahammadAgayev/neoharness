@@ -1,12 +1,10 @@
-package luaapi
+package script
 
 import (
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestPluginStartupCanBeClearedAndSelectedAgain(t *testing.T) {
@@ -24,27 +22,20 @@ func TestPluginStartupCanBeClearedAndSelectedAgain(t *testing.T) {
 	write("default", `error("disabled plugin ran")`)
 	write("chosen", `local opts = ...; assert(opts.value == 2); count = (count or 0) + 1`)
 	write("broken", `error("broken plugin")`)
-
-	l := lua.NewState()
-	defer l.Close()
-	Table(l, nil, func(string) lua.LGFunction { return Noop }, nil)
-	p, err := newPlugins(l, dir, `return {{ name = "default", enabled = true }}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := l.DoString(`
+	write("reader", `neoharness.action{ name = "count", run = function() return count end }`)
+	e, err := New(newFake(), t.Logf, dir, Source{"defaults.lua", `neoharness.use("default")`}, Source{"init.lua", `
 	  neoharness.plugins.clear()
 	  neoharness.use("broken")
 	  neoharness.use("chosen", {value = 1})
 	  neoharness.use("chosen", {value = 2})
-	`); err != nil {
-		t.Fatal(err)
-	}
-	err = p.Load(func(run func() error) error { return run() })
-	if err == nil || !strings.Contains(err.Error(), "plugin broken") || strings.Contains(err.Error(), "disabled plugin ran") {
+	  neoharness.use("reader")
+	  neoharness.use("missing")
+	`})
+	t.Cleanup(e.Close)
+	if err == nil || !strings.Contains(err.Error(), "plugin broken") || !strings.Contains(err.Error(), "plugin missing: no ") || strings.Contains(err.Error(), "disabled plugin ran") {
 		t.Fatalf("startup error = %v", err)
 	}
-	if got := l.GetGlobal("count"); got != lua.LNumber(1) {
-		t.Fatalf("chosen plugin ran %v times", got)
+	if got, err := e.Call(Ctx{}, "count", nil); err != nil || got != 1.0 {
+		t.Fatalf("chosen plugin ran %v times: %v", got, err)
 	}
 }

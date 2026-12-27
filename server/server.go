@@ -114,6 +114,7 @@ const (
 // Server is the running state of every workspace.
 type Server struct {
 	pluginPrompts map[model.Role][]string
+	pluginUI      model.PluginUI
 	cfg           Config
 
 	ctx    context.Context
@@ -178,6 +179,7 @@ type session struct {
 	// before every turn of the same session.
 	autoTried   bool
 	pluginBoard map[string]string
+	widgets     []model.Widget
 	// f is what the journal says of the session now.
 	f facts
 	// stream is the reply so far, which streamTimer sends; streamed says

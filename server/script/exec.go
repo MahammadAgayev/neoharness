@@ -9,7 +9,7 @@ import (
 
 func (e *Engine) luaExec(l *lua.LState) int {
 	w := e.waiting
-	if w == nil || w.thread != l || e.readingBoard {
+	if w == nil || w.thread != l || e.reading {
 		return luaFailure(l, errors.New("exec needs a server callback"))
 	}
 	return luaapi.Exec(l, w.parent(), func(run func()) {

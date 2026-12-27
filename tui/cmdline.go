@@ -168,12 +168,10 @@ func (a *App) complete(forward bool) {
 		var pool []string
 		if argIdx == 0 {
 			pool = exNames()
-			if a.plugins != nil {
-				for _, commands := range []map[string]string{a.plugins.commands, a.plugins.views} {
-					for name := range commands {
-						if !slices.Contains(pool, name) {
-							pool = append(pool, name)
-						}
+			for _, commands := range []map[string]string{a.plugins.Commands, a.plugins.Views} {
+				for name := range commands {
+					if !slices.Contains(pool, name) {
+						pool = append(pool, name)
 					}
 				}
 			}
@@ -433,7 +431,7 @@ func (a *App) helpBuf() *Buffer {
 		row(":send [session]  :notes  :notes!", "every note to a session as one message; show them; drop them"),
 		row("<CR>  gf", "in :diff: the file at that line in $VISUAL or $EDITOR; read-only at the head of a range not checked out"),
 		row("]c [c  gf", "in a diff: next / previous change; the file in $VISUAL or $EDITOR at that line"),
-		row("<leader>T", "open or close the todo list above the prompt: what is done, what is in hand, what is next"),
+		row("<leader>T", "with the todo plugin on, open or close its list above the prompt: what is done, what is in hand, what is next"),
 		row("v V  y  yy  <leader>y", "select and yank to the clipboard"),
 		row("<C-v>", "select a block of columns; c types on each line (not in the sessions list)"),
 		row("v then iw a( i\" ip", "select a word, brackets, quotes, a paragraph"),
@@ -481,8 +479,8 @@ func (a *App) helpBuf() *Buffer {
 		row(":recap", "with the recap plugin on, show the current recap again"),
 		row(":todo [name]", "with the todo plugin on, open the task list; <C-o> goes back"),
 		row(":progress [name]", "with the progress plugin on, ask once for an estimate"),
-		row(":reload", "reload Lua and plugins; restart for agent settings"),
-		row("ui.widget{ place, render }", "Lua widgets for above_prompt, session_row or statusline"),
+		row(":reload", "reload Lua and plugins in the server and every open TUI; restart for agent settings"),
+		row("ui.widget{ place, render }", "in a plugin: rows for above_prompt, session_row, statusline or view"),
 		row(":do <action> [k=v]", "run an action, as neoharness do from the shell; neoharness actions lists them"),
 		row(":cost  :cost all", "what this project, or every project, cost: by day, session and model; <CR> opens a session"),
 		row(":q  :qa", "close window, quit; the server and its turns run on"),

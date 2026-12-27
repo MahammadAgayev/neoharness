@@ -1,368 +1,338 @@
 package tui
 
 import (
-	"context"
-	"fmt"
+	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/api/luaapi"
-	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/gdamore/tcell/v2"
 	lua "github.com/yuin/gopher-lua"
+
+	"github.com/MahammadAgayev/neoharness/api/luaapi"
+	"github.com/MahammadAgayev/neoharness/api/model"
+	"github.com/MahammadAgayev/neoharness/api/serverapi"
 )
 
-type luaWidget struct {
-	id            int
-	place, plugin string
-	order         int
-	render        *lua.LFunction
-	fold          bool
-	onOpen        *lua.LFunction
-	onClose       *lua.LFunction
-}
-
-type pluginFrameKey struct {
-	place, project, session string
-	width                   int
-	focused                 bool
-}
-
-type pluginFrameRequest struct {
-	key      pluginFrameKey
-	view     model.SessionView
-	expanded map[int]bool
-	revision uint64
-	status   pluginStatus
-}
-
-type pluginStatus struct {
-	state, glyph, elapsed, wake string
-	warn                        int
-}
-
-type pluginSpan struct {
-	text, highlight string
-	rank            int
-}
-type pluginRows [][]pluginSpan
-
-type luaWidgetFrame struct {
-	id          int
-	rows        pluginRows
-	open, close bool
-}
-
-type evPluginFrame struct {
-	worker       *uiPlugins
-	request      pluginFrameRequest
-	widgets      []luaWidgetFrame
-	err          error
-	views        map[string]string
-	commands     map[string]string
-	highlights   map[string]tcell.Style
-	binds        []pluginBinding
-	action       pluginJob
-	title        string
-	redraw       bool
-	notice       string
-	prompt       *pluginPrompt
-	promptClosed *pluginPrompt
-	cmd          string
-	requestUI    *pluginUICall
-	actions      map[string]model.Action
-}
-
-func (evPluginFrame) When() time.Time { return time.Now() }
-
-type uiPlugins struct {
-	generation uint64
-	ctx        context.Context
-	close      context.CancelFunc
-	requests   chan pluginFrameRequest
-	jobs       chan pluginJob
-	frames     map[pluginFrameKey]evPluginFrame
-	pending    map[pluginFrameKey]bool
-	views      map[string]string
-	commands   map[string]string
-	expanded   map[pluginFrameKey]map[int]bool
-	reported   map[string]bool
+// pluginSet is what the server's plugins add to this TUI. Plugins run in the
+// server: it sends rows to draw, and a key or a command calls an action there.
+type pluginSet struct {
+	model.PluginUI
+	maps       []mapOp
 	highlights map[string]tcell.Style
-	binds      []mapOp
-	revision   uint64
-	actions    map[string]model.Action
-	turns      map[string]pluginTurn
 }
 
-func (a *App) startPlugins(selection *luaapi.Plugins) {
+func (a *App) loadPlugins() {
+	c, ok := a.c.(interface {
+		Plugins() (model.PluginUI, error)
+	})
+	if !ok {
+		return
+	}
+	ui, err := c.Plugins()
+	if err != nil {
+		if !errors.Is(err, serverapi.ErrOldServer) {
+			a.notify(err.Error(), a.th.Alert)
+		}
+		return
+	}
+	a.setPlugins(ui)
+}
+
+func (a *App) setPlugins(ui model.PluginUI) {
 	if a.picker != nil && a.picker.plugin != nil {
 		a.closePicker()
 	}
-	if selection.Empty() {
-		if a.plugins != nil {
-			a.plugins.close()
-			a.plugins = nil
-			a.buildMaps()
+	if ui.Error != "" && ui.Error != a.plugins.Error {
+		a.notify(ui.Error, a.th.Alert)
+	}
+	a.plugins = pluginSet{PluginUI: ui, highlights: map[string]tcell.Style{}}
+	for name, group := range ui.Highlights {
+		opts, ok := luaapi.ToLua(a.lua, group).(*lua.LTable)
+		if !ok || a.th.NoColor {
+			continue
 		}
+		style, err := highlightStyle(name, opts, a.th.TrueColor)
+		if err != nil {
+			a.notify(err.Error(), a.th.Wait)
+			continue
+		}
+		a.plugins.highlights[name] = style
+	}
+	for _, b := range ui.Binds {
+		op := mapOp{lhs: b.Key, rhs: b.Keys, ft: b.FT, del: b.Remove, remap: b.Remap, insert: b.Insert}
+		if b.Action != "" {
+			op.fn = func(int) { a.runPluginAction(b.Action, a.cur.Buf.Session, b.Args, false) }
+		}
+		a.plugins.maps = append(a.plugins.maps, op)
+	}
+	a.buildMaps()
+	a.dirty = true
+}
+
+type evPluginReply struct {
+	call  serverapi.Call
+	reply model.UIReply
+	err   error
+}
+
+func (evPluginReply) When() time.Time { return time.Now() }
+
+// runPluginAction runs an action off the key loop. say shows that it runs.
+func (a *App) runPluginAction(name, session string, args map[string]any, say bool) {
+	if fn, ok := a.uiAction(name, args); ok {
+		fn()
 		return
 	}
-	l := lua.NewState()
-	plugins, err := selection.Transfer(l)
-	if err != nil {
-		l.Close()
-		a.notify(err.Error(), a.th.Alert)
-		return
+	if say {
+		a.notify(runningNotice(name), a.th.Fg3)
 	}
-	p := &uiPlugins{requests: make(chan pluginFrameRequest, 32), jobs: make(chan pluginJob, 64), frames: map[pluginFrameKey]evPluginFrame{},
-		pending: map[pluginFrameKey]bool{}, expanded: map[pluginFrameKey]map[int]bool{}, reported: map[string]bool{},
-		generation: a.nextWidgetGeneration(), turns: map[string]pluginTurn{}}
-	p.ctx, p.close = context.WithCancel(context.Background())
-	for _, view := range a.sessions {
-		p.trackTurn(view)
-	}
-	if a.plugins != nil {
-		a.plugins.close()
-	}
-	a.plugins = p
-	screen := a.s
-	post := func(frame evPluginFrame) {
-		frame.worker = p
-		screen.PostEventWait(frame)
-	}
-	d, _ := a.c.(doer)
-	go p.run(l, plugins, post, a.th.TrueColor, a.th.NoColor, d)
+	a.callPlugin(serverapi.Call{Name: name, Args: args, Project: a.workspace, Session: session})
 }
 
-func (p *uiPlugins) run(l *lua.LState, plugins *luaapi.Plugins, post func(evPluginFrame), trueColor, noColor bool, d doer) {
-	defer l.Close()
-	var widgets []luaWidget
-	views := map[string]string{}
-	commands := map[string]string{}
-	highlights := map[string]tcell.Style{}
-	ui := pluginUI{widgets: &widgets, commands: commands, plugins: plugins, post: post,
-		ctx: p.ctx, client: d, jobs: p.jobs, resume: make(chan *uiWait)}
-	run := ui.api()
-	run["hl"] = func(l *lua.LState) int {
-		if plugins.Name() == "" {
-			l.RaiseError("hl must run at plugin startup")
-		}
-		name, opts := l.CheckString(1), l.CheckTable(2)
-		if !noColor {
-			style, err := highlightStyle(name, opts, trueColor)
-			if err != nil {
-				l.RaiseError("%v", err)
-			}
-			highlights[name] = style
-		}
-		return 0
-	}
-	run["ui.widget"] = func(l *lua.LState) int {
-		spec := l.CheckTable(1)
-		place := lua.LVAsString(spec.RawGetString("place"))
-		render, ok := spec.RawGetString("render").(*lua.LFunction)
-		name := plugins.Name()
-		if name == "" || !ok {
-			l.RaiseError("ui.widget needs a place and a render function at plugin startup")
-			return 0
-		}
-		switch place {
-		case "above_prompt", "session_row", "statusline":
-		case "view":
-			command := lua.LVAsString(spec.RawGetString("command"))
-			if command == "" || strings.Trim(command, "abcdefghijklmnopqrstuvwxyz0123456789_-") != "" {
-				l.RaiseError("a view needs a command name")
-				return 0
-			}
-			place = "view:" + command
-			views[command] = lua.LVAsString(spec.RawGetString("title"))
-		default:
-			l.RaiseError("unknown widget place %q", place)
-			return 0
-		}
-		order := 50
-		if n, ok := spec.RawGetString("order").(lua.LNumber); ok {
-			order = int(n)
-		}
-		open, _ := spec.RawGetString("on_open").(*lua.LFunction)
-		close, _ := spec.RawGetString("on_close").(*lua.LFunction)
-		widgets = append(widgets, luaWidget{id: len(widgets) + 1, place: place, plugin: name, order: order, render: render,
-			fold: lua.LVAsBool(spec.RawGetString("fold")), onOpen: open, onClose: close})
-		return 0
-	}
-	luaapi.Table(l, run, func(string) lua.LGFunction { return luaapi.Noop }, nil)
-	call := func(limit time.Duration, run func() error) error {
-		ctx, cancel := context.WithTimeout(p.ctx, limit)
-		defer cancel()
-		l.SetContext(ctx)
-		defer l.RemoveContext()
-		return run()
-	}
-	if err := plugins.Load(func(run func() error) error { return call(time.Second, run) }); err != nil {
-		post(evPluginFrame{err: err})
-	}
-	post(evPluginFrame{views: views, commands: commands, highlights: highlights, binds: ui.binds, actions: ui.actionSpecs})
-	slices.SortStableFunc(widgets, func(a, b luaWidget) int {
-		return a.order - b.order
-	})
-	for {
-		select {
-		case <-p.ctx.Done():
-			for ui.running > 0 {
-				(<-ui.resume).resume()
-			}
-			return
-		case w := <-ui.resume:
-			w.resume()
-		case job := <-p.jobs:
-			ui.run(l, job)
-		case req := <-p.requests:
-			frame := evPluginFrame{request: req}
-			for _, part := range widgets {
-				if part.place != req.key.place {
-					continue
-				}
-				rows, err := renderLuaWidget(l, call, part, req)
-				if err != nil {
-					frame.err = fmt.Errorf("plugin %s: %w", part.plugin, err)
-				} else if len(rows) != 0 {
-					frame.widgets = append(frame.widgets, luaWidgetFrame{
-						id: part.id, rows: rows, open: part.fold || part.onOpen != nil, close: part.onClose != nil,
-					})
-				}
-			}
-			post(frame)
-		}
-	}
-}
+func runningNotice(name string) string { return "running " + name + "…" }
 
-func pluginContext(l *lua.LState, plugin string, req pluginFrameRequest) lua.LValue {
-	ctx := luaapi.ViaJSON(l, map[string]any{
-		"project": req.key.project, "session": req.key.session, "width": req.key.width, "focused": req.key.focused, "view": req.view,
-		"expanded": false, "turn": req.view.Turn,
-		"state_label": req.status.state, "glyph": req.status.glyph, "elapsed": req.status.elapsed,
-		"wake": req.status.wake, "context_warn": req.status.warn,
-	})
-	state := luaapi.ViaJSON(l, req.view.Plugins[plugin])
-	if state == lua.LNil {
-		state = l.NewTable()
-	}
-	l.SetField(ctx, "state", state)
-	luaapi.SessionFields(l.GetField(ctx, "view"))
-	if req.key.session == "" {
-		l.SetField(ctx, "session", lua.LNil)
-	}
-	if req.view.Turn == "" {
-		l.SetField(ctx, "turn", lua.LNil)
-	}
-	return ctx
-}
-
-func renderLuaWidget(l *lua.LState, call func(time.Duration, func() error) error, part luaWidget, req pluginFrameRequest) (rows pluginRows, err error) {
-	ctx := pluginContext(l, part.plugin, req)
-	l.SetField(ctx, "expanded", lua.LBool(req.expanded[part.id]))
-	err = call(20*time.Millisecond, func() error {
-		if err := l.CallByParam(lua.P{Fn: part.render, NRet: 1, Protect: true}, ctx); err != nil {
-			return err
-		}
-		value := l.Get(-1)
-		l.Pop(1)
-		t, ok := value.(*lua.LTable)
-		if !ok {
-			return nil
-		}
-		if part.place == "above_prompt" || strings.HasPrefix(part.place, "view:") {
-			for i := 1; i <= min(20, t.Len()); i++ {
-				rows = append(rows, readPluginRow(t.RawGetInt(i)))
-			}
-		} else if part.place == "statusline" {
-			rows = append(rows, readPluginRow(t.RawGetString("left")), readPluginRow(t.RawGetString("right")))
-		} else {
-			rows = append(rows, readPluginRow(t))
-		}
-		return nil
-	})
-	return rows, err
-}
-
-func readPluginRow(value lua.LValue) []pluginSpan {
-	row, ok := value.(*lua.LTable)
+func (a *App) callPlugin(call serverapi.Call) {
+	d, ok := a.c.(doer)
 	if !ok {
-		return nil
+		a.notify("this server runs no actions", a.th.Alert)
+		return
 	}
-	var out []pluginSpan
-	for i := 1; i <= min(64, row.Len()); i++ {
-		var span pluginSpan
-		switch v := row.RawGetInt(i).(type) {
-		case lua.LString:
-			span.text = string(v)
-		case *lua.LTable:
-			span.text = lua.LVAsString(v.RawGetString("text"))
-			span.highlight = lua.LVAsString(v.RawGetString("hl"))
-			if n, ok := v.RawGetString("rank").(lua.LNumber); ok {
-				span.rank = int(n)
+	call.UI = true
+	go func() {
+		ev := evPluginReply{call: call}
+		var raw json.RawMessage
+		if raw, ev.err = d.Do(call); ev.err == nil {
+			ev.err = json.Unmarshal(raw, &ev.reply)
+		}
+		a.s.PostEventWait(ev)
+	}()
+}
+
+func (a *App) receivePluginReply(ev evPluginReply) {
+	if a.notice == runningNotice(ev.call.Name) {
+		a.notice, a.dirty = "", true
+	}
+	here := ev.call.Project == a.workspace
+	if p := ev.reply.Prompt; p != nil {
+		defer a.openPluginPrompt(ev.call, *p, here)
+	}
+	if !here {
+		return
+	}
+	if ev.err != nil {
+		a.notify(ev.err.Error(), a.th.Alert)
+		return
+	}
+	for _, e := range ev.reply.Effects {
+		switch {
+		case e.Notice != "":
+			a.notify(e.Notice, a.th.Fg3)
+		case e.Cmd != "":
+			a.exec(e.Cmd)
+		default:
+			if fn, ok := a.uiAction(e.Action, e.Args); ok {
+				fn()
 			}
 		}
-		span.text = strings.Map(func(r rune) rune {
-			if r < 32 || r >= 127 && r < 160 {
-				return ' '
-			}
-			return r
-		}, span.text[:min(2048, len(span.text))])
-		out = append(out, span)
+	}
+	if text, ok := ev.reply.Result.(string); ok && text != "" {
+		a.notify(text, a.th.Fg3)
+	} else if !ok && ev.reply.Result != nil {
+		b, _ := json.Marshal(ev.reply.Result)
+		a.notify(string(b), a.th.Fg3)
+	}
+}
+
+// pluginPrompt makes a picker one that a plugin waits on.
+type pluginPrompt struct {
+	input  bool
+	answer func(*string)
+}
+
+func (a *App) openPluginPrompt(call serverapi.Call, p model.UIPrompt, here bool) {
+	answer := func(value *string) {
+		next := call
+		next.Kind, next.Name, next.Args = "answer", p.Token, map[string]any{}
+		if value != nil {
+			next.Args["value"] = *value
+		}
+		a.callPlugin(next)
+	}
+	// A plugin should never replace the person's active prompt or picker.
+	if !here || a.mode != modeNormal {
+		answer(nil)
+		return
+	}
+	var rows []pickItem
+	for _, c := range p.Items {
+		rows = append(rows, pickItem{label: c.Title, detail: c.Detail, value: c.ID})
+	}
+	a.openPicker(p.Title, func(q string) []pickItem { return fuzzy(rows, q) })
+	a.picker.plugin = &pluginPrompt{p.Input, answer}
+	if p.Input {
+		a.picker.text = []rune(p.Value)
+		a.picker.cur = len(a.picker.text)
+	}
+	a.dirty = true
+}
+
+func (p *picker) answerPlugin(accept bool) {
+	switch {
+	case accept && p.plugin.input:
+		text := string(p.text)
+		p.plugin.answer(&text)
+	case accept && p.sel < len(p.items):
+		p.plugin.answer(&p.items[p.sel].value)
+	default:
+		p.plugin.answer(nil)
+	}
+}
+
+func widgetsAt(place string, v model.SessionView) []model.Widget {
+	var out []model.Widget
+	for _, w := range v.Widgets {
+		if w.Place == place {
+			out = append(out, w)
+		}
 	}
 	return out
 }
 
-func (a *App) receivePluginFrame(frame evPluginFrame) {
-	p := a.plugins
-	if p == nil || frame.worker != p {
-		return
-	}
-	if frame.err != nil {
-		text := frame.err.Error()
-		if !p.reported[text] {
-			p.reported[text] = true
-			a.notify(text, a.th.Alert)
+func (a *App) widgetLine(row []model.WidgetSpan, v model.SessionView, focused bool) Line {
+	var line Line
+	for _, span := range row {
+		text := span.Text
+		if span.Field != "" {
+			value := a.widgetField(span.Field, v)
+			if value == "" {
+				continue
+			}
+			if text == "" {
+				text = "%s"
+			}
+			text = strings.Replace(text, "%s", value, 1)
 		}
-	}
-	if frame.views != nil {
-		p.views = frame.views
-	}
-	if frame.commands != nil {
-		p.commands = frame.commands
-	}
-	if frame.highlights != nil {
-		p.highlights = frame.highlights
-	}
-	a.receivePluginUI(frame)
-	if key := frame.request.key; key.place != "" {
-		delete(p.pending, key)
-		if len(p.frames) >= 512 {
-			clear(p.frames)
+		group := span.HL
+		if !focused && span.HLNC != "" {
+			group = span.HLNC
 		}
-		p.frames[key] = frame
-		if b := a.bufs[chatName(key.project, key.session)]; b != nil {
-			b.dirty = true
+		st := a.th.Fg2
+		if style := a.highlight(group); style != nil {
+			st = *style
 		}
-		a.dirty = true
+		line.Spans = append(line.Spans, Span{text, st})
+		line.Ranks = append(line.Ranks, span.Rank)
 	}
+	return line
 }
 
-func (a *App) openPluginView(command, session string) bool {
-	if a.plugins == nil {
+// widgetField is a value that changes with no update from the server, or that
+// the TUI names its own way.
+func (a *App) widgetField(name string, v model.SessionView) string {
+	switch name {
+	case "glyph":
+		return a.glyph(v.State)
+	case "state":
+		return viewLabel(v)
+	case "wake":
+		return wakeLabel(v)
+	case "elapsed":
+		if !v.Since.IsZero() && v.State != model.StateIdle {
+			return elapsed(a.now().Sub(v.Since))
+		}
+	}
+	return ""
+}
+
+func (a *App) widgetBlock(rows [][]model.WidgetSpan, v model.SessionView, focused bool) textBlock {
+	block := textBlock{wrap: true}
+	for _, row := range rows {
+		block.rows = append(block.rows, a.widgetLine(row, v, focused))
+	}
+	return block
+}
+
+// dockRows are the widgets above a chat's prompt. A fold is open or closed
+// in this window only.
+func (a *App) dockRows(w *Window, focused bool) []Line {
+	v := a.sessions[w.Buf.Session]
+	stack := widgetStack{gap: 1}
+	for _, widget := range widgetsAt("above_prompt", v) {
+		rows, sign := widget.Rows, "▾ "
+		if widget.Fold && !w.folds[v.Name+"/"+widget.ID] {
+			rows, sign = rows[:1], "▸ "
+		}
+		block := a.widgetBlock(rows, v, focused)
+		if widget.Fold {
+			block.rows[0].Spans = append([]Span{{sign, a.th.Fg3}}, block.rows[0].Spans...)
+		}
+		for i := range block.rows {
+			block.rows[i].widget = &widget
+		}
+		stack.children = append(stack.children, block)
+	}
+	return stack.lines(a.textWidth(w))
+}
+
+func (w *Window) toggleWidget(session string, widget model.Widget) {
+	if w.folds == nil {
+		w.folds = map[string]bool{}
+	}
+	key := session + "/" + widget.ID
+	w.folds[key] = !w.folds[key]
+}
+
+// openWidget is za and <CR> on a widget's rows; false when they do nothing
+// there.
+func (a *App) openWidget(w *Window) bool {
+	widget := a.line(w).widget
+	if widget == nil || !widget.Fold && widget.Open == "" {
 		return false
 	}
-	title, ok := a.plugins.views[command]
-	if !ok {
-		return false
+	if widget.Fold {
+		w.toggleWidget(w.Buf.Session, *widget)
 	}
-	a.showPluginView(command, title, session)
+	if widget.Open != "" {
+		a.runPluginAction(widget.Open, w.Buf.Session, nil, false)
+	}
 	return true
 }
 
-func (a *App) showPluginView(command, title, session string) {
+func (a *App) toggleWidgets(plugin string) {
+	for _, widget := range widgetsAt("above_prompt", a.sessions[a.cur.Buf.Session]) {
+		if widget.Fold && widget.Plugin == plugin {
+			a.cur.toggleWidget(a.cur.Buf.Session, widget)
+			return
+		}
+	}
+	a.notify("no "+plugin+" to open", a.th.Fg3)
+}
+
+// closeWidgets closes the widgets above a chat's prompt that can close. They
+// go at once; the server hears of it after.
+func (a *App) closeWidgets(w *Window) bool {
+	v, ok := a.sessions[w.Buf.Session]
+	if !ok || w.Buf.Kind != KindChat {
+		return false
+	}
+	closes := func(x model.Widget) bool { return x.Place == "above_prompt" && x.Close != "" }
+	if !slices.ContainsFunc(v.Widgets, closes) {
+		return false
+	}
+	for _, x := range v.Widgets {
+		if closes(x) {
+			a.runPluginAction(x.Close, v.Name, nil, false)
+		}
+	}
+	v.Widgets = slices.DeleteFunc(slices.Clone(v.Widgets), closes)
+	a.sessions[v.Name] = v
+	return true
+}
+
+func (a *App) openPluginView(command, session string) {
 	if session == "" {
 		session = a.lastSession()
 	}
@@ -374,7 +344,7 @@ func (a *App) showPluginView(command, title, session string) {
 	if b == nil {
 		b = newBuffer(name, KindPlugin)
 		b.Workspace, b.Session = a.workspace, session
-		b.pluginView, b.pluginTitle = command, title
+		b.pluginView, b.pluginTitle = command, a.plugins.Views[command]
 		a.bufs[name] = b
 	}
 	a.cur.show(b)
@@ -386,90 +356,75 @@ func (a *App) renderPluginView(w *Window, focused bool) {
 	if b.Kind != KindPlugin {
 		return
 	}
-	width := a.textWidth(w)
-	rows := a.pluginWidgets("view:"+b.pluginView, a.sessions[b.Session], width, focused).lines(width)
-	if !reflect.DeepEqual(rows, b.lines) {
+	v := a.sessions[b.Session]
+	var stack widgetStack
+	for _, widget := range widgetsAt("view:"+b.pluginView, v) {
+		stack.children = append(stack.children, a.widgetBlock(widget.Rows, v, focused))
+	}
+	if rows := stack.lines(a.textWidth(w)); !reflect.DeepEqual(rows, b.lines) {
 		b.SetLines(rows)
 	}
 }
 
-func (a *App) togglePluginFold(w *Window) bool {
-	actions := a.line(w).widget
-	return actions != nil && a.dispatchWidgetAction(actions.open)
+func (a *App) pluginStatusLine(area Rect, v model.SessionView, focused bool, bar tcell.Style) bool {
+	widgets := widgetsAt("statusline", v)
+	if len(widgets) == 0 {
+		return false
+	}
+	var left, right []model.WidgetSpan
+	for _, w := range widgets {
+		left = append(left, w.Rows[0]...)
+		right = append(right, w.Right...)
+	}
+	leftLine := a.widgetLine(left, v, focused)
+	if len(leftLine.Spans) == 0 {
+		leftLine.Spans = []Span{{v.Name, a.th.Fg2}}
+	}
+	leftBlock := textBlock{rows: []Line{onStatusBar(leftLine, bar)}}
+	leftWidth := leftBlock.measure(widgetSize{area.W, 1}).w
+	spans, rightWidth := fitStatus(a.widgetLine(right, v, focused), area.W-leftWidth-1)
+	rightBlock := textBlock{rows: []Line{onStatusBar(Line{Spans: spans}, bar)}}
+	rightArea := Rect{area.X + area.W - rightWidth, area.Y, rightWidth, 1}
+	node := renderNode{bounds: area, children: []renderNode{leftBlock.layout(area), rightBlock.layout(rightArea)}}
+	node.draw(viewport{a.s, area})
+	return true
 }
-
-func (a *App) pluginFrame(place string, v model.SessionView, w int, focused bool) evPluginFrame {
-	p := a.plugins
-	if p == nil || v.Name == "" || w < 1 {
-		return evPluginFrame{}
-	}
-	k := pluginFrameKey{place, v.Workspace, v.Name, w, focused}
-	var status pluginStatus
-	if place == "statusline" {
-		warn, _ := a.opt("compactwarn").(lua.LNumber)
-		status = pluginStatus{state: viewLabel(v), glyph: a.glyph(v.State), wake: wakeLabel(v), warn: int(warn)}
-		if !v.Since.IsZero() && v.State != model.StateIdle {
-			status.elapsed = elapsed(a.now().Sub(v.Since))
-		}
-	}
-	expanded := p.expanded[pluginFrameKey{place: place, project: v.Workspace, session: v.Name}]
-	current, ok := p.frames[k]
-	if !ok || current.request.revision != p.revision || current.request.status != status ||
-		!reflect.DeepEqual(current.request.view, v) || !reflect.DeepEqual(current.request.expanded, expanded) {
-		if !p.pending[k] {
-			select {
-			case p.requests <- pluginFrameRequest{key: k, view: v, expanded: expanded, revision: p.revision, status: status}:
-				p.pending[k] = true
-			default:
-			}
-		}
-		if !reflect.DeepEqual(current.request.view.Plugins, v.Plugins) {
-			return evPluginFrame{}
-		}
-	}
-	return current
-}
-
-func (a *App) pluginLine(row []pluginSpan, ranked bool) Line {
-	var line Line
-	for _, span := range row {
-		st := a.th.Fg2
-		if group := a.highlight(span.highlight); group != nil {
-			st = *group
-		}
-		line.Spans = append(line.Spans, Span{span.text, st})
-		if ranked {
-			line.Ranks = append(line.Ranks, span.rank)
-		}
+func onStatusBar(line Line, bar tcell.Style) Line {
+	for i := range line.Spans {
+		line.Spans[i].Style = overlay(line.Spans[i].Style, bar)
 	}
 	return line
 }
 
-func (a *App) pluginWidgets(place string, v model.SessionView, width int, focused bool) widgetStack {
-	frame := a.pluginFrame(place, v, width, focused)
-	var stack widgetStack
-	if place == "above_prompt" {
-		stack.gap = 1
+func fitStatus(row Line, room int) ([]Span, int) {
+	type part struct {
+		span Span
+		rank int
 	}
-	for _, part := range frame.widgets {
-		var actions *widgetActions
-		if place == "above_prompt" && (part.open || part.close) {
-			id := widgetID{frame.worker.generation, part.id, v.Workspace, v.Name}
-			actions = &widgetActions{}
-			if part.open {
-				actions.open = widgetActionID{id, widgetOpen}
+	parts := make([]part, len(row.Spans))
+	for i, span := range row.Spans {
+		parts[i] = part{span, row.Ranks[i]}
+	}
+	for len(parts) > 0 {
+		spans := make([]Span, 0, len(parts))
+		cells, lowest := 0, 0
+		for i, p := range parts {
+			if i == 0 {
+				p.span.Text = strings.TrimPrefix(p.span.Text, " · ")
 			}
-			if part.close {
-				actions.close = widgetActionID{id, widgetClose}
+			cells += width(p.span.Text)
+			spans = append(spans, p.span)
+			if p.rank > 0 && (lowest == 0 || p.rank < lowest) {
+				lowest = p.rank
 			}
 		}
-		block := textBlock{wrap: place != "session_row"}
-		for _, row := range part.rows {
-			line := a.pluginLine(row, false)
-			line.widget = actions
-			block.rows = append(block.rows, line)
+		if cells <= room {
+			return spans, cells
 		}
-		stack.children = append(stack.children, block)
+		if lowest == 0 {
+			break
+		}
+		parts = slices.DeleteFunc(parts, func(p part) bool { return p.rank == lowest })
 	}
-	return stack
+	return nil, 0
 }

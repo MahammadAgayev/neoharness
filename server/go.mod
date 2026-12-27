@@ -4,6 +4,7 @@ go 1.26.2
 
 require (
 	github.com/MahammadAgayev/neoharness/api v0.0.0
+	github.com/MahammadAgayev/neoharness/plugins v0.0.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 )
 
@@ -19,4 +20,7 @@ require (
 	golang.org/x/time v0.15.0 // indirect
 )
 
-replace github.com/MahammadAgayev/neoharness/api => ../api
+replace (
+	github.com/MahammadAgayev/neoharness/api => ../api
+	github.com/MahammadAgayev/neoharness/plugins => ../plugins
+)

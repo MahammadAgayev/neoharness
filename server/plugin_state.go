@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"reflect"
 
 	"github.com/MahammadAgayev/neoharness/api/model"
 	"github.com/MahammadAgayev/neoharness/api/oneline"
@@ -174,4 +175,37 @@ func pluginTarget(ws *space, th *session) model.PluginTarget {
 		target.Turn = th.run.id
 	}
 	return target
+}
+
+// SetPluginUI keeps what the loaded plugins add to a TUI, and tells every TUI.
+func (h *Server) SetPluginUI(ui model.PluginUI) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pluginUI = ui
+	h.publish(model.Update{Kind: model.UpdatePlugins, Plugins: &ui})
+}
+
+func (h *Server) PluginUI() model.PluginUI {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.pluginUI
+}
+
+// SetWidgets keeps a session's rendered widgets. The update is not a session
+// update, as those render the widgets again.
+func (h *Server) SetWidgets(project, session string, widgets []model.Widget) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, th, err := h.lookup(project, session)
+	if err != nil || reflect.DeepEqual(th.widgets, widgets) {
+		return
+	}
+	th.widgets = widgets
+	h.publish(model.Update{Kind: model.UpdateWidgets, Workspace: project, Session: session, Widgets: widgets})
+}
+
+func (h *Server) PluginNotice(project, text string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.publish(model.Update{Kind: model.UpdateNotice, Workspace: project, Text: text})
 }

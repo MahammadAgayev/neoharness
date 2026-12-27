@@ -31,6 +31,11 @@ func (e *Engine) api() {
 		e.log("lua %s %s: %s", level, e.pluginName(), text)
 		return 0
 	}
+	run["use"], run["plugins.clear"] = e.plugins.use, e.plugins.clear
+	run["ui.widget"], run["hl"] = e.luaWidget, e.luaHighlight
+	run["bind"], run["unbind"] = e.luaBind(false), e.luaBind(true)
+	run["ui.pick"], run["ui.input"] = e.luaAskPerson(false), e.luaAskPerson(true)
+	run["ui.notify"], run["cmd"] = e.luaNotify, e.luaCmd
 	run["exec"] = e.luaExec
 	for _, name := range []string{"session.list", "session.view", "session.events", "session.open", "session.send", "session.stop", "session.resolve", "session.reopen"} {
 		run[name] = func(l *lua.LState) int { return e.luaBuiltin(l, name, 1) }
@@ -43,11 +48,11 @@ func (e *Engine) api() {
 	run["tool"] = e.luaTool
 	run["board"], run["journal"] = e.luaBoard, e.luaJournal
 	luaapi.Table(e.L, run, func(name string) lua.LGFunction {
-		if name == "ui.widget" || !strings.HasPrefix(name, "ui.") {
+		if !strings.HasPrefix(name, "ui.") {
 			return luaapi.Noop
 		}
 		return func(l *lua.LState) int {
-			l.RaiseError("neoharness.%s runs in a TUI; make the action with where = \"tui\"", name)
+			l.RaiseError("neoharness.%s runs in a TUI; make the action in init.lua with where = \"tui\"", name)
 			return 0
 		}
 	}, nil)
@@ -59,6 +64,14 @@ func (e *Engine) luaAction(l *lua.LState) int {
 	a := luaAction{Action: model.Action{Name: lua.LVAsString(t.RawGetString("name")),
 		Title: lua.LVAsString(t.RawGetString("title")), Where: lua.LVAsString(t.RawGetString("where"))}, plugin: e.pluginName()}
 	a.Plugin = a.plugin
+	if a.plugin != "" {
+		if a.Where != "" {
+			l.RaiseError("plugins run in the server; leave out where")
+		}
+		if command := optionString(t, "command"); validCommand(command) {
+			e.ui.Commands[command] = a.Name
+		}
+	}
 	// "hub" is the server's old name, and its name on the wire.
 	if a.Where == "" || a.Where == "server" {
 		a.Where = "hub"
@@ -91,12 +104,16 @@ func (e *Engine) luaAction(l *lua.LState) int {
 
 // luaCall runs a built-in action in the active callback's context.
 func (e *Engine) luaCall(l *lua.LState) int {
-	return e.luaBuiltin(l, l.CheckString(1), 2)
+	name := l.CheckString(1)
+	if strings.HasPrefix(name, "ui.") {
+		return e.luaUIAction(l, name)
+	}
+	return e.luaBuiltin(l, name, 2)
 }
 
 func (e *Engine) luaBuiltin(l *lua.LState, name string, at int) int {
-	if e.readingBoard {
-		return luaFailure(l, errors.New("only state.get is available in board callbacks"))
+	if e.reading {
+		return luaFailure(l, errReading)
 	}
 	b, ok := e.builtins[name]
 	if !ok {
@@ -121,7 +138,7 @@ func (e *Engine) luaBuiltin(l *lua.LState, name string, at int) int {
 }
 
 func (e *Engine) luaInvoke(l *lua.LState) int {
-	if e.waiting == nil || e.waiting.thread != l || e.readingBoard {
+	if e.waiting == nil || e.waiting.thread != l || e.reading {
 		return luaFailure(l, errors.New("invoke needs a server callback"))
 	}
 	name := l.CheckString(1)

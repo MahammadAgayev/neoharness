@@ -20,7 +20,7 @@ Read first:
 ./scripts/install.sh  # builds to ~/.local/bin/neoharness
 ```
 
-The Go code is four modules in one `go.work`: `api`, `server`, `tui` and
+The Go code is five modules in one `go.work`: `api`, `plugins`, `server`, `tui` and
 `cmd/neoharness`, which joins them into one binary. The TUI requires only
 `api`, so it cannot import the server.
 

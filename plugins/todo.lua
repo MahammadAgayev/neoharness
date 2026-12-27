@@ -1,10 +1,7 @@
 local nh = require("neoharness")
-local opened, past = {}, {}
+local past = {}
 
 local function key(ctx) return ctx.project .. "/" .. ctx.session end
-local function toggle(ctx)
-  opened[key(ctx)] = not opened[key(ctx)]
-end
 
 nh.prompt{ text = "Before work of three or more steps, write a task list with "
   .. "your task tools. Mark each item as you start it and finish it." }
@@ -74,25 +71,20 @@ end
 
 nh.hl("TodoDone", { strike = true })
 nh.on("message.sent", function(ctx)
-  if not ctx.state then return end
-  local todos = ctx.state.list
+  local todos = nh.state.get{ key = "list" }
   if not todos or #todos == 0 then return end
   for _, todo in ipairs(todos) do
     if todo.state ~= "done" then return end
   end
   past[key(ctx)] = nh.json.encode(todos)
 end)
-nh.ui.widget{ place = "above_prompt", order = 20, on_open = toggle, render = function(ctx)
+nh.ui.widget{ place = "above_prompt", order = 20, fold = true, render = function(ctx)
   local todo = summary(ctx)
-  if not todo then return nil end
-  local expanded = opened[key(ctx)]
-  if not expanded and past[key(ctx)] == nh.json.encode(ctx.state.list) then return nil end
-  table.insert(todo, 1, { text = expanded and "▾ " or "▸ ", hl = "Fg3" })
-  local rows = expanded and items(ctx) or {}
+  if not todo or past[key(ctx)] == nh.json.encode(ctx.state.list) then return nil end
+  local rows = items(ctx)
   table.insert(rows, 1, todo)
   return rows
 end }
 nh.ui.widget{ place = "session_row", render = summary }
-nh.bind("<leader>T", toggle, { ft = "chat" })
-nh.action{ name = "todo", command = "todo", title = "The whole todo list", where = "tui",
-  run = function(ctx) nh.ui.open{ title = "todo", render = items } end }
+nh.ui.widget{ place = "view", command = "todo", title = "todo", render = items }
+nh.bind("<leader>T", "ui.toggle_widget", { ft = "chat", args = { plugin = "todo" } })

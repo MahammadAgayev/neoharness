@@ -15,10 +15,10 @@ type boardHost interface {
 }
 
 func (e *Engine) luaBoard(l *lua.LState) int {
-	if e.plugins.Name() == "" {
+	if e.plugins.name == "" {
 		l.RaiseError("board must be registered at startup")
 	}
-	e.boards[e.plugins.Name()] = l.CheckFunction(1)
+	e.boards[e.plugins.name] = l.CheckFunction(1)
 	return 0
 }
 
@@ -26,7 +26,7 @@ func (e *Engine) luaJournal(l *lua.LState) int {
 	args := l.CheckTable(1)
 	host, ok := e.h.(boardHost)
 	text := optionString(args, "text")
-	if !ok || text == "" || e.active.name == "" || e.readingBoard {
+	if !ok || text == "" || e.active.name == "" || e.reading {
 		return luaFailure(l, errors.New("journal needs text in a server plugin callback"))
 	}
 	if err := host.PluginJournal(e.stateTarget(args), text, lua.LVAsBool(args.RawGetString("summary"))); err != nil {
@@ -41,8 +41,8 @@ func (e *Engine) renderBoard(l *lua.LState, target model.PluginTarget) {
 	if !ok || len(e.boards) == 0 {
 		return
 	}
-	e.readingBoard = true
-	defer func() { e.readingBoard = false }()
+	e.reading = true
+	defer func() { e.reading = false }()
 	for _, name := range slices.Sorted(maps.Keys(e.boards)) {
 		call := pluginCall{PluginTarget: target, name: name, origin: "board"}
 		text := ""

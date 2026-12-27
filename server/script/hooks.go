@@ -47,19 +47,19 @@ func (e *Engine) helpers() map[string]lua.LGFunction {
 func (e *Engine) luaOn(l *lua.LState) int {
 	name, fn := l.CheckString(1), l.CheckFunction(2)
 	plugin := e.pluginName()
-	if name == "ui.back" {
-		return 0
-	}
 	if !slices.Contains(model.Signals, name) && !slices.Contains([]string{
 		"turn.start", "todo.changed", "message.sent", "tool.start", "tool.done",
-		"session.opened", "session.resolved", "session.cleared",
+		"session.opened", "session.resolved", "session.cleared", "ui.back",
 	}, name) {
 		l.ArgError(1, fmt.Sprintf("unknown event %q", name))
 		return 0
 	}
-	if l != e.L || e.readingBoard {
+	if l != e.L || e.reading {
 		l.RaiseError("register events at startup")
 		return 0
+	}
+	if name == "ui.back" {
+		e.ui.Back = true
 	}
 	e.pluginHandlers[name] = append(e.pluginHandlers[name], pluginHandler{plugin, fn})
 	return 0
@@ -74,6 +74,7 @@ func (e *Engine) watch(ch <-chan model.Update, stop func()) {
 		if vs, err := e.h.Sessions(w.Name); err == nil {
 			tr.Seed(w.Name, vs)
 			for _, v := range vs {
+				e.redraw(sessionKey{w.Name, v.Name}, &v)
 				target := model.PluginTarget{Project: w.Name, Session: v.Name, Turn: v.Turn}
 				if err := e.onLua(func() error {
 					current := e.contextFor(target)
@@ -114,6 +115,14 @@ func (e *Engine) watch(ch <-chan model.Update, stop func()) {
 					return
 				}
 				continue
+			}
+			switch u.Kind {
+			case model.UpdateSession:
+				if u.View != nil {
+					e.redraw(sessionKey{u.Workspace, u.Session}, u.View)
+				}
+			case model.UpdateDeleted:
+				e.forget(sessionKey{u.Workspace, u.Session})
 			}
 			// This one goroutine queues the signals, so handlers see them in
 			// the order they happened.

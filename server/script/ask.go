@@ -27,7 +27,7 @@ type question struct {
 }
 
 func (e *Engine) luaAsk(l *lua.LState) int {
-	if e.waiting == nil || e.waiting.thread != l || e.readingBoard {
+	if e.waiting == nil || e.waiting.thread != l || e.reading {
 		return luaFailure(l, errors.New("session.ask must run in a server plugin action, event or timer"))
 	}
 	args := l.CheckTable(1)

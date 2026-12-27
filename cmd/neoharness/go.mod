@@ -9,6 +9,7 @@ require (
 )
 
 require (
+	github.com/MahammadAgayev/neoharness/plugins v0.0.0 // indirect
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
 	github.com/dlclark/regexp2/v2 v2.2.1 // indirect
 	github.com/gdamore/encoding v1.0.1 // indirect
@@ -32,6 +33,7 @@ require (
 
 replace (
 	github.com/MahammadAgayev/neoharness/api => ../../api
+	github.com/MahammadAgayev/neoharness/plugins => ../../plugins
 	github.com/MahammadAgayev/neoharness/server => ../../server
 	github.com/MahammadAgayev/neoharness/tui => ../../tui
 )

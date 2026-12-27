@@ -20,7 +20,7 @@ type pluginTool struct {
 }
 
 func (e *Engine) luaTool(l *lua.LState) int {
-	if e.plugins == nil || e.plugins.Name() == "" {
+	if e.plugins.name == "" {
 		l.RaiseError("tool must run while loading a server plugin")
 		return 0
 	}
@@ -73,7 +73,7 @@ func (e *Engine) luaTool(l *lua.LState) int {
 		"type": "object", "properties": props, "required": required, "additionalProperties": false,
 	})
 	e.tools[name] = pluginTool{model.PluginTool{Name: name, Description: description, Roles: roles, Schema: schema},
-		args, e.plugins.Name(), fn}
+		args, e.plugins.name, fn}
 	return 0
 }
 

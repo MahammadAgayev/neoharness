@@ -62,6 +62,9 @@ func (e *Engine) runPlugin(call pluginCall, fn *lua.LFunction, args []lua.LValue
 	go func() {
 		w.start()
 		defer w.release()
+		if call.Session != "" && len(e.widgets) > 0 {
+			defer e.redraw(sessionKey{call.Project, call.Session}, nil)
+		}
 		defer func() { e.inFlight-- }()
 		err := thread.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, args...)
 		if err != nil {

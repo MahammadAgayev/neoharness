@@ -21,7 +21,7 @@ if opts.every ~= false then
       if answer then
         nh.state.set{ key = "estimate", value = answer, life = "turn" }
       end
-    end, { life = "turn", side = "server" })
+    end, { life = "turn" })
   end)
 end
 

@@ -115,6 +115,7 @@ func (h *Server) view(ws *space, th *session) model.SessionView {
 	t := th.t
 	v := model.SessionView{
 		Plugins:       th.pluginState(),
+		Widgets:       th.widgets,
 		Workspace:     ws.p.Name,
 		Name:          t.Name,
 		Role:          t.Role,

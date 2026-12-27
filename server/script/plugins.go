@@ -21,6 +21,7 @@ type pluginCall struct {
 	model.PluginTarget
 	name, origin string
 	parent       context.Context
+	ui           *uiCall
 }
 
 func (e *Engine) contextFor(target model.PluginTarget) model.PluginTarget {
@@ -39,8 +40,8 @@ func (c pluginCall) luaContext(l *lua.LState) lua.LValue {
 }
 
 func (e *Engine) pluginName() string {
-	if e.plugins != nil && e.plugins.Name() != "" {
-		return e.plugins.Name()
+	if e.plugins.name != "" {
+		return e.plugins.name
 	}
 	return e.active.name
 }
@@ -90,7 +91,7 @@ func optionString(t *lua.LTable, key string) string {
 }
 
 func (e *Engine) luaPrompt(l *lua.LState) int {
-	if e.plugins == nil || e.plugins.Name() == "" {
+	if e.plugins.name == "" {
 		l.RaiseError("prompt must run while loading a server plugin")
 		return 0
 	}
@@ -160,7 +161,7 @@ func (e *Engine) luaStateGet(l *lua.LState) int {
 func (e *Engine) luaStateSet(l *lua.LState) int {
 	args := l.CheckTable(1)
 	host, ok := e.h.(pluginStateHost)
-	if !ok || e.active.name == "" || e.readingBoard {
+	if !ok || e.active.name == "" || e.reading {
 		return luaFailure(l, errors.New("state.set must run in a server plugin handler or action"))
 	}
 	var raw json.RawMessage
@@ -203,20 +204,17 @@ func (t *pluginTimer) cancel() {
 func (e *Engine) luaTimer(repeat bool) lua.LGFunction {
 	return func(l *lua.LState) int {
 		seconds, fn, opts := float64(l.CheckNumber(1)), l.CheckFunction(2), l.OptTable(3, l.NewTable())
-		life, side := optionString(opts, "life"), optionString(opts, "side")
-		if side == "tui" {
-			return 0
-		}
+		life := optionString(opts, "life")
 		delay := time.Duration(seconds * float64(time.Second))
 		if math.IsNaN(seconds) || seconds < 0 || delay < 0 || repeat && delay == 0 {
 			l.ArgError(1, "invalid timer delay")
 			return 0
 		}
-		if e.readingBoard || len(e.timers) >= 1024 {
+		if e.reading || len(e.timers) >= 1024 {
 			return luaFailure(l, errors.New("cannot start a timer here"))
 		}
 		c := e.active
-		c.name, c.origin = e.pluginName(), "timer"
+		c.name, c.origin, c.ui = e.pluginName(), "timer", nil
 		timerCtx, stop := context.WithCancel(e.ctx)
 		if life == "turn" {
 			if c.Turn == "" {

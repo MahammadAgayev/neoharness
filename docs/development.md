@@ -39,14 +39,15 @@ made from the commits.
 
 ## Code map
 
-The Go code is four modules in one `go.work`, built into one binary:
+The Go code is five modules in one `go.work`, built into one binary:
 
 | Module | What it holds | Requires |
 |---|---|---|
 | `api` | what the server and its clients share: the wire types and the API client | nothing |
-| `server` | the server and everything that runs turns | `api` |
+| `plugins` | the built-in Lua plugins | nothing |
+| `server` | the server and everything that runs turns | `api`, `plugins` |
 | `tui` | the terminal UI | `api` |
-| `cmd/neoharness` | the binary: it joins the server and the TUI | all three |
+| `cmd/neoharness` | the binary: it joins the server and the TUI | all of them |
 
 The TUI cannot import the server, and the server cannot import the TUI: a module
 builds only against the modules its go.mod requires. go.work would let such
@@ -74,7 +75,7 @@ an import through, so `scripts/check.sh` also builds each module without it.
 
 Import rules, enforced by the modules and by tests:
 
-- `tui` requires only `api`; `server` requires no `tui`; `api` requires neither. Of outside modules, `api` requires only gopher-lua, for `api/luaapi`.
+- `tui` requires only `api`; `server` requires `api` and `plugins`, no `tui`; `api` requires neither. Of outside modules, `api` requires only gopher-lua, for `api/luaapi`.
 - The `server` package imports no adapter, MCP or API server.
 - Only `cmd/neoharness` imports an adapter (`server/agent/<kind>`). An adapter
   imports only `server/agent`, `server/agentproc`, `server/procgroup`,

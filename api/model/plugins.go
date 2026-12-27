@@ -17,7 +17,104 @@ type PluginEvent struct {
 	Data map[string]any `json:"data,omitempty"`
 }
 
-const UpdatePluginEvent UpdateKind = "plugin.event"
+const (
+	// UpdatePluginEvent goes to the script engine, not to clients.
+	UpdatePluginEvent UpdateKind = "plugin.event"
+	// UpdatePlugins says the server loaded Lua again; Plugins is the new set.
+	UpdatePlugins UpdateKind = "plugins"
+	// UpdateWidgets is every plugin widget of a session, after one changed.
+	UpdateWidgets UpdateKind = "widgets"
+	// UpdateNotice is Text from a plugin for the people in a workspace.
+	UpdateNotice UpdateKind = "notice"
+)
+
+// PluginUI is what the loaded plugins add to every TUI.
+type PluginUI struct {
+	// Commands are ex commands and the action each runs; Views are ex
+	// commands that open a widget as a buffer, and its title.
+	Commands   map[string]string         `json:"commands,omitempty"`
+	Views      map[string]string         `json:"views,omitempty"`
+	Binds      []PluginBind              `json:"binds,omitempty"`
+	Highlights map[string]map[string]any `json:"highlights,omitempty"`
+	// Back says a plugin wants to know when the person comes back.
+	Back bool `json:"back,omitempty"`
+	// Error is why part of the config did not load.
+	Error string `json:"error,omitempty"`
+}
+
+// PluginBind is a key that runs Action, or types Keys when Action is empty.
+type PluginBind struct {
+	Key    string         `json:"key"`
+	Action string         `json:"action,omitempty"`
+	Keys   string         `json:"keys,omitempty"`
+	FT     string         `json:"ft,omitempty"`
+	Insert bool           `json:"insert,omitempty"`
+	Remove bool           `json:"remove,omitempty"`
+	Remap  bool           `json:"remap,omitempty"`
+	Args   map[string]any `json:"args,omitempty"`
+}
+
+// Widget is what one plugin widget shows for a session. The server renders
+// it; a TUI wraps, clips and draws it.
+type Widget struct {
+	ID     string `json:"id"`
+	Plugin string `json:"plugin"`
+	// Place is above_prompt, session_row, statusline, or view: and a command.
+	Place string `json:"place"`
+	// Rows are the widget's rows. A status line has one, and Right.
+	Rows  [][]WidgetSpan `json:"rows,omitempty"`
+	Right []WidgetSpan   `json:"right,omitempty"`
+	// Fold shows only the first row until the person opens it.
+	Fold bool `json:"fold,omitempty"`
+	// Open and Close are the actions of on_open and on_close.
+	Open  string `json:"open,omitempty"`
+	Close string `json:"close,omitempty"`
+}
+
+// WidgetSpan is text in one highlight group; HLNC is the group in a pane
+// without focus.
+type WidgetSpan struct {
+	Text string `json:"text,omitempty"`
+	HL   string `json:"hl,omitempty"`
+	HLNC string `json:"hlNC,omitempty"`
+	// Field is a value the TUI knows as it draws: glyph, state, elapsed or
+	// wake. It takes the place of %s in Text; an empty one drops the span.
+	Field string `json:"field,omitempty"`
+	// Rank says which spans on the right go first in a narrow pane.
+	Rank int `json:"rank,omitempty"`
+}
+
+// UIReply answers an action a TUI called: what to do there, and then the
+// result or a prompt to answer.
+type UIReply struct {
+	Effects []UIEffect `json:"effects,omitempty"`
+	Prompt  *UIPrompt  `json:"prompt,omitempty"`
+	Result  any        `json:"result,omitempty"`
+}
+
+// UIEffect is one of: a notice, an ex command, or a ui action.
+type UIEffect struct {
+	Notice string         `json:"notice,omitempty"`
+	Cmd    string         `json:"cmd,omitempty"`
+	Action string         `json:"action,omitempty"`
+	Args   map[string]any `json:"args,omitempty"`
+}
+
+// UIPrompt is ui.pick, or ui.input when Input is set. Token names it in the
+// answer.
+type UIPrompt struct {
+	Token string     `json:"token"`
+	Title string     `json:"title"`
+	Input bool       `json:"input,omitempty"`
+	Value string     `json:"value,omitempty"`
+	Items []UIChoice `json:"items,omitempty"`
+}
+
+type UIChoice struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Detail string `json:"detail,omitempty"`
+}
 
 type PluginTool struct {
 	Name, Description string

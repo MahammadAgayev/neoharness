@@ -226,34 +226,10 @@ func (a *App) exec(line string) {
 	if len(fields) == 0 {
 		return
 	}
-	if a.plugins != nil {
-		name := fields[0]
-		if action := a.plugins.commands[name]; action != "" {
-			if a.needProject() {
-				words := fields[1:]
-				var position []string
-				if len(words) != 0 && !strings.Contains(words[0], "=") {
-					position, words = words[:1], words[1:]
-				}
-				session := a.target(exCall{Args: position})
-				if session == "" {
-					session = a.lastSession()
-				}
-				args, err := model.ParseArgs(words, a.actionArgs(strings.TrimPrefix(action, localAction)))
-				if err != nil {
-					a.notify(err.Error(), a.th.Alert)
-				} else {
-					a.runPluginCommand(action, session, "command", args)
-				}
-			}
-			return
-		}
-		if _, ok := a.plugins.views[name]; ok {
-			if a.needProject() {
-				a.openPluginView(name, a.target(exCall{Args: fields[1:]}))
-			}
-			return
-		}
+	action, isAction := a.plugins.Commands[fields[0]]
+	if _, isView := a.plugins.Views[fields[0]]; isAction || isView {
+		a.pluginCommand(action, fields)
+		return
 	}
 	cmd, ok, bangOK := findEx(fields[0])
 	if !ok || !bangOK {
@@ -265,6 +241,37 @@ func (a *App) exec(line string) {
 	}
 	name, bang := strings.CutSuffix(fields[0], "!")
 	cmd.Run(a, exCall{Name: name, Bang: bang, Args: fields[1:], Line: line})
+}
+
+// pluginCommand runs a plugin's ex command: [session] [KEY=VALUE...]. No
+// action opens the plugin's view.
+func (a *App) pluginCommand(action string, fields []string) {
+	if !a.needProject() {
+		return
+	}
+	words := fields[1:]
+	var position []string
+	if len(words) != 0 && !strings.Contains(words[0], "=") {
+		position, words = words[:1], words[1:]
+	}
+	session := a.target(exCall{Args: position})
+	if action == "" {
+		a.openPluginView(fields[0], session)
+		return
+	}
+	if session == "" {
+		session = a.lastSession()
+	}
+	var types map[string]string
+	if len(words) != 0 {
+		types = a.actionArgs(action)
+	}
+	args, err := model.ParseArgs(words, types)
+	if err != nil {
+		a.notify(err.Error(), a.th.Alert)
+		return
+	}
+	a.runPluginAction(action, session, args, true)
 }
 
 // openCmd is :open <name> [brief]: a new session in the project folder.

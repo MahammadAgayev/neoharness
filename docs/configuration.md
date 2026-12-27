@@ -11,8 +11,10 @@ table.
 
 ### Plugins
 
-[`plugins.lua`](../api/luaapi/plugins.lua) lists the built-in plugins and which
-ones load by default. `init.lua` can clear the startup list and pick plugins:
+The built-in plugins are in [`plugins/`](../plugins): `statusline`,
+`progress`, `todo`, `recap` and `blocked`. Your own go in
+`~/.neoharness/plugins`. `defaults.lua` turns on `statusline`; `init.lua` can
+clear the list and pick plugins:
 
 ```lua
 neoharness.plugins.clear()
@@ -21,10 +23,10 @@ neoharness.use("todo")
 neoharness.use("recap")
 ```
 
-`use` loads `plugins/<name>.lua` beside `init.lua`, or the built-in file
-if there is no local file. The server and the TUI each load the selected
-files once after `init.lua`. A plugin reads its options with `local opts = ...`.
-Use `:reload` to reload Lua on the server and in this TUI. The server
+`use` loads `~/.neoharness/plugins/<name>.lua`, or the built-in file if you
+have none of that name. A plugin reads its options with `local opts = ...`.
+Plugins run in the server, once, after `init.lua`. Use `:reload` to load Lua
+again in the server and in every open TUI. The server
 keeps its old Lua runtime if the new config fails to load. Each active
 turn gets a `turn.start` event with `ev.reattached = true` in the new
 runtime, so plugins can start their timers again. Agent and server settings
@@ -45,9 +47,8 @@ and context usage. The `blocked` plugin is another example of a
 turn-scoped model question. It uses the same API as `progress`.
 
 Plugin files register work with `neoharness.on(event, function(ctx, ev))`.
-Use that form in `init.lua` too. `after` and `every` take seconds. Set
-`side = "server"` or `"tui"` to run on one side only. The `life = "turn"`
-option cancels a timer at turn end.
+Use that form in `init.lua` too. `after` and `every` take seconds. The
+`life = "turn"` option cancels a timer at turn end.
 `session.ask{ prompt, schema }` returns a validated object or `nil, err`.
 It waits without blocking other handlers, including inside `pcall`.
 `state.set{ key, value, life }` publishes JSON under the plugin's own
@@ -68,20 +69,34 @@ nh.ui.widget{
 }
 ```
 
-`render(ctx)` receives `ctx.view`, `ctx.state`, `ctx.width` and `ctx.focused`.
+`render(ctx)` receives `ctx.project`, `ctx.session`, `ctx.turn`, `ctx.view`
+and `ctx.state`. It runs when the session or the plugin's state changes, and
+after the plugin's own callbacks for that session. It has 20 ms and may only
+read.
 Return rows of text and highlight groups for `above_prompt`, one row for
 `session_row`, or `left` and `right` rows for `statusline`. Widgets at the
 same place show in order, lowest first (`50` by default). For a read-only
 view, use `place = "view"` with `command` and `title`.
-For right-hand status spans, set a positive `rank` to let the host drop
-them when space runs out. The lowest positive rank goes first.
-Use `on_open` on an `above_prompt` widget to handle `za` or `<CR>` on its
-rows, and `on_close` to handle `q` or `<Esc>`. The renderer can read
-the fold's state in `ctx.expanded`. `ui.redraw()` refreshes
-rows after changing a Lua variable. `ui.open{ title, render }` opens a
-read-only buffer. `ui.pick{ title, items }` returns a choice's ID, and
+
+A span is a string or a table:
+
+| | |
+|---|---|
+| `text`, `hl` | the text and its highlight group |
+| `hl_nc` | the group in a pane without focus |
+| `field` | a value the TUI fills in as it draws, for `%s` in `text`: `glyph`, `state`, `elapsed` or `wake`. An empty one drops the span |
+| `rank` | on the right of `statusline`, the lowest positive rank goes first when space runs out |
+
+On an `above_prompt` widget, `fold = true` shows only the first row until `za`
+or `<CR>` opens it. Bind `ui.toggle_widget` with `args = { plugin = "name" }`
+to open it from a key. `on_open` runs on `za` or `<CR>`, and `on_close` on `q`,
+`<Esc>` or a message to the session.
+
+From a key or a command, `ui.pick{ title, items }` returns a choice's ID, and
 `ui.input{ title, value, placeholder }` returns a line of text. Both return
-`nil, "cancelled"` if dismissed. Call them from a UI action or event.
+`nil, "cancelled"` if dismissed, and wait at most 30 minutes. `cmd(line)` runs an
+ex command in that TUI. `ui.notify(text)` works anywhere: with no key or
+command behind it, it shows in every TUI of the project.
 
 `prompt{ text, roles }` adds text to new work prompts.
 `tool{ name, description, args, roles, run }` registers a Lua MCP tool.
@@ -142,6 +157,7 @@ The actions that run in the TUI:
 | `ui.toggle_diff` | `=` in `:diff` |
 | `ui.open_diff` | `>` in `:diff` |
 | `ui.close_diff` | `<` in `:diff` |
+| `ui.toggle_widget` (`plugin`) | `<leader>T` with the todo plugin |
 | `ui.commit` (`amend`) | `cc`, `ca` in `:diff` |
 | `ui.note` | `ga` in `:diff` |
 | `ui.stack` `ui.stack_next` `ui.stack_prev` | `]p` `[p` in `:diff` |
@@ -313,7 +329,7 @@ neoharness events --json | jq ...    # for status bars and pipelines
 
 | | |
 |---|---|
-| `neoharness.action{ name, command, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` for optional. `run(ctx, args)` returns the result. `where = "tui"` runs in the TUI. A plugin can register an ex command with `command`. |
+| `neoharness.action{ name, command, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` for optional. `run(ctx, args)` returns the result. `where = "tui"` runs in the TUI, for `init.lua` only. A plugin can register an ex command with `command`. |
 | `neoharness.call(name, args)` | runs a built-in action, returning its result or `nil, err` |
 | `neoharness.invoke(name, args)` | runs a Lua action, returning its result or `nil, err` |
 | `neoharness.on(event, fn)` | `fn(ctx, ev)` receives events such as `session.state`, `session.opened`, `session.resolved`, `session.cleared`, `session.waiting`, `turn.start`, `turn.done`, `tool.start`, `tool.done`, `message.sent`, `todo.changed`, `artifact.written` and `ui.back` (TUI only) |

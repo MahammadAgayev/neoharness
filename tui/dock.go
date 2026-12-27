@@ -9,8 +9,7 @@ func (a *App) syncPromptDock(w *Window, focused bool) {
 	if b.Kind != KindChat || a.mode == modeInsert || a.mode == modeCommand {
 		return
 	}
-	width := a.textWidth(w)
-	w.dock.rows = a.pluginWidgets("above_prompt", a.sessions[b.Session], width, focused).lines(width)
+	w.dock.rows = a.dockRows(w, focused)
 }
 
 func (w *Window) displayLines(width int, th *Theme, spin int) []Line {

@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-mods="api server tui cmd/neoharness"
+mods="api plugins server tui cmd/neoharness"
 pkgs=$(for m in $mods; do printf './%s/... ' "$m"; done)
 
 go vet $pkgs

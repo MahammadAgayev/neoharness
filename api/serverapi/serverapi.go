@@ -111,11 +111,15 @@ type (
 	// Session are where it runs from; actions take them when an argument
 	// leaves them out.
 	Call struct {
-		Name    string         `json:"name"`
-		Project string         `json:"project,omitempty"`
-		Session string         `json:"session,omitempty"`
-		Kind    string         `json:"kind,omitempty"` // "builtin" or "lua"
-		Args    map[string]any `json:"args,omitempty"`
+		Name    string `json:"name"`
+		Project string `json:"project,omitempty"`
+		Session string `json:"session,omitempty"`
+		// Kind is "builtin" or "lua" for one of only those, "event" for
+		// ui.back, or "answer" for a UIPrompt, whose token is Name.
+		Kind string `json:"kind,omitempty"`
+		// UI says a TUI calls, and takes a model.UIReply.
+		UI   bool           `json:"ui,omitempty"`
+		Args map[string]any `json:"args,omitempty"`
 	}
 	// Error is a failed call. Code says what kind of failure it is when a
 	// client may act on it: CodeNotFound, or empty for a bad request.
@@ -183,11 +187,17 @@ func (c *Client) Cost(workspace string) (model.CostReport, error) {
 	return out, c.do(RouteCost.Method, RouteCost.Path()+"?workspace="+url.QueryEscape(workspace), nil, &out)
 }
 
-// Actions lists what Do can run.
 func (c *Client) Reload() error {
 	return c.do(RouteReload.Method, RouteReload.Path(), nil, nil)
 }
 
+// Plugins is what the loaded plugins add to a TUI.
+func (c *Client) Plugins() (model.PluginUI, error) {
+	var out model.PluginUI
+	return out, c.do(RoutePlugins.Method, RoutePlugins.Path(), nil, &out)
+}
+
+// Actions lists what Do can run.
 func (c *Client) Actions() ([]model.Action, error) {
 	var out []model.Action
 	return out, c.do(RouteActions.Method, RouteActions.Path(), nil, &out)
