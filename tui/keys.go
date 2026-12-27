@@ -1141,18 +1141,6 @@ func (a *App) visual(m rune) {
 	a.mode = modeVisual
 }
 
-// putPrompt is p and P in a chat: the register goes into the prompt, the
-// only text there you can change, at its cursor.
-func (a *App) putPrompt() {
-	p := a.cur.Buf.Prompt
-	if p == nil || a.reg.text == "" {
-		return
-	}
-	p.save()
-	p.insertText(a.reg.text)
-	a.cur.Follow = true
-}
-
 // clip copies to the system clipboard with OSC 52, which works inside tmux
 // and over ssh where no local clipboard tool can.
 func (a *App) clip(s string, n int) {

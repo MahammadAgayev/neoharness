@@ -34,66 +34,6 @@ func (a *App) promptRows(w *Window, textW int) []Line {
 	return rows
 }
 
-// enterPrompt moves the Normal cursor into the prompt, at the rune the
-// prompt's own cursor is on.
-func (a *App) enterPrompt(w *Window) {
-	p := w.Buf.Prompt
-	if p == nil || w.inPrompt || w.Buf.Edit != nil {
-		return
-	}
-	w.chatCur, w.chatCol = w.Cur, w.Col
-	w.inPrompt = true
-	w.promptW = a.textWidth(w)
-	w.Cur, w.Col = p.rowCol(a.promptRows(w, w.promptW), p.cursor())
-	a.clampCol(w)
-}
-
-// fitPrompt keeps the cursor on its rune when the window's width changes:
-// the rows wrap again, and the same row and column would be another rune.
-func (a *App) fitPrompt(w *Window) {
-	tw := a.textWidth(w)
-	if w.inPrompt && w.promptW > 0 && w.promptW != tw {
-		p := w.Buf.Prompt
-		w.Cur, w.Col = p.rowCol(a.promptRows(w, tw), p.posAt(a.promptRows(w, w.promptW), w.Cur, w.Col))
-	}
-	w.promptW = tw
-}
-
-// leavePrompt puts the Normal cursor back in the transcript.
-func (a *App) leavePrompt(w *Window) {
-	if !w.inPrompt {
-		return
-	}
-	p := w.Buf.Prompt
-	at := p.posAt(a.promptRows(w, a.textWidth(w)), w.Cur, w.Col)
-	p.Line, p.Off = at.line, at.off
-	w.outOfPrompt()
-}
-
-// onPrompt runs a change on the prompt at the cursor, then puts the cursor
-// where it ends, in Insert when the change asks for it.
-func (a *App) onPrompt(change func(e *Editor) (insert, ok bool)) {
-	w := a.cur
-	e := w.Buf.Prompt.Editor
-	e.reg = &a.reg
-	at := e.posAt(a.promptRows(w, a.textWidth(w)), w.Cur, w.Col)
-	e.Line, e.Off = at.line, at.off
-	insert, ok := change(e)
-	if !ok {
-		return
-	}
-	if insert {
-		a.mode = modeInsert
-		w.Follow = true
-		return
-	}
-	if len(e.Src[e.Line]) > 0 {
-		e.Off = min(e.Off, len(e.Src[e.Line])-1)
-	}
-	w.Cur, w.Col = e.rowCol(a.promptRows(w, a.textWidth(w)), e.cursor())
-	a.clampCol(w)
-}
-
 // insertInPrompt is i a I A o O with the cursor in the prompt: Insert starts
 // at the cursor, after it, at the line's start or end, or on a new line.
 func (a *App) insertInPrompt(k rune) {

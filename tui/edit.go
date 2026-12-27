@@ -62,8 +62,6 @@ func (e *Editor) rowCol(lines []Line, p pos) (int, int) {
 	return metaRows, 0
 }
 
-func (a *App) posAt(w *Window, row, col int) pos { return w.Buf.Edit.posAt(a.rows(w), row, col) }
-
 // back is the position one rune before the cursor, over the end of a line.
 func (e *Editor) back() pos {
 	if e.Off > 0 || e.Line == 0 {
@@ -80,3 +78,126 @@ func (e *Editor) next() pos {
 }
 
 var promptKeys = map[string]string{"<C-b>": "<Left>", "<C-f>": "<Right>", "<C-a>": "<Home>", "<C-e>": "<End>"}
+
+// editing is the text the cursor of w is in: an artifact's or a prompt's,
+// nil in a transcript.
+func (a *App) editing(w *Window) *Editor {
+	e := w.Buf.Edit
+	if e == nil && w.inPrompt {
+		e = w.Buf.Prompt.Editor
+	}
+	if e != nil {
+		e.reg = &a.reg
+	}
+	return e
+}
+
+func (a *App) posAt(w *Window, row, col int) pos { return a.editing(w).posAt(a.rows(w), row, col) }
+
+// fromWindow moves the text's cursor to the window's.
+func (a *App) fromWindow(w *Window) {
+	e, p := a.editing(w), a.posAt(w, w.Cur, w.Col)
+	e.Line, e.Off = p.line, p.off
+}
+
+// toWindow moves the window's cursor to the text's.
+func (a *App) toWindow(w *Window) {
+	e := a.editing(w)
+	e.Line = max(min(e.Line, len(e.Src)-1), 0)
+	e.Off = max(min(e.Off, len(e.Src[e.Line])), 0)
+	w.Cur, w.Col = e.rowCol(a.rows(w), e.cursor())
+	if w.inPrompt {
+		a.clampCol(w)
+	} else {
+		w.Follow = false
+	}
+}
+
+// enterPrompt puts the Normal cursor of a chat in its prompt.
+func (a *App) enterPrompt(w *Window) {
+	if w.Buf.Prompt == nil || w.inPrompt || w.Buf.Edit != nil {
+		return
+	}
+	w.chatCur, w.chatCol = w.Cur, w.Col
+	w.inPrompt = true
+	w.promptW = a.textWidth(w)
+	a.toWindow(w)
+}
+
+func (a *App) leavePrompt(w *Window) {
+	if w.inPrompt {
+		a.fromWindow(w)
+		w.outOfPrompt()
+	}
+}
+
+// fitPrompt keeps the cursor on its rune when the prompt's width changes.
+func (a *App) fitPrompt(w *Window) {
+	tw := a.textWidth(w)
+	if w.inPrompt && w.promptW > 0 && w.promptW != tw {
+		e := w.Buf.Prompt.Editor
+		w.Cur, w.Col = e.rowCol(a.promptRows(w, tw), e.posAt(a.promptRows(w, w.promptW), w.Cur, w.Col))
+	}
+	w.promptW = tw
+}
+
+// toInsert starts Insert at the text's cursor.
+func (a *App) toInsert(w *Window) {
+	a.mode = modeInsert
+	w.vmode = 0
+	if e := w.Buf.Edit; e != nil {
+		e.shown, e.shownTo = e.Line, e.Line
+		a.toWindow(w)
+		return
+	}
+	w.Follow = true
+}
+
+// change runs f on the text w's cursor is in, and goes on in Insert when f
+// says so.
+func (a *App) change(w *Window, f func(e *Editor) (insert, ok bool)) {
+	e := a.editing(w)
+	a.fromWindow(w)
+	insert, ok := f(e)
+	if !ok {
+		return
+	}
+	if insert {
+		a.toInsert(w)
+		return
+	}
+	if len(e.Src[e.Line]) > 0 {
+		e.Off = min(e.Off, len(e.Src[e.Line])-1)
+	}
+	a.toWindow(w)
+}
+
+func (a *App) editNormal(k string, n int) {
+	w := a.cur
+	p := w.Buf.Prompt
+	switch {
+	case k == "u" && p != nil && p.empty() && a.takeBack(w):
+	case a.editing(w) != nil:
+		a.change(w, func(e *Editor) (bool, bool) { return a.editOp(e, k, n) })
+	case k == "x" && p != nil:
+		a.stopTurn(w.Buf.Session)
+	case k[0] == 'y':
+		a.editOp(a.rowText(w), k, n)
+	case (k == "p" || k == "P") && p != nil && a.reg.text != "":
+		p.save()
+		p.insertText(a.reg.text)
+		w.Follow = true
+	}
+}
+
+func (a *App) replace(c rune, n int) {
+	a.change(a.cur, func(e *Editor) (bool, bool) { return false, e.replaceRunes(c, n) })
+}
+
+func (a *App) editVisual(k string) {
+	w := a.cur
+	p1, p2, vmode := a.posAt(w, w.vLine, w.vCol), a.posAt(w, w.Cur, w.Col), w.vmode
+	w.vmode = 0
+	a.mode = modeNormal
+	a.change(w, func(e *Editor) (bool, bool) { return a.visualOp(e, p1, p2, vmode, k), true })
+}

@@ -682,22 +682,6 @@ func renderedOff(lines []Line, row, col int, src []rune) int {
 	return n
 }
 
-// fromWindow moves the editor's cursor to the window's.
-func (a *App) fromWindow(w *Window) {
-	p := a.posAt(w, w.Cur, w.Col)
-	w.Buf.Edit.Line, w.Buf.Edit.Off = p.line, p.off
-}
-
-// toWindow moves the window's cursor to the editor's.
-func (a *App) toWindow(w *Window) {
-	e := w.Buf.Edit
-	e.reg = &a.reg
-	e.Line = max(min(e.Line, len(e.Src)-1), 0)
-	e.Off = max(min(e.Off, len(e.Src[e.Line])), 0)
-	w.Cur, w.Col = e.rowCol(a.rows(w), e.cursor())
-	w.Follow = false
-}
-
 // isRaw says line i shows raw.
 func (e *Editor) isRaw(i int) bool { return e.diff != nil || i >= e.shown && i <= e.shownTo }
 
@@ -756,15 +740,6 @@ func (a *App) startEdit(k rune) {
 		e.changed()
 	}
 	a.toInsert(w)
-}
-
-// toInsert starts Insert mode in the source at the editor's cursor.
-func (a *App) toInsert(w *Window) {
-	a.mode = modeInsert
-	w.vmode = 0
-	e := w.Buf.Edit
-	e.shown, e.shownTo = e.Line, e.Line
-	a.toWindow(w)
 }
 
 // dropEdit is :q! and :e!: the changes go, and the newest version shows.
@@ -890,60 +865,6 @@ func (a *App) takeBack(w *Window) bool {
 	return true
 }
 
-// editNormal runs a Normal key that changes the source: x D dd p P u <C-r>
-// J s S C cc r, and an operator (d c y) with a motion (w e b $ 0 ^ iw aw,
-// and the lines of j k G gg).
-func (a *App) editNormal(k string, n int) {
-	w := a.cur
-	e := w.Buf.Edit
-	if k == "u" && w.Buf.Kind == KindChat && w.Buf.Prompt.empty() && a.takeBack(w) {
-		return
-	}
-	if w.inPrompt {
-		a.onPrompt(func(e *Editor) (bool, bool) { return a.editOp(e, k, n) })
-		return
-	}
-	if e == nil {
-		if k == "x" && w.Buf.Kind == KindChat {
-			a.stopTurn(w.Buf.Session)
-			return
-		}
-		if k[0] == 'y' {
-			a.editOp(a.rowText(w), k, n)
-		}
-		if k == "p" || k == "P" {
-			a.putPrompt()
-		}
-		return
-	}
-	a.fromWindow(w)
-	insert, ok := a.editOp(e, k, n)
-	if !ok {
-		return
-	}
-	if insert {
-		a.toInsert(w)
-		return
-	}
-	if len(e.Src[e.Line]) > 0 {
-		e.Off = min(e.Off, len(e.Src[e.Line])-1)
-	}
-	a.toWindow(w)
-}
-
-// replace is r: the next n runes become c.
-func (a *App) replace(c rune, n int) {
-	if a.cur.inPrompt {
-		a.onPrompt(func(e *Editor) (bool, bool) { return false, e.replaceRunes(c, n) })
-		return
-	}
-	e := a.cur.Buf.Edit
-	a.fromWindow(a.cur)
-	if e.replaceRunes(c, n) {
-		a.toWindow(a.cur)
-	}
-}
-
 func (e *Editor) replaceRunes(c rune, n int) bool {
 	l := e.Src[e.Line]
 	if e.Off+max(n, 1) > len(l) {
@@ -955,32 +876,6 @@ func (e *Editor) replaceRunes(c rune, n int) bool {
 	e.insertText(strings.Repeat(string(c), max(n, 1)))
 	e.Off = from + max(n, 1) - 1
 	return true
-}
-
-// editVisual runs d, x, c or y on the Visual selection in the source.
-func (a *App) editVisual(k string) {
-	w := a.cur
-	vmode := w.vmode
-	if w.inPrompt {
-		p, rows := w.Buf.Prompt, a.promptRows(w, a.textWidth(w))
-		p1, p2 := p.posAt(rows, w.vLine, w.vCol), p.posAt(rows, w.Cur, w.Col)
-		w.vmode = 0
-		a.mode = modeNormal
-		a.onPrompt(func(e *Editor) (bool, bool) { return a.visualOp(e, p1, p2, vmode, k), true })
-		return
-	}
-	e := w.Buf.Edit
-	p1, p2 := a.posAt(w, w.vLine, w.vCol), a.posAt(w, w.Cur, w.Col)
-	w.vmode = 0
-	a.mode = modeNormal
-	if a.visualOp(e, p1, p2, vmode, k) {
-		a.toInsert(w)
-		return
-	}
-	if len(e.Src[e.Line]) > 0 {
-		e.Off = min(e.Off, len(e.Src[e.Line])-1)
-	}
-	a.toWindow(w)
 }
 
 type blockChange struct{ line, to, off int }
