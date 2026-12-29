@@ -35,9 +35,6 @@ type gitHunk struct {
 type gitStatus struct {
 	Head                        string
 	Unstaged, Staged, Untracked []gitFile
-	// Range is the files of Src, when the diff is not of the work tree.
-	Range []gitFile
-	Src   *diffSrc
 }
 
 // maxUntrackedDiff bounds the new files whose text shows: a build folder
@@ -108,10 +105,16 @@ func readStatus(dir string) (gitStatus, error) {
 		}
 	}
 	st.Unstaged, st.Staged = parseDiff(unstaged), parseDiff(staged)
-	st.Untracked = make([]gitFile, len(untracked))
+	st.Untracked = readUntracked(dir, untracked)
+	return st, nil
+}
+
+// readUntracked is the new files as diffs that add them.
+func readUntracked(dir string, paths []string) []gitFile {
+	files := make([]gitFile, len(paths))
 	var uw sync.WaitGroup
-	for i, p := range untracked {
-		st.Untracked[i] = gitFile{Path: p, Status: '?'}
+	for i, p := range paths {
+		files[i] = gitFile{Path: p, Status: '?'}
 		info, err := os.Stat(filepath.Join(dir, p))
 		if i >= maxUntrackedDiff || err != nil || info.IsDir() || info.Size() > maxUntrackedBytes {
 			continue
@@ -122,12 +125,12 @@ func readStatus(dir string) (gitStatus, error) {
 			out, err := git(dir, "", append(diffArgs, "--no-index", "--", os.DevNull, p)...)
 			if fs := parseDiff(out); err == nil && len(fs) == 1 {
 				fs[0].Path, fs[0].Status = p, '?'
-				st.Untracked[i] = fs[0]
+				files[i] = fs[0]
 			}
 		}()
 	}
 	uw.Wait()
-	return st, nil
+	return files
 }
 
 // parseDiff reads git diff's output.

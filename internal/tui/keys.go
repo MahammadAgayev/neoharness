@@ -652,16 +652,19 @@ func (a *App) openPathAt() {
 	if a.openMarkdownAt(l) {
 		return
 	}
-	if a.cur.Buf.Kind == KindGit && l.Item != "" {
-		a.openInDiff(l)
+	if a.cur.Buf.Kind == KindReview {
+		a.openChunkFile(l)
 		return
 	}
-	if l := a.line(a.cur); a.cur.Buf.Kind == KindTool || a.cur.Buf.Kind == KindGit {
+	if a.cur.Buf.Kind == KindTool || a.cur.Buf.Kind == KindGit {
 		if l.Item == "" {
 			a.notify("no file on this line", a.th.Fg3)
 			return
 		}
 		a.editAt(l.Item, max(l.Src, 1))
+		if a.cur.Buf.Kind == KindGit {
+			a.refreshGit(true)
+		}
 		return
 	}
 	a.notify("no file on this line", a.th.Fg3)
@@ -855,8 +858,8 @@ func (a *App) enter() {
 		if strings.HasPrefix(l.Item, costRow) {
 			a.openCostRow(l.Item)
 		}
-	case KindGit:
-		a.openInDiff(l)
+	case KindGit, KindReview:
+		a.openPathAt()
 	case KindSessions:
 		switch l.Item {
 		case "":

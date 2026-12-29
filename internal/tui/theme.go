@@ -116,7 +116,7 @@ func newTheme(colors int) *Theme {
 		Italic:       fg(rpText).Italic(true),
 		Code:         fg(rpRose),
 		DiffAdd:      fg(rpFoam),
-		DiffDelete:   fg(rpMuted),
+		DiffDelete:   fg(rpRose),
 		DiffText:     fg(rpFoam).Underline(true),
 		TrueColor:    tc,
 	}

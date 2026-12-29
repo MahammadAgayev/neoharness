@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
@@ -29,73 +28,6 @@ func (a *App) openTool(id string) {
 		a.addDiff(b, r)
 	} else {
 		b.SetLines(a.outputLines(r))
-	}
-	a.showBuf(a.cur, b)
-}
-
-// showTurnDiff is :diff: what the turn under the cursor changed, by file,
-// each file's changes in the order they were made. A turn runs from a
-// message, yours or another session's, to the next one; in the prompt, it
-// is the last turn.
-func (a *App) showTurnDiff() {
-	chat := a.cur.Buf
-	if chat.Kind != KindChat || len(chat.blocks) == 0 {
-		a.notify(":diff turn works in a chat, on a turn", a.th.Fg3)
-		return
-	}
-	at := min(a.line(a.cur).Block, len(chat.blocks)-1)
-	if a.cur.inPrompt {
-		at = len(chat.blocks) - 1
-	}
-	from, to := at, at+1
-	for from > 0 && chat.blocks[from].kind != bMessage {
-		from--
-	}
-	for to < len(chat.blocks) && chat.blocks[to].kind != bMessage {
-		to++
-	}
-	var ids []string
-	for _, bl := range chat.blocks[max(from, 0):to] {
-		for _, t := range bl.tools {
-			if t.added+t.removed > 0 {
-				ids = append(ids, t.id)
-			}
-		}
-		// The turn's subagents changed files for it too.
-		for _, r := range bl.subs {
-			for _, e := range chat.children[r.id] {
-				if e.Kind == protocol.EventToolDone && e.Added+e.Removed > 0 {
-					ids = append(ids, e.ID)
-				}
-			}
-		}
-	}
-	var results []protocol.ToolResult
-	for _, id := range ids {
-		r, err := a.c.Tool(chat.Workspace, chat.Session, id)
-		if err != nil {
-			a.notify(err.Error(), a.th.Alert)
-			return
-		}
-		results = append(results, r)
-	}
-	if len(results) == 0 {
-		a.notify("this turn changed no file", a.th.Fg3)
-		return
-	}
-	var files []string
-	for _, r := range results {
-		if !slices.Contains(files, r.File) {
-			files = append(files, r.File)
-		}
-	}
-	slices.SortStableFunc(results, func(x, y protocol.ToolResult) int {
-		return slices.Index(files, x.File) - slices.Index(files, y.File)
-	})
-	b := a.toolBuf("neoharness://diff/"+chat.Session, chat, chat.Session+" diff")
-	b.SetLines(nil)
-	for _, r := range results {
-		a.addDiff(b, r)
 	}
 	a.showBuf(a.cur, b)
 }
@@ -132,9 +64,9 @@ func (a *App) addDiff(b *Buffer, r protocol.ToolResult) {
 			st := th.Fg2
 			switch {
 			case strings.HasPrefix(l, "+"):
-				st = th.Run
+				st = th.DiffAdd
 			case strings.HasPrefix(l, "-"):
-				st = th.Fg3
+				st = th.DiffDelete
 			}
 			lines = append(lines, Line{Prefix: in, Spans: []Span{{strings.ReplaceAll(l, "\t", "    "), st}}, Item: r.File, Src: at})
 			if !strings.HasPrefix(l, "-") {

@@ -266,21 +266,15 @@ for Markdown files. Press `<C-o>` to go back to the chat. The
 | `za` `<leader>e` | open or close a turn's tool calls, subagents, or session messages |
 | `<CR>` on a tool call | its diff, or what it printed, read-only; `<C-o>` goes back. The fold counts the lines a turn changed, `+12 −3` |
 | `<CR>` on a subagent | its own work, read-only: its brief, folded, its tool calls and its text, and its report; it follows the work while open, and its status line says its state; `<C-o>` goes back |
-| `:diff turn` | what the turn under the cursor and its subagents changed, by file. A `sed -i` or other command that edits a file does not show here |
-| `]c` `[c` `gf` | in a diff: next/previous change; the file in `$VISUAL` or `$EDITOR` at that line |
-| `:diff` `<leader>g` | the project's work tree as git sees it: unstaged, staged and new files, a line each, as in fugitive. `=` shows a file's diff inline. Changed words in a changed line are marked. `:diff!` refreshes the current diff and keeps your cursor on its line |
-| `s` `u` `-` `X` | in `:diff`: stage, unstage, toggle or discard the file, hunk or Visual lines under the cursor, as in fugitive. `X` keeps a copy in the repository's `.git/neoharness/` and says the `git apply` that brings it back; it does not delete new files |
-| `=` `>` `<` | in `:diff`: toggle, show or hide a file's diff inline; on a section's heading, of each file in it |
-| `cc` `ca` | in `:diff`: `git commit`, `git commit --amend` with your editor |
-| `:diff <rev>` `:diff a..b` `:diff a...b` | one commit, or a range; `...` from the merge base. Read-only: `s u - X cc` say so |
-| `:diff @` `:diff <branch>` | a branch against its parent in the stack, from the merge base, as its pull request shows it. The parent is `git config branch.<name>.neoharness-base` when set, else the branch's upstream when it is local; else the header says `base guessed`: the nearest local branch it contains, then `main` or `master` |
-| `:diff #123` | pull request 123, with `gh`: its title, base and head, checks and review. It fetches the commits this clone does not have, into `FETCH_HEAD` only. `:diff!` reads it again |
-| `]p` `[p` `:stack` | in `:diff`: the next branch up the stack, the one below; a picker over the stack. With `gh`, the stack is your open pull requests, each after the one its base names; without, your local branches and their parents |
-| `gx` | in `:diff` of a pull request: the pull request in the browser |
-| `<CR>` `gf` | in `:diff`: the file at the line, in your editor; in a range whose head is not checked out, read-only at the head |
-| `ga` `:comment <text>` | in `:diff`: a review comment. `ga` takes the hunk or the Visual lines and opens `:comment` for the text; `:comment` by itself takes the hunk. It shows under its lines: `✎ refuse 0`, then `· sent to builder`, then `· builder is done`, and `:diff!` shows the change. When its lines change, it shows only in `:comments`. `X` on a comment drops it |
-| `:comments send [session]` | every comment not sent yet, as one message, so the session answers them in one turn. With no name, a picker asks who gets them: first the session you opened `:diff` from, else the one that moved last. The comments that are done leave the diff |
-| `:comments` `:comments!` | every comment, how far it is, and its lines; drop them all |
+| `:diff` `<leader>g` | review the work not pushed yet, one chunk at a time: what no remote has, committed or not, and new files. The top line says where you are, `todo.py  3 of 9`. It opens on the chunk you left. It holds still while agents work; `:diff!` reads it again. After a merge the merged changes show too: give it a base |
+| `:diff <base>` | the same since the branch left another branch or a commit: `:diff main`; in a stack, the branch below |
+| `]c` `[c` | in a diff: the next, the previous chunk |
+| `ga` | in `:diff`: `todo.py:32-36`, the chunk or the Visual lines, goes into the prompt of the session you opened it from, else the one that moved last. You write what to change; `<C-o>` goes back to the chunk. More than one collects in the same prompt |
+| `<CR>` `gf` | in a diff: the file at that line, in `$VISUAL` or `$EDITOR` |
+| `:stage` | the work tree as git sees it: unstaged, staged and new files, a line each, as in fugitive. `=` in `:diff` opens it too; `:stage` again refreshes it |
+| `s` `u` `-` `X` | in `:stage`: stage, unstage, toggle or discard the file, hunk or Visual lines under the cursor, as in fugitive. `X` keeps a copy in the repository's `.git/neoharness/` and says the `git apply` that brings it back; it does not delete new files |
+| `=` `>` `<` | in `:stage`: toggle, show or hide a file's diff inline; on a section's heading, of each file in it |
+| `cc` `ca` | in `:stage`: `git commit`, `git commit --amend` with your editor |
 | `:Git` `:G` `:Git blame <file>` | [fugitive](https://github.com/tpope/vim-fugitive) in your Neovim, on the project, with the TUI put away; `:q` comes back. It sees what commands changed too. The sessions run on meanwhile |
 | `v V y yy` `<leader>y` | select and yank; every yank also goes to the system clipboard |
 | `<C-v>` | select a block of columns; `c` types the same text on each line. In the sessions list it opens a split |

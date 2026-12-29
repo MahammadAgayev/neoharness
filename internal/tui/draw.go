@@ -641,8 +641,10 @@ func bufTitle(b *Buffer) string {
 		return b.Session + " " + b.pluginTitle
 	case KindTool:
 		return b.Title
-	case KindGit:
+	case KindReview:
 		return "diff"
+	case KindGit:
+		return "stage"
 	}
 	return b.Name
 }

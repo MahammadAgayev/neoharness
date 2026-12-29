@@ -37,8 +37,10 @@ const (
 	KindTool
 	// KindAllSessions is every project and its sessions, read-only.
 	KindAllSessions
-	// KindGit is :diff, the project's work tree with its diffs inline.
+	// KindGit is :stage, the project's work tree with its diffs inline.
 	KindGit
+	// KindReview is :diff, one chunk at a time.
+	KindReview
 )
 
 type blockKind int
@@ -82,6 +84,8 @@ type toolCall struct {
 // caches them per width, so appending to a long transcript only renders the
 // new block.
 type block struct {
+	// wraps says the lines of a bRaw block break at the width.
+	wraps bool
 	kind  blockKind
 	from  string
 	text  string
@@ -134,6 +138,8 @@ type Buffer struct {
 	diffOf *Editor
 	// git is what a KindGit buffer shows.
 	git *gitView
+	// review is what a KindReview buffer shows.
+	review *review
 	// marks are m's places, a line and a column; ' is the place before the
 	// last jump.
 	marks map[rune][2]int
@@ -225,11 +231,7 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 			label = "queued from " + e.From
 		}
 		rows := []Line{{}, {Prefix: bar, Spans: []Span{{label, th.Fg3.Italic(true)}}}}
-		text := e.Text
-		if review := reviewLabel(text); review != "" {
-			text = review
-		}
-		for _, l := range strings.Split(text, "\n") {
+		for _, l := range strings.Split(e.Text, "\n") {
 			rows = append(rows, wrap([]Span{{l, th.Fg3}}, w, bar, bar)...)
 		}
 		for i, l := range rows {
@@ -617,6 +619,13 @@ func (b *Buffer) AddEvent(e protocol.Event) {
 }
 
 func (bl *block) render(w int, th *Theme, spin int) []Line {
+	if bl.kind == bRaw && bl.wraps {
+		var out []Line
+		for _, l := range bl.raw {
+			out = append(out, wrapCode(l, w)...)
+		}
+		return out
+	}
 	if bl.kind == bRaw {
 		return bl.raw
 	}
@@ -640,18 +649,6 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 			// What you typed shows as you typed it: a * is a *.
 			bar := []Span{{th.promptMarker(), th.Accent}}
 			var lines []Line
-			if label := reviewLabel(bl.text); label != "" {
-				// A review is long, and the diff already shows it.
-				bl.brief = true
-				glyph := "▾ "
-				if !bl.open {
-					glyph = "▸ "
-				}
-				lines = append(lines, Line{Prefix: bar, Spans: []Span{{truncate(glyph+label, w-4), th.Fg}}})
-				if !bl.open {
-					return lines
-				}
-			}
 			for _, l := range strings.Split(bl.text, "\n") {
 				// wrap drops the spaces a line starts with, so they go in front.
 				in := bar

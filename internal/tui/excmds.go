@@ -77,24 +77,14 @@ func exCmds() []exCmd {
 				a.dropEdit()
 			}
 		}},
-		{Names: []string{"diff"}, Bang: true, Run: func(a *App, c exCall) {
-			switch {
-			case c.arg(0) == "turn":
-				a.showTurnDiff()
-			case a.needProject():
-				spec := c.arg(0)
-				if c.Bang {
-					a.dropStack()
-					if spec == "" && a.cur.Buf.git != nil {
-						spec = a.cur.Buf.git.spec
-					}
-				}
-				a.openGitDiff(spec)
+		{Names: []string{"diff"}, Bang: true, Project: true, Run: func(a *App, c exCall) {
+			base := c.arg(0)
+			if v := a.cur.Buf.review; c.Bang && base == "" && v != nil {
+				base = v.base
 			}
+			a.openReview(base)
 		}},
-		{Names: []string{"comment"}, Run: func(a *App, c exCall) { a.addComment(strings.Join(c.Args, " ")) }},
-		{Names: []string{"comments"}, Bang: true, Project: true, Run: (*App).commentsCmd},
-		{Names: []string{"stack"}, Project: true, Run: func(a *App, c exCall) { a.pickStack() }},
+		{Names: []string{"stage"}, Project: true, Run: func(a *App, _ exCall) { a.openStage() }},
 		{Names: []string{"Git"}, Abbrev: []string{"G"}, Run: func(a *App, c exCall) { a.git(strings.Join(c.Args, " ")) }},
 		{Names: []string{"diffoff"}, Abbrev: []string{"diffo"}, Run: func(a *App, c exCall) {
 			if e := diffOf(a.cur); e != nil {

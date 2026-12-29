@@ -30,19 +30,6 @@ func (a *App) gitSelection(g *gitView, r gitRow) map[int]bool {
 	return sel
 }
 
-// readOnly says, and tells, that the diff is of commits, which s u X and
-// cc do not change.
-func (a *App) readOnly(g *gitView) bool {
-	if g.st.Src == nil {
-		return false
-	}
-	if a.mode == modeVisual {
-		a.mode, a.cur.vmode = modeNormal, 0
-	}
-	a.notify("read-only: a range · :diff shows the work tree", a.th.Fg3)
-	return true
-}
-
 // stageOp is what s, u and X do: stage, unstage or discard the row under
 // the cursor (a section, a file, a hunk or the selected lines).
 type stageOp int
@@ -56,11 +43,7 @@ const (
 // gitStage stages, unstages or discards the change under the cursor.
 func (a *App) gitStage(op stageOp) {
 	g, r, ok := a.gitHere()
-	if ok && op == opDiscard && r.comment > 0 && a.mode != modeVisual {
-		a.dropComment(r.comment - 1)
-		return
-	}
-	if !ok || a.readOnly(g) {
+	if !ok {
 		return
 	}
 	sel := a.gitSelection(g, r)
@@ -76,8 +59,8 @@ func (a *App) gitStage(op stageOp) {
 
 // gitToggle is fugitive's -: stage what is not staged, unstage what is.
 func (a *App) gitToggle() {
-	g, r, ok := a.gitHere()
-	if !ok || a.readOnly(g) {
+	_, r, ok := a.gitHere()
+	if !ok {
 		return
 	}
 	if r.sec == secStaged {
@@ -174,25 +157,9 @@ func keepDiscarded(dir, patch string, now time.Time) (string, error) {
 	return p, nil
 }
 
-// rowSrc is the line in the new text of hunk line i.
-func (a *App) rowSrc(sec, file, hunk, i int) int {
-	b := a.bufs[gitDiffName]
-	for k, r := range b.git.rows {
-		if r.sec == sec && r.file == file && r.hunk == hunk && r.line == i {
-			if ls := b.blocks[0].raw; k < len(ls) {
-				return ls[k].Src
-			}
-		}
-	}
-	return 1
-}
-
 // gitCommit is cc and ca: git commit in the terminal, with the message in
 // the person's editor, as fugitive does.
 func (a *App) gitCommit(amend bool) {
-	if b := a.cur.Buf; b.Kind == KindGit && a.readOnly(b.git) {
-		return
-	}
 	args := []string{"git", "commit"}
 	if amend {
 		args = append(args, "--amend")

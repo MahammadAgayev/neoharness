@@ -76,22 +76,23 @@ bind("<leader>Y", "ui.yank", { mode = { "n", "x" } })
 bind("<leader>r", "i")
 bind("<leader>e", "za")
 
--- :diff, the work tree, a line per file; = shows its diff inline. The keys are fugitive's,
--- and ft = "diff" keeps them to that buffer. s u - X take a file, a hunk
--- or the lines of a Visual selection.
+-- :diff, the work not pushed yet, one chunk at a time: ]c [c move, ga puts the
+-- chunk's place in the session's prompt.
 bind("<leader>g", "ui.diff")
-bind("s", "ui.stage", { ft = "diff", mode = { "n", "x" } })
-bind("u", "ui.unstage", { ft = "diff", mode = { "n", "x" } })
-bind("-", "ui.toggle_stage", { ft = "diff", mode = { "n", "x" } })
-bind("X", "ui.discard", { ft = "diff", mode = { "n", "x" } })
-bind("=", "ui.toggle_diff", { ft = "diff" })
-bind(">", "ui.open_diff", { ft = "diff" })
-bind("<", "ui.close_diff", { ft = "diff" })
-bind("ga", "ui.comment", { ft = "diff", mode = { "n", "x" } }) -- a review comment; :comments send gives them to a session
-bind("]p", "ui.stack_next", { ft = "diff" }) -- the next branch or pull request up the stack
-bind("[p", "ui.stack_prev", { ft = "diff" })
-bind("cc", "ui.commit", { ft = "diff" })
-bind("ca", "ui.commit", { ft = "diff", args = { amend = true } })
+bind("ga", "ui.ask", { ft = "diff", mode = { "n", "x" } })
+bind("=", "ui.stage_list", { ft = "diff" })
+
+-- :stage, the work tree, a line per file. The keys are fugitive's. s u - X take
+-- a file, a hunk or the lines of a Visual selection.
+bind("s", "ui.stage", { ft = "stage", mode = { "n", "x" } })
+bind("u", "ui.unstage", { ft = "stage", mode = { "n", "x" } })
+bind("-", "ui.toggle_stage", { ft = "stage", mode = { "n", "x" } })
+bind("X", "ui.discard", { ft = "stage", mode = { "n", "x" } })
+bind("=", "ui.toggle_diff", { ft = "stage" })
+bind(">", "ui.open_diff", { ft = "stage" })
+bind("<", "ui.close_diff", { ft = "stage" })
+bind("cc", "ui.commit", { ft = "stage" })
+bind("ca", "ui.commit", { ft = "stage", args = { amend = true } })
 
 -- Windows.
 bind("<Tab>", "<C-w>w")
@@ -122,7 +123,7 @@ hl("StatusLineNC", { bg = "#2a283e", ctermbg = 236 })     -- the other panes'
 
 hl("Selection", { bg = "#44415a", ctermbg = 238 })
 hl("DiffAdd", { fg = "#9ccfd8", ctermfg = 116 })           -- added lines
-hl("DiffDelete", { fg = "#9491a9", ctermfg = 246 })        -- removed lines
+hl("DiffDelete", { fg = "#ea9a97", ctermfg = 181 })        -- removed lines
 hl("DiffText", { fg = "#9ccfd8", ctermfg = 116, underline = true }) -- the words that changed
 hl("Search", { bg = "#4d4143", ctermbg = 94 })             -- matches while you type / or ?
 hl("CurSearch", { fg = "#232136", bg = "#f6c177", ctermfg = 235, ctermbg = 179 }) -- the one the cursor goes to
