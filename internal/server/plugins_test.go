@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -138,7 +139,7 @@ func TestTheStatusLineWarnsOfAFullContext(t *testing.T) {
 	set(820, 1000)
 	widgetsShow(t, h, "statusline", "ctx 82% · /compact")
 	widgetsHide(t, h, "statusline", "model limit")
-	if err := h.SetPluginState(protocol.PluginTarget{Project: "demo", Session: firstSession}, "progress", "report", "conversation", json.RawMessage(`{"live":true,"finished":true,"results":[{"percent":45,"left":"run tests"}]}`)); err != nil {
+	if err := h.SetPluginState(protocol.PluginTarget{Project: "demo", Session: firstSession}, "progress", "report", "conversation", json.RawMessage(fmt.Sprintf(`{"live":true,"done_at":%d,"results":[{"percent":45,"left":"run tests"}]}`, time.Now().Unix()))); err != nil {
 		t.Fatal(err)
 	}
 	widgetsShow(t, h, "statusline", " 100%")

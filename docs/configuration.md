@@ -46,7 +46,7 @@ read at startup still need `neoharness server restart`.
 `every = 30` it also asks every 30 seconds of a turn; each estimate is a paid
 model call and includes earlier results from that turn. The bar shows when
 the first check starts, even if there is no estimate yet. A successful turn
-with a check shows `100%` until the next turn if no work continues in the
+with a check shows `100%` for 10 seconds if no work continues in the
 background. Set `place = "statusline"` to put the bar in the footer. To
 change the marker on drafts and sent messages:
 

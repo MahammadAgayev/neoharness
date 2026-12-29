@@ -1,5 +1,6 @@
 local nh = require("neoharness")
 local opts = ... or {}
+local done_seconds = 10
 
 local function label(answer)
   if answer.percent == 100 then return "100%" end
@@ -74,8 +75,15 @@ end)
 nh.on("turn.done", function(ctx, ev)
   local report = nh.state.get{ key = "report" }
   if report and report.turn == ctx.turn and report.live and ev.why == "done" and ev.background == 0 then
-    report.finished = true
+    report.done_at = os.time()
     nh.state.set{ key = "report", value = report }
+    nh.after(done_seconds, function()
+      local last = nh.state.get{ key = "report" }
+      if last and last.turn == report.turn then
+        last.done_at = nil
+        nh.state.set{ key = "report", value = last }
+      end
+    end)
   end
 end)
 
@@ -94,7 +102,8 @@ local function row(ctx)
   local p
   if ctx.turn and ctx.turn == report.turn then
     p = report.results[#report.results]
-  elseif not ctx.turn and ctx.view.state == "idle" and report.finished then
+  elseif not ctx.turn and ctx.view.state == "idle" and report.done_at
+    and os.time() - report.done_at < done_seconds then
     p = { percent = 100 }
   else
     return nil

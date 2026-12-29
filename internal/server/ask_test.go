@@ -247,11 +247,21 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 		default:
 			t.Fatal("turn ended without canceling its pending estimate")
 		}
-		time.Sleep(time.Minute)
+		time.Sleep(9 * time.Second)
 		synctest.Wait()
 		v = view(t, h, "demo", "main")
-		if got := progressText(v); v.State != protocol.StateIdle || calls.Load() != 3 || got != "▰▰▰▰▰▰▰ 100%" {
-			t.Fatalf("after finish: %d calls, state %s, progress %q", calls.Load(), v.State, got)
+		if got := progressText(v); v.State != protocol.StateIdle || got != "▰▰▰▰▰▰▰ 100%" {
+			t.Fatalf("after finish: state %s, progress %q", v.State, got)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if got := progressText(view(t, h, "demo", "main")); got != "" {
+			t.Fatalf("10 seconds after finish: progress %q", got)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if calls.Load() != 3 {
+			t.Fatalf("asked %d times after finish, want 3", calls.Load())
 		}
 		cost, err := h.Cost("demo")
 		if err != nil || cost.Total != 0.25 || cost.PluginCosts["progress"] != 0.25 || len(cost.Top) != 0 {
@@ -339,7 +349,7 @@ func TestBackgroundWaitDoesNotStartTheTurnClockOrProgress(t *testing.T) {
 			t.Fatalf("progress after timeout = %q", got)
 		}
 		report := view(t, h, "demo", "main").Plugins["progress"]["report"]
-		if strings.Contains(string(report), `"finished":true`) {
+		if strings.Contains(string(report), `"done_at"`) {
 			t.Fatalf("timeout marked progress complete: %s", report)
 		}
 	})

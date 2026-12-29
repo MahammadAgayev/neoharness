@@ -305,8 +305,8 @@ the estimate shows during a turn: the first check is 30 seconds in, then every
 30 seconds. The bar appears when the first check starts. It shows
 `no estimate yet` if the model gives no percentage. Checks include earlier
 estimates from the same turn to keep the scale consistent. After a successful
-turn with a check and no background work left, the bar shows `100%` until the
-next turn. Each estimate is a separate model call that stays out of chat;
+turn with a check and no background work left, the bar shows `100%` for 10
+seconds. Each estimate is a separate model call that stays out of chat;
 `:cost` shows what the plugin spent.
 
 `:cost` shows what the project cost: in all, today, the last 14 days as

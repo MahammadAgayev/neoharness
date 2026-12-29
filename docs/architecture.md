@@ -178,8 +178,8 @@ Client Protocol, JSON-RPC over stdio (`internal/server/agent/opencode`).
   seconds unless configured otherwise. It includes earlier estimates from
   the same turn. When the turn ends, the server cancels any pending question.
   Once a check starts, the progress plugin shows the bar even while waiting
-  for a number. It keeps the bar until the next turn after a successful turn
-  with no work left in the background, showing `100%`. Side questions that
+  for a number. After a successful turn with no work left in the background
+  it shows `100%` for 10 seconds. Side questions that
   return a charge count separately.
 
 ## MCP tools
