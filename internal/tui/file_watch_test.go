@@ -41,14 +41,14 @@ func TestFileCompletionAndMarkdownFiletype(t *testing.T) {
 			h.a.workspaces[i].Pin = dir
 		}
 	}
-	h.a.useInit(`neoharness.bind("gz", ":help<CR>", { ft = "artifact" })`)
+	h.a.useInit(`neoharness.bind("gz", ":help<CR>", { ft = "file" })`)
 	h.press(":e my n", "<Tab>", "<CR>")
 	if b := h.a.cur.Buf; b.Kind != KindFile || bufFT(b) != "markdown" || b.Edit.Name != "my notes.md" {
 		t.Fatalf("completed file: %s (%v)", b.Name, b.Kind)
 	}
 	h.press("gz")
 	if h.a.cur.Buf.Kind != KindHelp {
-		t.Fatal("the artifact mapping should also work in the Markdown file")
+		t.Fatal("a file mapping should also work in the Markdown file")
 	}
 }
 

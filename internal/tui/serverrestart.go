@@ -1,10 +1,6 @@
 package tui
 
-import (
-	"fmt"
-
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
-)
+import "fmt"
 
 // checkVersion compares the server with this binary on connect. After an update
 // the server still runs the old one: it restarts on the new one as soon as no
@@ -29,9 +25,7 @@ func (a *App) checkVersion() {
 func (a *App) running() int {
 	n := 0
 	for _, w := range a.workspaces {
-		live := w.Counts[protocol.StateRunning] + w.Counts[protocol.StateBackground]
-		// An older server does not send Live.
-		n += max(live, w.Live)
+		n += w.Live
 	}
 	return n
 }

@@ -143,7 +143,7 @@ func (f *fakeClient) Dismiss(p, t, id string) error {
 func newFake() *fakeClient {
 	now := time.Now()
 	return &fakeClient{
-		workspaces: []protocol.WorkspaceView{{Name: "demo", Pin: "/src/demo", Counts: map[protocol.State]int{protocol.StateRunning: 1}, Activity: []int{0, 1, 3}}},
+		workspaces: []protocol.WorkspaceView{{Name: "demo", Pin: "/src/demo", Counts: map[protocol.State]int{protocol.StateRunning: 1}, Live: 1, Activity: []int{0, 1, 3}}},
 		sessions: map[string][]protocol.SessionView{"demo": {
 			{Workspace: "demo", Name: "main", State: protocol.StateIdle, CreatedAt: now},
 			{Workspace: "demo", Name: "auth-refactor", State: protocol.StateRunning, Can: []string{protocol.CanStop}, CreatedAt: now, Since: now},
@@ -1280,76 +1280,14 @@ func TestShellCommandShowsAndFolds(t *testing.T) {
 	}
 }
 
-func TestArtifactOpensInTheWindowAndCtrlOGoesBack(t *testing.T) {
-	h := start(t)
-	home := t.TempDir()
-	t.Setenv("NEOHARNESS_HOME", home)
-	dir := filepath.Join(home, "workspaces", "demo", "artifacts")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dir, "design.md")
-	writeText(t, path, "# Session store design\n\nFirst draft.")
-	h.openDemo()
-	layout, mainWin := h.a.root, h.a.cur
-	e := protocol.Event{Kind: protocol.EventArtifact, Detail: "design", Text: "Session store design", Version: 1}
-	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
-	h.a.draw()
-	h.see("◇ Session store design  · artifact")
-
-	h.press("G")
-	for !strings.Contains(h.a.line(mainWin).Text(), "artifact") {
-		h.press("k")
-	}
-	chatRow := mainWin.Cur
-	h.press("<CR>")
-	if h.a.root != layout || h.a.cur != mainWin || mainWin.Buf.Kind != KindFile {
-		t.Fatalf("<CR> should show the artifact in the same window; cur %q", h.a.cur.Buf.Name)
-	}
-	h.see("# Session store design")
-	h.see("First draft.")
-
-	writeText(t, path, "# Session store design\n\nSecond draft.")
-	h.a.checkFiles()
-	h.a.draw()
-	h.see("Second draft.")
-
-	h.press("<Esc>")
-	if mainWin.Buf.Kind != KindFile {
-		t.Fatal("<Esc> in Normal keeps the artifact")
-	}
-	h.press("<C-o>")
-	if mainWin.Buf.Session != "main" || mainWin.Cur != chatRow {
-		t.Fatalf("<C-o> should go back to the chat, on its line: %q row %d, want %d", mainWin.Buf.Name, mainWin.Cur, chatRow)
-	}
-	h.press("<C-^>")
-	if mainWin.Buf.Name != path {
-		t.Fatal("<C-^> should show the artifact again")
-	}
+func TestEscCtrlOInVisualGoesBackToTheChat(t *testing.T) {
+	h := editDemo(t, "# Design\n\nFirst draft.")
+	w := h.a.cur
 	h.press("V")
 	// A fast <Esc><C-o> reaches the app as one Alt+<C-o>.
 	h.a.handle(tcell.NewEventKey(tcell.KeyCtrlO, 0, tcell.ModAlt))
-	if h.a.mode != modeNormal || mainWin.Buf.Session != "main" {
-		t.Fatalf("<Esc><C-o> should leave Visual and go back: mode %v, %q", h.a.mode, mainWin.Buf.Name)
-	}
-}
-
-func TestMissingArtifactRowStaysInChat(t *testing.T) {
-	t.Setenv("NEOHARNESS_HOME", t.TempDir())
-	h := start(t)
-	h.openDemo()
-	w := h.a.cur
-	chat := w.Buf
-	e := protocol.Event{Kind: protocol.EventArtifact, Detail: "missing", Text: "Missing document", Version: 1}
-	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
-	h.a.draw()
-	h.press("G", "k")
-	if row := h.a.line(w).Text(); !strings.Contains(row, "Missing document") {
-		t.Fatalf("cursor is on %q, want the artifact row", row)
-	}
-	h.press("gf")
-	if w.Buf != chat || !strings.Contains(h.a.notice, "document not found:") {
-		t.Fatalf("gf opened %q with notice %q", w.Buf.Name, h.a.notice)
+	if h.a.mode != modeNormal || w.Buf.Session != "main" {
+		t.Fatalf("mode %v, %q; want Normal in the chat", h.a.mode, w.Buf.Name)
 	}
 }
 
@@ -1500,7 +1438,7 @@ func TestTurnEndStopsEverySpinner(t *testing.T) {
 	b := newChat("demo", "api")
 	for _, e := range []protocol.Event{
 		{Kind: protocol.EventTool, Tool: "mcp__neoharness__ask", Detail: "which release?"},
-		{Kind: protocol.EventAsk, Text: "which release?"},
+		{Kind: protocol.EventPermission, Tool: "Bash", Detail: "make release"},
 		{Kind: protocol.EventTurnEnd},
 	} {
 		b.AddEvent(e)
@@ -3028,23 +2966,6 @@ func TestPopupMarginsAreBlank(t *testing.T) {
 	}
 }
 
-// A question from an old transcript, from before the ask tool went, shows
-// once in the chat, muted: nothing waits on it.
-func TestAnOldQuestionShowsInTheChatMuted(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	q := "The roadmap has two phases. Which phase first?"
-	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventAsk, ID: "q1", Text: q}})
-	h.press("<Esc>")
-	h.a.draw()
-	if n := strings.Count(h.screen(), "Which phase first?"); n != 1 {
-		t.Fatalf("the question shows %d times:\n%s", n, h.screen())
-	}
-	if h.fgAt("▎ question") != fgOf(h.a.th.Fg3) || h.fgAt("question") != fgOf(h.a.th.Fg3) {
-		t.Fatal("an old question does not wait, so its bar and label are fg-3")
-	}
-}
-
 func TestCtrlWHFromAChatWithManyLines(t *testing.T) {
 	h := start(t)
 	h.openDemo()
@@ -3389,16 +3310,6 @@ func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	}
 }
 
-// An old transcript may hold what an agent told the person with notify.
-func TestAnOldNoticeShowsInTheChat(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main",
-		Event: &protocol.Event{Kind: protocol.EventNotice, Text: "tests are done"}})
-	h.a.draw()
-	h.see("notified you: tests are done")
-}
-
 // An old message must not read as the answer to the next command.
 func TestColonClearsTheLastMessage(t *testing.T) {
 	h := start(t)
@@ -3407,24 +3318,5 @@ func TestColonClearsTheLastMessage(t *testing.T) {
 	h.press(":sessions", "<CR>")
 	if h.a.notice != "" {
 		t.Fatalf("after :sessions the bottom line still says %q", h.a.notice)
-	}
-}
-
-// An old question's options show numbered under it, once; the number is
-// muted and the label is in the old block's ink.
-func TestAnOldQuestionShowsItsOptionsNumbered(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	opts := []string{"suggest only: no one is notified", "assign"}
-	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventAsk, ID: "q1", Text: "May I assign reviewers?", Options: opts}})
-	h.press("<Esc>")
-	h.a.draw()
-	for _, want := range []string{"1 suggest only: no one is notified", "2 assign"} {
-		if n := strings.Count(h.screen(), want); n != 1 {
-			t.Fatalf("%q shows %d times:\n%s", want, n, h.screen())
-		}
-	}
-	if h.fgAt("1 suggest") != fgOf(h.a.th.Fg3) || h.fgAt("suggest only") != fgOf(h.a.th.Fg3) {
-		t.Fatal("an old question's number and options are muted")
 	}
 }

@@ -10,7 +10,6 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -33,6 +32,7 @@ type Client interface {
 	Workspaces() ([]protocol.WorkspaceView, error)
 	OpenFolder(dir string) (protocol.WorkspaceView, error)
 	SetLocal(name, option, agent string) error
+	Plugins() (protocol.PluginUI, error)
 	Sessions(workspace string) ([]protocol.SessionView, error)
 	OpenSession(workspace, name, brief string) error
 	Events(workspace, session string, tail int) ([]protocol.Event, error)
@@ -140,7 +140,7 @@ type App struct {
 
 	mode  mode
 	binds map[string]func(int)
-	// builtin are the Go bindings: Vim's keys and the <Plug> actions.
+	// builtin are the Go bindings: Vim's keys.
 	// baseBinds add defaults.lua's maps; a map that is not remap reaches
 	// only those, and noremap counts such maps that run now.
 	builtin   map[string]func(int)
@@ -507,14 +507,9 @@ func (a *App) loadWorkspaces() {
 	a.workspaces = ps
 }
 
-// openProject opens the project of a.dir. A server of an older build does not
-// know the call: the project opens when the server has restarted.
+// openProject opens the project of a.dir.
 func (a *App) openProject() {
 	v, err := a.c.OpenFolder(a.dir)
-	if errors.Is(err, serverapi.ErrOldServer) {
-		a.notify("the server is older than this neoharness; it restarts when its turns end, or now with :server restart", a.th.Wait)
-		return
-	}
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return

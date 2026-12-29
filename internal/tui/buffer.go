@@ -51,13 +51,8 @@ const (
 	bError
 	bPermission
 	bAnswer
-	bAsk
-	bProgress
 	bNote
 	bShell
-	bArtifact
-	// bNotice is what an agent told the person with notify.
-	bNotice
 	// bKey is a row of :help: a key and what it does, or a heading when
 	// there is no key.
 	bKey
@@ -93,15 +88,10 @@ type block struct {
 	text2 string // a permission's answer, a shell command's output
 	id    string
 	exit  int
-	// needsYou marks a notice the person must act on.
-	needsYou bool
-	// options are a question's choices.
-	options []string
-	art     *protocol.Event
-	tools   []toolCall
-	subs    []subRow
-	live    bool
-	open    bool
+	tools []toolCall
+	subs  []subRow
+	live  bool
+	open  bool
 	// peerOpen belongs to the chronological turn's first peer message.
 	peerOpen bool
 	// brief is an agent's message long enough to fold, as of the last render.
@@ -595,14 +585,8 @@ func (b *Buffer) AddEvent(e protocol.Event) {
 			}
 		}
 		b.push(&block{kind: bAnswer, text: e.Text})
-	case protocol.EventAsk:
-		b.push(&block{kind: bAsk, text: e.Text, options: e.Options})
-	case protocol.EventProgress:
-		b.push(&block{kind: bProgress, text: e.Text})
 	case protocol.EventNote:
 		b.push(&block{kind: bNote, text: e.Text})
-	case protocol.EventNotice:
-		b.push(&block{kind: bNotice, text: e.Text, needsYou: e.NeedsYou})
 	case protocol.EventShell:
 		for i, bl := range b.blocks {
 			if bl.kind == bShell && bl.id == e.ID {
@@ -613,9 +597,6 @@ func (b *Buffer) AddEvent(e protocol.Event) {
 		}
 		b.endLive()
 		b.push(&block{kind: bShell, id: e.ID, text: e.Detail, live: true})
-	case protocol.EventArtifact:
-		b.endLive()
-		b.push(&block{kind: bArtifact, art: &e})
 	case protocol.EventClear:
 		b.blocks = nil
 		b.resetChatLayout()
@@ -640,7 +621,7 @@ func (bl *block) render(w int, th *Theme, spin int) []Line {
 		return bl.cache
 	}
 	lines := bl.renderFresh(w, th, spin)
-	if len(lines) > 0 && (bl.kind == bMessage || bl.kind == bText || bl.kind == bAsk) {
+	if len(lines) > 0 && (bl.kind == bMessage || bl.kind == bText) {
 		lines[0].Msg = true
 	}
 	bl.cache, bl.cacheW = lines, w
@@ -698,25 +679,10 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 			st = th.Alert
 		}
 		return wrap([]Span{{bl.text, st}}, w, []Span{{"    ↳ ", th.Fg3}}, []Span{{"      ", th.Fg}})
-	case bAsk:
-		// The open question shows as the card; a question in the chat is
-		// answered and no longer waits, so it leaves the wait ink.
-		bar := []Span{{"▎ ", th.Fg3}}
-		label := Line{Prefix: bar, Spans: []Span{{"question", th.Fg3.Italic(true)}}}
-		lines := append([]Line{label}, renderMarkdown(bl.text, w, th, bar)...)
-		return append(lines, optionLines(bl.options, w, th, th.Fg3, bar)...)
-	case bProgress:
-		return wrap([]Span{{bl.text, th.Fg2}}, w, []Span{{"  ↳ ", th.Run}}, []Span{{"    ", th.Fg}})
 	case bTurnEnd:
 		return []Line{{Prefix: pad, Spans: []Span{{bl.text, th.Fg3}}}}
 	case bNote:
 		return wrap([]Span{{bl.text, th.Fg3.Italic(true)}}, w, []Span{{"  — ", th.Fg3}}, []Span{{"    ", th.Fg}})
-	case bNotice:
-		glyph := th.Run
-		if bl.needsYou {
-			glyph = th.Wait
-		}
-		return wrap([]Span{{"notified you: ", th.Fg3}, {bl.text, th.Fg2}}, w, []Span{{"  ↗ ", glyph}}, []Span{{"    ", th.Fg}})
 	case bShell:
 		return bl.renderShell(w, th, spin)
 	case bKey:
@@ -731,15 +697,6 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 		}
 		in := []Span{{"      ", th.Fg}}
 		return append(wrap([]Span{{bl.text, th.Accent}}, w, pad, pad), wrap([]Span{{bl.text2, th.Fg2}}, w, in, in)...)
-	case bArtifact:
-		spans := []Span{{bl.art.Text, th.Fg}, {"  · artifact", th.Fg3}}
-		if bl.art.Version > 1 {
-			spans = append(spans, Span{" v" + strconv.Itoa(bl.art.Version), th.Fg3})
-		}
-		if bl.art.From == protocol.User {
-			spans = append(spans, Span{" · edited by you", th.Fg3})
-		}
-		return wrap(spans, w, []Span{{"  ◇ ", th.Run}}, []Span{{"    ", th.Fg}})
 	}
 	return nil
 }
@@ -1018,17 +975,6 @@ func shortTool(name string) string {
 		}
 	}
 	return name
-}
-
-// optionLines are a question's choices, numbered as the person answers
-// them, the number muted.
-func optionLines(opts []string, w int, th *Theme, ink tcell.Style, prefix []Span) []Line {
-	var out []Line
-	for i, o := range opts {
-		spans := []Span{{strconv.Itoa(i+1) + " ", th.Fg3}, {o, ink}}
-		out = append(out, wrap(spans, w, prefix, append(clone(prefix), Span{"  ", th.Fg}))...)
-	}
-	return out
 }
 
 // turnEnd says when a turn ended and, when its start is known, how long it

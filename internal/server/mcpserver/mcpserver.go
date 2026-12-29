@@ -294,12 +294,6 @@ func Transcript(evs []protocol.Event) string {
 			fmt.Fprintf(&b, "permission for %s: %s", e.Tool, e.Text)
 		case protocol.EventTurnEnd:
 			fmt.Fprintf(&b, "turn ended, %d tool calls", e.Tools)
-		case protocol.EventArtifact:
-			if e.From == protocol.User {
-				fmt.Fprintf(&b, "the person edited artifact %s, version %d", e.Detail, e.Version)
-			} else {
-				fmt.Fprintf(&b, "wrote artifact %s (%q), version %d", e.Detail, e.Text, e.Version)
-			}
 		case protocol.EventShell:
 			if e.Text == "" && e.Exit == 0 {
 				fmt.Fprintf(&b, "the person started ! %s", e.Detail)

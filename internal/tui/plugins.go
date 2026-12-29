@@ -2,7 +2,6 @@ package tui
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"reflect"
 	"slices"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/MahammadAgayev/neoharness/internal/luaapi"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/render"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
@@ -29,7 +27,6 @@ type pluginSet struct {
 	defaults, maps []mapOp
 	highlights     map[string]tcell.Style
 	liveOptions    map[string]any
-	oldServer      bool
 }
 
 // bindWait is how long a key waits for the server to answer a bind that runs
@@ -39,33 +36,14 @@ const bindWait = 200 * time.Millisecond
 // loadPlugins reads what the server's config adds. A TUI that has the same
 // already keeps it, unless force says the server loaded it again.
 func (a *App) loadPlugins(force bool) {
-	c, ok := a.c.(interface {
-		Plugins() (protocol.PluginUI, error)
-	})
-	var ui protocol.PluginUI
-	var err error
-	if ok {
-		ui, err = c.Plugins()
-	} else {
-		err = serverapi.ErrOldServer
-	}
-	if err != nil && !errors.Is(err, serverapi.ErrOldServer) {
+	ui, err := a.c.Plugins()
+	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
-	}
-	old := !slices.ContainsFunc(ui.Binds, func(b protocol.PluginBind) bool { return b.From == protocol.BindDefaults })
-	if old {
-		defaults := luaapi.ReadUI("init.lua", "")
-		ui.Binds = append(defaults.Binds, ui.Binds...)
-		ui.Colors, ui.Options = defaults.Colors, defaults.Options
-		if !a.plugins.oldServer {
-			a.notify("the server is older; :server restart loads your init.lua", a.th.Wait)
-		}
 	}
 	if force || !a.pluginsLoaded || !reflect.DeepEqual(ui, a.plugins.PluginUI) {
 		a.setPlugins(ui)
 	}
-	a.plugins.oldServer = old
 	if a.starting {
 		a.startCmds = ui.Cmds
 	} else if force {

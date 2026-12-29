@@ -240,12 +240,8 @@ The [Markdown renderer for Neovim](../neovim-plugins/) is a separate plugin.
 take the disk version. Files must be UTF-8 text and at most 1 MB. Visible
 files reload when they change on disk. A buffer with unsaved edits keeps them
 and shows a notice. Use `ft = "file"` for local files or `ft = "markdown"`
-for Markdown files. Existing `ft = "artifact"` maps still work for Markdown.
-
-Old `◇` rows in saved chats open their Markdown files in the current window.
-The files stay in `~/.neoharness/workspaces/<project>/artifacts/`. Press
-`<C-o>` to go back. The [experimental artifact plugin](../plugins/wip/) is
-available separately.
+for Markdown files. Press `<C-o>` to go back to the chat. The
+[experimental artifact plugin](../plugins/wip/) is available separately.
 
 ## Keys
 
@@ -343,9 +339,6 @@ neoharness version         the commit this neoharness was built from
 neoharness --help          list the commands
 neoharness server --help   list the server commands
 ```
-
-When upgrading from a build with older local API routes, stop the server
-with the old binary before replacing it. Then start the new build.
 
 - After `server stop`, an open TUI says the server stopped and waits. It does not
   start a new one; `server start` brings it back. If the server goes away by
