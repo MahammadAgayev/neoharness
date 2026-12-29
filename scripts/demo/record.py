@@ -107,7 +107,7 @@ def parse(screen):
     return out + [index(rows, ())] * (ROWS - len(out))
 
 
-frames, scenes, stills, pressed = [], [], {}, []
+frames, scenes, stills = [], [], {}
 lock, stop, t0 = threading.Lock(), threading.Event(), 0.0
 
 
@@ -154,11 +154,6 @@ def typed(words, enter=True, delay=0.032):
     time.sleep(0.3)
     if enter:
         keys("Enter")
-
-
-def press(label):
-    """Shows label in the GIF's key strip."""
-    pressed.append([round(time.time() - t0, 2), label])
 
 
 def scene(name):
@@ -237,36 +232,29 @@ def gif_story():
     typed("neoharness")
     wait("write to main")
     time.sleep(1.2)
-    press("i")
     keys("i")
     typed("Add due dates, and mark late tasks", enter=False)
-    press("Enter")
     keys("Enter")
     wait("Edit todo.py")
     time.sleep(2.5)
-    press("Esc")
     keys("Escape", pause=0.7)
-    press("Space s")
-    keys("Space", "s", pause=0.1)
+    keys("Space", pause=0.7)  # the app shows an unfinished command
+    keys("s", pause=0.1)
     wait("running · 1")
     time.sleep(2.5)
-    press(":open planner")
     typed(":open planner")
     wait("write to planner")
     time.sleep(0.8)
     typed("Read @main and plan what to build next", enter=False)
-    press("Enter")
     keys("Enter")
     wait("done [0-9:]+ [AP]M")
     time.sleep(2.5)
-    press("Esc")
     keys("Escape", pause=0.7)
-    press("Ctrl-o")
     keys("C-o", pause=0.1)
     wait("idle · 1")
     time.sleep(1.8)
-    press("Ctrl-w h")
-    keys("C-w", "h", pause=0.1)
+    keys("C-w", pause=0.7)
+    keys("h", pause=0.1)
     wait("idle · 2")
     time.sleep(2)
 
@@ -310,7 +298,7 @@ def save():
         changed = [v for i, r in enumerate(screen) if r != last[i] for v in (i, r)]
         packed.append([at, cursor, *changed])
         last = screen
-    data = {"cols": COLS, "rows": ROWS, "scenes": scenes, "stills": stills, "keys": pressed, "styles": list(styles),
+    data = {"cols": COLS, "rows": ROWS, "scenes": scenes, "stills": stills, "styles": list(styles),
             "lines": [[v for run in r for v in run] for r in rows], "frames": packed}
     out = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     out = out.replace(D, SHOWN)
