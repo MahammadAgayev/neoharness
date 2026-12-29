@@ -30,9 +30,6 @@ type Agent struct {
 	Command []string
 
 	pool *agentproc.Pool[*session]
-	// oldCLI is a claude from before --system-prompt-snapshot or
-	// --include-partial-messages.
-	oldCLI bool
 }
 
 // New returns an Agent driving the given command, defaulting to `claude`.
@@ -89,12 +86,6 @@ func (a *Agent) Run(ctx context.Context, req agent.Request) (agent.Result, error
 		strings.Contains(res.Stderr, "is already in use") {
 		req.Resume = true
 		return a.run(ctx, req)
-	}
-	if err == nil && res.ExitCode != 0 && !a.oldCLI && (strings.Contains(res.Stderr, "unknown option '--system-prompt-snapshot'") ||
-		strings.Contains(res.Stderr, "unknown option '--include-partial-messages'")) {
-		old := *a
-		old.oldCLI = true
-		return old.Run(ctx, req)
 	}
 	// A turn that failed before claude made the session, such as one before
 	// login, can look started; claude's own files can also be gone.
@@ -279,11 +270,9 @@ func (a *Agent) args(req agent.Request) []string {
 	args := append([]string{}, a.Command...)
 	// --verbose is required for stream-json to emit anything per-event; without
 	// it the stream carries only the final result.
-	args = append(args, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
-	if !a.oldCLI {
-		// The reply as it is written, for the person to read as it comes.
-		args = append(args, "--include-partial-messages")
-	}
+	// --include-partial-messages is the reply as it is written, for the person
+	// to read as it comes.
+	args = append(args, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages")
 	if h := req.Harness; h.URL != "" {
 		cfg, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{"neoharness": map[string]any{
 			"type":    "http",
@@ -313,12 +302,9 @@ func (a *Agent) args(req agent.Request) []string {
 	if req.SystemPrompt != "" {
 		// Appended, not replaced: the role in the workspace is an overlay on a
 		// working coding agent, not a replacement for one.
-		args = append(args, "--append-system-prompt", req.SystemPrompt)
-		if !a.oldCLI {
-			// Else claude keeps a conversation's first prompt on every resume,
-			// and a workspace outlives a version of its prompt.
-			args = append(args, "--system-prompt-snapshot", "off")
-		}
+		// Without the snapshot off, claude keeps a conversation's first prompt
+		// on every resume, and a workspace outlives a version of its prompt.
+		args = append(args, "--append-system-prompt", req.SystemPrompt, "--system-prompt-snapshot", "off")
 	}
 	// The prompt goes on stdin, as a session's turns do.
 	return args

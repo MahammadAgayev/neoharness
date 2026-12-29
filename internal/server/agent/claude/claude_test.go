@@ -400,31 +400,6 @@ func TestAResumedConversationTakesTheCurrentSystemPrompt(t *testing.T) {
 	}
 }
 
-// TestAnOlderClaudeRunsWithoutTheSnapshotFlag: a remote host can have a
-// claude from before --system-prompt-snapshot; it never kept the prompt.
-func TestAnOlderClaudeRunsWithoutTheSnapshotFlag(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake claude is a shell script")
-	}
-	script := filepath.Join(t.TempDir(), "claude")
-	body := `#!/bin/sh
-case "$*" in
-*--system-prompt-snapshot*) echo "error: unknown option '--system-prompt-snapshot'" >&2; exit 1 ;;
-*) echo '{"type":"result","result":"ok","is_error":false}' ;;
-esac
-`
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	res, err := New(script).Run(context.Background(), agent.Request{Prompt: "hi", Conversation: "abc", Resume: true, SystemPrompt: "be strict"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.ExitCode != 0 || res.Text != "ok" {
-		t.Fatalf("result = %+v, want the turn run without the flag", res)
-	}
-}
-
 // TestBuiltinCommandOutputIsShown: /context and the like answer only in the
 // result record.
 func TestBuiltinCommandOutputIsShown(t *testing.T) {
@@ -864,30 +839,6 @@ func TestTheReplyStreamsAsTextSoFar(t *testing.T) {
 func TestArgsAskForPartialMessages(t *testing.T) {
 	if got := strings.Join(New().args(agent.Request{Prompt: "hi"}), " "); !strings.Contains(got, "--include-partial-messages") {
 		t.Errorf("args = %q, want --include-partial-messages", got)
-	}
-}
-
-// An older claude without partial messages still runs, without the stream.
-func TestAnOlderClaudeRunsWithoutThePartialMessagesFlag(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake claude is a shell script")
-	}
-	script := filepath.Join(t.TempDir(), "claude")
-	body := `#!/bin/sh
-case "$*" in
-*--include-partial-messages*) echo "error: unknown option '--include-partial-messages'" >&2; exit 1 ;;
-*) echo '{"type":"result","result":"ok","is_error":false}' ;;
-esac
-`
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	res, err := New(script).Run(context.Background(), agent.Request{Prompt: "hi", Conversation: "abc", Resume: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.ExitCode != 0 || res.Text != "ok" {
-		t.Fatalf("result = %+v, want the turn run without the flag", res)
 	}
 }
 
