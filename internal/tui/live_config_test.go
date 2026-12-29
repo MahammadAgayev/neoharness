@@ -15,7 +15,7 @@ func TestABindAppliesOptionsAndHighlightsFromTheServer(t *testing.T) {
 			return protocol.UIReply{}
 		}
 		return protocol.UIReply{Effects: []protocol.UIEffect{
-			{Action: "config.highlight", Args: map[string]any{"group": "Gold", "style": map[string]any{"fg": "#ff0000"}}},
+			{Action: "config.highlight", Args: map[string]any{"group": "Wait", "style": map[string]any{"fg": "#ff0000"}}},
 			{Action: "config.options", Args: map[string]any{"equalalways": false, "leader": ","}},
 		}}
 	})

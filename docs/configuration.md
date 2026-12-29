@@ -184,7 +184,7 @@ neoharness.cmd("sessions")                                 -- runs after start
 | `neoharness.bind(lhs, target, opts)` | `target` is an action (a name with a dot, or one of init.lua's), keys, an ex command or a function. `opts`: `mode` (`n`, `x`, `i` or a list; `n` when left out), `args` for the action, `remap`, `ft` |
 | `neoharness.unbind(lhs, opts)` | removes a bind; `opts.mode` and `opts.ft` as in bind |
 | `ft` | the bind works only in buffers of that filetype, over the global binds, as a buffer-local map in Neovim: `diff`, `chat`, `file`, `markdown`, `tool`. `bind("S", "ui.stage", { ft = "diff" })` |
-| `neoharness.hl(group, opts)` | `Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code Separator CursorLine StatusLine StatusLineNC Selection Search CurSearch DiffAdd DiffDelete DiffText`; `fg`, `bg`, `ctermfg`, `ctermbg`, `bold`, `italic`, `underline`. The older names `Text Subtle Muted Iris Gold Love Foam Pine Rose` still work |
+| `neoharness.hl(group, opts)` | `Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code Separator CursorLine StatusLine StatusLineNC Selection Search CurSearch DiffAdd DiffDelete DiffText`; `fg`, `bg`, `ctermfg`, `ctermbg`, `bold`, `italic`, `underline` |
 | `neoharness.cmd(line)` | runs an ex command |
 | `neoharness.ui.pick{ title, items }` | the picker over items, strings or `{ id, title, detail }`; returns the choice's ID, or `nil, "cancelled"` |
 | `neoharness.notify(text)` | says text on the command line |

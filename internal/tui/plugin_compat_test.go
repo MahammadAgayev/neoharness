@@ -6,7 +6,6 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
-	"github.com/gdamore/tcell/v2"
 )
 
 type oldPluginClient struct {
@@ -30,16 +29,6 @@ func TestOldServersKeepDefaultMapsAndSuggestRestart(t *testing.T) {
 		if h.a.option("equalalways") != true || len(h.a.messages) != 1 {
 			t.Fatalf("default options or one notice missing: %v, %d", h.a.plugins.Options, len(h.a.messages))
 		}
-	}
-}
-
-func TestLegacyHighlightNamesOverrideDefaults(t *testing.T) {
-	h := start(t)
-	h.a.useInit(`neoharness.hl("Gold", {fg="#ff0000"}); neoharness.hl("Foam", {fg="#00ff00"})`)
-	gold, _, _ := h.a.th.Wait.Decompose()
-	foam, _, _ := h.a.th.Run.Decompose()
-	if gold != tcell.NewRGBColor(255, 0, 0) || foam != tcell.NewRGBColor(0, 255, 0) {
-		t.Fatalf("old names did not set theme colors: %v, %v", gold, foam)
 	}
 }
 

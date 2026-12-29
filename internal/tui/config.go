@@ -269,9 +269,6 @@ func (a *App) themeHighlight(group string) *tcell.Style {
 		"Search": &th.Search, "CurSearch": &th.CurSearch,
 		"Separator": &th.Separator, "Code": &th.Code,
 		"DiffAdd": &th.DiffAdd, "DiffDelete": &th.DiffDelete, "DiffText": &th.DiffText,
-		// The Rose Pine names from before the roles, so an older init.lua loads.
-		"Text": &th.Fg, "Subtle": &th.Fg2, "Muted": &th.Fg3, "Iris": &th.Accent,
-		"Gold": &th.Wait, "Love": &th.Alert, "Foam": &th.Run, "Pine": &th.Done, "Rose": &th.Peer,
 	}
 	return groups[group]
 }
