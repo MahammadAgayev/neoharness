@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A scripted agent for the page's recording: speaks Claude Code's stream,
+"""A scripted agent for the recordings: speaks Claude Code's stream,
 edits real files, and asks for permission over the server's MCP tool."""
 import json
 import sys
@@ -14,7 +14,7 @@ def emit(**record):
     print(json.dumps(record), flush=True)
 
 
-def tool(name, wait, output="", run=None, **args):
+def tool(name, wait, /, output="", run=None, **args):
     global ids, context
     ids += 1
     context += 2300
@@ -46,19 +46,21 @@ def write(path, text, wait=0.9):
     tool("Write", wait, run=run, file_path=path, content=text)
 
 
-def say(text):
+def say(text, end=True):
     emit(type="stream_event", event={"type": "message_start"})
     for i, word in enumerate(text.split(" ")):
         emit(type="stream_event", event={"type": "content_block_delta", "delta": {
             "type": "text_delta", "text": (" " if i else "") + word}})
         time.sleep(0.045)
     emit(type="assistant", message={"content": [{"type": "text", "text": text}]})
+    if not end:
+        return
     emit(type="result", subtype="success", result=text, modelUsage={
         "demo": {"contextWindow": 400000}}, usage={"input_tokens": context})
 
 
-def permit(**args):
-    """Blocks until the person answers the card."""
+def harness(name, /, **args):
+    """Calls a tool of the neoharness server, as a real agent does."""
     server = json.loads(sys.argv[sys.argv.index("--mcp-config") + 1])["mcpServers"]["neoharness"]
     headers = {**server["headers"], "Content-Type": "application/json",
                "Accept": "application/json, text/event-stream"}
@@ -74,7 +76,12 @@ def permit(**args):
         "clientInfo": {"name": "demo", "version": "1"}}})
     post({"method": "notifications/initialized"})
     post({"id": 2, "method": "tools/call", "params": {
-        "name": "permission_prompt", "arguments": {"tool_name": "Bash", "input": args}}})
+        "name": name, "arguments": args}})
+
+
+def permit(**args):
+    """Blocks until the person answers the card."""
+    harness("permission_prompt", tool_name="Bash", input=args)
 
 
 TESTS = '''import todo
@@ -94,6 +101,18 @@ def test_done(tmp_path, monkeypatch):
 '''
 
 
+ADD = '        items.append(" ".join(args[1:]))\n'
+ADD_DUE = '''        text, _, due = " ".join(args[1:]).partition(" --due ")
+        if due:
+            text += f" (due {date.fromisoformat(due)})"
+        items.append(text)
+'''
+LIST = '            print(f"{n}. {item}")\n'
+LIST_LATE = '''            late = " (due " in item and item[-11:-1] < str(date.today())
+            print(f"{n}. {item}" + ("  late" if late else ""))
+'''
+
+
 def turn(prompt):
     if "Cover add and done" in prompt:
         tool("Read", 1.2, "38 lines", file_path="todo.py")
@@ -103,6 +122,26 @@ def turn(prompt):
         tool("Bash", 1.6, "2 passed in 0.03s", command="pytest -q")
         say("Both tests pass. I found one bug: `done 0` removes the **last** task, "
             "because Python reads index `-1` as the end of the list.")
+    elif "@main" in prompt:
+        tool("mcp__neoharness__read_session", 1.8, "main adds due dates",
+             run=lambda: harness("read_session", name="main", tail=20), name="main", tail=20)
+        tool("Read", 1.4, "42 lines", file_path="todo.py")
+        say("`main` is adding due dates now. After that, I would build:\n\n"
+            "1. **Fix `done 0`**: it drops the last task\n"
+            "2. **Weekly tasks**: reuse the due date\n"
+            "3. **Sort by date**: once `main` is done")
+    elif "mark late" in prompt:
+        say("I will keep the date with each task, then mark the late ones in the list.", end=False)
+        tool("Read", 1.6, "38 lines", file_path="todo.py")
+        edit("todo.py", "import sys\n", "import sys\nfrom datetime import date\n", 1.6)
+        edit("todo.py", ADD, ADD_DUE, 3)
+        edit("todo.py", LIST, LIST_LATE, 4)
+        tool("Bash", 4, "1. pay rent (due 2026-12-01)  late", command="python todo.py list")
+        write("test_todo.py", TESTS, 6)
+        tool("Bash", 6, "2 passed in 0.03s", command="pytest -q")
+        say("Done. Try it:\n\n"
+            "- `add pay rent --due 2026-12-01` keeps the date\n"
+            "- `list` shows `late` after an overdue task")
     elif "every Python" in prompt:
         for v in ("3.11", "3.12", "3.13"):
             tool("Bash", 2.2, "2 passed", command=f"uv run -p {v} pytest -q")
@@ -110,11 +149,7 @@ def turn(prompt):
     elif "due date" in prompt:
         tool("Read", 0.9, "38 lines", file_path="todo.py")
         edit("todo.py", "import sys\n", "import sys\nfrom datetime import date\n")
-        edit("todo.py", '        items.append(" ".join(args[1:]))\n',
-             '        text, _, due = " ".join(args[1:]).partition(" --due ")\n'
-             '        if due:\n'
-             '            text += f" (due {date.fromisoformat(due)})"\n'
-             '        items.append(text)\n', 1.0)
+        edit("todo.py", ADD, ADD_DUE, 1.0)
         tool("Bash", 0.9, "1. buy milk (due 2027-01-15)", command="python todo.py list")
         say("`add` now takes a due date:\n\n"
             "- `add buy milk --due 2027-01-15` saves the date with the task\n"

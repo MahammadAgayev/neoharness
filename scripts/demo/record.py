@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
-"""Records the landing page's terminal: python3 scripts/demo/page.py
+"""Records the real neoharness on a scratch server with a scripted agent, in a
+tmux of its own: the screen's text and colors over time.
 
-Runs the real neoharness on a scratch server with a scripted agent, in a tmux
-of its own, and writes docs/demo/demo.js: the screen's text and colors over
-time. Needs go, git, tmux and python3."""
+  python3 scripts/demo/record.py page   the landing page's docs/demo/demo.js
+  python3 scripts/demo/record.py gif    the README's docs/demo/demo.gif
+
+Needs go, git, tmux and python3; the GIF also Chrome, node 22 and ffmpeg."""
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-COLS, ROWS = 96, 26
 BG, FG = "#232136", "#ebe9f8"
 # The scratch folder shows on the screen; the page shows SHOWN, of the same width.
 SHOWN = "/home/you/projects/demo"
@@ -25,6 +27,12 @@ ENV = {k: v for k, v in os.environ.items()
        if k not in ("TMUX", "TMUX_PANE", "NO_COLOR") and not k.startswith("NEOHARNESS")}
 ENV.update(NEOHARNESS_HOME=HOME, PATH=f"{D}:{ENV['PATH']}", COLORTERM="truecolor",
            TERM="xterm-256color", LANG="en_US.UTF-8", PS1="$ ")
+
+
+if sys.argv[1:] not in (["page"], ["gif"]):
+    sys.exit(__doc__)
+GIF = sys.argv[1] == "gif"
+COLS, ROWS = 96, 20 if GIF else 26
 
 
 def sh(*args, **kw):
@@ -99,7 +107,7 @@ def parse(screen):
     return out + [index(rows, ())] * (ROWS - len(out))
 
 
-frames, scenes, stills = [], [], {}
+frames, scenes, stills, pressed = [], [], {}, []
 lock, stop, t0 = threading.Lock(), threading.Event(), 0.0
 
 
@@ -146,6 +154,11 @@ def typed(words, enter=True, delay=0.032):
     time.sleep(0.3)
     if enter:
         keys("Enter")
+
+
+def press(label):
+    """Shows label in the GIF's key strip."""
+    pressed.append([round(time.time() - t0, 2), label])
 
 
 def scene(name):
@@ -220,18 +233,54 @@ def story():
     time.sleep(2.5)
 
 
+def gif_story():
+    typed("neoharness")
+    wait("write to main")
+    time.sleep(1.2)
+    press("i")
+    keys("i")
+    typed("Add due dates, and mark late tasks", enter=False)
+    press("Enter")
+    keys("Enter")
+    wait("Edit todo.py")
+    time.sleep(2.5)
+    press("Esc")
+    keys("Escape", pause=0.7)
+    press("Space s")
+    keys("Space", "s", pause=0.1)
+    wait("running · 1")
+    time.sleep(2.5)
+    press(":open planner")
+    typed(":open planner")
+    wait("write to planner")
+    time.sleep(0.8)
+    typed("Read @main and plan what to build next", enter=False)
+    press("Enter")
+    keys("Enter")
+    wait("done [0-9:]+ [AP]M")
+    time.sleep(2.5)
+    press("Esc")
+    keys("Escape", pause=0.7)
+    press("Ctrl-o")
+    keys("C-o", pause=0.1)
+    wait("idle · 1")
+    time.sleep(1.8)
+    press("Ctrl-w h")
+    keys("C-w", "h", pause=0.1)
+    wait("idle · 2")
+    time.sleep(2)
+
+
 def main():
     global t0
     os.makedirs(HOME)
     os.makedirs(DIR)
-    shutil.copy(f"{REPO}/scripts/demo/page_agent.py", D)
+    shutil.copy(f"{REPO}/scripts/demo/agent.py", D)
     with open(f"{HOME}/init.lua", "w") as f:
         f.write('neoharness.use("recap", false)\n'
                 'require("neoharness").setup({ agent = "claude" })\n'
-                'require("neoharness.agents").setup({ claude = { command = "python3 ../page_agent.py", model = "demo" } })\n')
-    setup = open(f"{REPO}/scripts/demo/setup.sh").read()
-    with open(f"{DIR}/todo.py", "w") as f:
-        f.write(re.search(r"todo/todo\.py\" <<'EOF'\n(.*?)\nEOF\n", setup, re.S).group(1) + "\n")
+                'require("neoharness.agents").setup({ claude = { command = "python3 ../agent.py", model = "demo" } })\n')
+    shutil.copy(f"{REPO}/scripts/demo/todo.py", DIR)
     sh("go", "build", "-o", f"{D}/neoharness", "./cmd/neoharness", cwd=REPO)
     sh("git", "init", "-qb", "main", cwd=DIR)
     sh("git", "add", ".", cwd=DIR)
@@ -247,7 +296,7 @@ def main():
     recorder = threading.Thread(target=record)
     recorder.start()
     try:
-        story()
+        gif_story() if GIF else story()
     finally:
         stop.set()
         recorder.join()
@@ -261,12 +310,17 @@ def save():
         changed = [v for i, r in enumerate(screen) if r != last[i] for v in (i, r)]
         packed.append([at, cursor, *changed])
         last = screen
-    data = {"cols": COLS, "rows": ROWS, "scenes": scenes, "stills": stills, "styles": list(styles),
+    data = {"cols": COLS, "rows": ROWS, "scenes": scenes, "stills": stills, "keys": pressed, "styles": list(styles),
             "lines": [[v for run in r for v in run] for r in rows], "frames": packed}
     out = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     out = out.replace(D, SHOWN)
-    with open(f"{REPO}/docs/demo/demo.js", "w") as f:
-        f.write(f"window.demo={out}\n")
+    if GIF:
+        with open(f"{D}/gif.json", "w") as f:
+            f.write(out)
+        subprocess.run(["node", f"{REPO}/scripts/demo/gif.mjs", f"{D}/gif.json", f"{REPO}/docs/demo/demo.gif"], check=True)
+    else:
+        with open(f"{REPO}/docs/demo/demo.js", "w") as f:
+            f.write(f"window.demo={out}\n")
     print(f"{len(frames)} frames, {len(rows)} rows, {len(out) // 1024} KB, {frames[-1][0]:.0f} s")
     print(scenes, stills)
 

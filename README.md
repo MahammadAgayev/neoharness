@@ -11,7 +11,9 @@ curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh
 
 [![Build](https://github.com/MahammadAgayev/neoharness/actions/workflows/build.yml/badge.svg)](https://github.com/MahammadAgayev/neoharness/actions/workflows/build.yml)
 
-![A scripted demo: two sessions, a live tool preview, and the reply-first chat layout](docs/demo/demo.gif)
+![A turn runs in main, the sessions list opens beside it, and a planner session reads main and plans what is next](docs/demo/demo.gif)
+
+*The real app with a scripted agent. The keys show below the screen.*
 
 ## A workflow that feels like Neovim
 
