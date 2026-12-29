@@ -209,8 +209,8 @@ func Sessions(workspace string) ([]*entities.Session, error) {
 		if !e.IsDir() {
 			continue
 		}
-		t, err := readSessionFile(sessionFile(workspace, e.Name()))
-		if err != nil {
+		t := new(entities.Session)
+		if err := readJSON(sessionFile(workspace, e.Name()), t); err != nil {
 			continue
 		}
 		out = append(out, t)
@@ -361,15 +361,9 @@ func Costs(workspace string) ([]protocol.TurnCost, error) {
 	var out []protocol.TurnCost
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
-		var c struct {
-			protocol.TurnCost
-			Progress bool `json:"progress"`
-		}
+		var c protocol.TurnCost
 		if json.Unmarshal(sc.Bytes(), &c) == nil {
-			if c.Progress && c.Plugin == "" {
-				c.Plugin = "progress"
-			}
-			out = append(out, c.TurnCost)
+			out = append(out, c)
 		}
 	}
 	return out, sc.Err()
