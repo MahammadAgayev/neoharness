@@ -72,7 +72,7 @@ func startIn(t *testing.T, dir string) *neoharness {
 	h := start(t)
 	h.openDemo()
 	h.a.dir = dir
-	h.press(":diff", "<CR>")
+	h.press(":stage", "<CR>")
 	return h
 }
 
@@ -89,7 +89,7 @@ func (h *neoharness) cursorTo(text string) {
 	h.t.Fatalf("no line %q:\n%s", text, h.screen())
 }
 
-func TestDiffShowsTheWorkTreeInline(t *testing.T) {
+func TestStageShowsTheWorkTreeInline(t *testing.T) {
 	dir := repo(t)
 	edit(t, dir, map[int]string{3: "line changed here"})
 	write(t, dir, "new.txt", "brand new\n")
@@ -129,7 +129,7 @@ func TestDiffShowsTheWorkTreeInline(t *testing.T) {
 	}
 }
 
-// openDiffs opens each file's diff with >, as :diff starts with them closed.
+// openDiffs opens each file's diff with >, as :stage starts with them closed.
 func (h *neoharness) openDiffs() {
 	h.t.Helper()
 	for i := 0; i < len(h.a.cur.Buf.git.rows); i++ {
@@ -236,7 +236,7 @@ func TestDiscardKeepsACopy(t *testing.T) {
 	}
 	// A new file is not deleted.
 	write(t, dir, "n.txt", "x\n")
-	h.press(":diff", "<CR>")
+	h.press(":stage", "<CR>")
 	h.cursorTo("? n.txt")
 	h.press("X")
 	if _, err := os.Stat(filepath.Join(dir, "n.txt")); err != nil {
@@ -244,7 +244,7 @@ func TestDiscardKeepsACopy(t *testing.T) {
 	}
 }
 
-func TestTheKeysAreOnlyInTheDiff(t *testing.T) {
+func TestTheKeysAreOnlyInTheStageList(t *testing.T) {
 	dir := repo(t)
 	edit(t, dir, map[int]string{3: "changed"})
 	h := startIn(t, dir)
@@ -256,7 +256,7 @@ func TestTheKeysAreOnlyInTheDiff(t *testing.T) {
 	if out := gitOut(t, dir, "diff", "--cached", "--name-only"); out != "" {
 		t.Fatalf("s in a chat staged %q", out)
 	}
-	if strings.Contains(h.a.notice, "not in :diff") {
+	if strings.Contains(h.a.notice, "not in :stage") {
 		t.Fatalf("a diff key ran in a chat: %q", h.a.notice)
 	}
 }
@@ -286,155 +286,16 @@ func TestWordsThatChangedAreMarked(t *testing.T) {
 	}
 }
 
-func TestCommentsGoToASessionAsOneMessage(t *testing.T) {
-	dir := repo(t)
-	edit(t, dir, map[int]string{3: "changed", 25: "later"})
-	h := startIn(t, dir)
-	h.openDiffs()
-	h.cursorTo("+changed")
-	h.press("ga")
-	if h.a.mode != modeCommand || string(h.a.cmd.text) != "comment " {
-		t.Fatalf("mode %v, command line %q", h.a.mode, string(h.a.cmd.text))
-	}
-	h.press("why this name?", "<CR>")
-	if strings.Count(h.screen(), "1 comment to send · :comments send") != 2 {
-		t.Fatalf("the header and the command line should say what is next:\n%s", h.screen())
-	}
-	h.see("✎ why this name?")
-	h.cursorTo("+later")
-	h.press("V", "ga", "<CR>")
-	h.see("2 comments to send")
-	if got := h.a.rows(h.a.cur)[h.a.cur.Cur+1].Text(); got != "✎ no text" {
-		t.Fatalf("under the line is %q", got)
-	}
-	h.press(":comments send", "<CR>")
-	if h.a.mode != modePicker || h.a.picker.title != "send 2 comments to" || h.a.picker.items[0].label != "main" ||
-		!strings.HasPrefix(h.a.picker.items[0].detail, "opened this diff") {
-		t.Fatalf("picker = %+v", h.a.picker)
-	}
-	h.press("<CR>")
-	if len(h.srv.sent) != 1 {
-		t.Fatalf("sent %q", h.srv.sent)
-	}
-	msg := h.srv.sent[0]
-	for _, want := range []string{"main: Review comments on the work tree:", "1. a.go:1\nwhy this name?\n```diff\n", "+changed", "2. a.go:25\n```diff\n+later\n```"} {
-		if !strings.Contains(msg, want) {
-			t.Fatalf("no %q in:\n%s", want, msg)
-		}
-	}
-	if strings.Contains(h.screen(), "to send") {
-		t.Fatal("sent comments still count")
-	}
-	h.press(":comments send api-tests", "<CR>")
-	if len(h.srv.sent) != 1 {
-		t.Fatal("sent comments went out twice")
-	}
-}
-
-// TestASentCommentShowsHowFarItIs: the turn that counts is the one that
-// begins with the comments, not one that ran when they were sent.
-func TestASentCommentShowsHowFarItIs(t *testing.T) {
-	dir := repo(t)
-	edit(t, dir, map[int]string{3: "changed"})
-	h := startIn(t, dir)
-	h.openDiffs()
-	h.cursorTo("+changed")
-	h.press("V", "ga", "refuse 0", "<CR>", ":comments send api-tests", "<CR>")
-	h.see("✎ refuse 0 · sent to api-tests")
-	event := func(kind protocol.EventKind, text string) {
-		h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "api-tests",
-			Event: &protocol.Event{Kind: kind, From: protocol.User, Text: text}})
-		h.a.draw()
-	}
-	msg := strings.TrimPrefix(h.srv.sent[0], "api-tests: ")
-	event(protocol.EventTurnEnd, "")
-	h.see("· sent to api-tests")
-	event(protocol.EventMessage, msg)
-	event(protocol.EventTurnEnd, "")
-	h.see("✎ refuse 0 · api-tests is done")
-	h.see("api-tests is done with 1 comment · :diff! shows the change")
-
-	// Its line changes: it leaves the diff, and :comments has it.
-	edit(t, dir, map[int]string{3: "fixed"})
-	h.press(":diff!", "<CR>")
-	if strings.Contains(h.screen(), "refuse 0") {
-		t.Fatalf("a comment shows under lines that are gone:\n%s", h.screen())
-	}
-	h.press(":comments", "<CR>")
-	h.see("✎ refuse 0 · api-tests is done")
-	h.see("a.go:3 · the work tree")
-	h.see("+changed")
-	h.press("<C-o>")
-
-	// The next one that goes out takes the done one with it.
-	h.cursorTo("+fixed")
-	h.press("V", "ga", "again", "<CR>", ":comments send api-tests", "<CR>")
-	if cs := h.a.cur.Buf.git.comments; len(cs) != 1 || cs[0].text != "again" {
-		t.Fatalf("comments = %+v", cs)
-	}
-	event(protocol.EventMessage, strings.TrimPrefix(h.srv.sent[1], "api-tests: "))
-	event(protocol.EventError, "no login")
-	h.see("✎ again · api-tests failed")
-}
-
-func TestACommentIsDroppedAndTheCodeStays(t *testing.T) {
-	dir := repo(t)
-	edit(t, dir, map[int]string{3: "changed", 25: "later"})
-	h := startIn(t, dir)
-	h.openDiffs()
-	h.cursorTo("+changed")
-	h.press("V", "ga", "one", "<CR>")
-	h.cursorTo("+later")
-	h.press("V", "ga", "two", "<CR>")
-	h.cursorTo("✎ one")
-	h.press("X")
-	if got := readText(t, filepath.Join(dir, "a.go")); !strings.Contains(got, "changed") {
-		t.Fatal("X on a comment discarded the code")
-	}
-	if cs := h.a.cur.Buf.git.comments; len(cs) != 1 || cs[0].text != "two" {
-		t.Fatalf("comments = %+v", cs)
-	}
-	if got := h.a.line(h.a.cur).Text(); got != "+changed" {
-		t.Fatalf("the cursor is on %q", got)
-	}
-	// A closed file counts its comments.
-	h.cursorTo("M a.go")
-	h.press("=")
-	h.see("✎ 1")
-	h.press(":comments!", "<CR>")
-	if len(h.a.cur.Buf.git.comments) != 0 {
-		t.Fatal(":comments! keeps some")
-	}
-}
-
-func TestAChatShowsAReviewAsOneRowAndKeepsIndentation(t *testing.T) {
+func TestAMessageKeepsItsIndentation(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	msg := strings.TrimSpace(commentsText([]*diffComment{
-		{where: "the work tree", path: "todo.py", line: 33, text: "refuse 0", body: []string{"         items.pop(n)"}},
-		{where: "the work tree", path: "todo.py", line: 24, body: []string{"+\tprint(n)"}}}))
-	b := h.a.chat("main")
-	b.AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: msg})
+	h.a.chat("main").AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "fix this:\n    indented\n+\tprint(n)"})
 	h.a.draw()
-	h.see("▸ 2 comments · todo.py:33, todo.py:24")
-	if strings.Contains(h.screen(), "items.pop") {
-		t.Fatal("the code shows in a folded review")
-	}
-	h.press("<Esc>", "?2 comments", "<CR>", "za")
-	h.see("▾ 2 comments")
-	h.see("▎          items.pop(n)")
-	h.see("▎ +    print(n)")
-	b.SetPending([]protocol.Event{{From: protocol.User, Text: strings.Replace(msg, "todo.py:33", "a.py:1", 1)}})
-	h.a.draw()
-	h.see("2 comments · a.py:1, todo.py:24")
-	b.SetPending(nil)
-	b.AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "Review comments on this?\n    indented"})
-	h.a.draw()
-	h.see("Review comments on this?")
 	h.see("▎     indented")
+	h.see("▎ +    print(n)")
 }
 
-func TestDiffRefreshShowsAnAgentsEditWithoutMovingTheCursor(t *testing.T) {
+func TestStageAgainShowsAnAgentsEditWithoutMovingTheCursor(t *testing.T) {
 	dir := repo(t)
 	// z.go's diff is longer than the window, so it can scroll.
 	write(t, dir, "z.go", "z\n")
@@ -463,7 +324,7 @@ func TestDiffRefreshShowsAnAgentsEditWithoutMovingTheCursor(t *testing.T) {
 	if has() {
 		t.Fatal("the diff should hold still until you refresh it")
 	}
-	h.press(":diff!", "<CR>")
+	h.press(":stage", "<CR>")
 	if !has() {
 		t.Fatal("the agent's edit does not show")
 	}
@@ -544,10 +405,7 @@ func TestALiveRefreshKeepsTheSelection(t *testing.T) {
 	h.cursorTo("+yy")
 	h.press("V")
 	edit(t, dir, map[int]string{3: "agent edit"})
-	st, err := readStatus(dir)
-	b := h.a.bufs[gitDiffName]
-	b.git.gen++
-	h.a.handle(evGitStatus{gen: b.git.gen, st: st, err: err})
+	h.a.refreshGit(true)
 	h.a.draw()
 	h.press("s")
 	staged := gitOut(t, dir, "diff", "--cached")

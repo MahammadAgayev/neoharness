@@ -29,14 +29,12 @@ func uiActions() map[string]func(a *App, args map[string]any) {
 		"ui.waits":        func(a *App, _ map[string]any) { a.openWaits() },
 		"ui.grep":         inProject((*App).pickGrep),
 		"ui.yank":         func(a *App, _ map[string]any) { a.yank() },
-		"ui.diff":         inProject(func(a *App) { a.openGitDiff("") }),
-		"ui.stack":        inProject((*App).pickStack),
+		"ui.diff":         inProject(func(a *App) { a.openReview("") }),
+		"ui.stage_list":   inProject((*App).openStage),
 		"ui.toggle_widget": func(a *App, args map[string]any) {
 			plugin, _ := args["plugin"].(string)
 			a.toggleWidgets(plugin)
 		},
-		"ui.stack_next":   func(a *App, _ map[string]any) { a.stackMove(1) },
-		"ui.stack_prev":   func(a *App, _ map[string]any) { a.stackMove(-1) },
 		"ui.stage":        func(a *App, _ map[string]any) { a.gitStage(opStage) },
 		"ui.unstage":      func(a *App, _ map[string]any) { a.gitStage(opUnstage) },
 		"ui.toggle_stage": func(a *App, _ map[string]any) { a.gitToggle() },
@@ -44,7 +42,7 @@ func uiActions() map[string]func(a *App, args map[string]any) {
 		"ui.toggle_diff":  func(a *App, _ map[string]any) { a.gitFold(foldToggle) },
 		"ui.open_diff":    func(a *App, _ map[string]any) { a.gitFold(foldOpen) },
 		"ui.close_diff":   func(a *App, _ map[string]any) { a.gitFold(foldClose) },
-		"ui.comment":      func(a *App, _ map[string]any) { a.gitComment() },
+		"ui.ask":          func(a *App, _ map[string]any) { a.askAboutChunk() },
 		"ui.commit": func(a *App, args map[string]any) {
 			amend, _ := args["amend"].(bool)
 			a.gitCommit(amend)

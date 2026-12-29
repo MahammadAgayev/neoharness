@@ -166,6 +166,10 @@ func diffOf(w *Window) *Editor {
 // diffJump is ]c and [c: the next or previous change.
 func (a *App) diffJump(d int) {
 	w := a.cur
+	if w.Buf.Kind == KindReview {
+		a.reviewMove(d)
+		return
+	}
 	e := diffOf(w)
 	if e == nil && w.Buf.Kind != KindTool && w.Buf.Kind != KindGit {
 		a.notify("not in a diff", a.th.Fg3)

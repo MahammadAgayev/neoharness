@@ -184,7 +184,7 @@ neoharness.cmd("sessions")                                 -- runs after start
 | `neoharness.o.compactwarn` | past this context percent, the full status line shows `ctx 82% · /compact` in red |
 | `neoharness.bind(lhs, target, opts)` | `target` is an action (a name with a dot, or one of init.lua's), keys, an ex command or a function. `opts`: `mode` (`n`, `x`, `i` or a list; `n` when left out), `args` for the action, `remap`, `ft` |
 | `neoharness.unbind(lhs, opts)` | removes a bind; `opts.mode` and `opts.ft` as in bind |
-| `ft` | the bind works only in buffers of that filetype, over the global binds, as a buffer-local map in Neovim: `diff`, `chat`, `file`, `markdown`, `tool`. `bind("S", "ui.stage", { ft = "diff" })` |
+| `ft` | the bind works only in buffers of that filetype, over the global binds, as a buffer-local map in Neovim: `diff`, `stage`, `chat`, `file`, `markdown`, `tool`. `bind("S", "ui.stage", { ft = "stage" })` |
 | `neoharness.hl(group, opts)` | `Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code Separator CursorLine StatusLine StatusLineNC Selection Search CurSearch DiffAdd DiffDelete DiffText`; `fg`, `bg`, `ctermfg`, `ctermbg`, `bold`, `italic`, `underline` |
 | `neoharness.cmd(line)` | runs an ex command |
 | `neoharness.ui.pick{ title, items }` | the picker over items, strings or `{ id, title, detail }`; returns the choice's ID, or `nil, "cancelled"` |
@@ -209,14 +209,14 @@ The actions that run in the TUI:
 | `ui.yank` | `<leader>y` |
 | `ui.notify` (`text`) | |
 | `ui.diff` | `<leader>g` |
-| `ui.stage` `ui.unstage` `ui.toggle_stage` `ui.discard` | `s` `u` `-` `X` in `:diff` |
-| `ui.toggle_diff` | `=` in `:diff` |
-| `ui.open_diff` | `>` in `:diff` |
-| `ui.close_diff` | `<` in `:diff` |
+| `ui.ask` | `ga` in `:diff` |
+| `ui.stage_list` | `=` in `:diff` |
+| `ui.stage` `ui.unstage` `ui.toggle_stage` `ui.discard` | `s` `u` `-` `X` in `:stage` |
+| `ui.toggle_diff` | `=` in `:stage` |
+| `ui.open_diff` | `>` in `:stage` |
+| `ui.close_diff` | `<` in `:stage` |
 | `ui.toggle_widget` (`plugin`) | |
-| `ui.commit` (`amend`) | `cc`, `ca` in `:diff` |
-| `ui.comment` | `ga` in `:diff` |
-| `ui.stack` `ui.stack_next` `ui.stack_prev` | `]p` `[p` in `:diff` |
+| `ui.commit` (`amend`) | `cc`, `ca` in `:stage` |
 
 `:do <action> [KEY=VALUE...]` runs any action, here or in the server.
 

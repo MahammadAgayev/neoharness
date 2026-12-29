@@ -22,7 +22,7 @@ curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh
 | Write or find something in chat | Edit your draft with Vim motions. Press `/` in Normal mode to search the transcript. Open tool output in the same window and use `<C-o>` to go back. |
 | Work on two things at once | Open a second session with `:open tests`. Open the sessions list with `<leader>s` and press `Enter` on a session to see both chats side by side. |
 | See what needs you | Press `]q` to jump to the next permission request or failed turn. |
-| Review the work | Edit an agent’s Markdown plan in place; the agent gets your edits as a diff. Use `:diff` to review and stage individual Git hunks or lines, or comment on them with `ga` and send the comments to a session. |
+| Review the work | Edit an agent’s Markdown plan in place; the agent gets your edits as a diff. `:diff` shows the work that is not pushed yet, one chunk at a time; `ga` puts a chunk’s place in the agent’s prompt. `:stage` stages files, hunks or lines. |
 | Split up a larger task | Open a session for each part. Any session can read the others' activity and chats and send them messages, so ask one to follow up on the rest. |
 
 ## Close the UI. Keep the work running.

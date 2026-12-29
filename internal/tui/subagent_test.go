@@ -177,26 +177,3 @@ func TestThePermissionCardNamesTheSubagent(t *testing.T) {
 	h.a.draw()
 	h.see("Bash · from run the tests")
 }
-
-// TestDiffTurnListsWhatASubagentChanged: the turn's changes include its
-// subagents' edits, though the chat leaves their tool calls out.
-func TestDiffTurnListsWhatASubagentChanged(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.press("<C-w>o")
-	h.srv.tools = map[string]protocol.ToolResult{
-		"e1": {ID: "e1", File: "/p/notes.md", Hunks: []protocol.Hunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1, Lines: []string{"-two", "+TWO"}}}},
-	}
-	applyAll(h,
-		protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "edit the notes"},
-		protocol.Event{Kind: protocol.EventTool, Tool: "Agent", ID: "a1", Detail: "edit notes"},
-		subEvent("a1", "edit notes", protocol.SubagentRunning, "", "", 0),
-		protocol.Event{Kind: protocol.EventTool, Tool: "Edit", ID: "e1", Parent: "a1", Detail: "/p/notes.md"},
-		protocol.Event{Kind: protocol.EventToolDone, ID: "e1", Parent: "a1", Added: 1, Removed: 1},
-		subEvent("a1", "edit notes", protocol.SubagentDone, "", "done", 1),
-	)
-	h.press("i", "<Esc>", ":diff turn", "<CR>")
-	h.a.draw()
-	h.see("/p/notes.md")
-	h.see("+TWO")
-}

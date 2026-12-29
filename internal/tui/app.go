@@ -102,16 +102,6 @@ type App struct {
 	openURL func(command ...string) error
 	// runTTY runs a program on the terminal and waits; tests replace it.
 	runTTY func(dir string, command ...string) error
-	// gh runs the GitHub CLI; tests replace it.
-	gh ghFunc
-	// stack is the branches of the stack, once read; stackBusy is set while
-	// it is read in the background.
-	stack     []stackEntry
-	stackBusy bool
-	// stackRead says stack is read, even when empty; stackGen drops a read
-	// that :diff! made old.
-	stackRead bool
-	stackGen  int
 
 	root        *node
 	cur         *Window
@@ -321,7 +311,6 @@ func newApp(s tcell.Screen, c Client) *App {
 		th:          newTheme(s.Colors()),
 		openURL:     func(command ...string) error { return exec.Command(command[0], command[1:]...).Start() },
 		runTTY:      runTTY,
-		gh:          runGh,
 		bufs:        map[string]*Buffer{},
 		sessions:    map[string]protocol.SessionView{},
 		comps:       map[string]protocol.Completions{},
@@ -413,18 +402,6 @@ func (a *App) handle(ev tcell.Event) {
 		}
 	case evError:
 		a.notify(ev.text, a.th.Alert)
-	case evStack:
-		if ev.gen == a.stackGen {
-			a.stackBusy = false
-			if ev.err == nil {
-				a.stack, a.stackRead = ev.stack, true
-			}
-		}
-	case evGitStatus:
-		if b := a.bufs[gitDiffName]; b != nil && ev.gen == b.git.gen {
-			a.setGitStatus(b, ev.st, ev.err, true)
-			a.dirty = true
-		}
 	case evHistory:
 		if a.setHistory(ev) && a.picker != nil && a.picker.grep {
 			a.picker.refreshGrep()
@@ -594,7 +571,6 @@ func (a *App) apply(u protocol.Update) {
 			return
 		}
 		a.chat(u.Session).addLiveEvent(*u.Event)
-		a.followComments(u.Session, *u.Event)
 		if a.rexOut != nil && !a.blurAt.IsZero() && u.Event.Kind == protocol.EventTurnEnd && u.Event.Parent == "" {
 			a.rexDone++
 			a.rexDoneSession = u.Session
@@ -989,9 +965,6 @@ func (a *App) linkAt(w *Window) string {
 // openLink is gx: the link under the cursor opens in the browser.
 func (a *App) openLink() {
 	url := a.linkAt(a.cur)
-	if url == "" {
-		url = a.prURL()
-	}
 	if url == "" {
 		a.notify("no link under the cursor", a.th.Fg3)
 		return

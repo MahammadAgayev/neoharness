@@ -103,85 +103,22 @@ func TestEnterOnAToolCallOpensItsOutput(t *testing.T) {
 	}
 }
 
-func TestDiffShowsTheTurnByFile(t *testing.T) {
+func TestEnterOnAnEditOpensItsDiff(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	aTurn(h)
-	h.press("<Esc>", "/fix the waits", "<CR>", ":diff turn", "<CR>")
+	h.press("<Esc>", "/4 tool calls", "<CR>", "za", "/waits.go", "<CR>", "<CR>")
 	h.a.draw()
-	if h.a.cur.Buf.Kind != KindTool {
-		t.Fatalf(":diff shows %v: %q", h.a.cur.Buf.Kind, h.a.notice)
-	}
-	scr := h.screen()
-	w, u := strings.Index(scr, "/p/server/waits.go"), strings.Index(scr, "/p/docs/usage.md")
-	first, second := strings.Index(scr, "+new one"), strings.Index(scr, "+added line")
-	if w < 0 || u < w || first < w || second < first || u < second {
-		t.Fatalf("want waits.go's two edits in order, then usage.md:\n%s", scr)
-	}
-	if strings.Contains(scr, "PASS") {
-		t.Fatal(":diff shows a command's output")
-	}
-	// ]c goes from change to change; gf opens the file at its line.
+	h.see("+new one")
 	h.press("gg", "]c")
 	if l := h.a.line(h.a.cur); l.Item != "/p/server/waits.go" || l.Src != 4 {
 		t.Fatalf("]c is on %q:%d", l.Item, l.Src)
 	}
-	h.press("]c", "]c")
-	if l := h.a.line(h.a.cur); l.Item != "/p/docs/usage.md" {
-		t.Fatalf("the third ]c is on %q", l.Item)
-	}
-	h.press("[c")
 	var ran string
 	h.a.runTTY = func(dir string, command ...string) error { ran = strings.Join(command, " "); return nil }
 	t.Setenv("VISUAL", "sh")
 	h.press("gf")
-	if ran != "sh +20 /p/server/waits.go" {
+	if ran != "sh +4 /p/server/waits.go" {
 		t.Fatalf("gf ran %q", ran)
-	}
-}
-
-func TestDiffOnATurnThatChangedNothingSaysSo(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	applyAll(h,
-		protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "read it"},
-		protocol.Event{Kind: protocol.EventTool, Tool: "Read", Detail: "a.go", ID: "tu1"},
-		protocol.Event{Kind: protocol.EventToolDone, ID: "tu1", Rows: 3},
-		protocol.Event{Kind: protocol.EventTurnEnd},
-	)
-	h.press("<Esc>", "/read it", "<CR>", ":diff turn", "<CR>")
-	if h.a.cur.Buf.Kind != KindChat || !strings.Contains(h.a.notice, "changed no file") {
-		t.Fatalf("buffer %v, notice %q", h.a.cur.Buf.Kind, h.a.notice)
-	}
-}
-
-// A turn starts at any message, yours or another session's; in the prompt,
-// :diff is about the last turn.
-func TestDiffTakesTheTurnUnderTheCursor(t *testing.T) {
-	h := start(t)
-	h.openDemo()
-	h.srv.tools = map[string]protocol.ToolResult{
-		"tu1": {ID: "tu1", File: "/p/a.md", Hunks: []protocol.Hunk{{NewStart: 1, NewLines: 1, Lines: []string{"+first turn"}}}},
-		"tu2": {ID: "tu2", File: "/p/b.md", Hunks: []protocol.Hunk{{NewStart: 1, NewLines: 1, Lines: []string{"+second turn"}}}},
-	}
-	applyAll(h,
-		protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "write a"},
-		protocol.Event{Kind: protocol.EventTool, Tool: "Write", Detail: "/p/a.md", ID: "tu1"},
-		protocol.Event{Kind: protocol.EventToolDone, ID: "tu1", Added: 1},
-		protocol.Event{Kind: protocol.EventTurnEnd},
-		protocol.Event{Kind: protocol.EventMessage, From: "api", Text: "now write b"},
-		protocol.Event{Kind: protocol.EventTool, Tool: "Write", Detail: "/p/b.md", ID: "tu2"},
-		protocol.Event{Kind: protocol.EventToolDone, ID: "tu2", Added: 1},
-		protocol.Event{Kind: protocol.EventTurnEnd},
-	)
-	h.press("i", "<Esc>", ":diff turn", "<CR>")
-	h.a.draw()
-	if scr := h.screen(); !strings.Contains(scr, "+second turn") || strings.Contains(scr, "+first turn") {
-		t.Fatalf(":diff from the prompt shows the wrong turn:\n%s", scr)
-	}
-	h.press("<C-o>", "<Esc>", "/write a", "<CR>", ":diff turn", "<CR>")
-	h.a.draw()
-	if scr := h.screen(); !strings.Contains(scr, "+first turn") || strings.Contains(scr, "+second turn") {
-		t.Fatalf(":diff on the first turn shows:\n%s", scr)
 	}
 }

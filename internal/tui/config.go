@@ -40,8 +40,10 @@ func (evReload) When() time.Time { return time.Now() }
 // bufFT is a buffer's filetype, for bind's ft.
 func bufFT(b *Buffer) string {
 	switch b.Kind {
-	case KindGit:
+	case KindReview:
 		return "diff"
+	case KindGit:
+		return "stage"
 	case KindChat:
 		return "chat"
 	case KindFile:

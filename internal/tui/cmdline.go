@@ -203,11 +203,7 @@ func (a *App) complete(forward bool) {
 					pool = append(pool, o.Name+"&")
 				}
 			case "diff":
-				pool = a.diffArgsComplete()
-			case "comments":
-				if pool = []string{"send"}; argIdx > 1 {
-					pool = a.listOrder()
-				}
+				pool = a.diffBases()
 			case "resolve", "reopen":
 				for _, n := range a.listOrder() {
 					if (a.sessions[n].State == protocol.StateResolved) == (fields[0] == "reopen") {
@@ -430,20 +426,16 @@ func (a *App) helpBuf() *Buffer {
 		row("/ ? n N", "search down, up, again, back; matches light up as you type, <Esc> goes back"),
 		row("za  <leader>e", "open or close tool calls, subagents, session messages, or the todo list above the prompt"),
 		row("<CR>", "on a tool call: its diff, or what it printed; on a subagent: its brief, tool calls and text; <C-o> goes back"),
-		row(":diff turn", "what the turn under the cursor and its subagents changed, by file"),
+		row(":diff  <leader>g", "review the work not pushed yet, one chunk at a time; :diff! reads it again"),
+		row(":diff <base>", "the same since a branch or a commit, as :diff main"),
+		row("]c [c", "in a diff: next / previous chunk"),
+		row("ga", "in :diff: the chunk's place, or the Visual lines', goes into the session's prompt; <C-o> comes back"),
+		row("<CR>  gf", "in a diff: the file at that line in $VISUAL or $EDITOR"),
+		row(":stage", "the work tree, a line per file, to stage from; = in :diff opens it too"),
+		row("s u -  X", "in :stage: stage, unstage, toggle, discard a file, a hunk or the Visual lines"),
+		row("=  >  <", "in :stage: toggle, show, hide a file's diff inline; on a section's heading, each file's"),
+		row("cc ca", "in :stage: commit, amend"),
 		row(":Git  :G  :Git blame <file>", "fugitive in your Neovim, on the project; :q comes back"),
-		row(":diff  <leader>g", "the project's work tree, a line per file; :diff! refreshes the current diff"),
-		row("s u -  X", "in :diff: stage, unstage, toggle, discard a file, a hunk or the Visual lines"),
-		row("=  >  <", "in :diff: toggle, show, hide a file's diff inline; on a section's heading, each file's"),
-		row("cc ca", "in :diff: commit, amend"),
-		row(":diff <rev>  a..b  a...b", "one commit, a range; read-only"),
-		row(":diff @  <branch>  #123", "a branch against its parent in the stack; a pull request, with gh; :diff! reads it again"),
-		row("]p [p  :stack  gx", "in :diff: up and down the stack; pick from it; the pull request in the browser"),
-		row("ga  :comment <text>", "in :diff: a review comment; ga takes the hunk or the Visual lines; X on it drops it"),
-		row(":comments send [session]", "the comments not sent yet, to a session as one message; with no name, pick it"),
-		row(":comments  :comments!", "every comment and how far it is; drop them all"),
-		row("<CR>  gf", "in :diff: the file at that line in $VISUAL or $EDITOR; read-only at the head of a range not checked out"),
-		row("]c [c  gf", "in a diff: next / previous change; the file in $VISUAL or $EDITOR at that line"),
 		row("v V  y  yy  <leader>y", "select and yank to the clipboard"),
 		row("<C-v>", "select a block of columns; c types on each line (not in the sessions list)"),
 		row("v then iw a( i\" ip", "select a word, brackets, quotes, a paragraph"),
