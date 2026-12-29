@@ -815,11 +815,11 @@ func (a *App) drawGlobal(W, H int) {
 	if a.recordInto != 0 {
 		right = append(right, Span{"recording @" + string(a.recordInto) + "  ", th.Fg3})
 	}
-	if len(a.pending) > 0 || a.count > 0 {
-		show := strings.Join(a.pending, "")
-		if a.count > 0 {
-			show = fmt.Sprintf("%d%s", a.count, show)
-		}
+	show := typedKeys(strings.Join(a.pending, ""), a.count)
+	if a.waiting != nil {
+		show = a.waitKeys
+	}
+	if show != "" {
 		right = append(right, Span{show + "  ", th.Fg3})
 	}
 	if a.workspace != "" {
