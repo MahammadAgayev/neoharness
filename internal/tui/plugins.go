@@ -55,8 +55,11 @@ func (a *App) setPlugins(ui protocol.PluginUI) {
 	if a.picker != nil && a.picker.plugin != nil {
 		a.closePicker()
 	}
-	if ui.Error != "" && ui.Error != a.plugins.Error {
+	switch {
+	case ui.Error != "" && ui.Error != a.plugins.Error:
 		a.notify(ui.Error, a.th.Alert)
+	case ui.Error == "" && a.plugins.Error != "":
+		a.notify("the config loads again", a.th.Done)
 	}
 	a.pluginsLoaded = true
 	a.plugins = pluginSet{PluginUI: ui, highlights: map[string]tcell.Style{}, liveOptions: map[string]any{}}

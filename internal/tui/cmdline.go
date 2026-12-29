@@ -482,7 +482,7 @@ func (a *App) helpBuf() *Buffer {
 		row(":image [file]", "put the clipboard's picture, or a file's, in the prompt as [image 1]; it goes with the message"),
 		row(":recap", "show the current recap again"),
 		row(":progress [name]", "ask how far the task is, using earlier estimates"),
-		row(":reload", "reload Lua and plugins in the server and every open TUI; restart for agent settings"),
+		row(":reload", "reload init.lua and plugins now; a saved change loads by itself in about 2 s"),
 		row("ui.widget{ place, render }", "in a plugin: rows for above_prompt, session_row, statusline or view"),
 		row(":do <action> [k=v]", "run an action, as neoharness do from the shell; neoharness actions lists them"),
 		row(":cost  :cost all", "what this project, or every project, cost: by day, session and model; <CR> opens a session"),

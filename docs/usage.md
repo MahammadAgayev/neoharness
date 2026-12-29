@@ -333,7 +333,7 @@ neoharness actions         every action, with its arguments
 neoharness events [--json]   what happens, a line each, until the server stops
 neoharness server start    start the server in the background
 neoharness server stop     stop the running turns and the server
-neoharness server restart  stop it and start a new one after an upgrade or agent settings change
+neoharness server restart  stop it and start a new one after an upgrade
 neoharness server status   pid, uptime, running turns, version
 neoharness server serve    run the server in this terminal
 neoharness version         the commit this neoharness was built from

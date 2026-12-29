@@ -351,6 +351,10 @@ func TestReloadedPluginsReplaceTheOldOnes(t *testing.T) {
 	if h.a.notice != "not a command: old" {
 		t.Fatalf("an old command answered %q", h.a.notice)
 	}
+	h.a.apply(protocol.Update{Kind: protocol.UpdatePlugins, Plugins: &protocol.PluginUI{}})
+	if h.a.notice != "the config loads again" {
+		t.Fatalf("after the fix the notice is %q", h.a.notice)
+	}
 }
 
 func TestAPluginViewFollowsItsWidget(t *testing.T) {

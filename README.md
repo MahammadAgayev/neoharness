@@ -69,7 +69,6 @@ Paste a script into your shell to choose it.
 ```sh
 mkdir -p ~/.neoharness
 echo 'require("neoharness").setup({ agent = "opencode" })' >> ~/.neoharness/init.lua
-neoharness server restart
 ```
 
 **Claude Code**:
@@ -77,11 +76,11 @@ neoharness server restart
 ```sh
 mkdir -p ~/.neoharness
 echo 'require("neoharness").setup({ agent = "claude" })' >> ~/.neoharness/init.lua
-neoharness server restart
 ```
 
-The last script you ran wins. The restart stops turns that are running. In one
-project, `:setlocal agent=claude` changes the agent for that project only.
+The last script you ran wins. neoharness picks it up by itself, and each chat
+changes with its next message. In one project, `:setlocal agent=claude`
+changes the agent for that project only.
 
 OpenCode runs shell commands and edits without asking you first. To approve
 them, set [`permissions = "ask"`](docs/configuration.md#opencode). Claude Code
@@ -109,7 +108,7 @@ neoharness.use("recap", false) -- turn off a built-in plugin
 neoharness.use("mine")        -- load plugins/mine.lua
 ```
 
-Run `:reload` to apply changes. To start with no plugins, call
+A saved change loads by itself. To start with no plugins, call
 `neoharness.plugins.clear()` before any `use` calls in `init.lua`. A local Lua
 file takes precedence over a built-in plugin with the same name. See the
 [plugin guide](docs/configuration.md#plugins) for options and examples of

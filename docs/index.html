@@ -130,19 +130,17 @@
       <p>Any model that <a href="https://opencode.ai">OpenCode</a> reaches. It runs shell commands and edits without asking you first; <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/configuration.md#opencode">set <code>permissions = "ask"</code></a> to approve them.</p>
       <div class="install">
         <pre><code>mkdir -p ~/.neoharness
-echo 'require("neoharness").setup({ agent = "opencode" })' >> ~/.neoharness/init.lua
-neoharness server restart</code></pre>
+echo 'require("neoharness").setup({ agent = "opencode" })' >> ~/.neoharness/init.lua</code></pre>
         <button type="button">Copy</button>
       </div>
       <h3>Claude Code</h3>
       <p><a href="https://code.claude.com/docs/en/setup">Claude Code</a> in its auto permission mode, with a card in the chat when it needs your approval.</p>
       <div class="install">
         <pre><code>mkdir -p ~/.neoharness
-echo 'require("neoharness").setup({ agent = "claude" })' >> ~/.neoharness/init.lua
-neoharness server restart</code></pre>
+echo 'require("neoharness").setup({ agent = "claude" })' >> ~/.neoharness/init.lua</code></pre>
         <button type="button">Copy</button>
       </div>
-      <p>The last script you ran wins. The restart stops turns that are running. To change one project only, type <code>:setlocal agent=claude</code> in it.</p>
+      <p>The last script you ran wins. neoharness picks it up by itself, and each chat changes with its next message. To change one project only, type <code>:setlocal agent=claude</code> in it.</p>
     </section>
     <section aria-labelledby="workflow">
       <h2 id="workflow">Buffers, splits, and commands</h2>
@@ -171,7 +169,7 @@ neoharness server restart</code></pre>
       <p>Write your own commands and widgets in <code>~/.neoharness/plugins/</code>. For example, if you save a plugin as <code>mine.lua</code>, add these lines to <code>~/.neoharness/init.lua</code>:</p>
       <pre><code>neoharness.use("recap", false) -- turn off a built-in plugin
 neoharness.use("mine")        -- load plugins/mine.lua</code></pre>
-      <p>Run <code>:reload</code> to apply changes without restarting. For a bare setup, call <code>neoharness.plugins.clear()</code> before any <code>use</code> calls in <code>init.lua</code>. See the <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/configuration.md#plugins">plugin guide</a> for options and examples.</p>
+      <p>A saved change loads by itself, with no restart. For a bare setup, call <code>neoharness.plugins.clear()</code> before any <code>use</code> calls in <code>init.lua</code>. See the <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/configuration.md#plugins">plugin guide</a> for options and examples.</p>
       <p>Markdown files show as source unless you load a renderer plugin. The <a href="https://github.com/MahammadAgayev/neoharness/blob/main/neovim-plugins/README.md">Markdown renderer for Neovim</a> is a separate plugin.</p>
     </section>
     <section aria-labelledby="start">
