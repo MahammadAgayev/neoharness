@@ -22,7 +22,7 @@ import (
 )
 
 // Limit is how long one Lua call may run. A slow action must not hold up
-// the others, so a script waits with neoharness.system and neoharness.defer.
+// the others, so a script waits with neoharness.exec and neoharness.after.
 const Limit = 5 * time.Second
 
 // Source is a Lua file to run: defaults.lua, then init.lua. A source named
@@ -54,7 +54,7 @@ type Engine struct {
 	started   chan struct{}
 	stopOnce  sync.Once
 	startOnce sync.Once
-	// ctx ends with Close, and with it the commands of neoharness.system.
+	// ctx ends with Close, and with it the commands of neoharness.exec.
 	ctx    context.Context
 	cancel context.CancelFunc
 	limit  time.Duration
@@ -222,7 +222,7 @@ func (e *Engine) runFor(limit time.Duration, fn func() error) error {
 		err = errors.New(first)
 	}
 	if ctx.Err() != nil {
-		return fmt.Errorf("stopped after %s; wait with neoharness.system or neoharness.defer", limit)
+		return fmt.Errorf("stopped after %s; wait with neoharness.exec or neoharness.after", limit)
 	}
 	return err
 }

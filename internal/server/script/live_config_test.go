@@ -11,7 +11,7 @@ func TestABindCanChangeTheCallingTUIsColorsAndOptions(t *testing.T) {
 neoharness.o.equalalways = true
 local o = neoharness.o
 neoharness.bind("gz", function()
-  neoharness.hl("Gold", { fg = "#ff0000" })
+  neoharness.hl("Wait", { fg = "#ff0000" })
   o.equalalways = not o.equalalways
 end)
 neoharness.action{ name="defaults", run=function() return o.equalalways end }
@@ -22,7 +22,7 @@ neoharness.action{ name="defaults", run=function() return o.equalalways end }
 		t.Fatal(err)
 	}
 	effects := out.(protocol.UIReply).Effects
-	if len(effects) != 2 || effects[0].Action != "config.highlight" || effects[0].Args["group"] != "Gold" ||
+	if len(effects) != 2 || effects[0].Action != "config.highlight" || effects[0].Args["group"] != "Wait" ||
 		effects[1].Action != "config.options" || effects[1].Args["equalalways"] != false {
 		t.Fatalf("effects: %+v", effects)
 	}

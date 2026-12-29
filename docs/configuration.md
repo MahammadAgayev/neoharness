@@ -38,12 +38,9 @@ turn gets a `turn.start` event with `ev.reattached = true` in the new
 runtime, so plugins can start their timers again. Agent and server settings
 read at startup still need `neoharness server restart`.
 
-If your `init.lua` loads `todo`, remove that `use` call or copy
-[`todo.lua`](../plugins/optional/todo.lua) to `~/.neoharness/plugins/`.
-
-If your `init.lua` enables `artifact` or `markdown`, remove those `use` calls
-unless you have installed those plugins locally. The
-[experimental artifact plugin](../plugins/wip/) is available separately.
+[`todo.lua`](../plugins/optional/todo.lua) and the
+[experimental artifact plugin](../plugins/wip/) are not built in: copy one to
+`~/.neoharness/plugins/` and add its `use` call.
 
 `progress` asks for an estimate only when you type `:progress`. With
 `every = 30` it also asks every 30 seconds of a turn; each estimate is a paid
@@ -189,19 +186,15 @@ neoharness.cmd("sessions")                                 -- runs after start
 | `ft` | the bind works only in buffers of that filetype, over the global binds, as a buffer-local map in Neovim: `diff`, `chat`, `file`, `markdown`, `tool`. `bind("S", "ui.stage", { ft = "diff" })` |
 | `neoharness.hl(group, opts)` | `Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code Separator CursorLine StatusLine StatusLineNC Selection Search CurSearch DiffAdd DiffDelete DiffText`; `fg`, `bg`, `ctermfg`, `ctermbg`, `bold`, `italic`, `underline`. The older names `Text Subtle Muted Iris Gold Love Foam Pine Rose` still work |
 | `neoharness.cmd(line)` | runs an ex command |
-| `neoharness.ui.select(items, opts, fn)` | the picker over items, strings or `{ label, detail }`; `opts.prompt` is its title; `fn(item, index)` |
+| `neoharness.ui.pick{ title, items }` | the picker over items, strings or `{ id, title, detail }`; returns the choice's ID, or `nil, "cancelled"` |
 | `neoharness.notify(text)` | says text on the command line |
 
 `init.lua` runs in the server, and so does a function that a bind runs: a key
 that calls one waits up to 200 ms for it, so the next key sees what it did,
-and goes on when it is slower. `neoharness.cmd`, `notify`, `ui.select`, `hl`
+and goes on when it is slower. `neoharness.cmd`, `notify`, `ui.pick`, `hl`
 and changes to `neoharness.o` in such a function apply to the TUI that
 pressed the key. At load, `cmd` runs when
 the TUI starts and `notify` shows then.
-
-`neoharness.keymap.set(mode, lhs, rhs, opts)` and `keymap.del` are the old
-names of bind and unbind. They still work, and init.lua gets a message that
-says so.
 
 The actions that run in the TUI:
 
@@ -224,8 +217,7 @@ The actions that run in the TUI:
 | `ui.note` | `ga` in `:diff` |
 | `ui.stack` `ui.stack_next` `ui.stack_prev` | `]p` `[p` in `:diff` |
 
-`<Plug>(neoharness-sessions)` and the other `<Plug>` names still work as
-keys. `:do <action> [KEY=VALUE...]` runs any action, here or in the server.
+`:do <action> [KEY=VALUE...]` runs any action, here or in the server.
 
 The colors are Rose Pine Moon, its text levels drawn brighter, so
 each reads at its contrast. They go by role: `Fg` what you read, `Fg2` what
@@ -333,15 +325,9 @@ changes it for one project at once, and
 `:setlocal textwidth&` goes back to the config. The name is Vim's
 `'textwidth'`: the most columns of text, where `0` means no limit.
 
-The legacy `todos` and `progress` settings have no effect. Use the
-[progress plugin](#plugins) for live estimates.
-
 The Lua budget does not change Claude Code's or OpenCode's own compaction
 settings. When OpenCode reports that it compacted its context, neoharness
 adds a note to the transcript and keeps the same conversation.
-
-`require("neoharness.claude").setup({...})` still works: it sets the entry
-`claude`.
 
 `/model` and `/effort` change a session's model and effort; `/model default`
 goes back to the setting. With no name they list the choices: the models
@@ -378,7 +364,7 @@ neoharness events --json | jq ...    # for status bars and pipelines
 
 | | |
 |---|---|
-| `neoharness.action{ name, command, title, args, where, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` for optional. `run(ctx, args)` returns the result. `where = "tui"` is the older spelling of the default: the action runs in the server, as every action of `init.lua` does. A plugin can register an ex command with `command`. |
+| `neoharness.action{ name, command, title, args, run }` | `args` gives each argument's type: `string`, `number` or `boolean`, with `?` for optional. `run(ctx, args)` returns the result. It runs in the server. A plugin can register an ex command with `command`. |
 | `neoharness.call(name, args)` | runs a built-in action, returning its result or `nil, err` |
 | `neoharness.invoke(name, args)` | runs a Lua action, returning its result or `nil, err` |
 | `neoharness.on(event, fn)` | `fn(ctx, ev)` receives events such as `session.state`, `session.opened`, `session.resolved`, `session.cleared`, `session.waiting`, `turn.start`, `turn.done`, `tool.start`, `tool.done`, `message.sent`, `todo.changed` and `ui.back` (TUI only) |
@@ -396,12 +382,7 @@ example `neoharness.session.view{}`.
 
 The server limits each span of Lua work to 5 seconds. A wait in `exec` or
 `session.ask` allows other callbacks to run. The TUI limits render calls
-to 20 ms and runs them away from the key loop. The old `system`, `defer`,
-and `ui.select` calls remain for existing configs. `system(argv, fn)` is
-`exec` run from a timer: it does not wait, it stops the command after an
-hour, and it keeps the first 1 MB of each of stdout and stderr. `fn` gets a
-table with `code`, `stdout` and `stderr`; `code` is -1 and `stderr` the error
-when the command cannot start. `defer(ms, fn)` is `after(ms / 1000, fn)`.
+to 20 ms and runs them away from the key loop.
 
 ## Environment
 

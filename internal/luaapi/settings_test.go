@@ -29,10 +29,10 @@ func TestInitLuaSetupChangesOnlyItsKeys(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "init.lua")
 	src := `
 neoharness.o.leader = ","
-neoharness.keymap.set("n", "Q", ":help<CR>")
+neoharness.bind("Q", ":help<CR>")
 neoharness.cmd("workspace demo")
 require("neoharness").setup({ textwidth = 90 })
-require("neoharness.claude").setup({ command = "authwrap agent run claude", model = "sonnet", effort = "high" })
+require("neoharness.agents").setup({ claude = { command = "authwrap agent run claude", model = "sonnet", effort = "high" } })
 `
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ require("neoharness.claude").setup({ command = "authwrap agent run claude", mode
 func TestInitLuaSetsAutoCompactAndTextwidth(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "init.lua")
 	src := `
-require("neoharness").setup({ auto_compact = 0, todos = false, progress = "off", textwidth = 100 })
+require("neoharness").setup({ auto_compact = 0, textwidth = 100 })
 `
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)

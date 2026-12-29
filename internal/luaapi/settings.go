@@ -83,10 +83,7 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 		s.Agents[name] = a
 	}
 	set := func(module, key string, v lua.LValue) {
-		switch module {
-		case "neoharness.claude":
-			agentKey("claude", key, v)
-		case "neoharness.agents":
+		if module == "neoharness.agents" {
 			if t, ok := v.(*lua.LTable); ok {
 				t.ForEach(func(k, v lua.LValue) { agentKey(key, k.String(), v) })
 			}

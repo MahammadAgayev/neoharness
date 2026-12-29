@@ -502,7 +502,7 @@ func (a *App) helpBuf() *Buffer {
 		row("neoharness.action{}", "an action: name, title, args, run(ctx, args); it runs in the server"),
 		row("neoharness.call / on", "run an action; on session.state, session.waiting, turn.done (in the server)"),
 		row("neoharness.turn.context(fn)", "add text before the next agent message; fn(ctx) returns text or nil"),
-		row("neoharness.ui.select", "the picker over a list; neoharness.notify says text"),
+		row("neoharness.ui.pick{}", "the picker over a list: title, items; neoharness.notify says text"),
 		row("ui.*", "sessions sessions_all pick_session waits grep yank notify: actions in the TUI"),
 		row("neoharness.hl", "a color: Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code …; ctermfg for 256 colors"),
 		row("neoharness.cmd", "run a command"),

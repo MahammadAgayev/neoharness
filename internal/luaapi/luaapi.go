@@ -211,9 +211,7 @@ func Args(v lua.LValue) (map[string]any, error) {
 }
 
 // Modules gives a Lua state the modules: require("neoharness") is nh, and
-// require("neoharness.agents") the agents'. require("neoharness.claude")
-// .setup(t) is agents.setup({ claude = t }), as it was before there were
-// agents. Each setup call hands set only the keys it names, so init.lua
+// require("neoharness.agents") the agents'. Each setup call hands set only the keys it names, so init.lua
 // changes what defaults.lua set. A nil set makes every setup do nothing.
 func Modules(L *lua.LState, nh *lua.LTable, set func(module, key string, v lua.LValue)) {
 	setup := func(name string) *lua.LFunction {
@@ -255,12 +253,10 @@ func Modules(L *lua.LState, nh *lua.LTable, set func(module, key string, v lua.L
 		l.Push(nh)
 		return 1
 	})
-	for _, name := range []string{"neoharness.agents", "neoharness.claude"} {
-		L.PreloadModule(name, func(l *lua.LState) int {
-			mod := l.NewTable()
-			l.SetField(mod, "setup", setup(name))
-			l.Push(mod)
-			return 1
-		})
-	}
+	L.PreloadModule("neoharness.agents", func(l *lua.LState) int {
+		mod := l.NewTable()
+		l.SetField(mod, "setup", setup("neoharness.agents"))
+		l.Push(mod)
+		return 1
+	})
 }

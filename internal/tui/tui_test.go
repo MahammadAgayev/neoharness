@@ -2563,7 +2563,7 @@ func TestPromptMotionsFollowItsWrappedRows(t *testing.T) {
 func TestInsertMaps(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.useInit(`neoharness.keymap.set("i", "jk", "<Esc>")`)
+	h.a.useInit(`neoharness.bind("jk", "<Esc>", { mode = "i" })`)
 	h.press("i", "hi", "j", "k")
 	if h.a.mode != modeNormal || h.prompt() != "hi" {
 		t.Fatalf("jk should leave Insert without typing: mode %v, prompt %q", h.a.mode, h.prompt())
@@ -2641,13 +2641,13 @@ func TestInitLuaMapsAndColors(t *testing.T) {
 	h.useConfig(`
 -- as in a Neovim config
 neoharness.o.leader = ","
-neoharness.keymap.set("n", "<leader>s", ":help<CR>")
-neoharness.keymap.set("n", "gz", function() neoharness.cmd("sessions") end)
-neoharness.keymap.set("n", "Q", "<leader>s", { remap = true })
-neoharness.keymap.set("n", "R", "<leader>s")
-neoharness.keymap.del("n", "<C-d>")
-neoharness.hl("Iris", { fg = "#ff0000", bold = true })
-neoharness.keymap.set("c", "jk", "<Esc>")
+neoharness.bind("<leader>s", ":help<CR>")
+neoharness.bind("gz", function() neoharness.cmd("sessions") end)
+neoharness.bind("Q", "<leader>s", { remap = true })
+neoharness.bind("R", "<leader>s")
+neoharness.unbind("<C-d>")
+neoharness.hl("Accent", { fg = "#ff0000", bold = true })
+neoharness.bind("jk", "<Esc>", { mode = "c" })
 `, func(serverapi.Call) protocol.UIReply {
 		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "sessions"}}}
 	})
@@ -2658,7 +2658,7 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 		t.Fatal("<Space>a should be gone with leader ,")
 	}
 	if _, ok := h.a.binds["<C-d>"]; ok {
-		t.Fatal("neoharness.keymap.del should remove a default map")
+		t.Fatal("neoharness.unbind should remove a default map")
 	}
 	if fg, _, attrs := h.a.th.Accent.Decompose(); fg != tcell.GetColor("#ff0000") || attrs&tcell.AttrBold == 0 {
 		t.Fatal("neoharness.hl should set the theme color")
@@ -2697,7 +2697,7 @@ neoharness.keymap.set("c", "jk", "<Esc>")
 	}
 
 	h2 := start(t)
-	h2.a.useInit("neoharness.keymap.set(")
+	h2.a.useInit("neoharness.bind(")
 	if !strings.Contains(h2.a.notice, "init.lua") {
 		t.Fatalf("a Lua error should give a notice, got %q", h2.a.notice)
 	}

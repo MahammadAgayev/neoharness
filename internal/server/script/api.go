@@ -13,22 +13,6 @@ import (
 	lua "github.com/yuin/gopher-lua"
 )
 
-// compatLua keeps two old names. system is exec in a timer: it stops after
-// an hour and keeps 1 MB of output, as exec does.
-const compatLua = `
-local nh = neoharness
-function nh.defer(ms, fn) nh.after(ms / 1000, fn) end
-function nh.system(argv, fn)
-	assert(type(argv) == "table" and #argv > 0, "system needs a command: { \"say\", \"done\" }")
-	local words = {}
-	for i, arg in ipairs(argv) do words[i] = tostring(arg) end
-	nh.after(0, function()
-		local r, err = nh.exec(words, { timeout = 3600 })
-		r = r or { code = -1, stdout = "", stderr = err }
-		if fn then fn(r) elseif r.code ~= 0 then error("system " .. argv[1] .. ": exit " .. r.code) end
-	end)
-end`
-
 // api makes the neoharness table init.lua sees in the server. The binds,
 // colors and options it sets go to a TUI as data (UI); a bind to a function
 // runs here when the TUI calls it.
@@ -53,7 +37,7 @@ func (e *Engine) api() {
 	run["use"], run["plugins.clear"] = e.plugins.use, e.plugins.clear
 	run["ui.widget"] = e.luaWidget
 	run["ui.open"] = e.luaOpen
-	run["ui.pick"], run["ui.input"], run["ui.select"] = e.luaAskPerson(false), e.luaAskPerson(true), e.luaSelect
+	run["ui.pick"], run["ui.input"] = e.luaAskPerson(false), e.luaAskPerson(true)
 	run["ui.notify"], run["cmd"] = e.luaNotify, e.luaCmd
 	run["exec"] = e.luaExec
 	for _, name := range []string{"session.list", "session.view", "session.events", "session.open", "session.send", "session.stop", "session.resolve", "session.reopen"} {
@@ -67,35 +51,23 @@ func (e *Engine) api() {
 	run["prompt"] = e.luaPrompt
 	run["tool"] = e.luaTool
 	run["journal"] = e.luaJournal
-	e.rec.Attach(luaapi.Table(e.L, run, func(string) lua.LGFunction { return luaapi.Noop }, e.rec.Set))
-	if err := e.L.DoString(compatLua); err != nil {
-		panic(err)
-	}
+	e.rec.Attach(luaapi.Table(e.L, run, func(string) lua.LGFunction { return luaapi.Noop }, nil))
 }
 
-// luaAction is neoharness.action{ name, title, args, where, run }.
+// luaAction is neoharness.action{ name, title, args, run }.
 func (e *Engine) luaAction(l *lua.LState) int {
 	t := l.CheckTable(1)
 	a := luaAction{Action: protocol.Action{Name: lua.LVAsString(t.RawGetString("name")),
-		Title: lua.LVAsString(t.RawGetString("title")), Where: lua.LVAsString(t.RawGetString("where")), Lua: true}, plugin: e.pluginName()}
+		Title: lua.LVAsString(t.RawGetString("title")), Where: "server", Lua: true}, plugin: e.pluginName()}
 	a.Plugin = a.plugin
 	if a.plugin != "" {
-		if a.Where != "" {
-			l.RaiseError("plugins run in the server; leave out where")
-		}
 		if command := optionString(t, "command"); validCommand(command) {
 			e.ui.Commands[command] = a.Name
 		}
 	}
-	// Older init.lua files can still use "tui" for actions that now run here.
-	if a.Where == "" || a.Where == "tui" {
-		a.Where = "server"
-	}
 	switch {
 	case a.Name == "":
 		l.ArgError(1, "an action needs a name")
-	case a.Where != "server":
-		l.ArgError(1, fmt.Sprintf("where is \"server\" or \"tui\", not %q", a.Where))
 	case strings.HasPrefix(a.Name, "ui.") || e.builtins[a.Name].Name != "":
 		l.ArgError(1, fmt.Sprintf("%s is a built-in action", a.Name))
 	}

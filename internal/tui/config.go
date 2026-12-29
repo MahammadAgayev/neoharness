@@ -110,14 +110,7 @@ func (a *App) buildMaps() {
 		fn := op.fn
 		if fn == nil {
 			keys := parseKeys(op.rhs, ld)
-			if len(keys) == 1 && strings.HasPrefix(keys[0], "<Plug>") {
-				if fn = a.builtin[keys[0]]; fn == nil {
-					a.notify(fmt.Sprintf("no %s", keys[0]), a.th.Wait)
-					return
-				}
-			} else {
-				fn = func(int) { a.feed(keys, op.remap) }
-			}
+			fn = func(int) { a.feed(keys, op.remap) }
 		}
 		b[lhs] = fn
 	}
@@ -340,13 +333,6 @@ func highlightStyle(group string, opts map[string]any, trueColor bool) (tcell.St
 func parseKeys(s, leader string) []string {
 	var out []string
 	for len(s) > 0 {
-		if strings.HasPrefix(s, "<Plug>(") {
-			if end := strings.IndexByte(s, ')'); end > 0 {
-				out = append(out, s[:end+1])
-				s = s[end+1:]
-				continue
-			}
-		}
 		if s[0] == '<' {
 			if end := strings.IndexByte(s, '>'); end > 1 {
 				if k, ok := keyNotation(s[1:end], leader); ok {

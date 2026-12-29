@@ -1,12 +1,10 @@
 package script
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -92,7 +90,7 @@ func (e *Engine) answer(c Ctx, token string, args map[string]any) (any, error) {
 func (e *Engine) ask(l *lua.LState, p protocol.UIPrompt) (*string, error) {
 	w, call := e.waiting, e.active.ui
 	if w == nil || w.thread != l || call == nil {
-		return nil, errors.New("ui.pick, ui.input and ui.select need a key or a command in a TUI")
+		return nil, errors.New("ui.pick and ui.input need a key or a command in a TUI")
 	}
 	answer := make(chan *string, 1)
 	e.mu.Lock()
@@ -155,35 +153,6 @@ func (e *Engine) luaAskPerson(input bool) lua.LGFunction {
 		l.Push(lua.LString(*value))
 		return 1
 	}
-}
-
-// luaSelect is ui.select(items, opts, fn), the older way to pick: items are
-// strings or { label, detail } tables, and fn gets the chosen one and its
-// index. Nothing is called when the person leaves the picker.
-func (e *Engine) luaSelect(l *lua.LState) int {
-	items, opts, fn := l.CheckTable(1), l.OptTable(2, l.NewTable()), l.CheckFunction(3)
-	p := protocol.UIPrompt{Title: cmp.Or(optionString(opts, "prompt"), "select")}
-	for i := 1; i <= items.Len(); i++ {
-		v := items.RawGetInt(i)
-		c := protocol.UIChoice{ID: fmt.Sprint(i), Title: v.String()}
-		if t, ok := v.(*lua.LTable); ok {
-			c.Title, c.Detail = optionString(t, "label"), optionString(t, "detail")
-		}
-		p.Items = append(p.Items, c)
-	}
-	value, err := e.ask(l, p)
-	if err != nil {
-		l.RaiseError("%s", err)
-	}
-	if value == nil {
-		return 0
-	}
-	i, _ := strconv.Atoi(*value)
-	l.Push(fn)
-	l.Push(items.RawGetInt(i))
-	l.Push(lua.LNumber(i))
-	l.Call(2, 0)
-	return 0
 }
 
 // effect asks the TUI that called to do something.

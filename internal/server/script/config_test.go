@@ -41,7 +41,6 @@ nh.bind("<leader>t", ":help<CR>")
 nh.bind("Q", "<leader>s", { remap = true })
 nh.bind("gt", function() nh.cmd("sessions") end)
 nh.bind("<C-y>", "ui.yank", { mode = { "n", "i" } })
-nh.keymap.set("n", "R", "<leader>s")
 nh.unbind("s", { ft = "diff" })
 nh.hl("Accent", { fg = "#ff0000", bold = true })
 nh.cmd(":ls")
@@ -72,9 +71,6 @@ nh.bind("jk", "<Esc>", { mode = "c" })
 	if !slices.Equal(yank, []bool{false, true}) {
 		t.Fatalf("a bind for Normal and Insert is two: %v", yank)
 	}
-	if b, _ := bindOf(ui, "R", protocol.BindInit); b.Keys != "<leader>s" || b.Action != "" {
-		t.Fatalf("keymap.set takes keys: %+v", b)
-	}
 	if b, _ := bindOf(ui, "s", protocol.BindInit); !b.Remove || b.FT != "diff" {
 		t.Fatalf("unbind: %+v", b)
 	}
@@ -91,31 +87,14 @@ nh.bind("jk", "<Esc>", { mode = "c" })
 		t.Fatalf("commands %v", ui.Cmds)
 	}
 	notes := strings.Join(ui.Notes, "\n")
-	for _, want := range []string{`only Normal, Visual and Insert maps work, not "c"`, "keymap.set is now neoharness.bind"} {
-		if !strings.Contains(notes, want) {
-			t.Errorf("notes %q should say %q", notes, want)
-		}
-	}
-}
-
-func TestAnOldInitLuaGivesOneNoteForTheSettingsThatAreGone(t *testing.T) {
-	e, err := config(t, newFake(), `
-require("neoharness").setup({ attention = "attention", focus_edit = "ask", todos = false })
-require("neoharness.agents").setup({ claude = { remote_command = "claude" }, attention = { kind = "claude" } })
-neoharness.notify("hello")
-`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	notes := e.UI().Notes
-	if len(notes) != 2 || notes[0] != "hello" || !strings.Contains(notes[1], "no longer has attention, focus_edit, remote_command, todos") {
-		t.Fatalf("notes %q", notes)
+	if want := `only Normal, Visual and Insert maps work, not "c"`; !strings.Contains(notes, want) {
+		t.Errorf("notes %q should say %q", notes, want)
 	}
 }
 
 func TestABrokenInitLuaLeavesTheDefaultBinds(t *testing.T) {
 	e, err := config(t, newFake(), `neoharness.bind("gx", ":help<CR>")
-neoharness.keymap.set(`)
+neoharness.bind(`)
 	if err == nil || !strings.Contains(err.Error(), "init.lua") {
 		t.Fatalf("the error should name init.lua: %v", err)
 	}
@@ -128,20 +107,19 @@ neoharness.keymap.set(`)
 	}
 }
 
-func TestAnActionForTheTUIRunsInTheServer(t *testing.T) {
+func TestAnActionRunsInTheServer(t *testing.T) {
 	e, err := config(t, newFake(), `
 local nh = require("neoharness")
-nh.action{ name = "hello", where = "tui", args = { who = "string" },
+nh.action{ name = "hello", args = { who = "string" },
   run = function(ctx, args) return "hi " .. args.who .. " in " .. ctx.project end }
-nh.action{ name = "enc", where = "tui", run = function() return nh.json.encode({ a = 1 }) end }
-nh.action{ name = "sys", where = "tui", run = function() nh.system({ "true" }) return "ran" end }
-nh.action{ name = "via", where = "tui", run = function() return nh.call("hello", { who = "call" }) end }
+nh.action{ name = "enc", run = function() return nh.json.encode({ a = 1 }) end }
+nh.action{ name = "via", run = function() return nh.call("hello", { who = "call" }) end }
 nh.bind("gH", "hello", { args = { who = "you" } })
 `)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]any{"hello": "hi you in demo", "enc": `{"a":1}`, "sys": "ran", "via": "hi call in demo"} {
+	for name, want := range map[string]any{"hello": "hi you in demo", "enc": `{"a":1}`, "via": "hi call in demo"} {
 		args := map[string]any{}
 		if name == "hello" {
 			args["who"] = "you"
@@ -163,11 +141,10 @@ nh.bind("gH", "hello", { args = { who = "you" } })
 	}
 }
 
-func TestUISelectAsksTheTUIAndCallsBack(t *testing.T) {
+func TestUIPickAsksTheTUIAndReturnsTheChoice(t *testing.T) {
 	e, err := config(t, newFake(), `neoharness.bind("gP", function()
-  neoharness.ui.select({ "alpha", { label = "beta", detail = "b" } }, { prompt = "pick" }, function(item, i)
-    neoharness.notify("chose " .. item.label .. " " .. i)
-  end)
+  local id = neoharness.ui.pick{ title = "pick", items = { "alpha", { id = "2", title = "beta", detail = "b" } } }
+  neoharness.notify("chose " .. id)
 end)`)
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +163,7 @@ end)`)
 		t.Fatalf("the picker: %+v", first)
 	}
 	second := call("answer", first.Prompt.Token, map[string]any{"value": first.Prompt.Items[1].ID})
-	if len(second.Effects) != 1 || second.Effects[0].Action != "ui.notify" || second.Effects[0].Args["text"] != "chose beta 2" {
+	if len(second.Effects) != 1 || second.Effects[0].Action != "ui.notify" || second.Effects[0].Args["text"] != "chose 2" {
 		t.Fatalf("after the answer: %+v", second)
 	}
 }
