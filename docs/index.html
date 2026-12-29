@@ -71,6 +71,18 @@
       color: var(--paper);
       font-size: 0.85rem;
     }
+    .install { display: flex; align-items: center; gap: 1rem; max-width: 52rem; }
+    .install pre { flex: 1; margin: 0; min-width: 0; }
+    .install button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 1px solid var(--muted);
+      border-radius: 0.35rem;
+      padding: 0.45rem 1rem;
+      cursor: pointer;
+    }
+    .install button:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
     footer { padding-top: 1rem; border-top: 1px solid var(--muted); }
   </style>
 </head>
@@ -85,6 +97,11 @@
     <div class="hero">
       <h1>Work with coding agents like you work in Neovim.</h1>
       <p class="intro">Start with one chat. Split a window when you need a second agent. Close the terminal and let both keep working.</p>
+      <div class="install">
+        <pre><code id="install">curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh</code></pre>
+        <button type="button" id="copy">Copy</button>
+      </div>
+      <p>For macOS and Linux. <a href="#start">On Windows</a>, use PowerShell.</p>
       <div class="links">
         <a class="primary" href="#start">Get started</a>
         <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/usage.md">Read the guide</a>
@@ -130,14 +147,17 @@ neoharness.use("mine")        -- load plugins/mine.lua</code></pre>
     </section>
     <section aria-labelledby="start">
       <h2 id="start">Get started</h2>
-      <p>Install Go 1.26.2 or later and put Claude Code or OpenCode on your <code>PATH</code>.</p>
-      <pre><code>git clone https://github.com/MahammadAgayev/neoharness
-cd neoharness
-./scripts/install.sh</code></pre>
-      <p>The script installs to <code>~/.local/bin</code>. Run <code>neoharness</code> from the project you want to work in. Press <code>i</code> to write, <code>Enter</code> to send, and <code>Esc</code> to return to Normal mode.</p>
+      <p>You need Claude Code or OpenCode on your <code>PATH</code>. On macOS and Linux:</p>
+      <pre><code>curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh
+cd your-project
+neoharness</code></pre>
+      <p>On Windows, install <a href="https://git-scm.com/download/win">Git for Windows</a>, then run this in PowerShell:</p>
+      <pre><code>irm https://mahammadagayev.github.io/neoharness/install.ps1 | iex</code></pre>
+      <p>The script puts the latest release in <code>~/.local/bin</code> and tells you if that is not on your <code>PATH</code>. Run it again to update.</p>
+      <p>Press <code>i</code> to write, <code>Enter</code> to send, and <code>Esc</code> to return to Normal mode.</p>
       <p>To use OpenCode for sessions, add this to <code>~/.neoharness/init.lua</code> before starting the server:</p>
       <pre><code>require("neoharness").setup({ sessions = "opencode" })</code></pre>
-      <p><a href="https://github.com/MahammadAgayev/neoharness#readme">See the README</a> for Windows setup and more commands.</p>
+      <p><a href="https://github.com/MahammadAgayev/neoharness#readme">See the README</a> for more commands.</p>
     </section>
   </main>
   <footer class="links">
@@ -145,5 +165,12 @@ cd neoharness
     <a href="https://github.com/MahammadAgayev/neoharness/releases">Releases</a>
     <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/architecture.md">Architecture</a>
   </footer>
+  <script>
+    const copy = document.getElementById("copy");
+    copy.onclick = async () => {
+      await navigator.clipboard.writeText(document.getElementById("install").textContent);
+      copy.textContent = "Copied";
+    };
+  </script>
 </body>
 </html>

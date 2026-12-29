@@ -20,6 +20,10 @@ jobs:
         with:
           go-version-file: go.mod
       - run: ./scripts/check.sh
+      - name: Install the latest release
+        run: |
+          sh docs/install.sh
+          ~/.local/bin/neoharness version
 
   windows:
     runs-on: windows-latest
@@ -29,3 +33,8 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go build ./cmd/neoharness
+      - name: Install the latest release, then again over it
+        run: |
+          Get-Content -Raw docs/install.ps1 | iex
+          Get-Content -Raw docs/install.ps1 | iex
+          & "$HOME\.local\bin\neoharness.exe" version

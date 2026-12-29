@@ -2,7 +2,7 @@
 
 ```sh
 ./scripts/check.sh -race     # go vet, go test and go build over all packages
-./scripts/install.sh
+./scripts/install.sh         # builds to ~/.local/bin; on Windows, .\scripts\install.ps1
 ```
 
 The tests need no model and no real terminal: they use a fake agent, a fake
@@ -11,11 +11,13 @@ client and the tcell simulation screen.
 ## GitHub Actions
 
 Pull requests and pushes to `main` run `./scripts/check.sh` on Linux and macOS and
-build the CLI on Windows.
+build the CLI on Windows. They also run the release installers.
 
 The landing page is [`docs/index.html`](index.html). Preview it locally by
 opening the file in a browser. The `pages` workflow publishes the page and
-its demo when either changes on `main`. In the repository's **Settings →
+its demo when either changes on `main`, with the release installers
+[`install.sh`](install.sh) and [`install.ps1`](install.ps1), which the
+README and the page tell people to run. In the repository's **Settings →
 Pages**, set **Source** to **GitHub Actions** before the first deploy. Run
 the `pages` workflow manually if the page was unchanged when Pages was enabled.
 
