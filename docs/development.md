@@ -108,6 +108,7 @@ Do not test on your real data. Run a scratch server with its own home in a throw
 ```sh
 T=$(mktemp -d); mkdir -p $T/home $T/dir
 cat > $T/home/init.lua <<'EOF'
+require("neoharness").setup({ agent = "claude" })
 require("neoharness.agents").setup({ claude = { model = "haiku" } })
 EOF
 tmux new-session -d -s nhe2e -x 160 -y 45

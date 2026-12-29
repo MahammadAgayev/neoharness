@@ -12,10 +12,10 @@ the sessions list beside it, and `:open <name>` another session in its place.
 Each chat loads its recent history when you open it. You can type while it loads.
 
 ```
-:setlocal sessions=<agent>      the agent this project's sessions run
+:setlocal agent=<agent>         the agent this project runs
 :setlocal auto_compact=90       past this context %, a session compacts before its next turn; 0 never
 :setlocal textwidth=90          the widest column of chats and files; 0, the default, is the full width
-:setlocal sessions&      back to the config; sessions? shows it; no argument shows all
+:setlocal agent&         back to the config; agent? shows it; no argument shows all
 ```
 
 - `<CR>`, `:b` or `:open` from the sessions list opens the session in the
@@ -176,9 +176,10 @@ to a session with `send_message`. It does so only when you ask.
 
 ### Permissions
 
-Turns run in Claude's auto permission mode. When Claude asks for approval, a
-card shows above the prompt: a bar in gold, the tool, and the full command,
-up to 8 rows. When a subagent asks, the tool row says which one,
+OpenCode runs shell commands and edits without asking, unless you set
+[`permissions = "ask"`](configuration.md#opencode). Claude Code runs in its
+auto permission mode. When an agent asks for approval, a card shows above the
+prompt: a bar in gold, the tool, and the full command, up to 8 rows. When a subagent asks, the tool row says which one,
 `Bash · from run the tests`. Its last row is a muted hint of the keys:
 
 ```

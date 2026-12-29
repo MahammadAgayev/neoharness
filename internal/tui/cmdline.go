@@ -506,7 +506,7 @@ func (a *App) helpBuf() *Buffer {
 		row("ui.*", "sessions sessions_all pick_session waits grep yank notify: actions in the TUI"),
 		row("neoharness.hl", "a color: Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code …; ctermfg for 256 colors"),
 		row("neoharness.cmd", "run a command"),
-		row("require(\"neoharness\").setup", "server settings; sessions = names an agent of require(\"neoharness.agents\").setup"),
+		row("require(\"neoharness\").setup", "server settings; agent = names an agent of require(\"neoharness.agents\").setup"),
 		row("context_window", "agent setting: budget for ctx % and auto-compact; the status line warns if the model's window is smaller"),
 		row("auto_compact = 90", "in the server setup: past this context %, a session compacts before its next turn; 0 never"),
 		{},

@@ -112,7 +112,7 @@ func startServer(asked func()) (stop func(), err error) {
 	// its owner's.
 	_ = os.Chmod(sock, 0o600)
 
-	h, err := server.New(server.Config{MCPPort: port, Agents: defaults, Sessions: cfg.Sessions,
+	h, err := server.New(server.Config{MCPPort: port, Agents: defaults, Agent: cfg.Agent,
 		Factory: agentFactory(agents), Files: listFiles, Branch: gitBranch, Shell: runShell,
 		AutoCompact: cfg.AutoCompact, TextWidth: cfg.TextWidth, DeferStart: true})
 	if err != nil {

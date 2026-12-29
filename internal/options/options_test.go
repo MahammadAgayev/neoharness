@@ -29,7 +29,7 @@ func TestLocalOptionCheck(t *testing.T) {
 		{"textwidth", "200", true},
 		{"textwidth", "wide", false},
 		{"textwidth", "", true},
-		{"sessions", "fast", true},
+		{"agent", "fast", true},
 	} {
 		o, err := Named(c.name)
 		if err != nil {

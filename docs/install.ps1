@@ -38,11 +38,11 @@
         Write-Host "`nneoharness needs Git for Windows: https://git-scm.com/download/win"
     }
     if (-not (Get-Command claude, opencode -ErrorAction SilentlyContinue)) {
-        Write-Host "`nneoharness runs Claude Code or OpenCode. Install one of them first:"
-        Write-Host '  https://code.claude.com/docs/en/setup or https://opencode.ai'
-    } elseif (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
-        Write-Host "`nClaude Code is the default agent. To use OpenCode, put this in ~\.neoharness\init.lua:"
-        Write-Host '  require("neoharness").setup({ sessions = "opencode" })'
+        Write-Host "`nneoharness runs OpenCode or Claude Code. Install one of them first:"
+        Write-Host '  https://opencode.ai or https://code.claude.com/docs/en/setup'
+    } elseif (-not (Get-Command opencode -ErrorAction SilentlyContinue)) {
+        Write-Host "`nOpenCode is the default agent. To use Claude Code, put this in ~\.neoharness\init.lua:"
+        Write-Host '  require("neoharness").setup({ agent = "claude" })'
     }
     if ($bin -notin ($env:Path -split ';')) {
         Write-Host "`n$bin is not on your Path. Add it to your user Path; for this window, run:"

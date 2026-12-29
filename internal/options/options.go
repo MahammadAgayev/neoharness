@@ -28,7 +28,7 @@ type LocalOption struct {
 
 // All lists the :setlocal options in display order.
 var All = []LocalOption{
-	{Name: "sessions", Help: "the agent the sessions run", Agent: true},
+	{Name: "agent", Help: "the agent this project runs", Agent: true},
 	{Name: "auto_compact", Help: "past this context %, a session compacts before its next turn; 0 never", Max: 100, Hints: []string{"90", "0"}},
 	{Name: "textwidth", Help: "the widest column of chats and files, in characters; 0 the full width", Max: -1, Hints: []string{"0", "90"}},
 }
@@ -67,8 +67,8 @@ func (o LocalOption) Check(v string) error {
 // :setlocal shows it.
 func Value(v protocol.WorkspaceView, name string) (string, bool) {
 	switch name {
-	case "sessions":
-		return v.SessionsAgent, true
+	case "agent":
+		return v.Agent, true
 	case "auto_compact":
 		return strconv.Itoa(v.AutoCompact), true
 	case "textwidth":

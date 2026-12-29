@@ -116,7 +116,7 @@ func TestTheTodoListShowsInEveryPlace(t *testing.T) {
 func TestTheStatusLineWarnsOfAFullContext(t *testing.T) {
 	h := newServer(t, &fake{})
 	h.mu.Lock()
-	h.cfg.Sessions = "claude"
+	h.cfg.Agent = "claude"
 	h.cfg.Agents = map[string]Defaults{"claude": {ContextWindow: 1000}}
 	h.mu.Unlock()
 	pinned(t, h, "demo")

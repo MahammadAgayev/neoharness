@@ -75,10 +75,10 @@ type Config struct {
 	Factory AgentFactory
 	// MCPPort is where the MCP server listens, on 127.0.0.1.
 	MCPPort int
-	// Agents are the agents of the config, by name, and Sessions names the
+	// Agents are the agents of the config, by name, and Agent names the
 	// one sessions run. A workspace can choose another with SetLocal.
 	Agents        map[string]Defaults
-	Sessions      string
+	Agent         string
 	MaxAgentTurns int
 	TurnTimeout   time.Duration
 	// DeferStart lets the caller install plugins before running saved work.
@@ -305,8 +305,8 @@ func (h *Server) SetLocal(name, option, value string) error {
 	}
 	p := ws.p
 	switch option {
-	case "sessions":
-		p.Sessions = value
+	case "agent":
+		p.Agent = value
 	case "auto_compact":
 		p.AutoCompact = value
 	case "textwidth":

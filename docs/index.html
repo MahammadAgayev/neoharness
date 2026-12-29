@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A terminal workspace for coding agents, built for people who use Neovim. Close the UI while your agents keep working.">
-  <title>neoharness — A Neovim-style workspace for coding agents</title>
+  <meta name="description" content="A different, more fun way to talk to OpenCode and Claude Code, in a terminal that feels like Neovim.">
+  <title>neoharness — A more fun way to talk to your coding agents</title>
   <style>
     :root {
       --paper: #fdf3ec;
@@ -72,6 +72,7 @@
       font-size: 0.85rem;
     }
     .install { display: flex; align-items: center; gap: 1rem; max-width: 52rem; }
+    .install + h3 { margin-top: 2rem; }
     .install pre { flex: 1; margin: 0; min-width: 0; }
     .install button {
       font: inherit;
@@ -95,16 +96,17 @@
   </header>
   <main>
     <div class="hero">
-      <h1>Work with coding agents like you work in Neovim.</h1>
-      <p class="intro">Start with one chat. Split a window when you need a second agent. Close the terminal and let both keep working.</p>
+      <h1>A more fun way to talk to your coding agents.</h1>
+      <p class="intro">neoharness is not another agent. OpenCode and Claude Code still do the work; you talk to them in a terminal that feels like Neovim. The chat is a buffer, and a second agent is a split.</p>
       <div class="install">
-        <pre><code id="install">curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh</code></pre>
-        <button type="button" id="copy">Copy</button>
+        <pre><code>curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh</code></pre>
+        <button type="button">Copy</button>
       </div>
       <p>For macOS and Linux. <a href="#start">On Windows</a>, use PowerShell.</p>
       <div class="links">
         <a class="primary" href="#start">Get started</a>
         <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/usage.md">Read the guide</a>
+        <a href="#agents">Supported agents</a>
         <a href="#plugins">Lua plugins</a>
       </div>
     </div>
@@ -115,6 +117,27 @@
         <figcaption>A scripted demo of a split, live tool output, and the reply-first chat layout. Close this section to hide the animation.</figcaption>
       </figure>
     </details>
+    <section aria-labelledby="agents">
+      <h2 id="agents">Bring the agent you already use</h2>
+      <p>neoharness runs the agent on your machine, with your own login and models. Paste a script into your shell to choose it.</p>
+      <h3>OpenCode, the default</h3>
+      <p>Any model that <a href="https://opencode.ai">OpenCode</a> reaches. It runs shell commands and edits without asking you first; <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/configuration.md#opencode">set <code>permissions = "ask"</code></a> to approve them.</p>
+      <div class="install">
+        <pre><code>mkdir -p ~/.neoharness
+echo 'require("neoharness").setup({ agent = "opencode" })' >> ~/.neoharness/init.lua
+neoharness server restart</code></pre>
+        <button type="button">Copy</button>
+      </div>
+      <h3>Claude Code</h3>
+      <p><a href="https://code.claude.com/docs/en/setup">Claude Code</a> in its auto permission mode, with a card in the chat when it needs your approval.</p>
+      <div class="install">
+        <pre><code>mkdir -p ~/.neoharness
+echo 'require("neoharness").setup({ agent = "claude" })' >> ~/.neoharness/init.lua
+neoharness server restart</code></pre>
+        <button type="button">Copy</button>
+      </div>
+      <p>The last script you ran wins. The restart stops turns that are running. To change one project only, type <code>:setlocal agent=claude</code> in it.</p>
+    </section>
     <section aria-labelledby="workflow">
       <h2 id="workflow">Buffers, splits, and commands</h2>
       <div class="features">
@@ -147,7 +170,7 @@ neoharness.use("mine")        -- load plugins/mine.lua</code></pre>
     </section>
     <section aria-labelledby="start">
       <h2 id="start">Get started</h2>
-      <p>You need Claude Code or OpenCode on your <code>PATH</code>. On macOS and Linux:</p>
+      <p>You need <a href="#agents">OpenCode or Claude Code</a> on your <code>PATH</code>. On macOS and Linux:</p>
       <pre><code>curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh
 cd your-project
 neoharness</code></pre>
@@ -155,8 +178,6 @@ neoharness</code></pre>
       <pre><code>irm https://mahammadagayev.github.io/neoharness/install.ps1 | iex</code></pre>
       <p>The script puts the latest release in <code>~/.local/bin</code> and tells you if that is not on your <code>PATH</code>. Run it again to update.</p>
       <p>Press <code>i</code> to write, <code>Enter</code> to send, and <code>Esc</code> to return to Normal mode.</p>
-      <p>To use OpenCode for sessions, add this to <code>~/.neoharness/init.lua</code> before starting the server:</p>
-      <pre><code>require("neoharness").setup({ sessions = "opencode" })</code></pre>
       <p><a href="https://github.com/MahammadAgayev/neoharness#readme">See the README</a> for more commands.</p>
     </section>
   </main>
@@ -166,11 +187,12 @@ neoharness</code></pre>
     <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/architecture.md">Architecture</a>
   </footer>
   <script>
-    const copy = document.getElementById("copy");
-    copy.onclick = async () => {
-      await navigator.clipboard.writeText(document.getElementById("install").textContent);
-      copy.textContent = "Copied";
-    };
+    for (const copy of document.querySelectorAll(".install button")) {
+      copy.onclick = async () => {
+        await navigator.clipboard.writeText(copy.previousElementSibling.textContent);
+        copy.textContent = "Copied";
+      };
+    }
   </script>
 </body>
 </html>

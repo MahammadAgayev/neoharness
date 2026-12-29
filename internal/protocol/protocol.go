@@ -359,10 +359,10 @@ type WorkspaceView struct {
 	LastUsed time.Time `json:"lastUsed,omitzero"`
 	// Activity is turns per hour over the last 24 hours, oldest first.
 	Activity []int `json:"activity"`
-	// SessionsAgent is the agent sessions run here, and AgentNames every
+	// Agent is the agent sessions run here, and AgentNames every
 	// agent of the config, for :setlocal.
-	SessionsAgent string   `json:"sessionsAgent,omitempty"`
-	AgentNames    []string `json:"agentNames,omitempty"`
+	Agent      string   `json:"agent,omitempty"`
+	AgentNames []string `json:"agentNames,omitempty"`
 	// AutoCompact is the context percent at which a session compacts
 	// before its next turn; 0 never.
 	AutoCompact int `json:"autoCompact"`
