@@ -88,9 +88,12 @@ func (a *Agent) Run(ctx context.Context, req agent.Request) (agent.Result, error
 		return a.run(ctx, req)
 	}
 	// A turn that failed before claude made the session, such as one before
-	// login, can look started; claude's own files can also be gone.
+	// login, can look started; claude's own files can also be gone. An id that
+	// is not a UUID is from another kind of agent, which ran the session before.
+	out := res.Stderr + res.Text
 	res.Lost = err == nil && res.ExitCode != 0 && req.Resume &&
-		strings.Contains(res.Stderr+res.Text, "No conversation found with session ID")
+		(strings.Contains(out, "No conversation found with session ID") ||
+			strings.Contains(out, "--resume requires a valid session ID"))
 	return res, err
 }
 
