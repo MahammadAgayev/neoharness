@@ -36,7 +36,13 @@ type conn struct {
 	// session is the ACP session open in this process, and model and
 	// effort what it runs.
 	session, model, effort string
+	// work is the background shells and subagents not known to have ended, by
+	// id, with when each started.
+	work map[string]time.Time
 }
+
+// Busy keeps an idle process up: ending it would end its background work too.
+func (c *conn) Busy() bool { return len(c.work) > 0 }
 
 // message is any JSON-RPC message. A response has an ID and no Method; a
 // request from the agent has both; a notification has only a Method.
@@ -62,7 +68,7 @@ func start(cmd *exec.Cmd, key string) (*conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &conn{Proc: p}, nil
+	return &conn{Proc: p, work: map[string]time.Time{}}, nil
 }
 
 // request sends a request and returns its id.
