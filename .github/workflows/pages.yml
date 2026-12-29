@@ -8,7 +8,7 @@ on:
       - docs/index.html
       - docs/install.sh
       - docs/install.ps1
-      - docs/demo/demo.gif
+      - docs/demo/demo.js
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
         run: |
           mkdir -p public/demo
           cp docs/index.html docs/install.sh docs/install.ps1 public/
-          cp docs/demo/demo.gif public/demo/
+          cp docs/demo/demo.js public/demo/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: public
