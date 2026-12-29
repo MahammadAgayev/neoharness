@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -106,11 +105,7 @@ func (a *App) setPlugins(ui protocol.PluginUI) {
 		}
 		a.plugins.highlights[name] = style
 	}
-	names := slices.Sorted(maps.Keys(ui.Colors))
-	slices.SortStableFunc(names, func(x, y string) int {
-		return cmp.Compare(legacyHighlight(x), legacyHighlight(y))
-	})
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(ui.Colors)) {
 		if err := a.setHighlight(name, ui.Colors[name]); err != nil {
 			a.notify(err.Error(), a.th.Wait)
 		}
@@ -166,14 +161,6 @@ func (a *App) refreshConfig() {
 		b.changedBlock(0)
 	}
 	a.dirty = true
-}
-
-func legacyHighlight(name string) int {
-	switch name {
-	case "Text", "Subtle", "Muted", "Iris", "Gold", "Love", "Foam", "Pine", "Rose":
-		return 1
-	}
-	return 0
 }
 
 func (a *App) runStartCommands(cmds []string) {
