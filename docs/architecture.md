@@ -95,8 +95,7 @@ UUID.
 - The server gives every turn the system prompt as it is now. Claude keeps a
   conversation's first prompt on resume, so the adapter adds
   `--system-prompt-snapshot off`: a workspace that lives for months gets the
-  current prompt after a restart, with its conversation. A claude too old to
-  know the flag runs without it.
+  current prompt after a restart, with its conversation.
 - Stopping a turn asks claude to interrupt it, and the process stays. A
   turn that does not end in 3 seconds is killed.
 - The reply streams as the model writes it. The adapter sends the text so
