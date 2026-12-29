@@ -435,9 +435,9 @@ func TestEventsAppendLiveAndFold(t *testing.T) {
 	h.press(":b auth-refactor", "<CR>")
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "auth-refactor",
 		Event: &protocol.Event{Kind: protocol.EventTool, Tool: "Edit", Detail: "session.go"}})
+	h.a.chat("auth-refactor").SetWorking(true)
 	h.a.draw()
-	h.see("Edit  session.go")
-	h.see("3 tool calls")
+	h.see("3 tool calls · Edit session.go")
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "auth-refactor",
 		Event: &protocol.Event{Kind: protocol.EventTurnEnd}})
 	h.a.draw()
@@ -1525,6 +1525,7 @@ func TestOutlineJumpsToAHeading(t *testing.T) {
 func TestOutlineCanJumpToTheSessionMessageFold(t *testing.T) {
 	h := start(t)
 	h.openDemo()
+	h.a.useInit(`neoharness.o.chat_layout = "chronological"`)
 	e := protocol.Event{Kind: protocol.EventMessage, From: "lint", Text: "count.py is clean."}
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	h.a.draw()

@@ -497,7 +497,7 @@ func (a *App) helpBuf() *Buffer {
 		row("neoharness.o.leader", "the leader, <Space> by default; it moves the default maps"),
 		row("neoharness.o.equalalways", "on: a split or a close makes the windows the same size"),
 		row("neoharness.o.compactwarn", "past this context %, the status line says /compact; 0 never"),
-		row("neoharness.o.chat_layout", "\"turns\" puts one tool fold below the reply; \"chronological\" is the default"),
+		row("neoharness.o.chat_layout", "\"turns\", the default, puts one tool fold below the reply; \"chronological\" shows tools and text in order"),
 		row("neoharness.bind / unbind", "a key to an action (ui.sessions), keys, an ex command or a function; { mode, args, remap }"),
 		row("neoharness.action{}", "an action: name, title, args, run(ctx, args); it runs in the server"),
 		row("neoharness.call / on", "run an action; on session.state, session.waiting, turn.done (in the server)"),

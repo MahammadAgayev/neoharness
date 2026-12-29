@@ -105,11 +105,12 @@ to a session with `send_message`. It does so only when you ask.
 - An Iris `▎` marks each row of what you sent, so each turn's start is easy
   to find. A muted line closes each turn: `done 4:33 PM · 1m 45s`, when it
   ended and how long it ran from the message that started it.
-- Set `neoharness.o.chat_layout = "turns"` in `init.lua` to show the reply
-  before its tools. The tool calls sit in one fold below the reply. The fold
-  shows the latest tool while the turn runs, then shows the turn time.
-  Use `za` to open the fold or `:help` for the usual keys.
-  `"chronological"` is the default.
+- A chat shows the reply before its tools. The tool calls sit in one fold
+  below the reply. The fold shows the latest tool while the turn runs, then
+  shows the turn time. Use `za` to open the fold or `:help` for the usual
+  keys. To show tools and text in the order they happened, set
+  `neoharness.o.chat_layout = "chronological"` in `init.lua`; the default is
+  `"turns"`.
 - The subagents a turn starts show as one group in the chat,
   `▾ 3 subagents · 2 running · 1 done`, a row each: its name, what it does
   now or the first line of its report, and how many tools it used. A row
@@ -119,10 +120,10 @@ to a session with `send_message`. It does so only when you ask.
   subagent's own work. A subagent that never said it ended and that the
   server no longer runs, as after its process or the server stopped, shows
   `ended with its session`.
-- In chronological chat, messages from other sessions fold into one row
+- In the `chronological` layout, messages from other sessions fold into one row
   per turn, `▸ 2 session messages`. It goes below the last tool group, or
   below the reply when the turn has no tools. `za` shows the senders and
-  their messages. In the `turns` layout, only long briefs fold.
+  their messages. In the default layout, only long briefs fold.
 - When you read above and the session writes on below, the row over the
   prompt says `↓ more below` until the end is in view again. It moves
   nothing.
