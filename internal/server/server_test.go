@@ -1222,7 +1222,7 @@ func TestConfigModelUnlessTheSessionChoseOne(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
 	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }, MCPPort: 4242,
-		Agents: map[string]Defaults{"big": {Model: "opus"}, "small": {Model: "haiku"}}, Sessions: "big"})
+		Agents: map[string]Defaults{"big": {Model: "opus"}, "small": {Model: "haiku"}}, Agent: "big"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1241,21 +1241,21 @@ func TestConfigModelUnlessTheSessionChoseOne(t *testing.T) {
 	if !slices.Equal(got, []string{"opus", "sonnet", "opus"}) {
 		t.Fatalf("models = %q", got)
 	}
-	if err := h.SetLocal("demo", "sessions", "nope"); err == nil {
+	if err := h.SetLocal("demo", "agent", "nope"); err == nil {
 		t.Error("an agent not in the config should be refused")
 	}
-	if err := h.SetLocal("demo", "sessions", "small"); err != nil {
+	if err := h.SetLocal("demo", "agent", "small"); err != nil {
 		t.Fatal(err)
 	}
 	_ = h.Send("demo", protocol.User, firstSession, "four")
 	stateIs(t, h, "demo", firstSession, protocol.StateIdle)
 	if reqs := f.requests(); reqs[len(reqs)-1].Model != "haiku" {
-		t.Fatalf("model = %q after :setlocal sessions=small", reqs[len(reqs)-1].Model)
+		t.Fatalf("model = %q after :setlocal agent=small", reqs[len(reqs)-1].Model)
 	}
-	if err := h.SetLocal("demo", "sessions", ""); err != nil {
+	if err := h.SetLocal("demo", "agent", ""); err != nil {
 		t.Fatal(err)
 	}
-	if v := h.Workspaces()[0]; v.SessionsAgent != "big" || !slices.Equal(v.AgentNames, []string{"big", "small"}) {
+	if v := h.Workspaces()[0]; v.Agent != "big" || !slices.Equal(v.AgentNames, []string{"big", "small"}) {
 		t.Fatalf("view = %+v", v)
 	}
 }
@@ -1272,7 +1272,7 @@ func TestContextWindowSettingCapsTheModelsWindow(t *testing.T) {
 			return agent.Result{Text: "ok", Context: 1000, ContextWindow: tc.model}
 		}}
 		h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }, MCPPort: 4242,
-			Agents: map[string]Defaults{"claude": {ContextWindow: tc.setting}}, Sessions: "claude"})
+			Agents: map[string]Defaults{"claude": {ContextWindow: tc.setting}}, Agent: "claude"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1296,7 +1296,7 @@ func TestSavedContextUsesTheConfiguredWindowBeforeTheNextTurn(t *testing.T) {
 	}}
 	cfg := Config{
 		Factory:     func(string, entities.Workspace, entities.Session) agent.Agent { return f },
-		Sessions:    "opencode",
+		Agent:       "opencode",
 		AutoCompact: 90,
 	}
 	h, err := New(cfg)

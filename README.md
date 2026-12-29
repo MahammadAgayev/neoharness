@@ -1,9 +1,9 @@
 # neoharness
 
-**A terminal workspace for coding agents, built for people who use Neovim.**
-Start with one chat. Open a split when you need a second agent. Close the
-terminal while they work, then run `neoharness` again to pick up where you
-left off.
+**A different, more fun way to talk to the coding agents you already use.**
+neoharness is not another agent. OpenCode and Claude Code still do the work;
+you talk to them in a terminal that feels like Neovim. The chat is a buffer,
+a second agent is a split, and you can close the terminal while they work.
 
 ```sh
 curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh
@@ -36,7 +36,8 @@ active turns; saved conversations are still there when it restarts.
 
 ## Get started
 
-You need `claude` or `opencode` on your `PATH`. On macOS and Linux:
+You need [OpenCode](https://opencode.ai) or
+[Claude Code](https://code.claude.com/docs/en/setup) on your `PATH`. On macOS and Linux:
 
 ```sh
 curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh
@@ -58,12 +59,33 @@ update. To build from source, see [Development](docs/development.md).
 Press `i` to write, `Enter` to send, and `Esc` to return to Normal mode.
 Press `Tab` to complete `:` commands and run `:help` for the keys.
 
-Claude Code is the default. To use OpenCode for work sessions, put this in
-`~/.neoharness/init.lua` before starting the server:
+## Supported agents
 
-```lua
-require("neoharness").setup({ sessions = "opencode" })
+neoharness runs the agent you have installed, with your own login and models.
+Paste a script into your shell to choose it.
+
+**OpenCode**, the default, with any model it reaches:
+
+```sh
+mkdir -p ~/.neoharness
+echo 'require("neoharness").setup({ agent = "opencode" })' >> ~/.neoharness/init.lua
+neoharness server restart
 ```
+
+**Claude Code**:
+
+```sh
+mkdir -p ~/.neoharness
+echo 'require("neoharness").setup({ agent = "claude" })' >> ~/.neoharness/init.lua
+neoharness server restart
+```
+
+The last script you ran wins. The restart stops turns that are running. In one
+project, `:setlocal agent=claude` changes the agent for that project only.
+
+OpenCode runs shell commands and edits without asking you first. To approve
+them, set [`permissions = "ask"`](docs/configuration.md#opencode). Claude Code
+runs in its auto permission mode and shows you a card when it needs approval.
 
 Sessions in a project share its checkout, so give parallel edits separate files or use separate
 worktrees.

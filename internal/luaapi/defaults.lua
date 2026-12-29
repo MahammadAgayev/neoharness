@@ -18,12 +18,12 @@ neoharness.o.chat_layout = "chronological" -- "turns" puts one tool fold below t
 require("neoharness").setup({
   auto_compact = 90,             -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                 -- the widest column of chats and files; 0: the full width. :setlocal textwidth=<n> in a workspace
-  sessions = "claude",           -- the agent below that sessions run
+  agent = "opencode",            -- the agent below that sessions run: opencode or claude
 })
 
 -- Agents, by a name you choose. kind is the adapter that runs one; leave it
 -- out when the name is the kind. The kinds are claude and opencode. Leave
--- effort out for the agent's own. In a workspace, :setlocal sessions=<name>
+-- effort out for the agent's own. In a workspace, :setlocal agent=<name>
 -- chooses another; /model and /effort change one session.
 require("neoharness.agents").setup({
   claude = {

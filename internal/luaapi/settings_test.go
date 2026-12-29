@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestServerSettingsDefaultToOpus(t *testing.T) {
+func TestServerSettingsDefaultToOpenCode(t *testing.T) {
 	s, err := ReadServerSettings(filepath.Join(t.TempDir(), "init.lua"))
 	if err != nil {
 		t.Fatal(err)
@@ -15,13 +15,14 @@ func TestServerSettingsDefaultToOpus(t *testing.T) {
 	if err := s.Check(); err != nil {
 		t.Fatal(err)
 	}
-	a := s.Agents[s.Sessions]
-	if s.AutoCompact != 90 || s.Sessions != "claude" || s.Kind("claude") != "claude" || a.Model != "claude-opus-5-5[1m]" || a.Effort != "" || a.ContextWindow != 400000 || s.TextWidth != 0 ||
-		!slices.Equal(a.Command, []string{"claude"}) {
+	a := s.Agents[s.Agent]
+	if s.AutoCompact != 90 || s.Agent != "opencode" || s.Kind("opencode") != "opencode" || a.Model != "" || a.Permissions != "allow" || a.ContextWindow != 400000 || s.TextWidth != 0 ||
+		!slices.Equal(a.Command, []string{"opencode"}) {
 		t.Fatalf("settings = %+v", s)
 	}
-	if oc, ok := s.Agents["opencode"]; !ok || s.Kind("opencode") != "opencode" || oc.Model != "" || oc.Permissions != "allow" || oc.ContextWindow != 400000 {
-		t.Fatalf("opencode = %+v, %v", oc, ok)
+	if c, ok := s.Agents["claude"]; !ok || s.Kind("claude") != "claude" || c.Model != "claude-opus-5-5[1m]" || c.Effort != "" || c.ContextWindow != 400000 ||
+		!slices.Equal(c.Command, []string{"claude"}) {
+		t.Fatalf("claude = %+v, %v", c, ok)
 	}
 }
 
@@ -73,7 +74,7 @@ func TestInitLuaAddsAndSelectsAnAgent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "init.lua")
 	src := `
 require("neoharness.agents").setup({ fast = { kind = "claude", model = "sonnet" } })
-require("neoharness").setup({ sessions = "fast" })
+require("neoharness").setup({ agent = "fast" })
 `
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
@@ -85,8 +86,8 @@ require("neoharness").setup({ sessions = "fast" })
 	if err := s.Check(); err != nil {
 		t.Fatal(err)
 	}
-	a := s.Agents[s.Sessions]
-	if s.Sessions != "fast" || s.Kind("fast") != "claude" || a.Model != "sonnet" || a.Command != nil {
+	a := s.Agents[s.Agent]
+	if s.Agent != "fast" || s.Kind("fast") != "claude" || a.Model != "sonnet" || a.Command != nil {
 		t.Fatalf("selected = %+v", a)
 	}
 	if s.Agents["claude"].Model != "claude-opus-5-5[1m]" {
@@ -95,7 +96,7 @@ require("neoharness").setup({ sessions = "fast" })
 }
 
 func TestUnknownAgentIsAnError(t *testing.T) {
-	s := ServerSettings{Sessions: "codex", Agents: map[string]AgentSettings{"claude": {}}}
+	s := ServerSettings{Agent: "codex", Agents: map[string]AgentSettings{"claude": {}}}
 	if err := s.Check(); err == nil {
 		t.Error("want an error for an agent that is not set up")
 	}

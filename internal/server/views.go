@@ -200,15 +200,15 @@ func (h *Server) views(ws *space) []protocol.SessionView {
 
 func (h *Server) summary(ws *space) protocol.WorkspaceView {
 	v := protocol.WorkspaceView{
-		Name:          ws.p.Name,
-		Pin:           ws.p.Pin,
-		CreatedAt:     ws.p.CreatedAt,
-		Counts:        map[protocol.State]int{},
-		Activity:      make([]int, 24),
-		SessionsAgent: h.agentOf(ws),
-		AgentNames:    slices.Sorted(maps.Keys(h.cfg.Agents)),
-		AutoCompact:   h.autoCompact(ws),
-		TextWidth:     h.textWidth(ws),
+		Name:        ws.p.Name,
+		Pin:         ws.p.Pin,
+		CreatedAt:   ws.p.CreatedAt,
+		Counts:      map[protocol.State]int{},
+		Activity:    make([]int, 24),
+		Agent:       h.agentOf(ws),
+		AgentNames:  slices.Sorted(maps.Keys(h.cfg.Agents)),
+		AutoCompact: h.autoCompact(ws),
+		TextWidth:   h.textWidth(ws),
 	}
 	now := time.Now()
 	for _, th := range ws.sessions {

@@ -15,9 +15,9 @@ import (
 // the TUI starts: require("neoharness").setup and
 // require("neoharness.agents").setup.
 type ServerSettings struct {
-	// Sessions names the entry of Agents that sessions run.
-	Sessions string
-	Agents   map[string]AgentSettings
+	// Agent names the entry of Agents that sessions run.
+	Agent  string
+	Agents map[string]AgentSettings
 	// AutoCompact is the context percent at which a session compacts before
 	// its next turn; 0 never.
 	AutoCompact int
@@ -89,8 +89,8 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 			}
 		}
 		switch module + "." + key {
-		case "neoharness.sessions":
-			s.Sessions = text(v)
+		case "neoharness.agent":
+			s.Agent = text(v)
 		case "neoharness.textwidth":
 			if n, ok := v.(lua.LNumber); ok {
 				s.TextWidth = int(n)
@@ -131,8 +131,8 @@ func (s ServerSettings) Kind(name string) string {
 
 // Check says what is wrong with the settings.
 func (s ServerSettings) Check() error {
-	if _, ok := s.Agents[s.Sessions]; !ok {
-		return fmt.Errorf("agent %q is not in require(\"neoharness.agents\").setup", s.Sessions)
+	if _, ok := s.Agents[s.Agent]; !ok {
+		return fmt.Errorf("agent %q is not in require(\"neoharness.agents\").setup", s.Agent)
 	}
 	for name, v := range map[string]string{"textwidth": strconv.Itoa(s.TextWidth), "auto_compact": strconv.Itoa(s.AutoCompact)} {
 		o, err := options.Named(name)

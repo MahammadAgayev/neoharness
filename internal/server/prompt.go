@@ -15,7 +15,7 @@ import (
 // agentOf names the agent the workspace's sessions run: its own choice, then
 // the config's. A name that is no longer in the config does not count.
 func (h *Server) agentOf(ws *space) string {
-	for _, n := range []string{ws.p.Sessions, h.cfg.Sessions} {
+	for _, n := range []string{ws.p.Agent, h.cfg.Agent} {
 		if _, ok := h.cfg.Agents[n]; ok {
 			return n
 		}

@@ -1129,23 +1129,23 @@ func TestSetlocalChoosesTheWorkspacesAgents(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	i := slices.IndexFunc(h.a.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == "demo" })
-	h.a.workspaces[i].SessionsAgent = "small"
+	h.a.workspaces[i].Agent = "small"
 	h.a.workspaces[i].AgentNames = []string{"big", "small"}
 
-	h.press(":setlocal sessions=small textwidth&", "<CR>")
-	if want := []string{"demo:sessions=small", "demo:textwidth="}; !slices.Equal(h.srv.locals, want) {
+	h.press(":setlocal agent=small textwidth&", "<CR>")
+	if want := []string{"demo:agent=small", "demo:textwidth="}; !slices.Equal(h.srv.locals, want) {
 		t.Fatalf("locals = %q, want %q", h.srv.locals, want)
 	}
 	h.press(":setlocal", "<CR>")
-	if h.a.notice != "sessions=small  auto_compact=0  textwidth=0" {
+	if h.a.notice != "agent=small  auto_compact=0  textwidth=0" {
 		t.Fatalf("notice = %q", h.a.notice)
 	}
-	h.press(":setlocal sessions?", "<CR>")
-	if h.a.notice != "sessions=small" {
+	h.press(":setlocal agent?", "<CR>")
+	if h.a.notice != "agent=small" {
 		t.Fatalf("notice = %q", h.a.notice)
 	}
-	h.press(":setlocal sessions=b", "<Tab>")
-	if got := string(h.a.cmd.text); got != "setlocal sessions=big" {
+	h.press(":setlocal agent=b", "<Tab>")
+	if got := string(h.a.cmd.text); got != "setlocal agent=big" {
 		t.Fatalf("completed to %q", got)
 	}
 }

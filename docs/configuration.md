@@ -241,7 +241,7 @@ the server starts: run `neoharness server restart` after a change.
 require("neoharness").setup({
   auto_compact = 90,                    -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                        -- the widest column of chats and files; 0: the full width
-  sessions = "quick",                   -- the agent sessions run
+  agent = "quick",                      -- the agent below that sessions run
 })
 
 require("neoharness.agents").setup({
@@ -257,12 +257,12 @@ require("neoharness.agents").setup({
 ```
 
 An agent has a name you choose. `kind` is the adapter that runs it; leave it
-out when the name is the kind. The kinds are `claude` and `opencode`. By default
-sessions run Claude Code with Opus. Set
-`sessions = "opencode"` to use OpenCode with its own default model.
+out when the name is the kind. The kinds are `claude` and `opencode`. The default
+is `opencode`, with OpenCode's own default model. Set `agent = "claude"` to
+use Claude Code, with Opus.
 
-In a project, `:setlocal sessions=<agent>` chooses another agent for it, from
-each session's next turn. `:setlocal sessions&` goes back to the config, and
+In a project, `:setlocal agent=<agent>` chooses another agent for it, from
+each session's next turn. `:setlocal agent&` goes back to the config, and
 `:setlocal` alone shows every setting. A new model or command restarts claude with `--resume`, so the conversation goes on.
 
 ### opencode
@@ -275,7 +275,7 @@ opencode reaches. `model` is opencode's name for it, `provider/model`, and
 require("neoharness.agents").setup({
   oc = { kind = "opencode", model = "openai/gpt-6.2-sol", effort = "high" },
 })
-require("neoharness").setup({ sessions = "oc" })
+require("neoharness").setup({ agent = "oc" })
 ```
 
 - `command` is `opencode` by default; a wrapper works too. The agent adds
@@ -303,7 +303,7 @@ require("neoharness").setup({ sessions = "oc" })
   `opencode -s ses_…` opens one.
 - opencode counts a session's cost from its start. The first turn after a
   server restart has no total to count from, so its cost is not counted.
-- A session keeps the kind it started with. `:setlocal sessions=` to an
+- A session keeps the kind it started with. `:setlocal agent=` to an
   agent of another kind starts a new conversation on the next turn.
 
 A session whose context is past `auto_compact` percent (90 by default)

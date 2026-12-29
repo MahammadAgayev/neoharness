@@ -50,15 +50,15 @@ main() {
 	mv -f "$tmp/$name/neoharness" "$bin/neoharness"
 	echo "installed $bin/neoharness"
 
-	if ! command -v claude >/dev/null; then
-		if command -v opencode >/dev/null; then
+	if ! command -v opencode >/dev/null; then
+		if command -v claude >/dev/null; then
 			echo
-			echo "Claude Code is the default agent. To use OpenCode, run:"
-			echo "  mkdir -p ~/.neoharness && echo 'require(\"neoharness\").setup({ sessions = \"opencode\" })' >> ~/.neoharness/init.lua"
+			echo "OpenCode is the default agent. To use Claude Code, run:"
+			echo "  mkdir -p ~/.neoharness && echo 'require(\"neoharness\").setup({ agent = \"claude\" })' >> ~/.neoharness/init.lua"
 		else
 			echo
-			echo "neoharness runs Claude Code or OpenCode. Install one of them first:"
-			echo "  https://code.claude.com/docs/en/setup or https://opencode.ai"
+			echo "neoharness runs OpenCode or Claude Code. Install one of them first:"
+			echo "  https://opencode.ai or https://code.claude.com/docs/en/setup"
 		fi
 	fi
 
