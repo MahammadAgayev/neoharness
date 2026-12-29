@@ -35,7 +35,7 @@ neoharness.cmd(":ls")`)
 	if b := byKey["gf"]; !strings.HasPrefix(b.Action, "init.bind.") {
 		t.Errorf("a function is an action: %+v", b)
 	}
-	if !slices.Equal(ui.Cmds, []string{"ls"}) || ui.Options["leader"] != "," || ui.Options["chat_layout"] != "chronological" {
+	if !slices.Equal(ui.Cmds, []string{"ls"}) || ui.Options["leader"] != "," || ui.Options["chat_layout"] != "turns" {
 		t.Errorf("cmds %v, options %v", ui.Cmds, ui.Options)
 	}
 	if ui.Colors["Accent"]["ctermfg"] != 183.0 {
