@@ -112,13 +112,6 @@ func startServer(asked func()) (stop func(), err error) {
 	// its owner's.
 	_ = os.Chmod(sock, 0o600)
 
-	if err := store.Migrate(); err != nil {
-		apiLn.Close()
-		mcpLn.Close()
-		logFile.Close()
-		return nil, err
-	}
-
 	h, err := server.New(server.Config{MCPPort: port, Agents: defaults, Sessions: cfg.Sessions,
 		Factory: agentFactory(agents), Files: listFiles, Branch: gitBranch, Shell: runShell,
 		AutoCompact: cfg.AutoCompact, TextWidth: cfg.TextWidth, DeferStart: true})
