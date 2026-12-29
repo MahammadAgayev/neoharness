@@ -40,10 +40,12 @@ reply to the TUI that called the action. The answer is a new call, with the
 prompt's token, and its reply is what the plugin does next
 (`internal/server/script/ui.go`).
 
-`:reload` loads a new Lua state in the server. If that fails, the old one
-stays. If not, an update gives every TUI the new binds, options, colors and
-plugins. A `init.lua` that fails when the server starts still gives the TUI the
-default binds, with the error.
+The server looks at `init.lua` and `plugins/*.lua` once a second. After a
+change, or on `:reload`, it reads the server and agent settings and loads a new
+Lua state. If either fails, the old settings and state stay, and the TUIs show
+the error. If not, an update gives every TUI the new binds, options, colors
+and plugins. A `init.lua` that fails when the server starts still gives the TUI
+the default binds, with the error.
 
 ## The server
 

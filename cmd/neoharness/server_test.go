@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
@@ -206,6 +207,59 @@ func TestEveryTUIGetsTheBindsAndAFailedReloadKeepsThem(t *testing.T) {
 	if ui, err := tuis[1].Plugins(); err != nil || !has(ui, "gW") || ui.Error != "" {
 		t.Fatalf("a failed reload should keep the old binds: %+v, %v", ui, err)
 	}
+}
+
+// TestASavedInitLuaTakesEffectByItself: the agent settings and the binds, with
+// no :reload and no restart. A file with an error changes nothing but says so.
+func TestASavedInitLuaTakesEffectByItself(t *testing.T) {
+	defer func(d time.Duration) { watchEvery = d }(watchEvery)
+	watchEvery = 20 * time.Millisecond
+	home := shortHome(t)
+	t.Setenv("NEOHARNESS_HOME", home)
+	path := filepath.Join(home, "init.lua")
+	write := func(path, src string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop, err := startServer(func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stop)
+	c := serverapi.New(serverapi.SocketPath())
+	if _, err := c.OpenFolder(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	wait := func(what, agent, key, failure string) {
+		t.Helper()
+		var ws []protocol.WorkspaceView
+		var ui protocol.PluginUI
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			ws, _ = c.Workspaces()
+			ui, _ = c.Plugins()
+			if len(ws) == 1 && ws[0].Agent == agent && strings.Contains(ui.Error, failure) && (failure != "") == (ui.Error != "") &&
+				slices.ContainsFunc(ui.Binds, func(b protocol.PluginBind) bool { return b.Key == key }) {
+				return
+			}
+		}
+		t.Fatalf("%s: agent %+v, error %q; want %s, %q and a bind on %s", what, ws, ui.Error, agent, failure, key)
+	}
+	wait("at start", "opencode", "<leader>s", "")
+	write(path, `require("neoharness").setup({ agent = "claude" }) neoharness.bind("gQ", ":help<CR>")`)
+	wait("a new init.lua", "claude", "gQ", "")
+	write(path, `require("neoharness").setup({ agent = "opencode" }) neoharness.bind(`)
+	wait("a syntax error", "claude", "gQ", "init.lua")
+	write(path, `require("neoharness").setup({ agent = "nope" }) neoharness.bind("gW", ":help<CR>")`)
+	wait("an agent that is not there", "claude", "gQ", `agent "nope"`)
+	write(path, `neoharness.use("mine")`)
+	wait("a plugin that is not there", "claude", "gQ", "mine")
+	if err := os.MkdirAll(filepath.Join(home, "plugins"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(home, "plugins", "mine.lua"), `require("neoharness").bind("gE", ":help<CR>")`)
+	wait("the plugin is there now", "opencode", "gE", "")
 }
 
 func TestABrokenInitLuaAtStartLeavesTheDefaultBindsAndShowsTheError(t *testing.T) {

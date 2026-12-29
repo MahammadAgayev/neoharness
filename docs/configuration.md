@@ -31,12 +31,13 @@ neoharness.use("statusline")
 
 `use` loads `~/.neoharness/plugins/<name>.lua`, or the built-in file if you
 have none of that name. A plugin reads its options with `local opts = ...`.
-Plugins run in the server, once, after `init.lua`. Use `:reload` to load Lua
-again in the server and in every open TUI. The server
-keeps its old Lua runtime if the new config fails to load. Each active
-turn gets a `turn.start` event with `ev.reattached = true` in the new
-runtime, so plugins can start their timers again. Agent and server settings
-read at startup still need `neoharness server restart`.
+Plugins run in the server, once, after `init.lua`.
+
+When you save `init.lua` or a plugin, the server loads all of it again within
+about 2 seconds, for every open TUI. `:reload` does it at once. If the new
+config has an error, the TUI shows it and the config from before stays. Each
+active turn gets a `turn.start` event with `ev.reattached = true` in the new
+runtime, so plugins can start their timers again.
 
 [`todo.lua`](../plugins/optional/todo.lua) and the
 [experimental artifact plugin](../plugins/wip/) are not built in: copy one to
@@ -234,8 +235,8 @@ background is never painted, so transparent terminals stay transparent.
 ## The server and the agents
 
 `setup()` calls set the server and the agents. A call sets only the keys it
-names, so `init.lua` changes what `defaults.lua` set. They take effect when
-the server starts: run `neoharness server restart` after a change.
+names, so `init.lua` changes what `defaults.lua` set. A saved change takes
+effect with each session's next turn; a turn that runs keeps its agent.
 
 ```lua
 require("neoharness").setup({

@@ -70,23 +70,11 @@ func startServer(asked func()) (stop func(), err error) {
 		logFile.Close()
 		return nil, err
 	}
-	// One provider per kind, which all agents of that kind share. Every agent
-	// is ready, so :setlocal can choose any of them.
-	providers := map[string]agent.Provider{}
-	agents := map[string]configured{}
-	defaults := map[string]server.Defaults{}
-	for name, a := range cfg.Agents {
-		kind := cfg.Kind(name)
-		newProvider, ok := kinds[kind]
-		if !ok {
-			logFile.Close()
-			return nil, fmt.Errorf("agent %q: there is no kind %q; the kinds are %s", name, kind, strings.Join(slices.Sorted(maps.Keys(kinds)), ", "))
-		}
-		if providers[kind] == nil {
-			providers[kind] = newProvider()
-		}
-		agents[name] = configured{provider: providers[kind], settings: agent.Settings{Command: a.Command, Permissions: a.Permissions}}
-		defaults[name] = server.Defaults{Model: a.Model, Effort: a.Effort, ContextWindow: a.ContextWindow}
+	agents := providers{}
+	conf, err := agents.config(cfg)
+	if err != nil {
+		logFile.Close()
+		return nil, err
 	}
 	mcpLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -112,9 +100,9 @@ func startServer(asked func()) (stop func(), err error) {
 	// its owner's.
 	_ = os.Chmod(sock, 0o600)
 
-	h, err := server.New(server.Config{MCPPort: port, Agents: defaults, Agent: cfg.Agent,
-		Factory: agentFactory(agents), Files: listFiles, Branch: gitBranch, Shell: runShell,
-		AutoCompact: cfg.AutoCompact, TextWidth: cfg.TextWidth, DeferStart: true})
+	conf.MCPPort, conf.DeferStart = port, true
+	conf.Files, conf.Branch, conf.Shell = listFiles, gitBranch, runShell
+	h, err := server.New(conf)
 	if err != nil {
 		apiLn.Close()
 		mcpLn.Close()
@@ -123,8 +111,9 @@ func startServer(asked func()) (stop func(), err error) {
 	}
 
 	// The first load keeps what it could load and reports any error.
-	scripts := &serverScripts{h: h, log: logger, path: filepath.Join(filepath.Dir(sock), "init.lua")}
+	scripts := &serverScripts{h: h, log: logger, path: filepath.Join(filepath.Dir(sock), "init.lua"), agents: agents, done: make(chan struct{})}
 	_ = scripts.Reload()
+	go scripts.watch(watchEvery)
 	h.SetTurnContext(scripts.TurnContext)
 
 	mcpMux := http.NewServeMux()
@@ -148,7 +137,7 @@ func startServer(asked func()) (stop func(), err error) {
 		scripts.Close()
 		// Turns end first, so their final events still reach anyone listening.
 		h.Close()
-		for _, p := range providers {
+		for _, p := range agents {
 			p.Close()
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -189,6 +178,31 @@ func serverSettings() (luaapi.ServerSettings, error) {
 var kinds = map[string]func() agent.Provider{
 	"claude":   func() agent.Provider { return agentclaude.NewProvider() },
 	"opencode": func() agent.Provider { return agentopencode.NewProvider() },
+}
+
+// providers has one provider per kind, which all agents of that kind share. It
+// outlives a reload: a provider holds the processes of its conversations.
+type providers map[string]agent.Provider
+
+// config is the server's settings from init.lua's. Every agent is ready, so
+// :setlocal can choose any of them.
+func (p providers) config(cfg luaapi.ServerSettings) (server.Config, error) {
+	agents := map[string]configured{}
+	defaults := map[string]server.Defaults{}
+	for name, a := range cfg.Agents {
+		kind := cfg.Kind(name)
+		newProvider, ok := kinds[kind]
+		if !ok {
+			return server.Config{}, fmt.Errorf("agent %q: there is no kind %q; the kinds are %s", name, kind, strings.Join(slices.Sorted(maps.Keys(kinds)), ", "))
+		}
+		if p[kind] == nil {
+			p[kind] = newProvider()
+		}
+		agents[name] = configured{provider: p[kind], settings: agent.Settings{Command: a.Command, Permissions: a.Permissions}}
+		defaults[name] = server.Defaults{Model: a.Model, Effort: a.Effort, ContextWindow: a.ContextWindow}
+	}
+	return server.Config{Agents: defaults, Agent: cfg.Agent, Factory: agentFactory(agents),
+		AutoCompact: cfg.AutoCompact, TextWidth: cfg.TextWidth}, nil
 }
 
 // configured is an agent of the config: its kind's provider and what it runs.
