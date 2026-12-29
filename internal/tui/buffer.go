@@ -225,7 +225,11 @@ func (b *Buffer) Lines(w int, th *Theme, spin int) []Line {
 			label = "queued from " + e.From
 		}
 		rows := []Line{{}, {Prefix: bar, Spans: []Span{{label, th.Fg3.Italic(true)}}}}
-		for _, l := range strings.Split(e.Text, "\n") {
+		text := e.Text
+		if review := reviewLabel(text); review != "" {
+			text = review
+		}
+		for _, l := range strings.Split(text, "\n") {
 			rows = append(rows, wrap([]Span{{l, th.Fg3}}, w, bar, bar)...)
 		}
 		for i, l := range rows {
@@ -636,8 +640,26 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 			// What you typed shows as you typed it: a * is a *.
 			bar := []Span{{th.promptMarker(), th.Accent}}
 			var lines []Line
+			if label := reviewLabel(bl.text); label != "" {
+				// A review is long, and the diff already shows it.
+				bl.brief = true
+				glyph := "▾ "
+				if !bl.open {
+					glyph = "▸ "
+				}
+				lines = append(lines, Line{Prefix: bar, Spans: []Span{{truncate(glyph+label, w-4), th.Fg}}})
+				if !bl.open {
+					return lines
+				}
+			}
 			for _, l := range strings.Split(bl.text, "\n") {
-				rows := wrap([]Span{{l, th.Fg}}, w, bar, bar)
+				// wrap drops the spaces a line starts with, so they go in front.
+				in := bar
+				l = untab(l)
+				if n := len(l) - len(strings.TrimLeft(l, " ")); n > 0 && n < len(l) {
+					in, l = append(slices.Clone(bar), Span{strings.Repeat(" ", min(n, w/2)), th.Fg}), l[n:]
+				}
+				rows := wrap([]Span{{l, th.Fg}}, w, in, in)
 				if len(rows) == 0 {
 					rows = []Line{{Prefix: bar}}
 				}

@@ -594,6 +594,7 @@ func (a *App) apply(u protocol.Update) {
 			return
 		}
 		a.chat(u.Session).addLiveEvent(*u.Event)
+		a.followComments(u.Session, *u.Event)
 		if a.rexOut != nil && !a.blurAt.IsZero() && u.Event.Kind == protocol.EventTurnEnd && u.Event.Parent == "" {
 			a.rexDone++
 			a.rexDoneSession = u.Session

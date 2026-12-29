@@ -35,7 +35,7 @@ var UIActions = []Action{
 	{Name: "ui.toggle_diff", Title: "show or hide a file's diff", Where: "tui"},
 	{Name: "ui.open_diff", Title: "show a file's diff", Where: "tui"},
 	{Name: "ui.close_diff", Title: "hide a file's diff", Where: "tui"},
-	{Name: "ui.note", Title: "a review note on the line or selection", Where: "tui"},
+	{Name: "ui.comment", Title: "a review comment on the line or selection", Where: "tui"},
 	{Name: "ui.toggle_widget", Title: "open or close a plugin's fold above the prompt", Args: map[string]string{"plugin": "string"}, Where: "tui"},
 	{Name: "ui.commit", Title: "commit what is staged", Args: map[string]string{"amend": "boolean?"}, Where: "tui"},
 }

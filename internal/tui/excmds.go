@@ -92,9 +92,8 @@ func exCmds() []exCmd {
 				a.openGitDiff(spec)
 			}
 		}},
-		{Names: []string{"note"}, Run: func(a *App, c exCall) { a.addNote(strings.Join(c.Args, " ")) }},
-		{Names: []string{"notes"}, Bang: true, Run: func(a *App, c exCall) { a.showNotes(c.Bang) }},
-		{Names: []string{"send"}, Project: true, Run: func(a *App, c exCall) { a.sendNotes(c.arg(0)) }},
+		{Names: []string{"comment"}, Run: func(a *App, c exCall) { a.addComment(strings.Join(c.Args, " ")) }},
+		{Names: []string{"comments"}, Bang: true, Project: true, Run: (*App).commentsCmd},
 		{Names: []string{"stack"}, Project: true, Run: func(a *App, c exCall) { a.pickStack() }},
 		{Names: []string{"Git"}, Abbrev: []string{"G"}, Run: func(a *App, c exCall) { a.git(strings.Join(c.Args, " ")) }},
 		{Names: []string{"diffoff"}, Abbrev: []string{"diffo"}, Run: func(a *App, c exCall) {

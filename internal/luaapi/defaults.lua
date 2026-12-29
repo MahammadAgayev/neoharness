@@ -87,7 +87,7 @@ bind("X", "ui.discard", { ft = "diff", mode = { "n", "x" } })
 bind("=", "ui.toggle_diff", { ft = "diff" })
 bind(">", "ui.open_diff", { ft = "diff" })
 bind("<", "ui.close_diff", { ft = "diff" })
-bind("ga", "ui.note", { ft = "diff", mode = { "n", "x" } }) -- a review note; :send gives them to a session
+bind("ga", "ui.comment", { ft = "diff", mode = { "n", "x" } }) -- a review comment; :comments send gives them to a session
 bind("]p", "ui.stack_next", { ft = "diff" }) -- the next branch or pull request up the stack
 bind("[p", "ui.stack_prev", { ft = "diff" })
 bind("cc", "ui.commit", { ft = "diff" })

@@ -278,8 +278,9 @@ for Markdown files. Press `<C-o>` to go back to the chat. The
 | `]p` `[p` `:stack` | in `:diff`: the next branch up the stack, the one below; a picker over the stack. With `gh`, the stack is your open pull requests, each after the one its base names; without, your local branches and their parents |
 | `gx` | in `:diff` of a pull request: the pull request in the browser |
 | `<CR>` `gf` | in `:diff`: the file at the line, in your editor; in a range whose head is not checked out, read-only at the head |
-| `ga` `:note <text>` | in `:diff`: a review note on the hunk or the Visual lines; `ga` opens `:note` for its text |
-| `:send [session]` `:notes` `:notes!` | every note to a session as one message, so it fixes them in one turn: the session you opened `:diff` from, else the one that moved last; show the notes; drop them |
+| `ga` `:comment <text>` | in `:diff`: a review comment. `ga` takes the hunk or the Visual lines and opens `:comment` for the text; `:comment` by itself takes the hunk. It shows under its lines: `✎ refuse 0`, then `· sent to builder`, then `· builder is done`, and `:diff!` shows the change. When its lines change, it shows only in `:comments`. `X` on a comment drops it |
+| `:comments send [session]` | every comment not sent yet, as one message, so the session answers them in one turn. With no name, a picker asks who gets them: first the session you opened `:diff` from, else the one that moved last. The comments that are done leave the diff |
+| `:comments` `:comments!` | every comment, how far it is, and its lines; drop them all |
 | `:Git` `:G` `:Git blame <file>` | [fugitive](https://github.com/tpope/vim-fugitive) in your Neovim, on the project, with the TUI put away; `:q` comes back. It sees what commands changed too. The sessions run on meanwhile |
 | `v V y yy` `<leader>y` | select and yank; every yank also goes to the system clipboard |
 | `<C-v>` | select a block of columns; `c` types the same text on each line. In the sessions list it opens a split |

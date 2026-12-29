@@ -34,20 +34,21 @@ type gitView struct {
 	spec string
 	// loading says a source is read in the background, as gh is slow.
 	loading bool
-	// session is the session :send writes to: the one whose chat :diff was
-	// opened from.
+	// session is the one whose chat :diff was opened from.
 	session string
-	// notes are what ga and :note marked for :send; draft is the lines ga
-	// took, waiting for :note's text.
-	notes []diffNote
-	draft *diffNote
-	gen   int
+	// comments are what ga and :comment made; draft is the lines ga took,
+	// waiting for :comment's text.
+	comments []*diffComment
+	draft    *diffComment
+	gen      int
 }
 
 // gitRow is what a line of the diff buffer shows. hunk is -1 on the
-// file's own line, line is -1 on a hunk's header.
+// file's own line, line is -1 on a hunk's header. A comment has the row of
+// the line it is under, and comment is its index plus 1.
 type gitRow struct {
 	sec, file, hunk, line int
+	comment               int
 }
 
 const gitDiffName = "neoharness://diff"
@@ -130,7 +131,11 @@ func (a *App) setGitStatus(b *Buffer, st gitStatus, err error, anchor bool) {
 		p := place{w: w, row: g.rows[w.Cur]}
 		if f := g.file(p.row); f != nil {
 			p.path = f.Path
-			p.fromFile = w.Cur - g.fileRow(p.row.sec, p.row.file)
+			for _, r := range g.rows[g.fileRow(p.row.sec, p.row.file)+1 : w.Cur+1] {
+				if r.comment == 0 {
+					p.fromFile++
+				}
+			}
 		}
 		places = append(places, p)
 	}
@@ -143,8 +148,16 @@ func (a *App) setGitStatus(b *Buffer, st gitStatus, err error, anchor bool) {
 		to := p.w.Cur
 		if anchor && p.path != "" {
 			if fi := g.find(p.row.sec, p.path); fi >= 0 {
-				start := g.fileRow(p.row.sec, fi)
-				to = start + min(p.fromFile, g.fileRows(p.row.sec, fi)-1)
+				to = g.fileRow(p.row.sec, fi)
+				for i, n := to+1, 0; i < len(g.rows) && n < p.fromFile; i++ {
+					r := g.rows[i]
+					if r.sec != p.row.sec || r.file != fi {
+						break
+					}
+					if r.comment == 0 {
+						to, n = i, n+1
+					}
+				}
 			}
 		}
 		to = max(min(to, len(g.rows)-1), 0)
@@ -189,8 +202,7 @@ func (g *gitView) find(sec int, path string) int {
 	return -1
 }
 
-// fileRow is the row of a file's own line; fileRows how many rows it and
-// its diff take.
+// fileRow is the row of a file's own line.
 func (g *gitView) fileRow(sec, file int) int {
 	for i, r := range g.rows {
 		if r.sec == sec && r.file == file {
@@ -198,16 +210,6 @@ func (g *gitView) fileRow(sec, file int) int {
 		}
 	}
 	return 0
-}
-
-func (g *gitView) fileRows(sec, file int) int {
-	n := 0
-	for _, r := range g.rows {
-		if r.sec == sec && r.file == file {
-			n++
-		}
-	}
-	return max(n, 1)
 }
 
 func foldKey(sec int, path string) string { return strconv.Itoa(sec) + "\x00" + path }
@@ -248,8 +250,13 @@ func (a *App) renderGit(b *Buffer) {
 			add(l, none)
 		}
 	}
-	if n := len(g.notes); n > 0 {
-		add(Line{Spans: []Span{{fmt.Sprintf("%d %s · :send gives them to %s", n, plural(n, "note"), a.sendTo(g, "")), th.Wait}}}, none)
+	if len(g.unsent()) > 0 {
+		add(Line{Spans: []Span{{g.toSend(), th.Wait}}}, none)
+	}
+	under := g.commentRows()
+	inFile := map[[2]int]int{}
+	for r, cs := range under {
+		inFile[[2]int{r.sec, r.file}] += len(cs)
 	}
 	empty := true
 	for sec := range secNames {
@@ -278,6 +285,9 @@ func (a *App) renderGit(b *Buffer) {
 			if f.isConflict() {
 				spans = append(spans, Span{"  conflict", th.Wait})
 			}
+			if n := inFile[[2]int{sec, fi}]; n > 0 && !g.open[foldKey(sec, f.Path)] {
+				spans = append(spans, Span{fmt.Sprintf("  ✎ %d", n), th.Fg3})
+			}
 			add(Line{Spans: spans, Item: f.Path, Src: firstLine(f)}, fr)
 			if !g.open[foldKey(sec, f.Path)] {
 				continue
@@ -290,7 +300,13 @@ func (a *App) renderGit(b *Buffer) {
 				add(Line{Prefix: []Span{{strings.Repeat(" ", gut+1), th.Fg}}, Spans: []Span{{h.Header, th.Fg3}}, Item: f.Path, Src: max(h.NewStart, 1)},
 					gitRow{sec: sec, file: fi, hunk: hi, line: -1})
 				for li, l := range a.hunkLines(f, h, gut) {
-					add(l, gitRow{sec: sec, file: fi, hunk: hi, line: li})
+					at := gitRow{sec: sec, file: fi, hunk: hi, line: li}
+					add(l, at)
+					for _, ci := range under[at] {
+						r := at
+						r.comment = ci + 1
+						add(Line{Prefix: []Span{{strings.Repeat(" ", gut+1), th.Fg}}, Spans: a.commentSpans(g.comments[ci]), Item: f.Path, Src: l.Src}, r)
+					}
 				}
 			}
 		}

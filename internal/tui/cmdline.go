@@ -204,6 +204,10 @@ func (a *App) complete(forward bool) {
 				}
 			case "diff":
 				pool = a.diffArgsComplete()
+			case "comments":
+				if pool = []string{"send"}; argIdx > 1 {
+					pool = a.listOrder()
+				}
 			case "resolve", "reopen":
 				for _, n := range a.listOrder() {
 					if (a.sessions[n].State == protocol.StateResolved) == (fields[0] == "reopen") {
@@ -435,8 +439,9 @@ func (a *App) helpBuf() *Buffer {
 		row(":diff <rev>  a..b  a...b", "one commit, a range; read-only"),
 		row(":diff @  <branch>  #123", "a branch against its parent in the stack; a pull request, with gh; :diff! reads it again"),
 		row("]p [p  :stack  gx", "in :diff: up and down the stack; pick from it; the pull request in the browser"),
-		row("ga  :note <text>", "in :diff: a review note on the hunk or the Visual lines"),
-		row(":send [session]  :notes  :notes!", "every note to a session as one message; show them; drop them"),
+		row("ga  :comment <text>", "in :diff: a review comment; ga takes the hunk or the Visual lines; X on it drops it"),
+		row(":comments send [session]", "the comments not sent yet, to a session as one message; with no name, pick it"),
+		row(":comments  :comments!", "every comment and how far it is; drop them all"),
 		row("<CR>  gf", "in :diff: the file at that line in $VISUAL or $EDITOR; read-only at the head of a range not checked out"),
 		row("]c [c  gf", "in a diff: next / previous change; the file in $VISUAL or $EDITOR at that line"),
 		row("v V  y  yy  <leader>y", "select and yank to the clipboard"),

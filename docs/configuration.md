@@ -215,7 +215,7 @@ The actions that run in the TUI:
 | `ui.close_diff` | `<` in `:diff` |
 | `ui.toggle_widget` (`plugin`) | |
 | `ui.commit` (`amend`) | `cc`, `ca` in `:diff` |
-| `ui.note` | `ga` in `:diff` |
+| `ui.comment` | `ga` in `:diff` |
 | `ui.stack` `ui.stack_next` `ui.stack_prev` | `]p` `[p` in `:diff` |
 
 `:do <action> [KEY=VALUE...]` runs any action, here or in the server.

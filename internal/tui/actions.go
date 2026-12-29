@@ -44,7 +44,7 @@ func uiActions() map[string]func(a *App, args map[string]any) {
 		"ui.toggle_diff":  func(a *App, _ map[string]any) { a.gitFold(foldToggle) },
 		"ui.open_diff":    func(a *App, _ map[string]any) { a.gitFold(foldOpen) },
 		"ui.close_diff":   func(a *App, _ map[string]any) { a.gitFold(foldClose) },
-		"ui.note":         func(a *App, _ map[string]any) { a.gitNote() },
+		"ui.comment":      func(a *App, _ map[string]any) { a.gitComment() },
 		"ui.commit": func(a *App, args map[string]any) {
 			amend, _ := args["amend"].(bool)
 			a.gitCommit(amend)

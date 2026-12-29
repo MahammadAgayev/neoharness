@@ -13,11 +13,12 @@ renderer: inline hunks, word marks, folds, `]c [c gf ga`.
 | `s u - X` on a file, a hunk or Visual lines; `=`; `cc` `ca`; `ga` | done, `c16633a` |
 | `bind(..., { ft = "diff" })`: binds for one filetype | done, `8f39592` |
 | `:diff` for the work tree; `:diff turn` for the turn diff | done |
-| Phase 1: `:diff <rev>` `a..b` `a...b` `@` `<branch>`, read-only ranges, header, `gf` at the head, `ga` `:note` `:send` `:notes` | done; run on a scratch server, a note sent to a real agent |
+| Phase 1: `:diff <rev>` `a..b` `a...b` `@` `<branch>`, read-only ranges, header, `gf` at the head, `ga` `:comment` `:comments` `:comments send` | done; run on a scratch server, a comment sent to a real agent |
+| Comments show under their lines with how far they are; a picker asks who gets them; a chat shows them as one row | done |
 | Phase 2: `:diff #N`, `:stack`, `]p` `[p`, `gx`, checks and review in the header; git-only stack without `gh` or when it fails | done; `gh` tested with a fake, as `gh` gave HTTP 502 here |
 | Phase 3 | plan |
 
-`ga` always makes a note, in the work tree too; `:send` gives the notes to a session. The plan's "today's behavior when no notes are pending" was dropped: one meaning per key.
+`ga` always makes a comment, in the work tree too; `:comments send` gives them to a session. One term everywhere: comment.
 
 ## Commands
 
@@ -41,7 +42,7 @@ renderer: inline hunks, word marks, folds, `]c [c gf ga`.
 | `s u - X` `cc ca` | stage, unstage, toggle, discard; commit | off: `read-only: a range` |
 | `=` `]c [c` | fold, next/previous change | same |
 | `gf` `<CR>` | the file at the line | the file at the head; a read-only `git show` buffer when the checkout is another branch |
-| `ga` | a note for a session | same |
+| `ga` | a comment for a session | same |
 | `]p [p` | none | next/previous PR in the stack |
 | `gx` | none | the PR in the browser |
 
@@ -89,16 +90,15 @@ With 2 or 3, the header says `base guessed`. `:diff a..b` is always exact.
 
 Read the diff, mark lines, give them to a session, see the fix come in.
 
-- `ga` on a hunk or Visual lines adds a note: `file:line`, the code, and a line you type. The command line counts the notes.
-- `:send [session]` sends all notes as one message: the PR title, `base..head`, then each note. One message is one turn, so the agent fixes all notes in one pass.
-- Without a name, `:send` goes to the session that opened the diff, else the one that moved last.
-- `:notes` lists them; `dd` drops one. The notes stay with their source, across `]p`.
-- In the work tree view, `ga` with no notes pending keeps today's behavior: straight into the prompt.
-- After `:send` on the checked-out branch, live refresh shows the fix. On another branch, the header says `head moved +2 commits` and `:diff!` reads it again.
+- `ga` on a hunk or Visual lines adds a comment: `file:line`, the code, and a line you type. It shows under its lines; the header counts the ones to send.
+- `:comments send [session]` sends them as one message: the source, then each comment. One message is one turn, so the agent fixes all of them in one pass.
+- Without a name, a picker asks. First is the session that opened the diff, else the one that moved last.
+- `:comments` lists them; `X` on one drops it. They stay with their source, across `]p`.
+- When the session is done, the comment says so, and `:diff!` shows the fix. On another branch, the header says `head moved +2 commits` and `:diff!` reads it again.
 
 ## Phases
 
-Ranked by daily use: one commit or range, the stack, notes to an agent, CI and
+Ranked by daily use: one commit or range, the stack, comments to an agent, CI and
 review state, comments, which session wrote a hunk.
 
 ### Phase 1: git only, no network
@@ -107,7 +107,7 @@ review state, comments, which session wrote a hunk.
 - `:diff turn`, `:diff <rev>`, `:diff a..b`, `:diff @` with the git-only parent.
 - In range mode: `s u - X cc ca` off; the header `base <- head`, `files +N −M`.
 - `gf` on a range: the `git show` buffer, before `gf` turns on there.
-- `ga` notes and `:send`.
+- `ga` comments and `:comments send`.
 - `<Tab>` completes branches.
 
 Cost: one `git diff a..b` into the existing `parseDiff`, plus the header and the key gate.
@@ -129,7 +129,7 @@ Cost: one `git diff a..b` into the existing `parseDiff`, plus the header and the
 - Side by side. Inline is the design.
 - Posting review comments, approve, merge, checkout, rebase, restack. `gh` and git in a shell do these.
 - Stack data from git-branchless or Graphite.
-- A mode label or a banner. The header and the note count are enough.
+- A mode label or a banner. The header and the comment count are enough.
 
 ## Risks
 

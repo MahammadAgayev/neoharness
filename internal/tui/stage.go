@@ -56,6 +56,10 @@ const (
 // gitStage stages, unstages or discards the change under the cursor.
 func (a *App) gitStage(op stageOp) {
 	g, r, ok := a.gitHere()
+	if ok && op == opDiscard && r.comment > 0 && a.mode != modeVisual {
+		a.dropComment(r.comment - 1)
+		return
+	}
 	if !ok || a.readOnly(g) {
 		return
 	}
