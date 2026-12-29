@@ -72,19 +72,7 @@ nh.bind("gH", "hello", { args = { who = "you" } })
 	}
 }
 
-func TestKeymapSetStillWorksAndSaysItsNewName(t *testing.T) {
-	h := start(t)
-	h.a.useInit(`neoharness.keymap.set("n", "gS", ":sessions all<CR>")`)
-	if !strings.Contains(h.a.notice, "keymap.set is now neoharness.bind") {
-		t.Fatalf("notice %q", h.a.notice)
-	}
-	h.press("g", "S")
-	if h.a.cur.Buf.Kind != KindAllSessions {
-		t.Fatalf("the old map should still work; got %v", h.a.cur.Buf.Kind)
-	}
-}
-
-func TestUISelectPicksAndCallsBack(t *testing.T) {
+func TestUIPickPicksAndCallsBack(t *testing.T) {
 	h := start(t)
 	p := h.useConfig(`neoharness.bind("gP", function() end)`, func(c serverapi.Call) protocol.UIReply {
 		if c.Kind == "answer" {
@@ -94,7 +82,7 @@ func TestUISelectPicksAndCallsBack(t *testing.T) {
 	})
 	h.press("g", "P")
 	if h.a.picker == nil || h.a.picker.title != "pick" {
-		t.Fatal("ui.select should open the picker")
+		t.Fatal("ui.pick should open the picker")
 	}
 	h.press("b", "e", "t", "<CR>")
 	p.call(t)

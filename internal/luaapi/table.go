@@ -8,13 +8,12 @@ import (
 	lua "github.com/yuin/gopher-lua"
 )
 
-// Names are the functions of the neoharness table; "keymap.set" is set in
-// the keymap table. The server and the settings reader both build the
+// Names are the functions of the neoharness table; "ui.pick" is set in
+// the ui table. The server and the settings reader both build the
 // table from this list, so init.lua finds the same names in each.
 var Names = []string{
-	"action", "bind", "call", "invoke", "cmd", "defer", "exec", "hl", "log", "notify", "on", "system", "unbind",
-	"keymap.set", "keymap.del",
-	"ui.notify", "ui.select",
+	"action", "bind", "call", "invoke", "cmd", "exec", "hl", "log", "notify", "on", "unbind",
+	"ui.notify",
 	"use", "plugins.clear",
 	"state.get", "state.set", "after", "every",
 	"session.ask", "session.list", "session.view", "session.events", "session.open", "session.send", "session.stop", "session.resolve", "session.reopen",

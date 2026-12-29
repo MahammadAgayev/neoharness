@@ -40,17 +40,16 @@ func TestTableHasEveryName(t *testing.T) {
 	src := `
 local nh = require("neoharness")
 assert(nh == neoharness)
-for _, f in ipairs({nh.action, nh.bind, nh.call, nh.cmd, nh.defer, nh.hl, nh.notify, nh.on, nh.system,
-	nh.unbind, nh.keymap.set, nh.keymap.del, nh.ui.notify, nh.ui.select}) do f() end
+for _, f in ipairs({nh.action, nh.bind, nh.call, nh.cmd, nh.hl, nh.notify, nh.on,
+	nh.unbind, nh.ui.notify, nh.ui.pick}) do f() end
 assert(type(nh.o) == "table")
 assert(nh.json.decode(nh.json.encode({a = 1})).a == 1)
 nh.setup({ textwidth = 80 })
-require("neoharness.agents").setup({ claude = {} })
-require("neoharness.claude").setup({ model = "haiku" })`
+require("neoharness.agents").setup({ claude = {} })`
 	if err := L.DoString(src); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"neoharness.textwidth", "neoharness.agents.claude", "neoharness.claude.model"}; !slices.Equal(setups, want) {
+	if want := []string{"neoharness.textwidth", "neoharness.agents.claude"}; !slices.Equal(setups, want) {
 		t.Errorf("setups = %v, want %v", setups, want)
 	}
 }

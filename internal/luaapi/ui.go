@@ -10,16 +10,6 @@ import (
 	lua "github.com/yuin/gopher-lua"
 )
 
-// goneSettings are the server settings of older versions, which an init.lua
-// may still set.
-var goneSettings = []string{"attention", "focus_edit", "mcp_port", "notify", "remote_command", "todos", "progress"}
-
-type bindRec struct {
-	protocol.PluginBind
-	// keys says the target is keys, never an action: keymap.set's rhs.
-	keys bool
-}
-
 // Recorder collects what defaults.lua, init.lua and the plugins add to a TUI:
 // binds, colors, options and the commands to run at start. It does the same
 // in the server and in a test, so a TUI only reads data.
@@ -35,14 +25,11 @@ type Recorder struct {
 	Func func(v lua.LValue) string
 	nh   *lua.LTable
 
-	binds      []bindRec
+	binds      []protocol.PluginBind
 	colors     map[string]map[string]any
 	highlights map[string]map[string]any
 	cmds       []string
 	notes      []string
-	gone       []string
-	goneName   string
-	oldName    string
 }
 
 // Attach tells the recorder the neoharness table, for the options.
@@ -51,27 +38,9 @@ func (r *Recorder) Attach(nh *lua.LTable) { r.nh = nh }
 // Funcs are the functions of the neoharness table that it runs.
 func (r *Recorder) Funcs() map[string]lua.LGFunction {
 	return map[string]lua.LGFunction{
-		"bind":       r.bind(false),
-		"unbind":     r.bind(true),
-		"keymap.set": r.keymapSet,
-		"keymap.del": r.keymapDel,
-		"hl":         r.hl,
-	}
-}
-
-// Set sees the setup calls, to name the settings that are gone.
-func (r *Recorder) Set(module, key string, v lua.LValue) {
-	note := func(key string) {
-		if slices.Contains(goneSettings, key) && !slices.Contains(r.gone, key) {
-			r.gone = append(r.gone, key)
-			r.goneName = r.Name
-		}
-	}
-	// The keys of agents are names the person chose.
-	if module != "neoharness.agents" {
-		note(key)
-	} else if t, ok := v.(*lua.LTable); ok {
-		t.ForEach(func(k, _ lua.LValue) { note(k.String()) })
+		"bind":   r.bind(false),
+		"unbind": r.bind(true),
+		"hl":     r.hl,
 	}
 }
 
@@ -118,7 +87,7 @@ func (r *Recorder) modeOf(v lua.LValue) (normal, insert bool) {
 }
 
 // add makes the bind for each mode it is for.
-func (r *Recorder) add(b bindRec, normal, insert bool) {
+func (r *Recorder) add(b protocol.PluginBind, normal, insert bool) {
 	b.From = r.From
 	if r.From == protocol.BindInit {
 		b.Leader = r.leader()
@@ -130,45 +99,6 @@ func (r *Recorder) add(b bindRec, normal, insert bool) {
 		b.Insert = in
 		r.binds = append(r.binds, b)
 	}
-}
-
-func (r *Recorder) keymapSet(l *lua.LState) int {
-	if !r.Loading {
-		return 0
-	}
-	if r.From != protocol.BindDefaults {
-		r.oldName = r.Name
-	}
-	normal, insert := r.modeOf(l.Get(1))
-	if !normal && !insert {
-		return 0
-	}
-	b := bindRec{PluginBind: protocol.PluginBind{Key: l.CheckString(2)}}
-	if opts, ok := l.Get(4).(*lua.LTable); ok {
-		b.Remap = lua.LVAsBool(l.GetField(opts, "remap"))
-	}
-	switch rhs := l.Get(3).(type) {
-	case *lua.LFunction:
-		b.Action = r.Func(rhs)
-	case lua.LString:
-		b.Keys, b.keys = string(rhs), true
-	default:
-		l.ArgError(3, "a string of keys or a function")
-	}
-	r.add(b, normal, insert)
-	return 0
-}
-
-func (r *Recorder) keymapDel(l *lua.LState) int {
-	if !r.Loading {
-		return 0
-	}
-	if r.From != protocol.BindDefaults {
-		r.oldName = r.Name
-	}
-	normal, insert := r.modeOf(l.Get(1))
-	r.add(bindRec{PluginBind: protocol.PluginBind{Key: l.CheckString(2), Remove: true}}, normal, insert)
-	return 0
 }
 
 // bind is neoharness.bind, or unbind: bind(lhs, target, opts) and
@@ -196,8 +126,8 @@ func (r *Recorder) bind(remove bool) lua.LGFunction {
 		if err != nil {
 			l.RaiseError("%s", err)
 		}
-		b := bindRec{PluginBind: protocol.PluginBind{Key: l.CheckString(1), FT: lua.LVAsString(opts.RawGetString("ft")),
-			Remove: remove, Remap: lua.LVAsBool(opts.RawGetString("remap")), Args: args}}
+		b := protocol.PluginBind{Key: l.CheckString(1), FT: lua.LVAsString(opts.RawGetString("ft")),
+			Remove: remove, Remap: lua.LVAsBool(opts.RawGetString("remap")), Args: args}
 		if !remove {
 			if b.Action = r.Func(l.Get(2)); b.Action == "" {
 				switch target := l.Get(2).(type) {
@@ -237,10 +167,10 @@ func (r *Recorder) hl(l *lua.LState) int {
 func (r *Recorder) Apply(ui *protocol.PluginUI, isAction func(name string) bool) {
 	ui.Binds = nil
 	for _, b := range r.binds {
-		if !b.keys && (isAction(b.Keys) || strings.Contains(b.Keys, ".") && !strings.ContainsAny(b.Keys, "<: ")) {
+		if isAction(b.Keys) || strings.Contains(b.Keys, ".") && !strings.ContainsAny(b.Keys, "<: ") {
 			b.Action, b.Keys = b.Keys, ""
 		}
-		ui.Binds = append(ui.Binds, b.PluginBind)
+		ui.Binds = append(ui.Binds, b)
 	}
 	if len(r.colors) > 0 {
 		ui.Colors = maps.Clone(r.colors)
@@ -250,13 +180,6 @@ func (r *Recorder) Apply(ui *protocol.PluginUI, isAction func(name string) bool)
 	}
 	ui.Cmds = slices.Clone(r.cmds)
 	ui.Notes = slices.Clone(r.notes)
-	if r.oldName != "" {
-		ui.Notes = append(ui.Notes, r.oldName+": neoharness.keymap.set is now neoharness.bind; it still works for now")
-	}
-	if len(r.gone) > 0 {
-		gone := slices.Sorted(slices.Values(r.gone))
-		ui.Notes = append(ui.Notes, fmt.Sprintf("%s: neoharness no longer has %s; delete it there", r.goneName, strings.Join(gone, ", ")))
-	}
 	if o, ok := r.nh.RawGetString("o").(*lua.LTable); ok {
 		ui.Options = map[string]any{}
 		o.ForEach(func(k, v lua.LValue) {
@@ -292,7 +215,7 @@ func ReadUI(name, src string) protocol.PluginUI {
 	run["cmd"] = func(l *lua.LState) int { rec.Cmd(l.CheckString(1)); return 0 }
 	run["notify"] = func(l *lua.LState) int { rec.Note(l.CheckString(1)); return 0 }
 	run["ui.notify"] = run["notify"]
-	rec.Attach(Table(L, run, func(string) lua.LGFunction { return Noop }, rec.Set))
+	rec.Attach(Table(L, run, func(string) lua.LGFunction { return Noop }, nil))
 	var errs []string
 	for _, s := range [][2]string{{"defaults.lua", Defaults}, {name, src}} {
 		rec.Name, rec.From = s[0], protocol.BindInit

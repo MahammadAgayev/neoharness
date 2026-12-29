@@ -254,11 +254,6 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<C-c>":      func(int) { a.interrupt() },
 		"q":          func(int) { a.waiting = func(r rune) { a.macro("q", r, 0) } },
 		"@":          func(n int) { a.waiting = func(r rune) { a.macro("@", r, n) } },
-		// Actions with no ex command, for maps in defaults.lua and init.lua.
-		"<Plug>(neoharness-grep)":     func(int) { a.pickGrep() },
-		"<Plug>(neoharness-sessions)": func(int) { a.pickSessions() },
-		"<Plug>(neoharness-waits)":    func(int) { a.openWaits() },
-		"<Plug>(neoharness-yank)":     func(int) { a.yank() },
 	}
 	a.motionBinds(binds)
 	a.operatorBinds(binds)
