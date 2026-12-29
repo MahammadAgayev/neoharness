@@ -20,7 +20,7 @@ func (h *Server) AskConversation(ctx context.Context, target protocol.PluginTarg
 		h.mu.Unlock()
 		return nil, err
 	}
-	if h.ctx.Err() != nil || th.deleted || th.t.Resolved || th.t.Location.Host != "" {
+	if h.ctx.Err() != nil || th.deleted || th.t.Resolved {
 		h.mu.Unlock()
 		return nil, errors.New("unavailable")
 	}

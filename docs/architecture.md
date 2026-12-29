@@ -191,8 +191,6 @@ so no session can act for another session or another workspace.
 All sessions are equal: none has a special role, and only the person opens,
 closes and reopens them. `read_journal` returns the last 20 journal entries of
 the workspace, oldest first. It changes nothing, and a new entry wakes no one.
-An older neoharness had a coordinator per project; its session loads as an
-ordinary one.
 
 A turn ends when Claude's reply ends, and only a message starts the next
 one. `wake_me(minutes, note)` asks the server for that message later, for work
@@ -219,8 +217,8 @@ first line and how many tools it ran), `failed`, `plugin`, `artifact`,
 `asked`, `permission`, `decided`, `paused`
 (the queue waits for the person: after too many agent turns, a stop, or a
 full context), `resumed` (it goes on, or is empty), `wrote` (the person
-wrote to the session), `dismissed` (a skip, or a failure taken off
-the waits list), `resolved`, `reopened`.
+wrote to the session), `dismissed` (a failure taken off the waits
+list), `resolved`, `reopened`.
 
 The journal is the only record of what waits on a session and why its queue
 holds. The server keeps a cache of it per
@@ -230,9 +228,7 @@ waits list cannot disagree with it. `session.json` keeps none of it.
 
 An entry goes once it is 7 days old, and a journal keeps at most 2000
 entries. An entry that something open rests on, such as a failure not
-dismissed yet, stays however old. At start the server moves what came before the
-journal into it once: the old `news.jsonl`, and the news, pause and failure a
-`session.json` kept.
+dismissed yet, stays however old.
 
 ## What waits for the person
 
@@ -277,7 +273,7 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/server.sock                                          local API socket (0600)
 ~/.neoharness/server.log                                           server log
 ~/.neoharness/server.lock                                          held while a server runs, so a home has one server
-~/.neoharness/workspaces/<workspace>/workspace.json                name, folder, deleted
+~/.neoharness/workspaces/<workspace>/workspace.json                name, folder, :setlocal options
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/session.json  state, queue, conversation (0600: it holds the MCP token)
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/events.jsonl  transcript, append-only
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/images/       images the person sent, named by content

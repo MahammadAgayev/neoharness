@@ -2,8 +2,6 @@ package server
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -15,33 +13,6 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
-// TestNewsLeftOnASessionMovesToTheJournal: news a session kept from before the
-// journal is still told.
-func TestNewsLeftOnASessionMovesToTheJournal(t *testing.T) {
-	h0 := newServer(t, &fake{})
-	pinned(t, h0, "demo")
-	h0.Close()
-	old := &entities.Session{Name: "old", News: &entities.News{Recap: true, Done: []string{"Add the route"}}}
-	if err := store.SaveSession("demo", old); err != nil {
-		t.Fatal(err)
-	}
-	h, err := New(h0.cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer h.Close()
-	es, _ := h.Journal("demo", 100)
-	if len(es) != 2 || es[0].Kind != protocol.JournalRecap || es[1].Kind != protocol.JournalDone || es[1].Text != "Add the route" {
-		t.Fatalf("journal = %+v", es)
-	}
-	ts, _ := store.Sessions("demo")
-	for _, t2 := range ts {
-		if t2.News != nil {
-			t.Fatalf("%s still keeps its news on the session", t2.Name)
-		}
-	}
-}
-
 // TestRotateJournalDropsWhatIsOld: an entry goes when it is older than
 // journalKeep, unless what is open rests on it; and the journal
 // never holds more than journalMax.
@@ -49,9 +20,9 @@ func TestRotateJournalDropsWhatIsOld(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-journalKeep - time.Hour)
 	items := []protocol.JournalEntry{
-		{Seq: 1, At: old, Kind: protocol.JournalRecap},    // old: goes
-		{Seq: 4, At: now, Kind: protocol.JournalArtifact}, // too new: stays
-		{Seq: 5, At: old, Kind: protocol.JournalFailed},   // still open: stays
+		{Seq: 1, At: old, Kind: protocol.JournalTurn},   // old: goes
+		{Seq: 4, At: now, Kind: protocol.JournalTurn},   // too new: stays
+		{Seq: 5, At: old, Kind: protocol.JournalFailed}, // still open: stays
 	}
 	live := map[int64]bool{5: true}
 	var seqs []int64
@@ -121,17 +92,14 @@ func TestTheJournalKeepsWhatHappens(t *testing.T) {
 	}
 }
 
-// TestTheNewsLogBecomesTheJournal: a server that kept a news log moves it
-// into the journal once, and new entries come after it.
-func TestTheNewsLogBecomesTheJournal(t *testing.T) {
+// TestNewEntriesComeAfterTheOldOnesAfterARestart: Seq goes on from the journal
+// on disk.
+func TestNewEntriesComeAfterTheOldOnesAfterARestart(t *testing.T) {
 	h0 := newServer(t, &fake{})
 	pinned(t, h0, "demo")
-	if _, err := h0.addSession(h0.workspaces["demo"], "run", protocol.Location{Dir: t.TempDir()}); err != nil {
-		t.Fatal(err)
-	}
 	h0.Close()
-	old := `{"seq":3,"at":"` + time.Now().UTC().Format(time.RFC3339) + `","session":"run","kind":"reply","text":"Moved the store."}` + "\n"
-	if err := os.WriteFile(filepath.Join(store.Dir("demo"), "news.jsonl"), []byte(old), 0o644); err != nil {
+	old := protocol.JournalEntry{Seq: 300, At: time.Now().UTC(), Session: firstSession, Kind: protocol.JournalTurn, Text: "Moved the store."}
+	if err := store.SaveJournal("demo", []protocol.JournalEntry{old}); err != nil {
 		t.Fatal(err)
 	}
 	h, err := New(h0.cfg)
@@ -139,77 +107,44 @@ func TestTheNewsLogBecomesTheJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h.Close()
-	if _, err := os.Stat(filepath.Join(store.Dir("demo"), "news.jsonl")); !os.IsNotExist(err) {
-		t.Fatal("the news log is still there")
-	}
 	_ = h.Send("demo", protocol.User, firstSession, "go on")
 	stateIs(t, h, "demo", firstSession, protocol.StateIdle)
-	if es, _ := store.Journal("demo"); es[0].Seq != 3 || es[0].Text != "Moved the store." || es[len(es)-1].Seq <= 3 {
+	if es, _ := store.Journal("demo"); len(es) < 2 || es[0].Seq != 300 || es[1].Seq != 301 {
 		t.Fatalf("new entries must come after the old ones: %+v", es)
 	}
 }
 
-// TestWhatSessionsKeptBeforeTheJournalStillWaits: a question and a
-// failure a session kept from before the journal still wait after the
-// upgrade, once, and a permission does not outlive the server.
-func TestWhatSessionsKeptBeforeTheJournalStillWaits(t *testing.T) {
-	h0 := newServer(t, &fake{})
-	pinned(t, h0, "demo")
-	ws := h0.workspaces["demo"]
-	for _, n := range []string{"asks", "done"} {
-		if _, err := h0.addSession(ws, n, protocol.Location{Dir: t.TempDir()}); err != nil {
+// TestAPermissionDoesNotOutliveTheServer: its turn died with the server, so
+// the next start closes it, once.
+func TestAPermissionDoesNotOutliveTheServer(t *testing.T) {
+	h := newServer(t, &fake{})
+	pinned(t, h, "demo")
+	h.mu.Lock()
+	ws := h.workspaces["demo"]
+	h.note(ws, ws.sessions[firstSession], protocol.JournalEntry{Kind: protocol.JournalPermission, ID: "p1", Text: "Bash: ls"})
+	h.mu.Unlock()
+	for range 2 {
+		h.Close()
+		var err error
+		if h, err = New(h.cfg); err != nil {
 			t.Fatal(err)
 		}
-	}
-	h0.note(ws, ws.sessions["done"], protocol.JournalEntry{Kind: protocol.JournalPermission, ID: "p1", Text: "Bash: ls"})
-	h0.Close()
-	at := time.Now().Add(-time.Hour).UTC()
-	edit := func(name string, f func(*entities.Session)) {
-		ts, _ := store.Sessions("demo")
-		for _, th := range ts {
-			if th.Name == name {
-				f(th)
-				_ = store.SaveSession("demo", th)
+		defer h.Close()
+		closed := 0
+		for _, e := range h.workspaces["demo"].journal {
+			if e.Kind == protocol.JournalDecided && e.ID == "p1" {
+				closed++
 			}
 		}
-	}
-	edit("asks", func(th *entities.Session) { th.Asking, th.AskedAt = "which branch?", at })
-	edit("done", func(th *entities.Session) { th.Failed, th.FailedAt = "crashed", at.Add(time.Second) })
-
-	open := func() (*Server, []string) {
-		h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return &fake{} }})
-		if err != nil {
-			t.Fatal(err)
+		if closed != 1 || len(h.Waits()) != 0 {
+			t.Fatalf("closed %d times, waits %+v", closed, h.Waits())
 		}
-		var got []string
-		for _, w := range h.Waits() {
-			got = append(got, w.Session+" "+string(w.Kind)+" "+w.Text)
-		}
-		return h, got
-	}
-	h, got := open()
-	// A question kept before the journal waits for nobody: questions are gone.
-	want := "done failed crashed"
-	if strings.Join(got, ", ") != want {
-		t.Fatalf("waits = %v\nwant    %s", got, want)
-	}
-	n := len(h.workspaces["demo"].journal)
-	h.Close()
-	h, got = open()
-	defer h.Close()
-	if strings.Join(got, ", ") != want || len(h.workspaces["demo"].journal) != n {
-		t.Fatalf("a second start changed the journal: %v, %d entries, then %d", got, n, len(h.workspaces["demo"].journal))
-	}
-	es := h.workspaces["demo"].journal
-	if !slices.ContainsFunc(es, func(e protocol.JournalEntry) bool { return e.Kind == protocol.JournalDecided && e.ID == "p1" }) {
-		t.Fatalf("the permission is still open: %+v", es)
 	}
 }
 
 // TestSessionStateComesBackFromTheJournalAlone: what a session waits for
 // and a failure are in the journal only, so a restart
-// brings them back from it, and the session's own file keeps none of them.
-// A question from an old journal waits for nobody: questions are gone.
+// brings them back from it.
 func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	f := &fake{}
 	f.script = func(ctx context.Context, req agent.Request) agent.Result {
@@ -221,13 +156,9 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	h := newServer(t, f)
 	h.cfg.MaxAgentTurns = 1
 	pinned(t, h, "demo")
-	for _, n := range []string{"asks", "loop", "fails"} {
+	for _, n := range []string{"loop", "fails"} {
 		_ = h.OpenSession("demo", protocol.User, n, "")
 	}
-	h.mu.Lock()
-	ws := h.workspaces["demo"]
-	h.note(ws, ws.sessions["asks"], protocol.JournalEntry{Kind: protocol.JournalAsked, ID: "q1", Text: "which branch?"})
-	h.mu.Unlock()
 	_ = h.Send("demo", firstSession, "loop", "ping")
 	stateIs(t, h, "demo", "loop", protocol.StateIdle)
 	_ = h.Send("demo", firstSession, "loop", "ping")
@@ -236,23 +167,11 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 	stateIs(t, h, "demo", "fails", protocol.StateFailed)
 	h.Close()
 
-	ts, _ := store.Sessions("demo")
-	for _, th := range ts {
-		if th.Asking != "" || th.Paused || th.Failed != "" {
-			t.Fatalf("%s keeps state outside the journal: %+v", th.Name, th)
-		}
-	}
 	h2, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	if v := view(t, h2, "demo", "asks"); v.State != protocol.StateIdle || v.Waiting != "" {
-		t.Fatalf("asks = %s %q, want idle: an old question waits for nobody", v.State, v.Waiting)
-	}
-	if slices.ContainsFunc(h2.Waits(), func(w protocol.Wait) bool { return w.Session == "asks" }) {
-		t.Fatalf("waits = %+v, want none for asks", h2.Waits())
-	}
 	if v := view(t, h2, "demo", "loop"); v.State != protocol.StateWaiting || v.Waiting != "paused" || v.Queued != 1 {
 		t.Fatalf("loop = %s %q, %d queued; want paused with 1", v.State, v.Waiting, v.Queued)
 	}
@@ -297,25 +216,5 @@ func TestRotationKeepsWhatStillWaits(t *testing.T) {
 	h.mu.Unlock()
 	if v := view(t, h, "demo", "asks"); v.Waiting != "paused" {
 		t.Fatalf("asks = %q", v.Waiting)
-	}
-}
-
-// TestOldNewsOfAFailureThatIsOverDoesNotWait: a session's old news said its
-// turn failed, but a later turn ended well; the failure does not come back.
-func TestOldNewsOfAFailureThatIsOverDoesNotWait(t *testing.T) {
-	h0 := newServer(t, &fake{})
-	pinned(t, h0, "demo")
-	h0.Close()
-	old := &entities.Session{Name: "old", Reply: "Done.", News: &entities.News{Reply: "Done.", Failed: true}}
-	if err := store.SaveSession("demo", old); err != nil {
-		t.Fatal(err)
-	}
-	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return &fake{} }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer h.Close()
-	if ws := h.Waits(); slices.ContainsFunc(ws, func(w protocol.Wait) bool { return w.Kind == protocol.WaitFailed }) {
-		t.Fatalf("waits = %+v", ws)
 	}
 }

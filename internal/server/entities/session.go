@@ -23,8 +23,7 @@ type Message struct {
 }
 
 // Rule is an "allow always" answer: a call of the tool with the same scope
-// goes ahead without asking. Rules saved before scopes, with a prefix, load
-// with no scope and match nothing, so their broad allow ends.
+// goes ahead without asking. A rule with no scope matches nothing.
 type Rule struct {
 	Tool  string `json:"tool"`
 	Scope string `json:"scope,omitempty"`
@@ -45,12 +44,6 @@ type Session struct {
 	Token string `json:"token"`
 
 	Resolved bool `json:"resolved,omitempty"`
-	// Asking, AskedAt, Paused, Failed and FailedAt are what a session kept before the journal held it; the
-	// server only reads them, to move them to the journal.
-	Asking  string    `json:"asking,omitempty"`
-	AskedAt time.Time `json:"askedAt,omitzero"`
-	Paused  bool      `json:"paused,omitempty"`
-
 	// WakeAt is when the session asked to be woken, with WakeNote as the
 	// reason; zero is never.
 	WakeAt   time.Time `json:"wakeAt,omitzero"`
@@ -71,12 +64,10 @@ type Session struct {
 	// CommandHelp is a line about some of them, by name.
 	CommandHelp map[string]string `json:"commandHelp,omitempty"`
 	// Model and Context are as of its last turn; Cost adds up every turn.
-	Model              string `json:"model,omitempty"`
-	Context            int    `json:"context,omitempty"`
-	ModelContextWindow int    `json:"modelContextWindow,omitempty"`
-	// Older sessions saved the window after applying the configured cap.
-	LegacyContextWindow int     `json:"contextWindow,omitempty"`
-	Cost                float64 `json:"cost,omitempty"`
+	Model              string  `json:"model,omitempty"`
+	Context            int     `json:"context,omitempty"`
+	ModelContextWindow int     `json:"modelContextWindow,omitempty"`
+	Cost               float64 `json:"cost,omitempty"`
 	// ModelChoice and Effort are what /model and /effort chose; empty is
 	// Claude's default.
 	ModelChoice string `json:"modelChoice,omitempty"`
@@ -87,10 +78,7 @@ type Session struct {
 	Shell []string `json:"shell,omitempty"`
 	// Reply is the start of the last turn's reply, for the
 	// sessions pane.
-	Reply    string    `json:"reply,omitempty"`
-	Failed   string    `json:"failed,omitempty"`
-	FailedAt time.Time `json:"failedAt,omitzero"`
-	News     *News     `json:"news,omitempty"`
+	Reply string `json:"reply,omitempty"`
 
 	Since     time.Time `json:"since"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -124,9 +112,6 @@ func (s *Session) AcceptMessage(from string) (reopened bool, err error) {
 	if from == s.Name {
 		return false, errors.New("a session cannot message itself")
 	}
-	if host := s.Location.Host; host != "" {
-		return false, fmt.Errorf("%s ran on %s over ssh; neoharness runs sessions on this machine only, so open a new one", s.Name, host)
-	}
 	if from == protocol.User {
 		return s.Reopen(), nil
 	}
@@ -134,13 +119,4 @@ func (s *Session) AcceptMessage(from string) (reopened bool, err error) {
 		return false, fmt.Errorf("session %q is resolved; only the person can reopen it", s.Name)
 	}
 	return false, nil
-}
-
-// News is what a session kept before the journal. The server only reads it, to move it to the journal.
-type News struct {
-	Recap     bool     `json:"recap,omitempty"`
-	Done      []string `json:"done,omitempty"`
-	Artifacts []string `json:"artifacts,omitempty"`
-	Reply     string   `json:"reply,omitempty"`
-	Failed    bool     `json:"failed,omitempty"`
 }

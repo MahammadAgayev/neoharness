@@ -18,7 +18,7 @@ import (
 // kick starts a turn if the session has work and nothing stops it.
 func (h *Server) kick(ws *space, th *session) {
 	t := th.t
-	if th.canStop() || t.Resolved || th.f.hold != nil || len(t.Queue) == 0 || t.Location.Host != "" {
+	if th.canStop() || t.Resolved || th.f.hold != nil || len(t.Queue) == 0 {
 		return
 	}
 	// The agent takes a message while its work runs. The follow ends and
@@ -93,7 +93,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 	}
 	if res.Model != "" {
 		if t.Model != "" && res.Model != t.Model {
-			t.Context, t.ModelContextWindow, t.LegacyContextWindow = 0, 0, 0
+			t.Context, t.ModelContextWindow = 0, 0
 		}
 		t.Model = res.Model
 	}
@@ -101,7 +101,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 		t.Context = res.Context
 	}
 	if res.ContextWindow > 0 {
-		t.ModelContextWindow, t.LegacyContextWindow = res.ContextWindow, 0
+		t.ModelContextWindow = res.ContextWindow
 	}
 	// A failed turn was still paid for.
 	t.Cost += res.Cost

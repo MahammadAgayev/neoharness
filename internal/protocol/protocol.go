@@ -44,17 +44,7 @@ func ValidName(name string) error {
 
 // Location is where a session runs.
 type Location struct {
-	// Host is the ssh host an older neoharness ran the session on. Such a
-	// session keeps its transcript and runs no more.
-	Host string `json:"host,omitempty"`
-	Dir  string `json:"dir"`
-}
-
-func (l Location) String() string {
-	if l.Host != "" {
-		return l.Host + ":" + l.Dir
-	}
-	return l.Dir
+	Dir string `json:"dir"`
 }
 
 // EventKind classifies a transcript entry.

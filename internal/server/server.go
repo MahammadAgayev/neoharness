@@ -43,7 +43,7 @@ const (
 )
 
 // AgentFactory builds the agent that runs a session's turns. name is the
-// agent the session's role runs in its workspace.
+// agent its workspace runs.
 type AgentFactory func(name string, p entities.Workspace, t entities.Session) agent.Agent
 
 // FileLister lists the files in a location, relative to its folder: all of
@@ -180,9 +180,6 @@ func New(cfg Config) (*Server, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, p := range ps {
-		if p.Deleted {
-			continue
-		}
 		if _, err := h.load(p); err != nil {
 			return nil, err
 		}

@@ -1,15 +1,11 @@
 package server
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/server/agent"
-	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
@@ -104,73 +100,5 @@ func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
 	}
 	if got := openFolder(t, h, dir); got != "api-2" {
 		t.Errorf("opened %q, want api-2", got)
-	}
-}
-
-// A coordinator of an older neoharness is a session like the others: it goes
-// on with its conversation and its queue, and a session can write to it.
-func TestAnOldCoordinatorIsASession(t *testing.T) {
-	h0 := newServer(t, &fake{})
-	pinned(t, h0, "demo")
-	dir := h0.workspaces["demo"].p.Pin
-	h0.Close()
-	write := func(path, text string) {
-		if err := os.WriteFile(filepath.Join(store.Dir("demo"), path), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	mkdir(t, store.Dir("demo"), "sessions", "coordinator")
-	write("workspace.json", fmt.Sprintf(`{"name":"demo","pin":%q,"coordinator":"claude","reopenCompact":"ask","boardSeq":7}`, dir))
-	write("sessions/coordinator/session.json", fmt.Sprintf(`{"name":"coordinator","role":"coordinator","location":{"dir":%q},
-		"conversation":"c-1","started":true,"token":"t-1","queue":[{"from":"user","text":"split the work"}]}`, dir))
-	f := &fake{}
-	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer h.Close()
-	eventually(t, "the queued message", func() bool { return len(f.requests()) == 1 })
-	stateIs(t, h, "demo", "coordinator", protocol.StateIdle)
-	r := f.requests()[0]
-	if !r.Resume || r.Conversation != "c-1" || r.Prompt != "split the work" || !strings.HasPrefix(r.SystemPrompt, `You are the session "coordinator"`) {
-		t.Fatalf("request = %+v", r)
-	}
-	if err := h.Send("demo", firstSession, "coordinator", "done"); err != nil {
-		t.Fatal(err)
-	}
-	stateIs(t, h, "demo", "coordinator", protocol.StateIdle)
-	if err := h.Resolve("demo", protocol.User, "coordinator"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A session an older neoharness ran over ssh keeps its place and runs no
-// more: its folder is not one of this machine.
-func TestAnOldSSHSessionDoesNotRunHere(t *testing.T) {
-	h0 := newServer(t, &fake{})
-	pinned(t, h0, "demo")
-	h0.Close()
-	old := &entities.Session{Name: "far", Location: protocol.Location{Host: "gpu1", Dir: t.TempDir()},
-		Queue: []entities.Message{{From: protocol.User, Text: "go"}}}
-	if err := store.SaveSession("demo", old); err != nil {
-		t.Fatal(err)
-	}
-	f := &fake{}
-	h, err := New(Config{Factory: func(string, entities.Workspace, entities.Session) agent.Agent { return f }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer h.Close()
-	if err := h.Send("demo", protocol.User, "far", "again"); err == nil || !strings.Contains(err.Error(), "gpu1") {
-		t.Fatalf("err = %v, want one that names the host", err)
-	}
-	if n := len(f.requests()); n != 0 {
-		t.Fatalf("%d turns ran here", n)
-	}
-	ts, _ := store.Sessions("demo")
-	for _, th := range ts {
-		if th.Name == "far" && th.Location.Host != "gpu1" {
-			t.Fatal("the host is lost from disk")
-		}
 	}
 }

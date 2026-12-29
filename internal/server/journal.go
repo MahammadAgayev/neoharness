@@ -38,11 +38,13 @@ func (h *Server) note(ws *space, th *session, e protocol.JournalEntry) {
 	}
 }
 
-// loadJournal reads a workspace's journal, moves into it what came before
-// it, and makes it agree with what the sessions kept. Callers hold h.mu.
+// loadJournal reads a workspace's journal and closes what did not outlive the
+// server. Callers hold h.mu.
 func (h *Server) loadJournal(ws *space) {
 	ws.journal, _ = store.Journal(ws.p.Name)
-	h.migrate(ws)
+	if len(ws.journal) > 0 {
+		h.journalSeq = max(h.journalSeq, ws.journal[len(ws.journal)-1].Seq)
+	}
 	h.fold(ws)
 	for _, n := range slices.Sorted(maps.Keys(ws.sessions)) {
 		h.reconcile(ws, ws.sessions[n])
@@ -64,8 +66,7 @@ type facts struct {
 
 // apply is how an entry opens and closes what waits. A permission closes
 // by its decision; a failure by the next turn, a message or a dismiss; a
-// hold by a message or resumed; all of it by resolved. Old journals also
-// hold questions, which are gone.
+// hold by a message or resumed; all of it by resolved.
 func (f *facts) apply(e protocol.JournalEntry) {
 	drop := func(es []protocol.JournalEntry, id string) []protocol.JournalEntry {
 		return slices.DeleteFunc(es, func(e protocol.JournalEntry) bool { return e.ID == id })
@@ -77,7 +78,7 @@ func (f *facts) apply(e protocol.JournalEntry) {
 		f.perms = drop(f.perms, e.ID)
 	case protocol.JournalFailed:
 		f.failure = &e
-	case protocol.JournalStarted:
+	case protocol.JournalStarted, protocol.JournalDismissed:
 		f.failure = nil
 	case protocol.JournalPaused:
 		f.hold = &e
@@ -85,12 +86,6 @@ func (f *facts) apply(e protocol.JournalEntry) {
 		f.hold = nil
 	case protocol.JournalWrote:
 		f.failure, f.hold = nil, nil
-	case protocol.JournalDismissed:
-		// Old journals also name questions, reviews and notices, which are
-		// gone.
-		if e.ID == failedID {
-			f.failure = nil
-		}
 	case protocol.JournalResolved:
 		f.perms, f.failure, f.hold = nil, nil, nil
 	}
@@ -122,60 +117,11 @@ func (h *Server) fold(ws *space) {
 	}
 }
 
-// reconcile makes a session's journal agree with the world at start, and
-// moves into it what the session kept in its own file before the journal.
-// A permission never outlives the server, as its turn died with it. Callers
-// hold h.mu.
+// reconcile closes a session's open permissions at start: one never outlives
+// the server, as its turn died with it. Callers hold h.mu.
 func (h *Server) reconcile(ws *space, th *session) {
-	t, f := th.t, &th.f
-	for _, p := range slices.Clone(f.perms) {
+	for _, p := range slices.Clone(th.f.perms) {
 		h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalDecided, ID: p.ID, Text: "lost: neoharness stopped"})
-	}
-	if t.Paused && f.hold == nil {
-		h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalPaused})
-	}
-	if t.Failed != "" && !t.FailedAt.IsZero() && !t.Resolved && f.failure == nil {
-		h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalFailed, Text: t.Failed, At: t.FailedAt})
-	}
-	if t.Asking != "" || t.Paused || t.Failed != "" || !t.FailedAt.IsZero() {
-		t.Asking, t.AskedAt, t.Paused = "", time.Time{}, false
-		t.Failed, t.FailedAt = "", time.Time{}
-		_ = store.SaveSession(ws.p.Name, t)
-	}
-}
-
-// migrate moves what came before the journal into it, once: the news log,
-// and the news each session kept in its session.json. A failure in that news
-// may be over; reconcile moves in the one that still stands. Callers hold
-// h.mu.
-func (h *Server) migrate(ws *space) {
-	if old, _ := store.OldNews(ws.p.Name); len(old) > 0 {
-		ws.journal = append(old, ws.journal...)
-		_ = store.SaveJournal(ws.p.Name, ws.journal)
-	}
-	if len(ws.journal) > 0 {
-		h.journalSeq = max(h.journalSeq, ws.journal[len(ws.journal)-1].Seq)
-	}
-	for _, n := range slices.Sorted(maps.Keys(ws.sessions)) {
-		th := ws.sessions[n]
-		old := th.t.News
-		if old == nil {
-			continue
-		}
-		th.t.News = nil
-		if old.Recap {
-			h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalRecap})
-		}
-		for _, d := range old.Done {
-			h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalDone, Text: d})
-		}
-		for _, a := range old.Artifacts {
-			h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalArtifact, Text: a})
-		}
-		if old.Reply != "" {
-			h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalTurn, Text: old.Reply, Tools: 1})
-		}
-		_ = store.SaveSession(ws.p.Name, th.t)
 	}
 }
 

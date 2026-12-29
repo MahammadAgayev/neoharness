@@ -73,7 +73,7 @@ func TestInitLuaAddsAndSelectsAnAgent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "init.lua")
 	src := `
 require("neoharness.agents").setup({ fast = { kind = "claude", model = "sonnet" } })
-require("neoharness").setup({ threads = "fast" })
+require("neoharness").setup({ sessions = "fast" })
 `
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
@@ -98,25 +98,6 @@ func TestUnknownAgentIsAnError(t *testing.T) {
 	s := ServerSettings{Sessions: "codex", Agents: map[string]AgentSettings{"claude": {}}}
 	if err := s.Check(); err == nil {
 		t.Error("want an error for an agent that is not set up")
-	}
-}
-
-// An init.lua from when there was a coordinator still loads. Its agent runs
-// the sessions only when they name none, as it did then.
-func TestAnOldCoordinatorSettingIsTheSessionsFallback(t *testing.T) {
-	for _, c := range []struct{ setup, want string }{
-		{`coordinator = "opencode", reopen_compact = "ask"`, "claude"},
-		{`coordinator = "opencode", sessions = ""`, "opencode"},
-		{`sessions = ""`, "claude"},
-	} {
-		path := filepath.Join(t.TempDir(), "init.lua")
-		if err := os.WriteFile(path, []byte(`require("neoharness").setup({ `+c.setup+` })`), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		s, err := ReadServerSettings(path)
-		if err != nil || s.Check() != nil || s.Sessions != c.want {
-			t.Errorf("%s: sessions = %q, %v; want %q", c.setup, s.Sessions, err, c.want)
-		}
 	}
 }
 

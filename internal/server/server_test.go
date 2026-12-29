@@ -119,25 +119,6 @@ func stateIs(t *testing.T, h *Server, p, name string, s protocol.State) {
 	eventually(t, name+" to be "+string(s), func() bool { return view(t, h, p, name).State == s })
 }
 
-func TestADeletedWorkspaceStaysHidden(t *testing.T) {
-	h := newServer(t, &fake{})
-	pinned(t, h, "demo")
-	h.Close()
-	ws, _ := store.List()
-	ws[0].Deleted = true
-	if err := store.Save(ws[0]); err != nil {
-		t.Fatal(err)
-	}
-	h2, err := New(h.cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer h2.Close()
-	if len(h2.Workspaces()) != 0 {
-		t.Fatal("a restart brought the deleted workspace back")
-	}
-}
-
 func TestTurnLifecycleAndResume(t *testing.T) {
 	gate := make(chan struct{})
 	f := &fake{}
