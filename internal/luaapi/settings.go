@@ -1,7 +1,6 @@
 package luaapi
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -83,8 +82,6 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 		}
 		s.Agents[name] = a
 	}
-	// An old config can name the sessions' agent only as the coordinator's.
-	coordinator := "claude"
 	set := func(module, key string, v lua.LValue) {
 		switch module {
 		case "neoharness.claude":
@@ -95,10 +92,7 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 			}
 		}
 		switch module + "." + key {
-		case "neoharness.coordinator":
-			coordinator = text(v)
-		// sessions is its older name.
-		case "neoharness.sessions", "neoharness.threads":
+		case "neoharness.sessions":
 			s.Sessions = text(v)
 		case "neoharness.textwidth":
 			if n, ok := v.(lua.LNumber); ok {
@@ -127,7 +121,6 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 			return ServerSettings{}, fmt.Errorf("%s: %w", path, err)
 		}
 	}
-	s.Sessions = cmp.Or(s.Sessions, coordinator)
 	return s, nil
 }
 

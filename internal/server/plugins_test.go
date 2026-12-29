@@ -120,7 +120,7 @@ func TestTheStatusLineWarnsOfAFullContext(t *testing.T) {
 	h.mu.Unlock()
 	pinned(t, h, "demo")
 	testPlugins(t, h, `neoharness.o.compactwarn = 80; neoharness.use("statusline", { full = true }); neoharness.use("progress", { place = "statusline" })`)
-	set := func(context, reported, legacy int) {
+	set := func(context, reported int) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		ws, th, err := h.lookup("demo", firstSession)
@@ -128,14 +128,14 @@ func TestTheStatusLineWarnsOfAFullContext(t *testing.T) {
 			t.Fatal(err)
 		}
 		th.t.Model, th.t.Context, th.branch = "claude-opus-5[1m]", context, "main"
-		th.t.ModelContextWindow, th.t.LegacyContextWindow = reported, legacy
+		th.t.ModelContextWindow = reported
 		h.changed(ws, th)
 	}
-	set(390, 0, 600)
+	set(650, 1000)
 	widgetsShow(t, h, "statusline", " · main · opus-5 1m · ctx 65%\n")
-	set(420, 600, 0)
+	set(420, 600)
 	widgetsShow(t, h, "statusline", "ctx 70% · model limit 600 < 1000")
-	set(820, 1000, 0)
+	set(820, 1000)
 	widgetsShow(t, h, "statusline", "ctx 82% · /compact")
 	widgetsHide(t, h, "statusline", "model limit")
 	if err := h.SetPluginState(protocol.PluginTarget{Project: "demo", Session: firstSession}, "progress", "report", "conversation", json.RawMessage(`{"live":true,"finished":true,"results":[{"percent":45,"left":"run tests"}]}`)); err != nil {

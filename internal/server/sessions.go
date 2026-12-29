@@ -226,7 +226,7 @@ func (h *Server) OpenSession(workspaceName, by, name, brief string) error {
 	if err != nil {
 		return err
 	}
-	h.event(ws, th, protocol.Event{Kind: protocol.EventNote, Text: "Opened by " + by + " in " + l.String()})
+	h.event(ws, th, protocol.Event{Kind: protocol.EventNote, Text: "Opened by " + by + " in " + l.Dir})
 	h.note(ws, th, protocol.JournalEntry{Kind: protocol.JournalOpened, Text: by})
 	h.pluginEvent(ws, th, "session.opened", map[string]any{"by": by})
 	if strings.TrimSpace(brief) != "" {
@@ -350,9 +350,6 @@ func (h *Server) textWidth(ws *space) int {
 
 func (h *Server) contextWindow(ws *space, t *entities.Session) int {
 	window := t.ModelContextWindow
-	if window <= 0 {
-		window = t.LegacyContextWindow
-	}
 	cap := h.defaults(ws).ContextWindow
 	if cap > 0 && (window <= 0 || cap < window) {
 		return cap

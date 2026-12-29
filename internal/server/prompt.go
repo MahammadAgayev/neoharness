@@ -26,7 +26,7 @@ func (h *Server) agentOf(ws *space) string {
 func (h *Server) defaults(ws *space) Defaults { return h.cfg.Agents[h.agentOf(ws)] }
 
 func (h *Server) systemPrompt(ws *space, th *session) string {
-	base := prompts.Session(prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.String()})
+	base := prompts.Session(prompts.SessionInput{Workspace: ws.p.Name, Name: th.t.Name, Location: th.t.Location.Dir})
 	fill := strings.NewReplacer("{{data_dir}}", store.DataDir(ws.p.Name), "{{workspace}}", ws.p.Name, "{{name}}", th.t.Name)
 	parts := []string{base}
 	for _, text := range h.pluginPrompts {

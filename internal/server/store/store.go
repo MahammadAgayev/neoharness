@@ -315,22 +315,6 @@ func SaveJournal(workspace string, entries []protocol.JournalEntry) error {
 	return writeFile(journalFile(workspace), b, 0o644)
 }
 
-// OldNews reads the news log the journal replaced, and removes it. Its
-// entries are journal entries; a "reply" was a turn that ran tools.
-func OldNews(workspace string) ([]protocol.JournalEntry, error) {
-	path := filepath.Join(Dir(workspace), "news.jsonl")
-	es, err := readEntries(path)
-	if err != nil || es == nil {
-		return nil, err
-	}
-	for i := range es {
-		if es[i].Kind == "reply" {
-			es[i].Kind, es[i].Tools = "turn", 1
-		}
-	}
-	return es, os.Remove(path)
-}
-
 func costFile(workspace string) string { return filepath.Join(Dir(workspace), "costs.jsonl") }
 
 // AppendCost adds a paid turn to the workspace's cost log.

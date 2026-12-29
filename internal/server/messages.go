@@ -37,10 +37,7 @@ func (h *Server) SendFromTerminal(workspaceName, to, text string, images ...[]by
 	if len(fields) > 0 && strings.HasPrefix(fields[0], "/") && len(images) == 0 {
 		name := fields[0][1:]
 		if a, ok := h.cfg.Factory(h.agentOf(ws), ws.p, *th.t).(agent.TerminalCommander); ok && a.TerminalCommands()[name] != "" {
-			switch {
-			case th.t.Location.Host != "":
-				return protocol.TerminalCommand{}, errors.New("this session ran on another host")
-			case th.canStop() || len(th.t.Queue) > 0:
+			if th.canStop() || len(th.t.Queue) > 0 {
 				return protocol.TerminalCommand{}, errors.New("wait for this session to finish before opening its terminal")
 			}
 			return protocol.TerminalCommand{Dir: th.t.Location.Dir, Args: a.OpenTerminalCommand(th.t.Conversation, strings.TrimSpace(text))}, nil
