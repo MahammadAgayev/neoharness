@@ -14,7 +14,10 @@ Pull requests and pushes to `main` run `./scripts/check.sh` on Linux and macOS a
 build the CLI on Windows. They also run the release installers.
 
 The landing page is [`docs/index.html`](index.html). Preview it locally by
-opening the file in a browser. The `pages` workflow publishes the page and
+opening the file in a browser. Its terminal plays
+[`docs/demo/demo.js`](demo/demo.js), a recording of the real app with a
+scripted agent; `python3 scripts/demo/page.py` records it again in about a
+minute. The `pages` workflow publishes the page and
 its demo when either changes on `main`, with the release installers
 [`install.sh`](install.sh) and [`install.ps1`](install.ps1), which the
 README and the page tell people to run. In the repository's **Settings →
