@@ -48,33 +48,31 @@ func TestPluginStartupCanBeClearedAndSelectedAgain(t *testing.T) {
 }
 
 func TestInitLuaTurnsBuiltInPluginsOff(t *testing.T) {
-	commands := func(init string) (string, bool) {
-		t.Helper()
-		e, err := New(newFake(), testLogger(t), "", Source{DefaultsName, luaapi.Defaults}, Source{"init.lua", init})
+	for _, c := range []struct {
+		init, want, wantErr string
+	}{
+		{"", "progress recap", ""},
+		{`neoharness.use("recap", false)`, "progress", ""},
+		{`neoharness.plugins.clear()`, "", ""},
+		{`neoharness.plugins.clear(); neoharness.use("recap")`, "recap", ""},
+		{`neoharness.use("todo")`, "progress recap", "no todo.lua, and no built-in plugin of that name"},
+	} {
+		e, err := New(newFake(), testLogger(t), "", Source{DefaultsName, luaapi.Defaults}, Source{"init.lua", c.init})
 		t.Cleanup(e.Close)
-		if err != nil {
-			t.Fatal(err)
+		if c.wantErr == "" && err != nil || c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)) {
+			t.Errorf("%s: startup error = %v, want %q", c.init, err, c.wantErr)
 		}
 		ui := e.UI()
 		names := append(slices.Collect(maps.Keys(ui.Commands)), slices.Collect(maps.Keys(ui.Views))...)
 		slices.Sort(names)
-		_, todoKey := bindOf(ui, "<leader>T", "")
+		if got := strings.Join(names, " "); got != c.want {
+			t.Errorf("%s: commands %q, want %q", c.init, got, c.want)
+		}
+		if _, ok := bindOf(ui, "<leader>T", ""); ok || strings.Contains(strings.Join(e.Prompts(), "\n"), "write a task list") {
+			t.Errorf("%s: todo key or prompt loaded without a local plugin", c.init)
+		}
 		if len(ui.Renderers) != 0 {
 			t.Errorf("a renderer shipped in the default setup: %v", slices.Sorted(maps.Keys(ui.Renderers)))
-		}
-		return strings.Join(names, " "), todoKey
-	}
-	for _, c := range []struct {
-		init, want string
-		todoKey    bool
-	}{
-		{"", "progress recap todo", true},
-		{`neoharness.use("todo", false)`, "progress recap", false},
-		{`neoharness.plugins.clear()`, "", false},
-		{`neoharness.plugins.clear(); neoharness.use("todo")`, "todo", true},
-	} {
-		if got, todoKey := commands(c.init); got != c.want || todoKey != c.todoKey {
-			t.Errorf("%s: commands %q, <leader>T %v; want %q, %v", c.init, got, todoKey, c.want, c.todoKey)
 		}
 	}
 }

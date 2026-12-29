@@ -121,9 +121,9 @@
     </section>
     <section aria-labelledby="plugins">
       <h2 id="plugins">Make it yours with Lua plugins</h2>
-      <p>Built-in plugins draw the status line, track tasks, and show recaps. Run <code>:progress</code> when you want an estimate; automatic estimates are off by default.</p>
+      <p>Built-in plugins draw the status line and show recaps. Run <code>:progress</code> when you want an estimate; automatic estimates are off by default.</p>
       <p>Write your own commands and widgets in <code>~/.neoharness/plugins/</code>. For example, if you save a plugin as <code>mine.lua</code>, add these lines to <code>~/.neoharness/init.lua</code>:</p>
-      <pre><code>neoharness.use("todo", false)  -- turn off a built-in plugin
+      <pre><code>neoharness.use("recap", false) -- turn off a built-in plugin
 neoharness.use("mine")        -- load plugins/mine.lua</code></pre>
       <p>Run <code>:reload</code> to apply changes without restarting. For a bare setup, call <code>neoharness.plugins.clear()</code> before any <code>use</code> calls in <code>init.lua</code>. See the <a href="https://github.com/MahammadAgayev/neoharness/blob/main/docs/configuration.md#plugins">plugin guide</a> for options and examples.</p>
       <p>Markdown files show as source unless you load a renderer plugin. The <a href="https://github.com/MahammadAgayev/neoharness/blob/main/neovim-plugins/README.md">Markdown renderer for Neovim</a> is a separate plugin.</p>

@@ -101,7 +101,7 @@ func TestTheTodoListShowsInEveryPlace(t *testing.T) {
 	}
 	h := newServer(t, f)
 	pinned(t, h, "demo")
-	testPlugins(t, h, `neoharness.use("todo")`)
+	testFilePlugin(t, h, "../../plugins/optional/todo.lua")
 	if err := h.Send("demo", protocol.User, firstSession, "go"); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
 	h := newServer(t, f)
 	pinned(t, h, "demo")
 	dir = filepath.Join(store.Dir("demo"), "artifacts")
-	h.SetTurnContext(testArtifactPlugin(t, h).TurnContext)
+	h.SetTurnContext(testFilePlugin(t, h, "../../plugins/wip/artifact.lua").TurnContext)
 	say := func(session, text string) string {
 		t.Helper()
 		if err := h.Send("demo", protocol.User, session, text); err != nil {
@@ -222,7 +222,7 @@ func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
 func TestArtifactsListsTheNewestDocumentFirst(t *testing.T) {
 	h := newServer(t, &fake{})
 	pinned(t, h, "demo")
-	e := testArtifactPlugin(t, h)
+	e := testFilePlugin(t, h, "../../plugins/wip/artifact.lua")
 	pick := func() protocol.UIReply {
 		t.Helper()
 		out, err := e.Call(script.Ctx{Project: "demo", Session: firstSession, UI: true}, "artifacts", nil)
@@ -260,13 +260,13 @@ func TestAPluginThatReturnsARendererGoesToTheTUI(t *testing.T) {
 	}
 }
 
-func testArtifactPlugin(t *testing.T, h *Server) *script.Engine {
+func testFilePlugin(t *testing.T, h *Server, path string) *script.Engine {
 	t.Helper()
-	src, err := os.ReadFile("../../plugins/wip/artifact.lua")
+	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return testLuaPlugin(t, h, "artifact", src)
+	return testLuaPlugin(t, h, strings.TrimSuffix(filepath.Base(path), ".lua"), src)
 }
 
 func testLuaPlugin(t *testing.T, h *Server, name string, src []byte) *script.Engine {

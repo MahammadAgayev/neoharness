@@ -12,12 +12,12 @@ table.
 ### Plugins
 
 The built-in plugins are in [`plugins/`](../plugins): `statusline`,
-`todo`, `recap`, `progress` and `blocked`. Your own go
+`recap`, `progress` and `blocked`. Your own go
 in `~/.neoharness/plugins`. `defaults.lua` turns on all but `blocked`, and
 `init.lua` changes that:
 
 ```lua
-neoharness.use("todo", false)               -- turn one off
+neoharness.use("recap", false)              -- turn one off
 neoharness.use("progress", { every = 30 })  -- give one other options
 neoharness.use("mine")                      -- add your own
 ```
@@ -37,6 +37,9 @@ keeps its old Lua runtime if the new config fails to load. Each active
 turn gets a `turn.start` event with `ev.reattached = true` in the new
 runtime, so plugins can start their timers again. Agent and server settings
 read at startup still need `neoharness server restart`.
+
+If your `init.lua` loads `todo`, remove that `use` call or copy
+[`todo.lua`](../plugins/optional/todo.lua) to `~/.neoharness/plugins/`.
 
 If your `init.lua` enables `artifact` or `markdown`, remove those `use` calls
 unless you have installed those plugins locally. The
@@ -216,7 +219,7 @@ The actions that run in the TUI:
 | `ui.toggle_diff` | `=` in `:diff` |
 | `ui.open_diff` | `>` in `:diff` |
 | `ui.close_diff` | `<` in `:diff` |
-| `ui.toggle_widget` (`plugin`) | `<leader>T` with the todo plugin |
+| `ui.toggle_widget` (`plugin`) | |
 | `ui.commit` (`amend`) | `cc`, `ca` in `:diff` |
 | `ui.note` | `ga` in `:diff` |
 | `ui.stack` `ui.stack_next` `ui.stack_prev` | `]p` `[p` in `:diff` |
@@ -330,9 +333,8 @@ changes it for one project at once, and
 `:setlocal textwidth&` goes back to the config. The name is Vim's
 `'textwidth'`: the most columns of text, where `0` means no limit.
 
-The legacy `todos` and `progress` settings have no effect. Use
-[the plugins](#plugins) for task lists and live estimates. Saved todo lists
-and recaps are available when their plugins are enabled.
+The legacy `todos` and `progress` settings have no effect. Use the
+[progress plugin](#plugins) for live estimates.
 
 The Lua budget does not change Claude Code's or OpenCode's own compaction
 settings. When OpenCode reports that it compacted its context, neoharness

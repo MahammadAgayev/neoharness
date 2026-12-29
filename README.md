@@ -64,7 +64,6 @@ The [built-in plugins](plugins/) are included in the binary:
 | Plugin | What it adds | Default |
 |---|---|---|
 | `statusline` | Session state, branch, model, and context usage | On |
-| `todo` | Task list above the prompt and `:todo` | On |
 | `recap` | A short summary of where you left off, via `:recap` | On |
 | `progress` | A work estimate when you run `:progress` | On; automatic estimates are off |
 | `blocked` | A model check for whether a session is blocked | Off |
@@ -73,7 +72,7 @@ Put your own Lua files in `~/.neoharness/plugins/`. For example, save a
 plugin as `mine.lua`, then choose what to load in `~/.neoharness/init.lua`:
 
 ```lua
-neoharness.use("todo", false)  -- turn off a built-in plugin
+neoharness.use("recap", false) -- turn off a built-in plugin
 neoharness.use("mine")        -- load plugins/mine.lua
 ```
 

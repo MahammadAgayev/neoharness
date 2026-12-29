@@ -76,7 +76,7 @@ to a session with `send_message`. It does so only when you ask.
   row is the state's glyph, the name, and on the right how long the session
   has been in its state (`now`, `4m`, `2h`, `6d`); a waiting session has a second row
   with what it waits for, such as `permission · Bash  psql -c …`. Plugins
-  can add rows, for example a todo count and the item in hand. `K` on a
+  can add rows, for example an estimate of progress. `K` on a
   row shows the session's last reply on the command line.
 - A session in the background state shows `◌` and how much runs, `2 in
   background`, or `2 subagents` when all of it is subagents, on its row and
@@ -131,11 +131,7 @@ to a session with `send_message`. It does so only when you ask.
   where the work stands. It shows as `※ recap: …` above the prompt when you
   return after two minutes away. `:recap` shows it on demand; `q` or `<Esc>`
   closes it.
-- One line above the prompt shows the task list: `▸ 3 of 7 · ` and the item in hand. `za` or `<CR>` on the line,
-  or `<leader>T`, unfolds it into every item: done ones checked and struck
-  through, the one in hand `●`, the next ones `○`. A done task
-  in a reply (`- [x]`) is struck
-  through too.
+- A checked task in a reply (`- [x]`) is struck through.
 - `u` with an empty prompt is Esc in Claude Code: your last message comes
   back to the prompt to edit, while the agent has not answered it yet. A
   queued one leaves the queue; a running turn stops, and the message
@@ -302,12 +298,8 @@ to select text with the terminal.
 key=value` runs an action, as `neoharness do` does; `:<Tab>` completes every
 command.
 
-The task list, the recap, estimates and the status line come from
+The recap, estimates and the status line come from
 [plugins](configuration.md#plugins), which you can turn off or replace.
-
-The task list is above the prompt. Use `za` on its summary to unfold it.
-`:todo [name]` opens the whole list in the window, and `<C-o>` goes back.
-The list belongs to the conversation, so `/clear` and `/compact` empty it.
 
 `:progress [name]` asks Claude or OpenCode once how far the task is, and shows
 the result in the notice line. With `neoharness.use("progress", { every = 30 })`

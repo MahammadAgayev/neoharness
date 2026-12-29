@@ -1640,7 +1640,7 @@ func TestAWakeUpComesAfterTheComputerSleeps(t *testing.T) {
 
 // TestARestartedSessionGetsTheCurrentPrompt: a session lives for long, so
 // after a restart it continues its conversation with the prompt as it is
-// now, here changed by the todo plugin.
+// now, here changed by a plugin.
 func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 	t.Setenv("NEOHARNESS_HOME", t.TempDir())
 	f := &fake{}
@@ -2127,7 +2127,7 @@ func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 	}
 	h := newServer(t, f)
 	pinned(t, h, "demo")
-	testPlugins(t, h, `neoharness.use("todo")`)
+	testFilePlugin(t, h, "../../plugins/optional/todo.lua")
 	type todo struct{ ID, Text, State string }
 	todos := func() []todo {
 		var items []todo
@@ -2164,6 +2164,12 @@ func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 	if got := todos(); !slices.Equal(got, want) {
 		t.Fatalf("a done list stays: todos = %+v, want %+v", got, want)
 	}
+	eventually(t, "completed task in the journal", func() bool {
+		entries, err := h.Journal("demo", 100)
+		return err == nil && slices.ContainsFunc(entries, func(entry protocol.JournalEntry) bool {
+			return entry.Session == firstSession && entry.Kind == protocol.JournalPlugin && entry.Text == "done: Ship it"
+		})
+	})
 
 	if err := h.Send("demo", protocol.User, firstSession, "next"); err != nil {
 		t.Fatal(err)
@@ -2204,7 +2210,7 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 }
 
 // newsScript is a session that does what its message asks: talk, recap,
-// finish a todo item, fail, or run tools without a recap.
+// fail, or run tools without a recap.
 func newsScript(e **script.Engine) func(ctx context.Context, req agent.Request) agent.Result {
 	return func(ctx context.Context, req agent.Request) agent.Result {
 		name := ""
@@ -2215,9 +2221,6 @@ func newsScript(e **script.Engine) func(ctx context.Context, req agent.Request) 
 		case strings.Contains(req.Prompt, "please recap"):
 			_ = toolRecap(*e, name, "Cache added")
 			return agent.Result{Text: "Done.", Tools: 2}
-		case strings.Contains(req.Prompt, "please finish"):
-			req.OnEvent(agent.Event{Kind: agent.KindTodo, ID: "1", Text: "Add the route", State: agent.TodoActive})
-			req.OnEvent(agent.Event{Kind: agent.KindTodo, ID: "1", State: agent.TodoDone})
 		case strings.Contains(req.Prompt, "please fail"):
 			return agent.Result{ExitCode: 1, Stderr: "fake: crashed"}
 		case strings.Contains(req.Prompt, "please run"):
@@ -2227,7 +2230,7 @@ func newsScript(e **script.Engine) func(ctx context.Context, req agent.Request) 
 	}
 }
 
-// TestTheJournalTellsWhatSessionsDid: replies, recaps and todo items are
+// TestTheJournalTellsWhatSessionsDid: replies and recaps are
 // in the journal, a read changes nothing, and a new entry
 // starts no turn.
 func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
@@ -2237,8 +2240,8 @@ func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 	h := newServer(t, f)
 	pinned(t, h, "demo")
 	pinned(t, h, "other")
-	e = testPlugins(t, h, `neoharness.use("recap"); neoharness.use("todo")`)
-	for _, c := range [][2]string{{"run", "please run as run"}, {"rec", "please recap as rec"}, {"todo", "please finish as todo"}} {
+	e = testPlugins(t, h, `neoharness.use("recap")`)
+	for _, c := range [][2]string{{"run", "please run as run"}, {"rec", "please recap as rec"}} {
 		if err := h.OpenSession("demo", firstSession, c[0], c[1]); err != nil {
 			t.Fatal(err)
 		}
@@ -2255,7 +2258,7 @@ func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 		}
 		return out
 	}
-	for _, want := range []string{"run turn Moved the store.", "rec plugin recap: Cache added", "todo plugin done: Add the route"} {
+	for _, want := range []string{"run turn Moved the store.", "rec plugin recap: Cache added"} {
 		eventually(t, want, func() bool { return slices.Contains(read(h, 100), want) })
 	}
 	all := read(h, 100)
@@ -2265,8 +2268,8 @@ func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 	if es, err := h.Journal("other", 100); err != nil || len(es) != 0 {
 		t.Fatalf("another workspace's journal = %+v, %v", es, err)
 	}
-	if n := len(f.requests()); n != 3 {
-		t.Fatalf("%d turns, want the three asked for", n)
+	if n := len(f.requests()); n != 2 {
+		t.Fatalf("%d turns, want the two asked for", n)
 	}
 	h.Close()
 	h2, err := New(h.cfg)
