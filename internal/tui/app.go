@@ -198,6 +198,7 @@ type App struct {
 	rexDoneSession string
 	// waiting takes the next character: what r f t m q and a text object name.
 	waiting  func(r rune)
+	waitKeys string // the keys typed before that character
 	lastFind string
 	// block is the block that c in block Visual took out: Insert types on
 	// its first line, and <Esc> writes the same text on the others.

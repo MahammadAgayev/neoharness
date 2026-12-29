@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -309,6 +310,7 @@ func (a *App) repeat() {
 func (a *App) normalKey(k string) {
 	if a.mode == modeVisual && len(a.pending) == 0 && (k == "i" || k == "a") {
 		a.waiting = func(r rune) { a.selectObject(k, r) }
+		a.waitKeys = k
 		return
 	}
 	if len(a.pending) == 0 && len(k) == 1 && unicode.IsDigit(rune(k[0])) && (k != "0" || a.count > 0) {
@@ -384,6 +386,17 @@ func (a *App) run(seq string, fn func(int), n int) {
 		a.leavePrompt(a.cur)
 	}
 	fn(n)
+	if a.waiting != nil {
+		a.waitKeys = typedKeys(seq, n)
+	}
+}
+
+// typedKeys is a command as typed: its count, if any, and its keys.
+func typedKeys(keys string, n int) string {
+	if n > 0 {
+		return strconv.Itoa(n) + keys
+	}
+	return keys
 }
 
 // --- motions ---

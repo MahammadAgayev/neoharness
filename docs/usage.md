@@ -30,7 +30,9 @@ Each chat loads its recent history when you open it. You can type while it loads
   bold, and the branch, model and context in their colors; the others have
   a quieter bar (`StatusLineNC`) and dim text. The last
   row of the screen is the command line, with the project, `◆ N waiting`
-  (the count of the waits list) and how many sessions run on its right.
+  (the count of the waits list) and how many sessions run on its right. The
+  keys of a command you have not finished, such as `<C-w>` or `3f`, show
+  before the project, as with Vim's `showcmd`.
 - The text you type or read does not move, and the screen always shows the
   current state. A running session's `●` turns to `◉` and back
   every 0.8 s, the live tool row spins 4 times a second, and times change
