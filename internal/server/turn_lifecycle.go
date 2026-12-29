@@ -78,9 +78,11 @@ func (h *Server) runAgent(ws *space, th *session, run *turnRun, req agent.Reques
 	req.Permit = func(ctx context.Context, q agent.Permission) (bool, string) {
 		return h.Permission(ctx, wsName, name, q)
 	}
-	agentName := h.agentOf(ws)
-	ag := h.cfg.Factory(agentName, ws.p, *t)
-	run.agent = ag
+	ag := th.agent
+	if !req.Follow {
+		ag = h.cfg.Factory(h.agentOf(ws), ws.p, *t)
+	}
+	th.agent, run.agent = ag, ag
 	run.ask = agent.AskRequest{
 		Conversation: req.Conversation, Dir: req.Cwd, SystemPrompt: req.SystemPrompt, Model: req.Model, Effort: req.Effort,
 	}

@@ -190,6 +190,22 @@ func New(cfg Config) (*Server, error) {
 	return h, nil
 }
 
+// SetSettings takes the agents, AutoCompact and TextWidth of cfg, from each
+// session's next turn. A turn that runs keeps its agent.
+func (h *Server) SetSettings(cfg Config) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.cfg.Factory, h.cfg.Agents, h.cfg.Agent = cfg.Factory, cfg.Agents, cfg.Agent
+	h.cfg.AutoCompact, h.cfg.TextWidth = cfg.AutoCompact, cfg.TextWidth
+	for _, ws := range h.workspaces {
+		h.publishWorkspace(ws)
+		for _, th := range ws.sessions {
+			v := h.view(ws, th)
+			h.publish(protocol.Update{Kind: protocol.UpdateSession, Workspace: ws.p.Name, Session: th.t.Name, View: &v})
+		}
+	}
+}
+
 // Start runs saved work after the caller has installed the initial plugins.
 func (h *Server) Start() {
 	h.mu.Lock()
