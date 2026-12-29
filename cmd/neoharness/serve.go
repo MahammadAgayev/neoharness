@@ -202,7 +202,7 @@ func (p providers) config(cfg luaapi.ServerSettings) (server.Config, error) {
 		defaults[name] = server.Defaults{Model: a.Model, Effort: a.Effort, ContextWindow: a.ContextWindow}
 	}
 	return server.Config{Agents: defaults, Agent: cfg.Agent, Factory: agentFactory(agents),
-		AutoCompact: cfg.AutoCompact, TextWidth: cfg.TextWidth}, nil
+		AutoCompact: cfg.AutoCompact, TextWidth: cfg.TextWidth, FirstSession: cfg.FirstSession}, nil
 }
 
 // configured is an agent of the config: its kind's provider and what it runs.

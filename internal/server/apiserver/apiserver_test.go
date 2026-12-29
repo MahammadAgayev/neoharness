@@ -116,7 +116,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 		t.Fatalf("workspaces = %+v, %v", ps, err)
 	}
 	vs, err := c.Sessions("demo")
-	if err != nil || len(vs) != 2 || vs[0].Name != "main" {
+	if err != nil || len(vs) != 2 || vs[0].Name != "builder" {
 		t.Fatalf("sessions = %+v, %v", vs, err)
 	}
 	evs, err := c.Events("demo", "api-tests", 0)
@@ -247,7 +247,7 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if ws, err := c.Waits(); err != nil || len(ws) != 0 {
 		t.Fatalf("waits = %+v, %v", ws, err)
 	}
-	if err := c.Send("demo", "main", "crash"); err != nil {
+	if err := c.Send("demo", "builder", "crash"); err != nil {
 		t.Fatal(err)
 	}
 	timeout := time.After(3 * time.Second)
@@ -265,7 +265,7 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if ws, _ := c.Waits(); len(ws) != 1 || ws[0].ID != w.ID || ws[0].Kind != protocol.WaitFailed {
 		t.Fatalf("waits = %+v", ws)
 	}
-	if err := c.Dismiss("demo", "main", w.ID); err != nil {
+	if err := c.Dismiss("demo", "builder", w.ID); err != nil {
 		t.Fatal(err)
 	}
 	if ws, _ := c.Waits(); len(ws) != 0 {

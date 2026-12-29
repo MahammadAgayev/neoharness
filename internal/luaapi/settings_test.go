@@ -16,7 +16,7 @@ func TestServerSettingsDefaultToOpenCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := s.Agents[s.Agent]
-	if s.AutoCompact != 90 || s.Agent != "opencode" || s.Kind("opencode") != "opencode" || a.Model != "" || a.Permissions != "allow" || a.ContextWindow != 400000 || s.TextWidth != 0 ||
+	if s.AutoCompact != 90 || s.Agent != "opencode" || s.Kind("opencode") != "opencode" || a.Model != "" || a.Permissions != "allow" || a.ContextWindow != 400000 || s.TextWidth != 0 || s.FirstSession != "builder" ||
 		!slices.Equal(a.Command, []string{"opencode"}) {
 		t.Fatalf("settings = %+v", s)
 	}
@@ -113,5 +113,22 @@ func TestAgentPermissionsSetting(t *testing.T) {
 	}
 	if got := s.Agents["oc"].Permissions; got != "allow" {
 		t.Fatalf("permissions = %q", got)
+	}
+}
+
+func TestInitLuaNamesTheFirstSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "init.lua")
+	for name, ok := range map[string]bool{"chat": true, "": false, "My Chat": false} {
+		src := `require("neoharness").setup({ first_session = "` + name + `" })`
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s, err := ReadServerSettings(path)
+		if err != nil || s.FirstSession != name {
+			t.Fatalf("first_session = %q, %v; want %q", s.FirstSession, err, name)
+		}
+		if err := s.Check(); (err == nil) != ok {
+			t.Errorf("Check of %q = %v", name, err)
+		}
 	}
 }

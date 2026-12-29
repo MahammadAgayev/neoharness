@@ -96,6 +96,9 @@ type Config struct {
 	// TextWidth is the widest column of reading text in the clients; 0 is
 	// the full width. A workspace can choose another with SetLocal.
 	TextWidth int
+	// FirstSession is the name of the session a new project starts with;
+	// empty is firstSession.
+	FirstSession string
 }
 
 // Server is the running state of every workspace.
@@ -196,7 +199,7 @@ func (h *Server) SetSettings(cfg Config) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.cfg.Factory, h.cfg.Agents, h.cfg.Agent = cfg.Factory, cfg.Agents, cfg.Agent
-	h.cfg.AutoCompact, h.cfg.TextWidth = cfg.AutoCompact, cfg.TextWidth
+	h.cfg.AutoCompact, h.cfg.TextWidth, h.cfg.FirstSession = cfg.AutoCompact, cfg.TextWidth, cfg.FirstSession
 	for _, ws := range h.workspaces {
 		h.publishWorkspace(ws)
 		for _, th := range ws.sessions {

@@ -102,3 +102,22 @@ func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
 		t.Errorf("opened %q, want api-2", got)
 	}
 }
+
+// TestTheConfigNamesTheFirstSession: a new project's session has the name of
+// first_session, and a project that has sessions keeps them.
+func TestTheConfigNamesTheFirstSession(t *testing.T) {
+	h := newServer(t, &fake{})
+	root := t.TempDir()
+	was := openFolder(t, h, mkdir(t, root, "was"))
+	cfg := h.cfg
+	cfg.FirstSession = "chat"
+	h.SetSettings(cfg)
+	for name, want := range map[string]string{openFolder(t, h, mkdir(t, root, "now")): "chat", was: firstSession} {
+		if got := openFolder(t, h, filepath.Join(root, name)); got != name {
+			t.Fatalf("%s opened %q", name, got)
+		}
+		if vs, _ := h.Sessions(name); len(vs) != 1 || vs[0].Name != want {
+			t.Errorf("%s has sessions %+v, want %s", name, vs, want)
+		}
+	}
+}

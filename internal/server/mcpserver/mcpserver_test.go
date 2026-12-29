@@ -132,14 +132,14 @@ func TestRecapToolComesFromTheSelectedLuaPlugin(t *testing.T) {
 		t.Cleanup(srv.Close)
 		return connect(t, srv, token(t, name))
 	}
-	if names := toolNames(t, makeClient(`neoharness.plugins.clear()`, "main")); slices.Contains(names, "recap") {
+	if names := toolNames(t, makeClient(`neoharness.plugins.clear()`, "builder")); slices.Contains(names, "recap") {
 		t.Fatalf("unregistered tool is visible: %v", names)
 	}
-	s := makeClient(`neoharness.use("recap")`, "main")
+	s := makeClient(`neoharness.use("recap")`, "builder")
 	if message, failed := call(t, s, "recap", map[string]any{"text": "Everything passed."}); failed || message != "Recap kept." {
 		t.Fatalf("recap tool returned %q, failed = %v", message, failed)
 	}
-	view, err := h.Whoami("demo", "main")
+	view, err := h.Whoami("demo", "builder")
 	if err != nil || string(view.Plugins["recap"]["text"]) != `"Everything passed."` {
 		t.Fatalf("recap state was not saved: %+v %v", view.Plugins, err)
 	}
@@ -172,7 +172,7 @@ func TestNoSessionGetsAnAskTool(t *testing.T) {
 	if err := h.OpenSession("demo", protocol.User, "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, who := range []string{"main", "api-tests"} {
+	for _, who := range []string{"builder", "api-tests"} {
 		if names := toolNames(t, connect(t, srv, token(t, who))); slices.Contains(names, "ask") {
 			t.Fatalf("%s tools = %v", who, names)
 		}
@@ -184,19 +184,19 @@ func TestSessionsSeeAndMessageEachOther(t *testing.T) {
 	if err := h.OpenSession("demo", protocol.User, "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
-	first, th := connect(t, srv, token(t, "main")), connect(t, srv, token(t, "api-tests"))
+	first, th := connect(t, srv, token(t, "builder")), connect(t, srv, token(t, "api-tests"))
 	out, _ := call(t, th, "whoami", nil)
 	if !strings.Contains(out, "the session api-tests in workspace demo") {
 		t.Errorf("whoami = %q", out)
 	}
 	out, _ = call(t, first, "workspace_status", nil)
-	if !strings.Contains(out, "api-tests") || !strings.Contains(out, "main (you)") {
+	if !strings.Contains(out, "api-tests") || !strings.Contains(out, "builder (you)") {
 		t.Errorf("workspace_status = %q", out)
 	}
 	if out, isErr := call(t, first, "send_message", map[string]any{"to": "api-tests", "text": "add a test"}); isErr {
 		t.Fatalf("send_message: %s", out)
 	}
-	if out, isErr := call(t, th, "send_message", map[string]any{"to": "main", "text": "done"}); isErr {
+	if out, isErr := call(t, th, "send_message", map[string]any{"to": "builder", "text": "done"}); isErr {
 		t.Fatalf("send_message back: %s", out)
 	}
 }
@@ -205,7 +205,7 @@ func TestSessionsSeeAndMessageEachOther(t *testing.T) {
 // oldest first and one a line, and a read changes nothing.
 func TestEverySessionReadsTheJournal(t *testing.T) {
 	h, srv := setup(t)
-	first := connect(t, srv, token(t, "main"))
+	first := connect(t, srv, token(t, "builder"))
 	if out, _ := call(t, first, "read_journal", nil); out != "No activity yet." {
 		t.Fatalf("an empty journal = %q", out)
 	}
@@ -222,7 +222,7 @@ func TestEverySessionReadsTheJournal(t *testing.T) {
 	if len(lines) != 20 || !strings.HasSuffix(lines[0], " api done: step 5") || !strings.HasSuffix(lines[19], " api done: step 24") {
 		t.Fatalf("read_journal = %q", out)
 	}
-	for _, who := range []string{"main", "api"} {
+	for _, who := range []string{"builder", "api"} {
 		if again, _ := call(t, connect(t, srv, token(t, who)), "read_journal", nil); again != out {
 			t.Fatalf("%s reads %q", who, again)
 		}
@@ -231,14 +231,14 @@ func TestEverySessionReadsTheJournal(t *testing.T) {
 
 func TestPermissionPromptRoundTrip(t *testing.T) {
 	h, srv := setup(t)
-	first := connect(t, srv, token(t, "main"))
+	first := connect(t, srv, token(t, "builder"))
 
 	go func() {
 		deadline := time.Now().Add(3 * time.Second)
 		for time.Now().Before(deadline) {
 			vs, _ := h.Sessions("demo")
 			if vs[0].Permission != nil {
-				_ = h.Answer("demo", "main", vs[0].Permission.ID, protocol.Allow, "")
+				_ = h.Answer("demo", "builder", vs[0].Permission.ID, protocol.Allow, "")
 				return
 			}
 			time.Sleep(5 * time.Millisecond)
@@ -262,7 +262,7 @@ func TestPermissionPromptRoundTrip(t *testing.T) {
 
 func TestHarnessToolsNeverAsk(t *testing.T) {
 	h, srv := setup(t)
-	first := connect(t, srv, token(t, "main"))
+	first := connect(t, srv, token(t, "builder"))
 	out, _ := call(t, first, "permission_prompt", map[string]any{
 		"tool_name": "mcp__neoharness__whoami",
 		"input":     map[string]any{},
@@ -282,7 +282,7 @@ func TestNoSessionReportsProgress(t *testing.T) {
 	if err := h.OpenSession("demo", protocol.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"main", "api"} {
+	for _, n := range []string{"builder", "api"} {
 		if slices.Contains(toolNames(t, connect(t, srv, token(t, n))), "report_progress") {
 			t.Errorf("%s has report_progress", n)
 		}
@@ -294,15 +294,15 @@ func TestReadSessionNeedsATail(t *testing.T) {
 	if err := h.OpenSession("demo", protocol.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Send("demo", protocol.User, "main", "plan the token fix"); err != nil {
+	if err := h.Send("demo", protocol.User, "builder", "plan the token fix"); err != nil {
 		t.Fatal(err)
 	}
 	th := connect(t, srv, token(t, "api"))
-	res, err := th.CallTool(context.Background(), &mcp.CallToolParams{Name: "read_session", Arguments: map[string]any{"name": "main"}})
+	res, err := th.CallTool(context.Background(), &mcp.CallToolParams{Name: "read_session", Arguments: map[string]any{"name": "builder"}})
 	if err == nil && !res.IsError {
 		t.Fatal("read_session without a tail should fail")
 	}
-	out, isErr := call(t, th, "read_session", map[string]any{"name": "main", "tail": 10, "query": "token"})
+	out, isErr := call(t, th, "read_session", map[string]any{"name": "builder", "tail": 10, "query": "token"})
 	if isErr || !strings.Contains(out, "message from user: plan the token fix") {
 		t.Fatalf("read_session = %q", out)
 	}
@@ -324,7 +324,7 @@ func TestTranscriptNamesTheFailedTool(t *testing.T) {
 func TestThePromptNamesTheTools(t *testing.T) {
 	_, srv := setup(t)
 	var want []string
-	for _, n := range toolNames(t, connect(t, srv, token(t, "main"))) {
+	for _, n := range toolNames(t, connect(t, srv, token(t, "builder"))) {
 		if n != "permission_prompt" {
 			want = append(want, n)
 		}

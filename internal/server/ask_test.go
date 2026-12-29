@@ -87,19 +87,19 @@ func TestReplacementRuntimeAttachesTimersToTheRunningTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		before := view(t, h, "demo", "main")
+		before := view(t, h, "demo", "builder")
 		e.Close()
 		testPlugins(t, h, `neoharness.use("blocked", {every = 1})`)
 		synctest.Wait()
 		time.Sleep(time.Second)
 		synctest.Wait()
-		after := view(t, h, "demo", "main")
+		after := view(t, h, "demo", "builder")
 		if after.Turn == "" || after.Turn != before.Turn || string(after.Plugins["blocked"]["reason"]) != `"waiting for input"` {
 			t.Fatalf("replacement did not run the generic plugin in the same turn: %+v", after)
 		}
 		close(finish)
 		synctest.Wait()
-		if got := view(t, h, "demo", "main").Plugins["blocked"]; len(got) != 0 {
+		if got := view(t, h, "demo", "builder").Plugins["blocked"]; len(got) != 0 {
 			t.Fatalf("turn state remains: %v", got)
 		}
 	})
@@ -121,7 +121,7 @@ func TestShortTurnDoesNotAskForProgress(t *testing.T) {
 	if err := h.Send("demo", protocol.User, firstSession, "short work"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", "main", protocol.StateIdle)
+	stateIs(t, h, "demo", "builder", protocol.StateIdle)
 	h.wg.Wait()
 	if len(asked) != 0 {
 		t.Fatal("a short turn asked for progress")
@@ -157,7 +157,7 @@ func TestProgressShowsBeforeAnEstimateIsAvailable(t *testing.T) {
 		assertProgress := func(want string) {
 			t.Helper()
 			synctest.Wait()
-			if got := progressText(view(t, h, "demo", "main")); got != want {
+			if got := progressText(view(t, h, "demo", "builder")); got != want {
 				t.Fatalf("progress = %q, want %q", got, want)
 			}
 		}
@@ -210,7 +210,7 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		before, _ := h.Events("demo", "main", 0)
+		before, _ := h.Events("demo", "builder", 0)
 		time.Sleep(29 * time.Second)
 		synctest.Wait()
 		if calls.Load() != 0 {
@@ -218,11 +218,11 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 		}
 		time.Sleep(time.Second)
 		synctest.Wait()
-		v := view(t, h, "demo", "main")
+		v := view(t, h, "demo", "builder")
 		if got := progressText(v); got != "▰▰▰▱▱▱▱ ~40% · write the test" || v.State != protocol.StateRunning {
 			t.Fatalf("state %s, progress %q", v.State, got)
 		}
-		events, err := h.Events("demo", "main", 0)
+		events, err := h.Events("demo", "builder", 0)
 		if err != nil || !reflect.DeepEqual(before, events) {
 			t.Fatalf("side request changed the transcript: %+v, %v", events, err)
 		}
@@ -249,13 +249,13 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 		}
 		time.Sleep(9 * time.Second)
 		synctest.Wait()
-		v = view(t, h, "demo", "main")
+		v = view(t, h, "demo", "builder")
 		if got := progressText(v); v.State != protocol.StateIdle || got != "▰▰▰▰▰▰▰ 100%" {
 			t.Fatalf("after finish: state %s, progress %q", v.State, got)
 		}
 		time.Sleep(time.Second)
 		synctest.Wait()
-		if got := progressText(view(t, h, "demo", "main")); got != "" {
+		if got := progressText(view(t, h, "demo", "builder")); got != "" {
 			t.Fatalf("10 seconds after finish: progress %q", got)
 		}
 		time.Sleep(time.Minute)
@@ -271,7 +271,7 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if got := progressText(view(t, h, "demo", "main")); got != "" {
+		if got := progressText(view(t, h, "demo", "builder")); got != "" {
 			t.Fatalf("new turn retained old progress: %q", got)
 		}
 	})
@@ -317,13 +317,13 @@ func TestBackgroundWaitDoesNotStartTheTurnClockOrProgress(t *testing.T) {
 		}
 		time.Sleep(30 * time.Second)
 		synctest.Wait()
-		if got := progressText(view(t, h, "demo", "main")); got == "" {
+		if got := progressText(view(t, h, "demo", "builder")); got == "" {
 			t.Fatal("no progress before the session went into the background")
 		}
 		close(background)
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		v := view(t, h, "demo", "main")
+		v := view(t, h, "demo", "builder")
 		if got := progressText(v); v.State != protocol.StateBackground || got != "" || len(ended) != 0 {
 			t.Fatalf("background wait started the turn: state %s, progress %q", v.State, got)
 		}
@@ -331,7 +331,7 @@ func TestBackgroundWaitDoesNotStartTheTurnClockOrProgress(t *testing.T) {
 		synctest.Wait()
 		time.Sleep(30 * time.Second)
 		synctest.Wait()
-		v = view(t, h, "demo", "main")
+		v = view(t, h, "demo", "builder")
 		if got := progressText(v); v.State != protocol.StateRunning || got != "▰▰▰▱▱▱▱ ~45% · read the results" {
 			t.Fatalf("active follow-up: state %s, progress %q", v.State, got)
 		}
@@ -345,10 +345,10 @@ func TestBackgroundWaitDoesNotStartTheTurnClockOrProgress(t *testing.T) {
 		default:
 			t.Fatal("the follow-up turn clock did not expire")
 		}
-		if got := progressText(view(t, h, "demo", "main")); got != "" {
+		if got := progressText(view(t, h, "demo", "builder")); got != "" {
 			t.Fatalf("progress after timeout = %q", got)
 		}
-		report := view(t, h, "demo", "main").Plugins["progress"]["report"]
+		report := view(t, h, "demo", "builder").Plugins["progress"]["report"]
 		if strings.Contains(string(report), `"done_at"`) {
 			t.Fatalf("timeout marked progress complete: %s", report)
 		}
@@ -399,20 +399,20 @@ func TestIdleQuestionDiscardsLateAnswers(t *testing.T) {
 	if err := h.Send("demo", protocol.User, firstSession, "first"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", "main", protocol.StateIdle)
-	before, _ := h.Events("demo", "main", 0)
+	stateIs(t, h, "demo", "builder", protocol.StateIdle)
+	before, _ := h.Events("demo", "builder", 0)
 	done := make(chan error, 1)
 	go func() {
-		_, err := h.AskConversation(context.Background(), protocol.PluginTarget{Project: "demo", Session: "main"},
+		_, err := h.AskConversation(context.Background(), protocol.PluginTarget{Project: "demo", Session: "builder"},
 			"test", "What is left?", nil, time.Minute)
 		done <- err
 	}()
 	eventually(t, "manual estimate", func() bool { return len(start) == 1 })
-	mid, _ := h.Events("demo", "main", 0)
+	mid, _ := h.Events("demo", "builder", 0)
 	if !reflect.DeepEqual(before, mid) {
 		t.Fatal("manual estimate changed the transcript")
 	}
-	if err := h.Send("demo", protocol.User, "main", "next work"); err != nil {
+	if err := h.Send("demo", protocol.User, "builder", "next work"); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "estimate cancellation", func() bool { return len(canceled) == 1 && len(done) == 1 })

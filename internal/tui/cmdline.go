@@ -508,6 +508,7 @@ func (a *App) helpBuf() *Buffer {
 		row("neoharness.cmd", "run a command"),
 		row("require(\"neoharness\").setup", "server settings; agent = names an agent of require(\"neoharness.agents\").setup"),
 		row("context_window", "agent setting: budget for ctx % and auto-compact; the status line warns if the model's window is smaller"),
+		row("first_session = \"builder\"", "in the server setup: the session a new project starts with"),
 		row("auto_compact = 90", "in the server setup: past this context %, a session compacts before its next turn; 0 never"),
 		{},
 		sec("edit a file"),

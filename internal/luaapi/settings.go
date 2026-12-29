@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/options"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -23,6 +24,8 @@ type ServerSettings struct {
 	AutoCompact int
 	// TextWidth is the widest column of reading text; 0 is the full width.
 	TextWidth int
+	// FirstSession is the name of the session a new project starts with.
+	FirstSession string
 }
 
 // AgentSettings configure one agent.
@@ -91,6 +94,8 @@ func ReadServerSettings(path string) (ServerSettings, error) {
 		switch module + "." + key {
 		case "neoharness.agent":
 			s.Agent = text(v)
+		case "neoharness.first_session":
+			s.FirstSession = text(v)
 		case "neoharness.textwidth":
 			if n, ok := v.(lua.LNumber); ok {
 				s.TextWidth = int(n)
@@ -133,6 +138,9 @@ func (s ServerSettings) Kind(name string) string {
 func (s ServerSettings) Check() error {
 	if _, ok := s.Agents[s.Agent]; !ok {
 		return fmt.Errorf("agent %q is not in require(\"neoharness.agents\").setup", s.Agent)
+	}
+	if err := protocol.ValidName(s.FirstSession); err != nil {
+		return fmt.Errorf("first_session: %w", err)
 	}
 	for name, v := range map[string]string{"textwidth": strconv.Itoa(s.TextWidth), "auto_compact": strconv.Itoa(s.AutoCompact)} {
 		o, err := options.Named(name)

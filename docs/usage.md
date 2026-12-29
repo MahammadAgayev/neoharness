@@ -5,7 +5,7 @@
 `neoharness` opens the project of the folder you run it in: the root of its
 git checkout, or the folder itself without git. Each git worktree is its own
 project. The project's workspace is the one pinned to that folder; the first
-time, neoharness makes it, named after the folder, with one session, `main`.
+time, neoharness makes it, named after the folder, with one session, `builder`.
 
 It starts with one window, on the session that moved last. `<leader>s` opens
 the sessions list beside it, and `:open <name>` another session in its place.
@@ -45,7 +45,8 @@ Each chat loads its recent history when you open it. You can type while it loads
 
 ## Sessions
 
-A project starts with one session, `main`, and you open and close more:
+A project starts with one session, `builder`, or the name in
+[`first_session`](configuration.md#the-server-and-the-agents), and you open and close more:
 
 ```
 :open <name>                      open a session, and write its brief in its prompt

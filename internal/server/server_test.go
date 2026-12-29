@@ -195,7 +195,7 @@ func TestMessagesQueueWhileBusyAndBatch(t *testing.T) {
 	if reqs[0].Harness.URL == "" {
 		t.Errorf("every turn reaches the harness: %+v", reqs[0])
 	}
-	if !strings.HasPrefix(reqs[0].Prompt, "Message from main:\nwrite tests") {
+	if !strings.HasPrefix(reqs[0].Prompt, "Message from builder:\nwrite tests") {
 		t.Errorf("first prompt = %q", reqs[0].Prompt)
 	}
 	p := reqs[1].Prompt
@@ -629,8 +629,8 @@ func TestTerminalCommandsOpenOutsideTheChat(t *testing.T) {
 
 func TestComposeNotesSessionMentions(t *testing.T) {
 	sessions := map[string]*session{"api": {}, firstSession: {}}
-	got := compose([]entities.Message{{From: protocol.User, Text: "compare @api and @main, not @api.go, @nope or a@api"}}, sessions)
-	if strings.Count(got, "read_session") != 2 || !strings.Contains(got, "@api is the session api") || !strings.Contains(got, "@main is the session") {
+	got := compose([]entities.Message{{From: protocol.User, Text: "compare @api and @builder, not @api.go, @nope or a@api"}}, sessions)
+	if strings.Count(got, "read_session") != 2 || !strings.Contains(got, "@api is the session api") || !strings.Contains(got, "@builder is the session") {
 		t.Fatalf("prompt = %q", got)
 	}
 	if strings.Contains(got, "nope is the session") {

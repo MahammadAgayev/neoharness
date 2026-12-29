@@ -243,6 +243,7 @@ require("neoharness").setup({
   auto_compact = 90,                    -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                        -- the widest column of chats and files; 0: the full width
   agent = "quick",                      -- the agent below that sessions run
+  first_session = "builder",            -- the session a new project starts with
 })
 
 require("neoharness.agents").setup({
@@ -318,6 +319,9 @@ as it is and does not try again until a `/compact` works. Keep
 `compactwarn` below `auto_compact` to see the warning first; `0` turns auto
 compact off, and the warning still shows. `:setlocal auto_compact=<n>` sets
 it for one project.
+
+`first_session` is only a name: the session has no special role. A change
+counts for new projects; the ones you have keep their sessions.
 
 `textwidth` is the widest column of a chat or file, in characters. The
 default, `0`, uses the full width of the pane or window. Set it to `90`,

@@ -19,6 +19,7 @@ require("neoharness").setup({
   auto_compact = 90,             -- past this context %, a session compacts before its next turn; 0 never
   textwidth = 0,                 -- the widest column of chats and files; 0: the full width. :setlocal textwidth=<n> in a workspace
   agent = "opencode",            -- the agent below that sessions run: opencode or claude
+  first_session = "builder",     -- the session a new project starts with
 })
 
 -- Agents, by a name you choose. kind is the adapter that runs one; leave it

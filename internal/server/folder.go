@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,8 +13,9 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
-// firstSession is the session a new project starts with.
-const firstSession = "main"
+// firstSession is the session a new project starts with when the config
+// names none.
+const firstSession = "builder"
 
 // OpenFolder is the project of a folder: the workspace pinned to it, the one
 // used last when there are more, or a new one with one session.
@@ -44,7 +46,7 @@ func (h *Server) OpenFolder(dir string) (protocol.WorkspaceView, error) {
 		}
 	}
 	if len(ws.sessions) == 0 {
-		if _, err := h.addSession(ws, firstSession, protocol.Location{Dir: dir}); err != nil {
+		if _, err := h.addSession(ws, cmp.Or(h.cfg.FirstSession, firstSession), protocol.Location{Dir: dir}); err != nil {
 			return protocol.WorkspaceView{}, err
 		}
 	}
