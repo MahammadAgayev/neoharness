@@ -14,7 +14,7 @@
       --line: #e2cfc4;
       color: var(--ink);
       background: var(--paper);
-      font: 1.125rem/1.55 "Proxima Nova", system-ui, sans-serif;
+      font: 1.125rem/1.7 "Proxima Nova", system-ui, sans-serif;
     }
     * { box-sizing: border-box; }
     body { margin: 0; }
@@ -32,17 +32,18 @@
     a { color: inherit; text-underline-offset: 0.2em; }
     a:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
     .brand, code, pre { font-family: ui-monospace, monospace; }
+    code { font-size: 0.88em; line-height: 1; }
     .brand { text-decoration: none; }
     .hero {
       padding-block: clamp(2rem, 7vw, 6rem) 2rem;
       border-top: 1px solid var(--line);
     }
-    h1, h2, h3 { line-height: 1.08; }
-    h1 { max-width: 15ch; margin: 0; font-size: clamp(2.4rem, 6.5vw, 5rem); }
-    h2 { margin: 0 0 1rem; font-size: clamp(1.7rem, 4vw, 2.8rem); }
-    h3 { margin: 0; font-size: 1.3rem; }
-    p { max-width: 65ch; }
-    .intro { font-size: clamp(1.1rem, 2vw, 1.35rem); }
+    h1, h2, h3 { text-wrap: balance; }
+    h1 { max-width: 15ch; margin: 0; font-size: clamp(2.4rem, 6.5vw, 4.5rem); line-height: 1.1; letter-spacing: -0.02em; }
+    h2 { margin: 0 0 1.5rem; font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.2; letter-spacing: -0.01em; }
+    h3 { margin: 2.5rem 0 0; font-size: 1.3rem; line-height: 1.35; }
+    p { max-width: 65ch; margin-block: 1.1rem; text-wrap: pretty; }
+    .intro { max-width: 52ch; margin-block: 1.75rem; font-size: clamp(1.15rem, 2vw, 1.35rem); line-height: 1.6; }
     .primary {
       background: var(--ink);
       color: var(--paper);
@@ -51,7 +52,8 @@
       text-decoration: none;
       box-shadow: 0 3px var(--accent);
     }
-    details, section, footer { margin-block: 2.5rem; }
+    details, footer { margin-block: 2.5rem; }
+    section { margin-block: 5rem; }
     details { border: 1px solid var(--line); border-radius: 0.45rem; padding: 1rem; }
     summary { cursor: pointer; }
     figure { margin: 1rem 0 0; }
@@ -60,19 +62,23 @@
     .features {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-      gap: 1.5rem;
+      gap: 2.5rem;
     }
-    .features article { padding-top: 1rem; border-top: 2px solid var(--accent); }
+    .features article { padding-top: 1.25rem; border-top: 2px solid var(--accent); }
+    .features h3 { margin: 0; }
+    .features p { margin-block: 0.75rem 0; }
     pre {
+      max-width: 48rem;
       overflow-x: auto;
-      padding: 1rem;
+      margin-block: 1.5rem;
+      padding: 1.1rem 1.25rem;
       border-radius: 0.45rem;
       background: var(--ink);
       color: var(--paper);
       font-size: 0.85rem;
     }
-    .install { display: flex; align-items: center; gap: 1rem; max-width: 52rem; }
-    .install + h3 { margin-top: 2rem; }
+    pre code { font-size: inherit; line-height: inherit; }
+    .install { display: flex; align-items: center; gap: 1rem; margin-block: 1.5rem; }
     .install pre { flex: 1; margin: 0; min-width: 0; }
     .install button {
       font: inherit;
