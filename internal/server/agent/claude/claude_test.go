@@ -370,15 +370,20 @@ func TestUnknownConversationIsLost(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake claude is a shell script")
 	}
-	script := filepath.Join(t.TempDir(), "claude")
-	body := "#!/bin/sh\necho 'No conversation found with session ID: abc' >&2; exit 1\n"
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, resume := range []bool{true, false} {
-		res, err := New(script).Run(context.Background(), agent.Request{Prompt: "hi", Conversation: "abc", Resume: resume})
-		if err != nil || res.Lost != resume {
-			t.Fatalf("resume %v: lost = %v, err = %v", resume, res.Lost, err)
+	for _, stderr := range []string{
+		"No conversation found with session ID: abc",
+		`Error: --resume requires a valid session ID or session title when used with --print. Provided value "ses_abc" is not a UUID and does not match any session title.`,
+	} {
+		script := filepath.Join(t.TempDir(), "claude")
+		body := "#!/bin/sh\necho '" + stderr + "' >&2; exit 1\n"
+		if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, resume := range []bool{true, false} {
+			res, err := New(script).Run(context.Background(), agent.Request{Prompt: "hi", Conversation: "abc", Resume: resume})
+			if err != nil || res.Lost != resume {
+				t.Fatalf("%s: resume %v: lost = %v, err = %v", stderr, resume, res.Lost, err)
+			}
 		}
 	}
 }
