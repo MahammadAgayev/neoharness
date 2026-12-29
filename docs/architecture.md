@@ -106,9 +106,7 @@ UUID.
   go into the next turn as one prompt.
 - A session that needs a decision from the person says so in its reply.
   The adapter turns off Claude's own question tool, which no one can answer
-  under `-p`. Old journals and transcripts still hold questions from the
-  `ask` tool, which is gone: a journal's open question waits for nobody, and
-  a transcript shows its questions as history.
+  under `-p`.
 - The person's message can hold images: png, jpeg, gif or webp, at most 5
   per message and 3.75 MB each (5 MB as base64). The server reads the type from
   the bytes and keeps each image in the session's `images/` folder. The text
@@ -213,8 +211,8 @@ happened to it that matters outside its chat (`internal/server/journal.go`). Eac
 workspace has one, `journal.jsonl`, append-only. An entry is `{seq, at,
 session, kind, id, text, tools}`, and `seq` rises across the server.
 The kinds: `opened`, `started` (a turn), `turn` (it ended well: the reply's
-first line and how many tools it ran), `failed`, `plugin`, `artifact`,
-`asked`, `permission`, `decided`, `paused`
+first line and how many tools it ran), `failed`, `plugin`, `permission`,
+`decided`, `paused`
 (the queue waits for the person: after too many agent turns, a stop, or a
 full context), `resumed` (it goes on, or is empty), `wrote` (the person
 wrote to the session), `dismissed` (a failure taken off the waits
@@ -278,7 +276,7 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/events.jsonl  transcript, append-only
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/images/       images the person sent, named by content
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/tools/<hash>.json  a tool call's output and file change, named by a hash of the call's id; the output's start and end, 256 KB at most
-~/.neoharness/workspaces/<workspace>/artifacts/<name>.md          Markdown files from older versions or the experimental plugin
+~/.neoharness/workspaces/<workspace>/artifacts/<name>.md          Markdown files of the experimental artifact plugin
 ~/.neoharness/workspaces/<workspace>/costs.jsonl                   one line per paid turn: when, session, model, cost
 ~/.neoharness/workspaces/<workspace>/journal.jsonl                 the journal: what happened to its sessions
 ```
@@ -288,9 +286,8 @@ every workspace. The totals per session count every turn. The days, the
 models and the turns that cost the most come from the cost log, which
 began later, so they start at its first line (`since`).
 
-The server no longer versions or merges artifacts. Old transcript rows
-open their Markdown files directly. The [experimental artifact plugin](../plugins/wip/)
-can use the same folder for plain Markdown and Git history.
+The [experimental artifact plugin](../plugins/wip/) keeps its Markdown files
+and their Git history in `artifacts/`.
 
 A session's state is not stored. The server calculates it from the stored
 fields each time, so it cannot drift. `failed` comes after resolved,

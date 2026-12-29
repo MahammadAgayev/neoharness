@@ -518,7 +518,7 @@ func (a *App) helpBuf() *Buffer {
 		row("<CR>", "in a list item, the next item (Insert)"),
 		row(":w!  :e!", "overwrite the disk copy, reload from disk"),
 		row(":e <path>", "open a text file (Tab completes); :w creates it if missing; :w! saves over a disk change"),
-		row("gf / <CR>", "open a Markdown path or an old artifact row"),
+		row("gf / <CR>", "open a Markdown path"),
 		row("neoharness.ui.open{ path, line }", "open a file from an action called by a key or command"),
 		row("]c [c  do dp", "in a file diff: next / previous change, take a change from disk"),
 		row(":diffoff  :q", "end the file diff (:q in the disk copy's window)"),

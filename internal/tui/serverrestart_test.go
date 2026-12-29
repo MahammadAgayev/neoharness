@@ -14,7 +14,7 @@ func TestANewerBinaryRestartsTheServerOnceTheTurnsEnd(t *testing.T) {
 	var restarts atomic.Int32
 	h.a.server = Server{Restart: func() error { restarts.Add(1); return nil }, Version: func() string { return "new1111" }}
 	h.srv.version = "old0000"
-	h.a.workspaces = []protocol.WorkspaceView{{Name: "demo", Counts: map[protocol.State]int{protocol.StateRunning: 1}}}
+	h.a.workspaces = []protocol.WorkspaceView{{Name: "demo", Live: 1}}
 	h.a.handle(evResync{})
 	h.a.draw()
 	if !strings.Contains(h.screen(), "restarts when the turns end") {
@@ -67,7 +67,7 @@ func TestServerRestartAsksWhileTurnsRun(t *testing.T) {
 	h := start(t)
 	var restarts atomic.Int32
 	h.a.server = Server{Restart: func() error { restarts.Add(1); return nil }}
-	h.a.workspaces = []protocol.WorkspaceView{{Name: "demo", Counts: map[protocol.State]int{protocol.StateRunning: 1}}}
+	h.a.workspaces = []protocol.WorkspaceView{{Name: "demo", Live: 1}}
 	h.press(":server restart", "<CR>")
 	if !strings.Contains(h.screen(), "the running turn stops with the server") {
 		t.Fatalf("screen:\n%s", h.screen())
@@ -82,29 +82,17 @@ func TestServerRestartAsksWhileTurnsRun(t *testing.T) {
 
 // TestBackgroundWorkHoldsTheRestart: a restart ends the agent's background
 // work as it ends a turn.
-func TestBackgroundWorkHoldsTheRestart(t *testing.T) {
+// Live counts running turns, background work and a turn that waits for a
+// permission: a restart cuts each.
+func TestLiveWorkHoldsTheRestart(t *testing.T) {
 	h := start(t)
 	var restarts atomic.Int32
 	h.a.server = Server{Restart: func() error { restarts.Add(1); return nil }, Version: func() string { return "new1111" }}
 	h.srv.version = "old0000"
-	h.a.workspaces = []protocol.WorkspaceView{{Name: "demo", Counts: map[protocol.State]int{protocol.StateBackground: 1}}}
+	h.a.workspaces = []protocol.WorkspaceView{{Name: "demo", Live: 1}}
 	h.a.handle(evResync{})
 	time.Sleep(50 * time.Millisecond)
 	if restarts.Load() != 0 {
-		t.Fatal("the server restarted while background work ran")
-	}
-}
-
-// A turn that waits for a permission is not "running", but a restart cuts it.
-func TestATurnThatWaitsForAPermissionHoldsTheRestart(t *testing.T) {
-	h := start(t)
-	var restarts atomic.Int32
-	h.a.server = Server{Restart: func() error { restarts.Add(1); return nil }, Version: func() string { return "new1111" }}
-	h.srv.version = "old0000"
-	h.a.workspaces = []protocol.WorkspaceView{{Name: "demo", Counts: map[protocol.State]int{protocol.StateWaiting: 1}, Live: 1}}
-	h.a.checkVersion()
-	time.Sleep(50 * time.Millisecond)
-	if restarts.Load() != 0 {
-		t.Fatal("the server restarted under a permission card")
+		t.Fatal("the server restarted while work ran")
 	}
 }

@@ -146,7 +146,7 @@ func (a *App) buildMaps() {
 	for ft := range types {
 		a.ftBinds[ft], a.ftBase[ft] = maps.Clone(a.binds), maps.Clone(a.baseBinds)
 		for i, op := range ops {
-			if op.insert || (op.ft != ft && !(ft == "markdown" && (op.ft == "file" || op.ft == "artifact"))) {
+			if op.insert || (op.ft != ft && !(ft == "markdown" && op.ft == "file")) {
 				continue
 			}
 			apply(a.ftBinds[ft], op)

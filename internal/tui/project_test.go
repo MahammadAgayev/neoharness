@@ -150,10 +150,10 @@ func TestDeletedSessionFallsBackToAnother(t *testing.T) {
 	}
 }
 
-func TestProjectOpensWhenAnOlderServerHasRestarted(t *testing.T) {
+func TestProjectOpensOnTheReconnectWhenItFailedFirst(t *testing.T) {
 	f := newFake()
 	ws := f.workspaces
-	f.workspaces = nil // OpenFolder fails, as on a server that lacks it
+	f.workspaces = nil // OpenFolder fails
 	h := startProject(t, f, "/src/demo")
 	if h.a.workspace != "" {
 		t.Fatal("nothing should be open")
@@ -176,7 +176,7 @@ func TestAnotherProjectChangesNothingOnScreen(t *testing.T) {
 		{Kind: protocol.UpdateWorkspace, Workspace: "ops", Summary: &protocol.WorkspaceView{Name: "ops", Counts: map[protocol.State]int{protocol.StateWaiting: 1}}},
 		{Kind: protocol.UpdateSession, Workspace: "ops", Session: "deploy", View: &v},
 		{Kind: protocol.UpdateEvent, Workspace: "ops", Session: "deploy", Event: &protocol.Event{Kind: protocol.EventError, Text: "it broke"}},
-		{Kind: protocol.UpdateEvent, Workspace: "ops", Session: "main", Event: &protocol.Event{Kind: protocol.EventNotice, Text: "look", NeedsYou: true}},
+		{Kind: protocol.UpdateEvent, Workspace: "ops", Session: "main", Event: &protocol.Event{Kind: protocol.EventNote, Text: "look"}},
 		{Kind: protocol.UpdateWaits, Waits: []protocol.Wait{{Workspace: "ops", Session: "deploy", Kind: protocol.WaitPermission, ID: "p", Text: "Bash: make deploy"}}},
 		{Kind: protocol.UpdateDeleted, Workspace: "ops", Session: "fix"},
 	} {
@@ -192,7 +192,7 @@ func TestAnotherProjectChangesNothingOnScreen(t *testing.T) {
 
 func TestAnotherProjectsTurnHoldsTheRestart(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
-	h.a.apply(protocol.Update{Kind: protocol.UpdateWorkspace, Workspace: "ops", Summary: &protocol.WorkspaceView{Name: "ops", Counts: map[protocol.State]int{protocol.StateRunning: 1}}})
+	h.a.apply(protocol.Update{Kind: protocol.UpdateWorkspace, Workspace: "ops", Summary: &protocol.WorkspaceView{Name: "ops", Live: 1}})
 	if n := h.a.running(); n != 2 {
 		t.Errorf("running = %d, want the turn here and the other project's: they share the server", n)
 	}

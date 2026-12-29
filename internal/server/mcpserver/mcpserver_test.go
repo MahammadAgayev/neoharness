@@ -308,16 +308,6 @@ func TestReadSessionNeedsATail(t *testing.T) {
 	}
 }
 
-func TestTranscriptTellsThePersonsEditApart(t *testing.T) {
-	got := Transcript([]protocol.Event{
-		{Kind: protocol.EventArtifact, Detail: "plan", Text: "Plan", Version: 1},
-		{Kind: protocol.EventArtifact, From: protocol.User, Detail: "plan", Text: "Plan", Version: 2},
-	})
-	if !strings.Contains(got, `wrote artifact plan ("Plan"), version 1`) || !strings.Contains(got, "the person edited artifact plan, version 2") {
-		t.Fatalf("transcript = %q", got)
-	}
-}
-
 func TestTranscriptNamesTheFailedTool(t *testing.T) {
 	got := Transcript([]protocol.Event{
 		{Kind: protocol.EventTool, Tool: "Bash", Detail: "rm x", ID: "t1"},

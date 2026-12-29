@@ -66,11 +66,6 @@ const (
 	EventPermission EventKind = "permission"
 	// EventAnswer is the user's answer to a permission request.
 	EventAnswer EventKind = "answer"
-	// EventAsk is a question the agent asked the person, in an old
-	// transcript: the ask tool is gone. Options are its choices.
-	EventAsk EventKind = "ask"
-	// EventProgress is a progress report.
-	EventProgress EventKind = "progress"
 	// EventNote is something the server did to the session: opened, resolved.
 	EventNote EventKind = "note"
 	// EventClear starts the conversation again: what came before it is no
@@ -80,12 +75,6 @@ const (
 	// It comes twice with the same ID, when it starts and when it ends; the
 	// second has the output in Text and the exit code.
 	EventShell EventKind = "shell"
-	// EventArtifact links to a saved Markdown file in an old transcript.
-	// Detail is the file name without its extension, and Text is the title.
-	EventArtifact EventKind = "artifact"
-	// EventNotice is what an agent told the person with notify, in an old transcript;
-	// NeedsYou says the person must act.
-	EventNotice EventKind = "notice"
 	// EventTakeBack takes the person's last message, Text, off the screen:
 	// they took it back to the prompt.
 	EventTakeBack EventKind = "takeback"
@@ -144,11 +133,6 @@ type Event struct {
 	Exit   int    `json:"exit,omitempty"`
 	// Background is how many background tasks a turn end left running.
 	Background int `json:"background,omitempty"`
-	// Version is an artifact's version.
-	Version  int  `json:"version,omitempty"`
-	NeedsYou bool `json:"needsYou,omitempty"`
-	// Options are the choices of a question.
-	Options []string `json:"options,omitempty"`
 	// Added, Removed and Rows describe a tool's result, for EventToolDone.
 	Added   int `json:"added,omitempty"`
 	Removed int `json:"removed,omitempty"`
@@ -203,8 +187,7 @@ type Wait struct {
 
 // JournalEntry is one fact of a workspace's journal: what happened to a
 // session that matters outside its chat. Kind says what; ID names the
-// permission or question it is about; Tools counts a turn's tool
-// calls. Seq
+// permission it is about; Tools counts a turn's tool calls. Seq
 // rises across the server. Workspace is set when it leaves the server.
 type JournalEntry struct {
 	Seq       int64     `json:"seq"`
@@ -215,8 +198,6 @@ type JournalEntry struct {
 	ID        string    `json:"id,omitempty"`
 	Text      string    `json:"text,omitempty"`
 	Tools     int       `json:"tools,omitempty"`
-	// Options are the choices of a question.
-	Options []string `json:"options,omitempty"`
 }
 
 // The kinds of journal entry.
@@ -225,17 +206,13 @@ const (
 	JournalStarted    = "started" // a turn starts
 	JournalTurn       = "turn"    // a turn ended well: Text is its reply, Tools its tool calls
 	JournalFailed     = "failed"
-	JournalRecap      = "recap"
-	JournalDone       = "done" // a todo item
 	JournalPlugin     = "plugin"
-	JournalArtifact   = "artifact"
-	JournalAsked      = "asked"
 	JournalPaused     = "paused"  // the queue waits for the person: Text says why
 	JournalResumed    = "resumed" // the queue goes on, or is empty
 	JournalPermission = "permission"
 	JournalDecided    = "decided"   // a permission's answer
 	JournalWrote      = "wrote"     // the person wrote to the session
-	JournalDismissed  = "dismissed" // the person skipped a question, or dismissed a failure
+	JournalDismissed  = "dismissed" // the person dismissed a failure
 	JournalResolved   = "resolved"
 	JournalReopened   = "reopened"
 )

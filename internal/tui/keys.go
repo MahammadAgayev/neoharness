@@ -615,7 +615,7 @@ func (a *App) outline() {
 		// A session's message and a question start with a label line ("from
 		// lint", "question"); the line under it says what it is about.
 		if w.Buf.Edit == nil && l.Item != peerFoldRow && l.Block < len(w.Buf.blocks) && i+1 < len(lines) {
-			if bl := w.Buf.blocks[l.Block]; bl.kind == bAsk || bl.kind == bMessage && bl.from != protocol.User {
+			if bl := w.Buf.blocks[l.Block]; bl.kind == bMessage && bl.from != protocol.User {
 				label = strings.TrimPrefix(label, "from ") + ": " + strings.TrimSpace(lines[i+1].Text())
 			}
 		}
@@ -636,7 +636,7 @@ func (a *App) outline() {
 // openPathAt is gf: it opens the file under the cursor.
 func (a *App) openPathAt() {
 	l := a.line(a.cur)
-	if a.openArtifactRow(l) || a.openMarkdownAt(l) {
+	if a.openMarkdownAt(l) {
 		return
 	}
 	if a.cur.Buf.Kind == KindGit && l.Item != "" {
@@ -869,9 +869,6 @@ func (a *App) enter() {
 			if err := a.c.SendNow(a.cur.Buf.Workspace, a.cur.Buf.Session, ""); err != nil {
 				a.notify(err.Error(), a.th.Alert)
 			}
-			return
-		}
-		if a.openArtifactRow(l) {
 			return
 		}
 		a.cur.Buf.Toggle(l.Block)

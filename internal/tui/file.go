@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 	"github.com/MahammadAgayev/neoharness/internal/tui/internal/fileio"
 )
 
@@ -98,46 +96,19 @@ func (a *App) openMarkdownAt(l Line) bool {
 	return false
 }
 
-// openArtifactRow opens a document linked from a saved transcript.
-func (a *App) openArtifactRow(l Line) bool {
-	b := a.cur.Buf
-	if l.Block < 0 || l.Block >= len(b.blocks) || b.blocks[l.Block].kind != bArtifact {
-		return false
-	}
-	name := b.blocks[l.Block].art.Detail
-	if protocol.ValidName(b.Workspace) != nil || protocol.ValidName(name) != nil {
-		a.notify("invalid document link", a.th.Alert)
-		return true
-	}
-	path := filepath.Join(serverapi.Home(), "workspaces", b.Workspace, "artifacts", name+".md")
-	a.openFilePath(path, 0, true)
-	return true
-}
-
 func (a *App) openFile(path string, line int) {
-	a.openFilePath(path, line, false)
-}
-
-func (a *App) openFilePath(path string, line int, mustExist bool) {
 	path, err := a.filePath(path)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
 	b := a.bufs[path]
-	var disk fileio.Snapshot
-	if b == nil || mustExist {
-		disk, err = fileio.Read(path)
+	if b == nil {
+		disk, err := fileio.Read(path)
 		if err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}
-		if mustExist && !disk.Exists() {
-			a.notify("document not found: "+path, a.th.Alert)
-			return
-		}
-	}
-	if b == nil {
 		b = newBuffer(path, KindFile)
 		b.Workspace = a.workspace
 		b.Edit = newEditor(filepath.Base(path), disk.Text())
