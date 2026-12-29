@@ -141,10 +141,11 @@ func TestTurnLayoutCombinesToolGroupsUnderTheReply(t *testing.T) {
 	}
 	b.SetWorking(false)
 	render := func() string { return strings.Join(texts(b.Lines(100, h.a.th, 0)), "\n") }
+	h.a.useInit(`neoharness.o.chat_layout = "chronological"`)
 	if text := render(); strings.Index(text, "1 tool call") < 0 || strings.Index(text, "1 tool call") > strings.Index(text, "one finding") {
-		t.Fatalf("default layout should still show tools in order:\n%s", text)
+		t.Fatalf("the chronological layout should show tools in order:\n%s", text)
 	}
-	h.a.useInit(`neoharness.o.chat_layout = "turns"`)
+	h.a.useInit("") // "turns" is the default
 	lines := b.Lines(100, h.a.th, 0)
 	footer := slices.IndexFunc(texts(lines), func(s string) bool { return strings.Contains(s, "2 tool calls · done") })
 	reply := slices.Index(texts(lines), "the reply")

@@ -12,7 +12,7 @@
 neoharness.o.leader = " "
 neoharness.o.equalalways = true -- after a split or a close, windows get the same size
 neoharness.o.compactwarn = 80   -- past this context %, the status line says /compact; 0 never
-neoharness.o.chat_layout = "chronological" -- "turns" puts one tool fold below the reply
+neoharness.o.chat_layout = "turns" -- one tool fold below the reply; "chronological" shows tools and text in order
 
 -- The server and the agents. A saved change counts from a session's next turn.
 require("neoharness").setup({
