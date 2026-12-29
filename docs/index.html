@@ -231,7 +231,7 @@
           </li>
           <li>
             <button type="button" data-scene="review"><strong>Review the diff</strong></button>
-            <p>Stage by hunk or line in <code>:diff</code>, or send a note on a hunk back to the agent.</p>
+            <p>Stage by hunk or line in <code>:diff</code>. Comment with <code>ga</code>, pick who gets it, and see the fix.</p>
           </li>
           <li>
             <button type="button" data-scene="leave"><strong>Close the terminal</strong></button>
@@ -356,7 +356,7 @@ neoharness</code></pre><button type="button">Copy</button></div>
       const labels = {
         split: "Two agents side by side: one adds a due date to a small todo app, the other writes its tests.",
         approve: "A permission card asks to run pip install pytest. It is allowed, and the tests pass.",
-        review: "The diff of todo.py. A note on a hunk goes back to the agent, which fixes the bug.",
+        review: "The diff of todo.py. A comment on a line goes to the builder session, which fixes the bug.",
         leave: "neoharness closes while an agent works. Opened again, it shows the finished reply.",
       };
 

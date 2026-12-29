@@ -122,14 +122,14 @@ def turn(prompt):
         tool("Bash", 1.6, "2 passed in 0.03s", command="pytest -q")
         say("Both tests pass. I found one bug: `done 0` removes the **last** task, "
             "because Python reads index `-1` as the end of the list.")
-    elif "@main" in prompt:
-        tool("mcp__neoharness__read_session", 1.8, "main adds due dates",
-             run=lambda: harness("read_session", name="main", tail=20), name="main", tail=20)
+    elif "@builder" in prompt:
+        tool("mcp__neoharness__read_session", 1.8, "builder adds due dates",
+             run=lambda: harness("read_session", name="builder", tail=20), name="builder", tail=20)
         tool("Read", 1.4, "42 lines", file_path="todo.py")
-        say("`main` is adding due dates now. After that, I would build:\n\n"
+        say("`builder` is adding due dates now. After that, I would build:\n\n"
             "1. **Fix `done 0`**: it drops the last task\n"
             "2. **Weekly tasks**: reuse the due date\n"
-            "3. **Sort by date**: once `main` is done")
+            "3. **Sort by date**: once `builder` is done")
     elif "mark late" in prompt:
         say("I will keep the date with each task, then mark the late ones in the list.", end=False)
         tool("Read", 1.6, "38 lines", file_path="todo.py")

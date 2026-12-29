@@ -40,7 +40,7 @@ def sh(*args, **kw):
 
 
 def tmux(*args):
-    return sh("tmux", "-L", "nh-page", "-f", "/dev/null", *args)
+    return sh("tmux", "-L", f"nh-{sys.argv[1]}", "-f", "/dev/null", *args)
 
 
 # --- the screen as styled runs
@@ -169,7 +169,7 @@ def still(name):
 def story():
     scene("split")
     typed("neoharness")
-    wait("write to main")
+    wait("write to builder")
     time.sleep(0.5)
     keys("i")
     typed("Add a due date to tasks")
@@ -203,13 +203,25 @@ def story():
     time.sleep(0.8)
     typed("/items.pop")
     time.sleep(0.4)
+    keys("V", "g", "a")
+    typed("done 0 removes the last task. Refuse it.")
+    wait("1 comment to send")
+    time.sleep(1.2)
     still("review")
-    typed(":note done 0 removes the last task. Refuse it.")
-    time.sleep(0.8)
-    typed(":send main")
-    time.sleep(0.6)
-    typed(":b main")
-    wait("not on the list")
+    typed(":comments send")
+    wait("send 1 comment to")
+    time.sleep(1)
+    typed("bui")
+    wait("builder is done")
+    time.sleep(1.2)
+    typed(":diff!")
+    wait("no task")
+    time.sleep(2.2)
+    keys("Space", pause=0.6)
+    keys("p", pause=0.3)
+    keys("s", pause=0.8)
+    typed("bui")
+    wait("refuses a number")
     time.sleep(2)
 
     scene("leave")
@@ -230,7 +242,7 @@ def story():
 
 def gif_story():
     typed("neoharness")
-    wait("write to main")
+    wait("write to builder")
     time.sleep(1.2)
     keys("i")
     typed("Add due dates, and mark late tasks", enter=False)
@@ -245,7 +257,7 @@ def gif_story():
     typed(":open planner")
     wait("write to planner")
     time.sleep(0.8)
-    typed("Read @main and plan what to build next", enter=False)
+    typed("Read @builder and plan what to build next", enter=False)
     keys("Enter")
     wait("done [0-9:]+ [AP]M")
     time.sleep(2.5)
@@ -316,7 +328,7 @@ def save():
 try:
     main()
 finally:
-    subprocess.run(["tmux", "-L", "nh-page", "kill-server"], capture_output=True)
+    subprocess.run(["tmux", "-L", f"nh-{sys.argv[1]}", "kill-server"], capture_output=True)
     if os.path.exists(f"{HOME}/server.sock"):
         subprocess.run([f"{D}/neoharness", "server", "stop"], env=ENV, capture_output=True)
     shutil.rmtree(D, ignore_errors=True)
