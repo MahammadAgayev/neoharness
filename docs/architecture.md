@@ -167,9 +167,13 @@ Client Protocol, JSON-RPC over stdio (`internal/server/agent/opencode`).
   agent reports the change since the last turn.
 - `session.ask` uses OpenCode's `session.generate` endpoint to ask about
   the existing conversation. The answer stays out of the transcript.
-  The progress plugin checks every 30 seconds by default when enabled.
-  When the turn ends, the server cancels the question and clears the
-  plugin's turn state. Side questions that return a charge count separately.
+  With automatic checks enabled, the progress plugin checks every 30
+  seconds unless configured otherwise. It includes earlier estimates from
+  the same turn. When the turn ends, the server cancels any pending question.
+  Once a check starts, the progress plugin shows the bar even while waiting
+  for a number. It keeps the bar until the next turn after a successful turn
+  with no work left in the background, showing `100%`. Side questions that
+  return a charge count separately.
 
 ## MCP tools
 

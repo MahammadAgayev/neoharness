@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,12 +14,31 @@ import (
 
 type askingServer struct {
 	*fakeServer
-	started chan protocol.PluginTarget
+	started chan progressQuestion
 	answer  chan json.RawMessage
+	report  json.RawMessage
 }
 
-func (f *askingServer) AskConversation(ctx context.Context, target protocol.PluginTarget, _, _ string, _ json.RawMessage, _ time.Duration) (json.RawMessage, error) {
-	f.started <- target
+type progressQuestion struct {
+	protocol.PluginTarget
+	prompt string
+}
+
+func newAskingServer() *askingServer {
+	return &askingServer{fakeServer: newFake(), started: make(chan progressQuestion, 1), answer: make(chan json.RawMessage, 1)}
+}
+
+func (f *askingServer) PluginState(protocol.PluginTarget, string, string) (json.RawMessage, error) {
+	return f.report, nil
+}
+
+func (f *askingServer) SetPluginState(_ protocol.PluginTarget, _, _, _ string, value json.RawMessage) error {
+	f.report = value
+	return nil
+}
+
+func (f *askingServer) AskConversation(ctx context.Context, target protocol.PluginTarget, _, prompt string, _ json.RawMessage, _ time.Duration) (json.RawMessage, error) {
+	f.started <- progressQuestion{target, prompt}
 	select {
 	case answer := <-f.answer:
 		return answer, nil
@@ -28,7 +48,8 @@ func (f *askingServer) AskConversation(ctx context.Context, target protocol.Plug
 }
 
 func TestProgressPluginAwaitsWithoutHoldingTheLuaRuntime(t *testing.T) {
-	f := &askingServer{newFake(), make(chan protocol.PluginTarget, 1), make(chan json.RawMessage, 1)}
+	f := newAskingServer()
+	f.sessions = []protocol.SessionView{{Name: "api", State: protocol.StateIdle}}
 	e, err := New(f, testLogger(t), "", Source{"init.lua", `
 		neoharness.use("progress", {every = false})
 		neoharness.action{ name = "ping", run = function() return "pong" end }
@@ -68,6 +89,14 @@ func TestProgressPluginAwaitsWithoutHoldingTheLuaRuntime(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("progress did not resume")
 	}
+	f.answer <- json.RawMessage(`{"percent":100}`)
+	got, err := e.Call(Ctx{Project: "demo", Session: "api"}, "progress", nil)
+	if err != nil || got != "100%" {
+		t.Fatalf("completed progress = %v, %v", got, err)
+	}
+	if question := <-f.started; !strings.Contains(question.prompt, "45%: run tests") {
+		t.Fatalf("manual check did not include earlier result: %q", question.prompt)
+	}
 }
 
 func TestPluginCanWaitInsidePcall(t *testing.T) {
@@ -88,7 +117,7 @@ func TestPluginCanWaitInsidePcall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(plugins, "check.lua"), []byte(src), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f := &askingServer{newFake(), make(chan protocol.PluginTarget, 1), make(chan json.RawMessage, 1)}
+	f := newAskingServer()
 	e, err := New(f, testLogger(t), dir, Source{"init.lua", `neoharness.use("check")`})
 	if err != nil {
 		t.Fatal(err)

@@ -145,7 +145,7 @@ func (h *Server) runAgent(ws *space, th *session, run *turnRun, req agent.Reques
 				why = "failed"
 			}
 			h.pluginEvent(ws, th, "turn.done", map[string]any{"turn": run.id, "why": why,
-				"seconds": time.Since(th.t.Since).Seconds(), "cost": res.Cost, "reply": res.Text})
+				"seconds": time.Since(th.t.Since).Seconds(), "cost": res.Cost, "reply": res.Text, "background": res.Background})
 		}
 		th.run = nil
 		run.clock.stop()

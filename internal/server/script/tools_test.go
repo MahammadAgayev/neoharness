@@ -35,7 +35,7 @@ neoharness.tool{ name = "count", description = "count", args = { n = "integer" }
 }
 
 func TestAQuestionTakesIntegerAndChecksIt(t *testing.T) {
-	f := &askingServer{newFake(), make(chan protocol.PluginTarget, 1), make(chan json.RawMessage, 1)}
+	f := newAskingServer()
 	e, err := pluginEngine(t, f, `
 neoharness.action{ name = "ask", run = function()
   local a, err = neoharness.session.ask{ prompt = "how many?", schema = { n = "integer" } }

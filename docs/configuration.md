@@ -44,7 +44,10 @@ unless you have installed those plugins locally. The
 
 `progress` asks for an estimate only when you type `:progress`. With
 `every = 30` it also asks every 30 seconds of a turn; each estimate is a paid
-model call. Set `place = "statusline"` to put the estimate in the footer. To
+model call and includes earlier results from that turn. The bar shows when
+the first check starts, even if there is no estimate yet. A successful turn
+with a check shows `100%` until the next turn if no work continues in the
+background. Set `place = "statusline"` to put the bar in the footer. To
 change the marker on drafts and sent messages:
 
 ```lua

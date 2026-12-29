@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -18,11 +19,11 @@ import (
 
 type askingAgent struct {
 	*fake
-	answer func(context.Context) (agent.AskResult, error)
+	answer func(context.Context, agent.AskRequest) (agent.AskResult, error)
 }
 
-func (f askingAgent) Ask(ctx context.Context, _ agent.AskRequest) (agent.AskResult, error) {
-	return f.answer(ctx)
+func (f askingAgent) Ask(ctx context.Context, req agent.AskRequest) (agent.AskResult, error) {
+	return f.answer(ctx, req)
 }
 
 func askingServer(t *testing.T, f askingAgent, cfg Config) *Server {
@@ -47,7 +48,19 @@ func useProgress(t *testing.T, h *Server) {
 	t.Cleanup(e.Close)
 }
 
-func estimate(v protocol.SessionView) string { return string(v.Plugins["progress"]["estimate"]) }
+func progressText(v protocol.SessionView) string {
+	var text strings.Builder
+	for _, widget := range v.Widgets {
+		if widget.Plugin == "progress" && widget.Place == "above_prompt" {
+			for _, row := range widget.Rows {
+				for _, span := range row {
+					text.WriteString(span.Text)
+				}
+			}
+		}
+	}
+	return text.String()
+}
 
 func TestReplacementRuntimeAttachesTimersToTheRunningTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -63,7 +76,7 @@ func TestReplacementRuntimeAttachesTimersToTheRunningTurn(t *testing.T) {
 				}
 				return agent.Result{}
 			}},
-			answer: func(context.Context) (agent.AskResult, error) {
+			answer: func(context.Context, agent.AskRequest) (agent.AskResult, error) {
 				return agent.AskResult{JSON: json.RawMessage(`{"blocked":true,"reason":"waiting for input"}`)}, nil
 			},
 		}
@@ -98,7 +111,7 @@ func TestShortTurnDoesNotAskForProgress(t *testing.T) {
 		fake: &fake{script: func(context.Context, agent.Request) agent.Result {
 			return agent.Result{Tools: 1}
 		}},
-		answer: func(context.Context) (agent.AskResult, error) {
+		answer: func(context.Context, agent.AskRequest) (agent.AskResult, error) {
 			asked <- struct{}{}
 			return agent.AskResult{}, nil
 		},
@@ -115,10 +128,54 @@ func TestShortTurnDoesNotAskForProgress(t *testing.T) {
 	}
 }
 
+func TestProgressShowsBeforeAnEstimateIsAvailable(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		finish, answer := make(chan struct{}), make(chan struct{})
+		f := askingAgent{
+			fake: &fake{script: func(ctx context.Context, _ agent.Request) agent.Result {
+				select {
+				case <-finish:
+				case <-ctx.Done():
+				}
+				return agent.Result{}
+			}},
+			answer: func(ctx context.Context, _ agent.AskRequest) (agent.AskResult, error) {
+				select {
+				case <-answer:
+					return agent.AskResult{JSON: json.RawMessage(`{}`)}, nil
+				case <-ctx.Done():
+					return agent.AskResult{}, ctx.Err()
+				}
+			},
+		}
+		h := askingServer(t, f, Config{})
+		useProgress(t, h)
+		synctest.Wait()
+		if err := h.Send("demo", protocol.User, firstSession, "do the work"); err != nil {
+			t.Fatal(err)
+		}
+		assertProgress := func(want string) {
+			t.Helper()
+			synctest.Wait()
+			if got := progressText(view(t, h, "demo", "main")); got != want {
+				t.Fatalf("progress = %q, want %q", got, want)
+			}
+		}
+		assertProgress("")
+		time.Sleep(30 * time.Second)
+		assertProgress("▱▱▱▱▱▱▱ estimating…")
+		close(answer)
+		assertProgress("▱▱▱▱▱▱▱ no estimate yet")
+		close(finish)
+		assertProgress("▰▰▰▰▰▰▰ 100%")
+	})
+}
+
 func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		finish := make(chan struct{})
 		stopped := make(chan error, 1)
+		prompts := make(chan string, 3)
 		var calls atomic.Int32
 		f := askingAgent{
 			fake: &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
@@ -133,9 +190,13 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 				}
 				return agent.Result{Tools: 1, Model: "model-a", Conversation: "ses_first"}
 			}},
-			answer: func(ctx context.Context) (agent.AskResult, error) {
-				if calls.Add(1) == 1 {
+			answer: func(ctx context.Context, req agent.AskRequest) (agent.AskResult, error) {
+				prompts <- req.Prompt
+				switch calls.Add(1) {
+				case 1:
 					return agent.AskResult{JSON: json.RawMessage(`{"percent":40,"left":"write the test"}`), Cost: 0.25}, nil
+				case 2:
+					return agent.AskResult{JSON: json.RawMessage(`{"percent":65,"left":"run the test"}`)}, nil
 				}
 				<-ctx.Done()
 				stopped <- ctx.Err()
@@ -158,17 +219,23 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 		time.Sleep(time.Second)
 		synctest.Wait()
 		v := view(t, h, "demo", "main")
-		if estimate(v) != `{"left":"write the test","percent":40}` || v.State != protocol.StateRunning {
-			t.Fatalf("view = %+v, progress = %s", v, estimate(v))
+		if got := progressText(v); got != "▰▰▰▱▱▱▱ ~40% · write the test" || v.State != protocol.StateRunning {
+			t.Fatalf("state %s, progress %q", v.State, got)
 		}
 		events, err := h.Events("demo", "main", 0)
 		if err != nil || !reflect.DeepEqual(before, events) {
 			t.Fatalf("side request changed the transcript: %+v, %v", events, err)
 		}
-		time.Sleep(30 * time.Second)
+		time.Sleep(time.Minute)
 		synctest.Wait()
-		if calls.Load() != 2 {
-			t.Fatalf("asked %d times by the second tick, want 2", calls.Load())
+		if calls.Load() != 3 {
+			t.Fatalf("asked %d times by the third tick, want 3", calls.Load())
+		}
+		first, second, third := <-prompts, <-prompts, <-prompts
+		if strings.Contains(first, "write the test") ||
+			!strings.Contains(second, "40%: write the test") ||
+			!strings.Contains(third, "40%: write the test\n65%: run the test") {
+			t.Fatalf("progress requests did not carry earlier results: %q, %q, %q", first, second, third)
 		}
 		close(finish)
 		synctest.Wait()
@@ -183,23 +250,36 @@ func TestProgressDuringWorkStaysOutOfTheTranscript(t *testing.T) {
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		v = view(t, h, "demo", "main")
-		if v.State != protocol.StateIdle || calls.Load() != 2 || estimate(v) != "" {
-			t.Fatalf("after finish: %d calls, state %s, progress %s", calls.Load(), v.State, estimate(v))
+		if got := progressText(v); v.State != protocol.StateIdle || calls.Load() != 3 || got != "▰▰▰▰▰▰▰ 100%" {
+			t.Fatalf("after finish: %d calls, state %s, progress %q", calls.Load(), v.State, got)
 		}
 		cost, err := h.Cost("demo")
 		if err != nil || cost.Total != 0.25 || cost.PluginCosts["progress"] != 0.25 || len(cost.Top) != 0 {
 			t.Fatalf("cost = %+v, %v", cost, err)
+		}
+		if err := h.Send("demo", protocol.User, firstSession, "new work"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if got := progressText(view(t, h, "demo", "main")); got != "" {
+			t.Fatalf("new turn retained old progress: %q", got)
 		}
 	})
 }
 
 func TestBackgroundWaitDoesNotStartTheTurnClockOrProgress(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		background := make(chan struct{})
 		ready := make(chan struct{})
 		ended := make(chan error, 1)
 		f := askingAgent{
 			fake: &fake{script: func(ctx context.Context, req agent.Request) agent.Result {
 				if !req.Follow {
+					select {
+					case <-ctx.Done():
+						return agent.Result{}
+					case <-background:
+					}
 					return agent.Result{Conversation: "ses_first", Background: 1}
 				}
 				select {
@@ -215,7 +295,7 @@ func TestBackgroundWaitDoesNotStartTheTurnClockOrProgress(t *testing.T) {
 				ended <- context.Cause(ctx)
 				return agent.Result{}
 			}},
-			answer: func(context.Context) (agent.AskResult, error) {
+			answer: func(context.Context, agent.AskRequest) (agent.AskResult, error) {
 				return agent.AskResult{JSON: json.RawMessage(`{"percent":45,"left":"read the results"}`)}, nil
 			},
 		}
@@ -225,19 +305,25 @@ func TestBackgroundWaitDoesNotStartTheTurnClockOrProgress(t *testing.T) {
 		if err := h.Send("demo", protocol.User, firstSession, "start background work"); err != nil {
 			t.Fatal(err)
 		}
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		if got := progressText(view(t, h, "demo", "main")); got == "" {
+			t.Fatal("no progress before the session went into the background")
+		}
+		close(background)
 		time.Sleep(time.Minute)
 		synctest.Wait()
 		v := view(t, h, "demo", "main")
-		if v.State != protocol.StateBackground || estimate(v) != "" || len(ended) != 0 {
-			t.Fatalf("background wait started the turn: state %s, progress %s", v.State, estimate(v))
+		if got := progressText(v); v.State != protocol.StateBackground || got != "" || len(ended) != 0 {
+			t.Fatalf("background wait started the turn: state %s, progress %q", v.State, got)
 		}
 		close(ready)
 		synctest.Wait()
 		time.Sleep(30 * time.Second)
 		synctest.Wait()
 		v = view(t, h, "demo", "main")
-		if v.State != protocol.StateRunning || estimate(v) != `{"left":"read the results","percent":45}` {
-			t.Fatalf("active follow-up: state %s, progress %s", v.State, estimate(v))
+		if got := progressText(v); v.State != protocol.StateRunning || got != "▰▰▰▱▱▱▱ ~45% · read the results" {
+			t.Fatalf("active follow-up: state %s, progress %q", v.State, got)
 		}
 		time.Sleep(10 * time.Second)
 		synctest.Wait()
@@ -248,6 +334,13 @@ func TestBackgroundWaitDoesNotStartTheTurnClockOrProgress(t *testing.T) {
 			}
 		default:
 			t.Fatal("the follow-up turn clock did not expire")
+		}
+		if got := progressText(view(t, h, "demo", "main")); got != "" {
+			t.Fatalf("progress after timeout = %q", got)
+		}
+		report := view(t, h, "demo", "main").Plugins["progress"]["report"]
+		if strings.Contains(string(report), `"finished":true`) {
+			t.Fatalf("timeout marked progress complete: %s", report)
 		}
 	})
 }
@@ -286,7 +379,7 @@ func TestIdleQuestionDiscardsLateAnswers(t *testing.T) {
 	start, canceled := make(chan struct{}, 1), make(chan struct{}, 1)
 	f := askingAgent{fake: &fake{script: func(context.Context, agent.Request) agent.Result {
 		return agent.Result{Tools: 1}
-	}}, answer: func(ctx context.Context) (agent.AskResult, error) {
+	}}, answer: func(ctx context.Context, _ agent.AskRequest) (agent.AskResult, error) {
 		start <- struct{}{}
 		<-ctx.Done()
 		canceled <- struct{}{}
