@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 )
 
@@ -14,7 +15,9 @@ type session struct {
 	t                  *entities.Session
 	started            bool // the current turn produced output, so its session exists
 	run                *turnRun
-	background         int
+	// agent ran the last turn; the work it left in the background is its.
+	agent      agent.Agent
+	background int
 	// subagents are the subagents that run now, by the tool call that
 	// started them.
 	subagents map[string]bool

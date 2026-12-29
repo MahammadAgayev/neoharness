@@ -2325,6 +2325,52 @@ func TestBackgroundWorkOutlivesTheTurn(t *testing.T) {
 	}
 }
 
+// TestBackgroundWorkStaysWithItsAgent: the work runs in the process of the
+// agent that started it, so a new agent setting does not take the follow.
+func TestBackgroundWorkStaysWithItsAgent(t *testing.T) {
+	t.Setenv("NEOHARNESS_HOME", t.TempDir())
+	release, done := make(chan struct{}), make(chan struct{})
+	old, other := bgFake(done), &fake{}
+	script := old.script
+	old.script = func(ctx context.Context, req agent.Request) agent.Result {
+		if !req.Follow {
+			<-release
+		}
+		return script(ctx, req)
+	}
+	cfg := Config{Agents: map[string]Defaults{"old": {}, "other": {}}, Agent: "old",
+		Factory: func(name string, _ entities.Workspace, _ entities.Session) agent.Agent {
+			if name == "old" {
+				return old
+			}
+			return other
+		}}
+	h, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(h.Close)
+	pinned(t, h, "demo")
+	if err := h.Send("demo", protocol.User, firstSession, "run the tests"); err != nil {
+		t.Fatal(err)
+	}
+	stateIs(t, h, "demo", firstSession, protocol.StateRunning)
+	cfg.Agent = "other"
+	h.SetSettings(cfg)
+	if v := h.Workspaces()[0]; v.Agent != "other" {
+		t.Fatalf("agent = %q after the settings changed", v.Agent)
+	}
+	close(release)
+	stateIs(t, h, "demo", firstSession, protocol.StateBackground)
+	close(done)
+	stateIs(t, h, "demo", firstSession, protocol.StateIdle)
+	if reqs := old.requests(); len(reqs) != 2 || !reqs[1].Follow || len(other.requests()) != 0 {
+		t.Fatalf("old agent got %+v, the other %+v; want the turn and its follow in the old one", reqs, other.requests())
+	}
+	_ = h.Send("demo", protocol.User, firstSession, "next")
+	eventually(t, "the next turn in the other agent", func() bool { return len(other.requests()) == 1 })
+}
+
 // TestAMessageDuringBackgroundWorkRunsAtOnce: the agent takes a message
 // while its work runs, so the message does not wait for the work.
 func TestAMessageDuringBackgroundWorkRunsAtOnce(t *testing.T) {
