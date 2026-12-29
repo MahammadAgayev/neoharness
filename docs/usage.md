@@ -31,11 +31,13 @@ Each chat loads its recent history when you open it. You can type while it loads
   a quieter bar (`StatusLineNC`) and dim text. The last
   row of the screen is the command line, with the project, `◆ N waiting`
   (the count of the waits list) and how many sessions run on its right.
-- The screen holds still. A running session's `●` turns to `◉` and back
+- The text you type or read does not move, and the screen always shows the
+  current state. A running session's `●` turns to `◉` and back
   every 0.8 s, the live tool row spins 4 times a second, and times change
   once a minute (`now`, `4m`, `1h05m`). A reply streams in as the agent
-  writes it, drawn at most 8 times a second. Nothing else moves on its own:
-  the `◌` of background work holds still. The
+  writes it, drawn at most 8 times a second. The rows above the prompt, such
+  as the progress bar, update in every mode, also while you type. Nothing
+  else moves on its own: the `◌` of background work holds still. The
   cursor is a block in Normal and Visual mode and a line in Insert, as in
   Vim, and it does not blink.
 

@@ -60,5 +60,7 @@ tcell simulation screen. A bug fix starts with a test that fails without it.
 5. Love only for errors. Gold for what waits for you. One accent (Iris) for
    "you type here". Bold only for names with focus.
 6. No all-caps labels.
-7. Nothing moves under the person's cursor or attention. Hold still in
-   Insert and `:`. Animate only the running glyph.
+7. Never move the text the person types or reads, but always show the
+   current state. Do not freeze updates by mode: place what changes so it
+   moves neither the prompt nor a chat scrolled up. Animate only the running
+   glyph.

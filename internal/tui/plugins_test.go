@@ -177,6 +177,74 @@ func TestAPluginPromptWaitsBehindWhatThePersonDoes(t *testing.T) {
 	}
 }
 
+func TestAWidgetUpdatesInEveryModeWithoutMovingWhatYouTypeOrRead(t *testing.T) {
+	for _, c := range []struct {
+		name, key, draft string
+		reading          bool
+	}{
+		{"insert", "i", "a draft", false},
+		{"insert, scrolled up", "i", "a draft", true},
+		{"command line", ":", "open x", false},
+		{"command line, scrolled up", ":", "open x", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := start(t)
+			h.openDemo()
+			h.press("<Esc>", "<C-w>o")
+			for i := range 80 {
+				applyAll(h, protocol.Event{Kind: protocol.EventText, Text: fmt.Sprintf("line %d", i)})
+			}
+			h.a.draw()
+			h.press(c.key, c.draft)
+			w := h.a.cur
+			if c.reading {
+				w.Follow, w.Top, w.Cur, w.chatCur = false, 20, 25, 25
+				if w.inPrompt {
+					w.Cur = 0
+				}
+				h.a.draw()
+			}
+			mode, top := h.a.mode, h.line(w.rect.Y+chromeRows+2)
+			x, y, visible := h.s.GetCursor()
+			typed := h.rowOf(c.draft)
+			if typed < 0 {
+				t.Fatalf("the draft does not show:\n%s", h.screen())
+			}
+			draft := h.line(typed)
+			steady := func(when string) {
+				t.Helper()
+				if nx, ny, nv := h.s.GetCursor(); nx != x || ny != y || nv != visible || h.line(typed) != draft || h.a.mode != mode {
+					t.Fatalf("%s moved the cursor from %d,%d to %d,%d or changed the draft %q:\n%s", when, x, y, nx, ny, draft, h.screen())
+				}
+				if got := h.line(w.rect.Y + chromeRows + 2); c.reading && got != top {
+					t.Fatalf("%s moved the text being read from %q to %q", when, top, got)
+				}
+			}
+			shows := func(text string) {
+				t.Helper()
+				found := false
+				for _, row := range h.a.rows(w) {
+					found = found || strings.Contains(row.Text(), text)
+				}
+				if !found || !c.reading && h.rowOf(text) < 0 {
+					t.Fatalf("%q does not show:\n%s", text, h.screen())
+				}
+			}
+			h.setWidgets("main", recapWidget("30%"))
+			shows("30%")
+			steady("a new widget")
+			h.setWidgets("main", recapWidget(strings.Repeat("a long row that wraps ", 20)), recapWidget("60%"))
+			shows("60%")
+			steady("a taller widget")
+			h.setWidgets("main")
+			if h.rowOf("60%") >= 0 {
+				t.Fatalf("the widget stays after it is gone:\n%s", h.screen())
+			}
+			steady("a widget that goes")
+		})
+	}
+}
+
 func TestAWidgetFoldOpensOnlyInItsPane(t *testing.T) {
 	h := start(t)
 	h.openDemo()

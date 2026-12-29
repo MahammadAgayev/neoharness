@@ -28,8 +28,14 @@ TUI key or command       -> an action in the server               -> new rows
 A plugin's widgets render when its session or its state changes
 (`internal/server/script/widgets.go`). The rows go to every TUI in the session's view,
 and Go wraps, clips and draws them (`internal/tui/widget.go`). Folds belong to a
-window, so the TUI keeps them. The prompt dock holds its widgets still while
-typing.
+window, so the TUI keeps them.
+
+The TUI never moves the text the person types or reads, but always shows the
+current state. So the widgets above the prompt update in every mode, Insert
+and `:` too. The prompt is placed from the bottom of the window, and the
+widgets come after the last row of the chat, so a new widget moves neither
+the draft nor a chat scrolled up. At the end of the chat, the last rows make
+room for it, as they do for a reply that streams in.
 
 When a plugin asks the person (`ui.pick`, `ui.input`), the prompt is the
 reply to the TUI that called the action. The answer is a new call, with the

@@ -5,11 +5,9 @@ type promptDock struct {
 }
 
 func (a *App) syncPromptDock(w *Window, focused bool) {
-	b := w.Buf
-	if b.Kind != KindChat || a.mode == modeInsert || a.mode == modeCommand {
-		return
+	if w.Buf.Kind == KindChat {
+		w.dock.rows = a.dockRows(w, focused)
 	}
-	w.dock.rows = a.dockRows(w, focused)
 }
 
 func (w *Window) displayLines(width int, th *Theme, spin int) []Line {
