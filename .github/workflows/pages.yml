@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/pages.yml
       - docs/index.html
+      - docs/install.sh
+      - docs/install.ps1
       - docs/demo/demo.gif
   workflow_dispatch:
 
@@ -24,7 +26,7 @@ jobs:
       - name: Stage the page and demo
         run: |
           mkdir -p public/demo
-          cp docs/index.html public/
+          cp docs/index.html docs/install.sh docs/install.ps1 public/
           cp docs/demo/demo.gif public/demo/
       - uses: actions/upload-pages-artifact@v4
         with:

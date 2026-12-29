@@ -5,6 +5,10 @@ Start with one chat. Open a split when you need a second agent. Close the
 terminal while they work, then run `neoharness` again to pick up where you
 left off.
 
+```sh
+curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh
+```
+
 [![Build](https://github.com/MahammadAgayev/neoharness/actions/workflows/build.yml/badge.svg)](https://github.com/MahammadAgayev/neoharness/actions/workflows/build.yml)
 
 ![A scripted demo: two sessions, a live tool preview, and the reply-first chat layout](docs/demo/demo.gif)
@@ -32,20 +36,27 @@ active turns; saved conversations are still there when it restarts.
 
 ## Get started
 
-Install Go 1.26.2 or later and put `claude` or `opencode` on your `PATH`:
+You need `claude` or `opencode` on your `PATH`. On macOS and Linux:
 
 ```sh
-git clone https://github.com/MahammadAgayev/neoharness
-cd neoharness
-./scripts/install.sh
+curl -fsSL https://mahammadagayev.github.io/neoharness/install.sh | sh
+cd your-project
+neoharness
 ```
 
-The script installs to `~/.local/bin`; add it to your `PATH` if needed.
-On Windows, use `.\scripts\install.ps1` and install [Git for Windows](https://git-scm.com/download/win).
+On Windows, install [Git for Windows](https://git-scm.com/download/win), then
+run this in PowerShell:
 
-Run `neoharness` from a project folder. Press `i` to write, `Enter` to send,
-and `Esc` to return to Normal mode. Press `Tab` to complete `:` commands
-and run `:help` for the keys.
+```powershell
+irm https://mahammadagayev.github.io/neoharness/install.ps1 | iex
+```
+
+The script puts the [latest release](https://github.com/MahammadAgayev/neoharness/releases/latest)
+in `~/.local/bin` and tells you if that is not on your `PATH`. Run it again to
+update. To build from source, see [Development](docs/development.md).
+
+Press `i` to write, `Enter` to send, and `Esc` to return to Normal mode.
+Press `Tab` to complete `:` commands and run `:help` for the keys.
 
 Claude Code is the default. To use OpenCode for work sessions, put this in
 `~/.neoharness/init.lua` before starting the server:
