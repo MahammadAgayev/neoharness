@@ -1,10 +1,12 @@
 package opencode
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/linediff"
 	"github.com/MahammadAgayev/neoharness/internal/oneline"
@@ -26,6 +28,8 @@ type accumulator struct {
 	context       int
 	window        int
 	inTurn        bool
+	// work is what the turn left running in the background, by id.
+	work map[string]time.Time
 	// cost is opencode's running total for the session, when it said one.
 	cost     float64
 	costSeen bool
@@ -37,7 +41,7 @@ type tool struct {
 }
 
 func newAccumulator(onEvent func(agent.Event)) *accumulator {
-	return &accumulator{onEvent: onEvent, tools: map[string]*tool{}}
+	return &accumulator{onEvent: onEvent, tools: map[string]*tool{}, work: map[string]time.Time{}}
 }
 
 type update struct {
@@ -170,9 +174,28 @@ func (a *accumulator) tool(u update) {
 		e := agent.Event{Kind: agent.KindToolDone, ID: u.ToolCallID, Output: contentText(u.Content)}
 		e.File, e.Hunks = change(u)
 		a.emit(e)
+		if id := backgroundID(u.RawOutput); id != "" {
+			a.work[id] = time.Now()
+		}
 	case "failed":
 		a.emit(agent.Event{Kind: agent.KindToolFailed, ID: u.ToolCallID, Text: oneline.First(contentText(u.Content))})
 	}
+}
+
+// backgroundID is the shell or the subagent's session that a finished call left
+// running; empty when it left none.
+func backgroundID(raw json.RawMessage) string {
+	var out struct {
+		Metadata struct {
+			Status    string `json:"status"`
+			ShellID   string `json:"shellID"`
+			SessionID string `json:"sessionID"`
+		} `json:"metadata"`
+	}
+	if json.Unmarshal(raw, &out) != nil || out.Metadata.Status != "running" {
+		return ""
+	}
+	return cmp.Or(out.Metadata.ShellID, out.Metadata.SessionID)
 }
 
 // plan replaces the todo list: opencode sends all of it each time.

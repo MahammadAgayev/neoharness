@@ -25,6 +25,10 @@ func TestMain(m *testing.M) {
 			fakeProgress(mode)
 			os.Exit(0)
 		}
+		if len(os.Args) > 1 && os.Args[1] == "api" {
+			fakeStored()
+			os.Exit(0)
+		}
 		fakeACP(mode)
 		os.Exit(0)
 	}
@@ -128,6 +132,8 @@ func fakeACP(mode string) {
 				}
 			case "exit":
 				os.Exit(3)
+			case "background", "background-race", "background-silent", "background-long":
+				fakeBackground(mode, id, out)
 			case "trail":
 				replay(id, out, read)
 				_ = out.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{

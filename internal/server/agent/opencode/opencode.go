@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -81,7 +82,7 @@ type Agent struct {
 // Run executes one turn.
 func (a *Agent) Run(ctx context.Context, req agent.Request) (agent.Result, error) {
 	if req.Follow {
-		return agent.Result{}, nil
+		return a.follow(ctx, req), nil
 	}
 	// A session that another kind of agent started has an id opencode never
 	// made; it starts a new conversation.
@@ -295,17 +296,7 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 		}
 	}
 	stopPrompt()
-	acc.flush()
-	res := agent.Result{
-		Text:          acc.text,
-		Tools:         acc.count,
-		Commands:      acc.commands,
-		CommandHelp:   acc.commandHelp,
-		Model:         c.model,
-		Context:       acc.context,
-		ContextWindow: acc.window,
-		Stderr:        agentproc.Trim(c.Stderr.Take(), agentproc.MaxStderr),
-	}
+	res := a.result(c, acc)
 	if !req.Resume {
 		res.Conversation = c.session
 	}
@@ -326,11 +317,6 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 	_ = json.Unmarshal(answer.Result, &r)
 	res.Tokens = r.Usage.TotalTokens
 	switch {
-	case exited:
-		res.ExitCode = c.ExitCode()
-		if res.ExitCode == 0 {
-			res.ExitCode = 1
-		}
 	case answer.Error != nil:
 		res.ExitCode = 1
 		res.Stderr = agentproc.Trim(answer.Error.Message+"\n"+res.Stderr, agentproc.MaxStderr)
@@ -338,12 +324,40 @@ func (a *Agent) turn(ctx context.Context, c *conn, req agent.Request, acc *accum
 		res.ExitCode = 1
 		res.Stderr = agentproc.Trim("the model refused\n"+res.Stderr, agentproc.MaxStderr)
 	}
-	if exited {
-		c.Kill()
-	} else {
-		a.p.pool.Put(c.session, c, idleFor)
-	}
+	a.keep(ctx, c, req, acc, &res, exited)
 	return res
+}
+
+// result is what the turn's updates say of it.
+func (a *Agent) result(c *conn, acc *accumulator) agent.Result {
+	acc.flush()
+	return agent.Result{
+		Text:          acc.text,
+		Tools:         acc.count,
+		Commands:      acc.commands,
+		CommandHelp:   acc.commandHelp,
+		Model:         c.model,
+		Context:       acc.context,
+		ContextWindow: acc.window,
+		Stderr:        agentproc.Trim(c.Stderr.Take(), agentproc.MaxStderr),
+	}
+}
+
+// keep ends a turn's use of the process: it waits for the next turn, unless
+// it exited.
+func (a *Agent) keep(ctx context.Context, c *conn, req agent.Request, acc *accumulator, res *agent.Result, exited bool) {
+	if exited {
+		if res.ExitCode = c.ExitCode(); res.ExitCode == 0 {
+			res.ExitCode = 1
+		}
+		c.Kill()
+		return
+	}
+	maps.Copy(c.work, acc.work)
+	if len(c.work) > 0 {
+		res.Background = a.background(ctx, c, req)
+	}
+	a.p.pool.Put(c.session, c, idleFor)
 }
 
 // permit answers opencode's question before a tool call: a read-only

@@ -132,6 +132,12 @@ UUID.
   to read its result. That turn shows and ends as any other, and the
   process is not ended for idleness while work runs. A message goes in at
   once, as claude takes one while its work runs.
+- opencode works the same way, but ACP does not say that background work or a
+  turn opencode started by itself ended. The adapter keeps the ids of the
+  shells and subagents that calls left running, and reads opencode's stored
+  messages for the rest (`internal/server/agent/opencode/background.go`): one
+  per work that ended, and an `idle` one after each turn. It reads them when
+  the stream goes quiet, not on a fixed poll.
 - A subagent's messages carry `parent_tool_use_id`, the call that started
   it. The adapter gives their events that `Parent`, so the subagent's text,
   tool calls and context are not the session's. Its `task_*` records become
