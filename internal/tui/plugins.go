@@ -492,13 +492,16 @@ func (a *App) openPluginView(command, session string) {
 // openUIBuffer shows a plugin's buffer in the window. The rows are styled as
 // they draw, so a change of colors shows.
 func (a *App) openUIBuffer(buf *protocol.UIBuffer) {
-	name := "neoharness://buffer/" + buf.Name
+	name := "neoharness://plugin/buffer/" + buf.Name
 	b := a.bufs[name]
 	if b == nil {
 		b = buffers.New(name, buffers.KindPlugin, nil)
 		a.bufs[name] = b
 	}
-	b.Title, b.Content = buf.Title, &buffers.Plugin{UI: buf}
+	p := &buffers.Plugin{UI: buf}
+	// A key can come before the next draw, and it needs the lines.
+	p.SetLines(a.uiBufferLines(buf, a.textWidth(a.cur), true))
+	b.Title, b.Content = buf.Title, p
 	a.cur.show(b)
 	a.cur.Follow = false
 }

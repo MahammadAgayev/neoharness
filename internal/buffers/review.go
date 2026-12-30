@@ -168,7 +168,7 @@ func (v *Review) Draw(th *styled.Theme) (first int) {
 	v.wraps = true
 	in := styled.Span{Text: " ", Style: th.Fg}
 	if len(v.Chunks) == 0 {
-		v.lines = []styled.Line{{Prefix: []styled.Span{in}, Spans: []styled.Span{{Text: "nothing to review", Style: th.Fg}, {Text: "  " + v.since, Style: th.Fg3}}}}
+		v.SetLines([]styled.Line{{Prefix: []styled.Span{in}, Spans: []styled.Span{{Text: "nothing to review", Style: th.Fg}, {Text: "  " + v.since, Style: th.Fg3}}}})
 		return 0
 	}
 	c := v.Chunks[v.At]
@@ -206,7 +206,7 @@ func (v *Review) Draw(th *styled.Theme) (first int) {
 			lines = append(lines, l)
 		}
 	}
-	v.lines = lines
+	v.SetLines(lines)
 	return first
 }
 

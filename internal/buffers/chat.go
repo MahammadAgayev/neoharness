@@ -113,6 +113,8 @@ func NewChat(workspace, session string) *Buffer {
 	return b
 }
 
+// ChatName is neoharness://project/session. A session can have any slug as its
+// name, so another buffer needs a name that no project and session can make.
 func ChatName(workspace, session string) string { return "neoharness://" + workspace + "/" + session }
 
 // Lines is the transcript at width w.

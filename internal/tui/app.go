@@ -763,7 +763,7 @@ func (a *App) enterWorkspace(name string) {
 		}
 	}
 	a.workspace = name
-	a.sessionsBuf = buffers.New("neoharness://"+name+"/sessions", buffers.KindSessions, &buffers.Scratch{})
+	a.sessionsBuf = buffers.New("neoharness://"+name+"/:sessions", buffers.KindSessions, &buffers.Scratch{})
 	a.bufs[a.sessionsBuf.Name] = a.sessionsBuf
 	a.resync()
 

@@ -22,7 +22,8 @@ const keyCol = 31
 func (h *Help) Lines(w int, th *styled.Theme, _ int) []styled.Line {
 	pad := []styled.Span{{Text: "  ", Style: th.Fg}}
 	var out []styled.Line
-	for _, r := range h.Rows {
+	for i, r := range h.Rows {
+		from := len(out)
 		switch {
 		case r.What == "":
 			out = append(out, r.L)
@@ -37,6 +38,9 @@ func (h *Help) Lines(w int, th *styled.Theme, _ int) []styled.Line {
 			in := []styled.Span{{Text: "      ", Style: th.Fg}}
 			out = append(out, styled.Wrap([]styled.Span{{Text: r.Key, Style: th.Accent}}, w, pad, pad)...)
 			out = append(out, styled.Wrap([]styled.Span{{Text: r.What, Style: th.Fg2}}, w, in, in)...)
+		}
+		for j := range out[from:] {
+			out[from+j].Block = i
 		}
 	}
 	return out

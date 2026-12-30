@@ -15,6 +15,9 @@ type Scratch struct {
 	changes []int
 	// wraps breaks the lines at the window's width, as code.
 	wraps bool
+	// rows are the lines wrapped at rowsW; a key asks for them several times.
+	rows  []styled.Line
+	rowsW int
 }
 
 // NewScratch is lines with the rows where a change starts, for ]c and [c.
@@ -22,17 +25,19 @@ func NewScratch(lines []styled.Line, changes []int) *Scratch {
 	return &Scratch{lines: lines, changes: changes}
 }
 
-func (s *Scratch) SetLines(lines []styled.Line) { s.lines = lines }
+func (s *Scratch) SetLines(lines []styled.Line) { s.lines, s.rows = lines, nil }
 
 func (s *Scratch) Lines(w int, _ *styled.Theme, _ int) []styled.Line {
 	if !s.wraps {
 		return s.lines
 	}
-	var out []styled.Line
-	for _, l := range s.lines {
-		out = append(out, wrapCode(l, w)...)
+	if s.rows == nil || s.rowsW != w {
+		s.rows, s.rowsW = nil, w
+		for _, l := range s.lines {
+			s.rows = append(s.rows, wrapCode(l, w)...)
+		}
 	}
-	return out
+	return s.rows
 }
 
 func (s *Scratch) Live() bool        { return false }
