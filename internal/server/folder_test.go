@@ -121,3 +121,36 @@ func TestTheConfigNamesTheFirstSession(t *testing.T) {
 		}
 	}
 }
+
+func TestLabelsTellFoldersOfOneNameApart(t *testing.T) {
+	h := newServer(t, &fake{})
+	root := t.TempDir()
+	label := func(dir string) string {
+		t.Helper()
+		v, err := h.OpenFolder(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Label
+	}
+	work := mkdir(t, root, "work", "api")
+	if got := label(work); got != "api" {
+		t.Errorf("alone, the label is %q, want api", got)
+	}
+	updates, stop := h.Subscribe()
+	defer stop()
+	if got := label(mkdir(t, root, "private", "api")); got != "private/api" {
+		t.Errorf("the second is %q, want private/api", got)
+	}
+	// An open TUI of the first hears its new label.
+	id := openFolder(t, h, work)
+	heard := ""
+	for len(updates) > 0 {
+		if u := <-updates; u.Summary != nil && u.Workspace == id {
+			heard = u.Summary.Label
+		}
+	}
+	if heard != "work/api" {
+		t.Errorf("the first heard the label %q, want work/api", heard)
+	}
+}

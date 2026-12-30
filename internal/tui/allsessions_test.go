@@ -35,3 +35,21 @@ func TestSessionsAllListsEveryProject(t *testing.T) {
 		t.Fatalf("<CR> left the list for %v", h.a.cur.Buf.Kind)
 	}
 }
+
+func TestScreensShowTheLabelNotTheID(t *testing.T) {
+	h := start(t)
+	h.a.workspaces[0].Label = "work/api"
+	h.srv.workspaces[0].Label = "work/api"
+	h.a.c = &costServer{fakeClient: h.srv}
+	h.press("<CR>")
+	for _, cmd := range []string{":sessions all", ":cost all"} {
+		h.press(cmd, "<CR>")
+		h.a.draw()
+		if s := h.screen(); strings.Count(s, "work/api") < 2 || strings.Contains(s, "demo ·") {
+			t.Errorf("%s lacks the label in its rows and the command line:\n%s", cmd, s)
+		}
+	}
+	if h.a.title != "work/api" && h.a.title != "◆ work/api" {
+		t.Errorf("the terminal title is %q", h.a.title)
+	}
+}

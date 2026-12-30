@@ -17,11 +17,11 @@ func TestActionsAndSignalsPrintOneLineEach(t *testing.T) {
 		t.Fatalf("actions:\n%s", got)
 	}
 	b.Reset()
-	printSignal(&b, signals.Signal{Name: signals.StateChanged, Project: "demo", Session: "api", Old: protocol.StateRunning, New: protocol.StateIdle}, false)
-	printSignal(&b, signals.Signal{Name: signals.StateChanged, Project: "demo", Session: "new", New: protocol.StateIdle}, false)
-	printSignal(&b, signals.Signal{Name: signals.Waiting, Project: "demo", Session: "api", Why: "a review"}, false)
-	printSignal(&b, signals.Signal{Name: signals.TurnDone, Project: "demo", Session: "api", Why: "done"}, true)
-	want := "session.state  demo/api  running → idle\nsession.state  demo/new  new → idle\nsession.waiting  demo/api  a review\n" +
+	printSignal(&b, signals.Signal{Name: signals.StateChanged, Project: "demo", Session: "api", Old: protocol.StateRunning, New: protocol.StateIdle}, "work/demo", false)
+	printSignal(&b, signals.Signal{Name: signals.StateChanged, Project: "demo", Session: "new", New: protocol.StateIdle}, "work/demo", false)
+	printSignal(&b, signals.Signal{Name: signals.Waiting, Project: "demo", Session: "api", Why: "a review"}, "work/demo", false)
+	printSignal(&b, signals.Signal{Name: signals.TurnDone, Project: "demo", Session: "api", Why: "done"}, "work/demo", true)
+	want := "session.state  work/demo/api  running → idle\nsession.state  work/demo/new  new → idle\nsession.waiting  work/demo/api  a review\n" +
 		`{"name":"turn.done","project":"demo","session":"api","why":"done"}` + "\n"
 	if b.String() != want {
 		t.Fatalf("signals:\n%s\nwant\n%s", b.String(), want)

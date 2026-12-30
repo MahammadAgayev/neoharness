@@ -42,7 +42,7 @@ func (f *fakeServer) saw() string {
 	return strings.Join(f.calls, "; ")
 }
 func (f *fakeServer) Workspaces() []protocol.WorkspaceView {
-	return []protocol.WorkspaceView{{Name: "demo"}}
+	return []protocol.WorkspaceView{{Name: "demo"}, {Name: "-work-api", Label: "work/api"}}
 }
 func (f *fakeServer) Sessions(p string) ([]protocol.SessionView, error) {
 	return f.sessions, nil
@@ -155,5 +155,19 @@ func TestALuaErrorIsOneLine(t *testing.T) {
 	_, err := e.Call(Ctx{}, "bad", nil)
 	if err == nil || strings.Contains(err.Error(), "\n") || !strings.Contains(err.Error(), "broke") {
 		t.Fatalf("error %q", err)
+	}
+}
+
+func TestAnActionTakesAProjectsLabel(t *testing.T) {
+	f := &fakeServer{}
+	e := engine(t, f, "")
+	for _, project := range []string{"work/api", "-work-api"} {
+		args := map[string]any{"project": project, "session": "fix", "text": "go on"}
+		if _, err := e.Call(Ctx{Project: "demo"}, "session.send", args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := f.saw(), `send -work-api/fix "go on"; send -work-api/fix "go on"`; got != want {
+		t.Errorf("calls = %s, want %s", got, want)
 	}
 }

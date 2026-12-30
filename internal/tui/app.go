@@ -526,6 +526,16 @@ func (a *App) resync() {
 	a.renderSessions()
 }
 
+// label is the name to show for a workspace.
+func (a *App) label(workspace string) string {
+	for _, p := range a.workspaces {
+		if p.Name == workspace {
+			return p.Shown()
+		}
+	}
+	return workspace
+}
+
 func (a *App) apply(u protocol.Update) {
 	switch u.Kind {
 	case protocol.UpdateWorkspace:
@@ -650,7 +660,7 @@ func (a *App) setLocal(args []string) {
 	case len(shown) > 0:
 		a.notify(strings.Join(shown, "  "), a.th.Fg)
 	case len(set) > 0:
-		a.notify(a.workspace+": "+strings.Join(set, " "), a.th.Done)
+		a.notify(a.label(a.workspace)+": "+strings.Join(set, " "), a.th.Done)
 	}
 }
 

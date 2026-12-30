@@ -110,7 +110,7 @@ func (a *App) costLines(sp protocol.CostReport, all bool) []Line {
 		top, nameW := 0.0, 0
 		label := func(p protocol.CostPart) string {
 			if prefix && p.Workspace != "" {
-				return p.Workspace + " · " + p.Name
+				return a.label(p.Workspace) + " · " + p.Name
 			}
 			return p.Name
 		}
@@ -135,7 +135,7 @@ func (a *App) costLines(sp protocol.CostReport, all bool) []Line {
 		out = append(out, head("by project")...)
 		ws := make([]protocol.CostPart, len(sp.Workspaces))
 		for i, p := range sp.Workspaces {
-			ws[i] = protocol.CostPart{Name: p.Name, Cost: p.Cost}
+			ws[i] = protocol.CostPart{Name: a.label(p.Name), Cost: p.Cost}
 		}
 		out = append(out, bar(ws, false)...)
 		out = append(out, head("sessions that cost the most")...)
@@ -157,7 +157,7 @@ func (a *App) costLines(sp protocol.CostReport, all bool) []Line {
 		nameW := 0
 		name := func(t protocol.TurnCost) string {
 			if all {
-				return t.Workspace + " · " + t.Session
+				return a.label(t.Workspace) + " · " + t.Session
 			}
 			return t.Session
 		}
@@ -186,7 +186,7 @@ func (a *App) costLines(sp protocol.CostReport, all bool) []Line {
 func (a *App) openCostRow(item string) {
 	ws, session, _ := strings.Cut(strings.TrimPrefix(item, costRow), "\x00")
 	if ws != a.workspace {
-		a.notify("run neoharness in the folder of "+ws+" to open it", a.th.Fg3)
+		a.notify("run neoharness in the folder of "+a.label(ws)+" to open it", a.th.Fg3)
 		return
 	}
 	a.showSession(session)

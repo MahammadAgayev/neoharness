@@ -33,7 +33,7 @@ const User = "user"
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
-// ValidName checks a workspace or session name. Names are file names, MCP
+// ValidName checks a session name. Names are file names, MCP
 // addresses, and buffer names at once, so they are kept to a slug.
 func ValidName(name string) error {
 	if !nameRE.MatchString(name) {
@@ -348,7 +348,9 @@ type ModelChoice struct {
 
 // WorkspaceView is a workspace with a summary of its sessions.
 type WorkspaceView struct {
+	// Name is the id, made from the folder's path; Label is what to show.
 	Name      string        `json:"name"`
+	Label     string        `json:"label,omitempty"`
 	Pin       string        `json:"pin,omitempty"`
 	CreatedAt time.Time     `json:"createdAt"`
 	Counts    map[State]int `json:"counts"`
@@ -369,6 +371,14 @@ type WorkspaceView struct {
 	// TextWidth is the widest column of reading text, chats and files;
 	// 0 is the full width.
 	TextWidth int `json:"textWidth"`
+}
+
+// Shown is the name a person sees.
+func (w WorkspaceView) Shown() string {
+	if w.Label != "" {
+		return w.Label
+	}
+	return w.Name
 }
 
 // UpdateKind classifies a server update.

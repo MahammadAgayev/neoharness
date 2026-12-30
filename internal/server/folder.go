@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,6 +44,10 @@ func (h *Server) OpenFolder(dir string) (protocol.WorkspaceView, error) {
 	if ws == nil {
 		if ws, err = h.create(h.freeName(filepath.Base(dir)), dir); err != nil {
 			return protocol.WorkspaceView{}, err
+		}
+		// A folder of the same name changes the others' labels.
+		for _, w := range h.workspaces {
+			h.publishWorkspace(w)
 		}
 	}
 	if len(ws.sessions) == 0 {
@@ -87,6 +92,34 @@ func (h *Server) freeName(base string) string {
 			return name
 		}
 	}
+}
+
+// label is what a person sees for a workspace: its folder's name, with as
+// many parents as tell it from the others. Callers hold h.mu.
+func (h *Server) label(ws *space) string {
+	if ws.p.Pin == "" {
+		return ws.p.Name
+	}
+	parts := pathParts(ws.p.Pin)
+	for n := 1; n <= len(parts); n++ {
+		tail := parts[len(parts)-n:]
+		shared := false
+		for _, w := range h.workspaces {
+			other := pathParts(w.p.Pin)
+			if w != ws && len(other) >= n && slices.Equal(other[len(other)-n:], tail) {
+				shared = true
+				break
+			}
+		}
+		if !shared {
+			return strings.Join(tail, "/")
+		}
+	}
+	return ws.p.Name
+}
+
+func pathParts(dir string) []string {
+	return strings.FieldsFunc(dir, func(r rune) bool { return r == '/' || r == filepath.Separator })
 }
 
 // lastMoved is when a session of the workspace last changed its state.

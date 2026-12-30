@@ -59,7 +59,7 @@ func (a *App) allSessionsLines(ws []protocol.WorkspaceView, sessions map[string]
 		if w.Name == a.workspace {
 			nameSt = th.Fg.Bold(true)
 		}
-		out = append(out, Line{Prefix: in, Spans: []Span{{w.Name + "  ", nameSt}, {dir, th.Fg3}}})
+		out = append(out, Line{Prefix: in, Spans: []Span{{w.Shown() + "  ", nameSt}, {dir, th.Fg3}}})
 		nameW, resolved := 0, 0
 		for _, v := range sessions[w.Name] {
 			nameW = max(nameW, width(v.Name))

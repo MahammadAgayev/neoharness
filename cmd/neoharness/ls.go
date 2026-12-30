@@ -54,7 +54,7 @@ func listSessions(out io.Writer, ws []protocol.WorkspaceView, sessions map[strin
 		if home != "" && (dir == home || strings.HasPrefix(dir, home+string(os.PathSeparator))) {
 			dir = "~" + dir[len(home):]
 		}
-		fmt.Fprintf(out, "%s  %s\n", w.Name, dir)
+		fmt.Fprintf(out, "%s  %s\n", w.Shown(), dir)
 		tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 		resolved := 0
 		for _, v := range sessions[w.Name] {

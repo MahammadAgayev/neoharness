@@ -201,6 +201,7 @@ func (h *Server) views(ws *space) []protocol.SessionView {
 func (h *Server) summary(ws *space) protocol.WorkspaceView {
 	v := protocol.WorkspaceView{
 		Name:        ws.p.Name,
+		Label:       h.label(ws),
 		Pin:         ws.p.Pin,
 		CreatedAt:   ws.p.CreatedAt,
 		Counts:      map[protocol.State]int{},

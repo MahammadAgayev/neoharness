@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
@@ -61,8 +62,11 @@ func str(args map[string]any, k string) string {
 
 // where is the project and session an action is about: its arguments, or
 // else where it runs from.
-func where(c Ctx, args map[string]any) (string, string, error) {
+func where(h Server, c Ctx, args map[string]any) (string, string, error) {
 	p, s := str(args, "project"), str(args, "session")
+	if p != "" {
+		p = projectID(h, p)
+	}
 	if p == "" {
 		p = c.Project
 	}
@@ -73,6 +77,18 @@ func where(c Ctx, args map[string]any) (string, string, error) {
 		return "", "", fmt.Errorf("no project: give project=<name>")
 	}
 	return p, s, nil
+}
+
+// projectID is the id of a project a person named by its label, such as api.
+func projectID(h Server, name string) string {
+	ws := h.Workspaces()
+	if slices.ContainsFunc(ws, func(w protocol.WorkspaceView) bool { return w.Name == name }) {
+		return name
+	}
+	if i := slices.IndexFunc(ws, func(w protocol.WorkspaceView) bool { return w.Label == name }); i >= 0 {
+		return ws[i].Name
+	}
+	return name
 }
 
 func builtins(h Server) map[string]builtin {
@@ -91,7 +107,7 @@ func builtins(h Server) map[string]builtin {
 	// session runs fn on the session an action is about.
 	session := func(fn func(p, s string, args map[string]any) (any, error)) func(Ctx, map[string]any) (any, error) {
 		return func(c Ctx, args map[string]any) (any, error) {
-			p, s, err := where(c, args)
+			p, s, err := where(h, c, args)
 			if err == nil && s == "" {
 				err = fmt.Errorf("no session: give session=<name>")
 			}
@@ -132,7 +148,7 @@ func builtins(h Server) map[string]builtin {
 			return h.Workspaces(), nil
 		}},
 		{protocol.Action{Name: "session.list", Title: "a project's sessions", Args: in}, func(c Ctx, args map[string]any) (any, error) {
-			p, _, err := where(c, args)
+			p, _, err := where(h, c, args)
 			if err != nil {
 				return nil, err
 			}
@@ -155,7 +171,7 @@ func builtins(h Server) map[string]builtin {
 			})},
 		{protocol.Action{Name: "session.open", Title: "open a session, on a brief if given", Args: with(in, "name", "string", "brief", "string?")},
 			func(c Ctx, args map[string]any) (any, error) {
-				p, _, err := where(c, args)
+				p, _, err := where(h, c, args)
 				if err != nil {
 					return nil, err
 				}
