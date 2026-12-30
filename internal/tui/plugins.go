@@ -14,6 +14,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/render"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
@@ -131,7 +132,7 @@ func (a *App) refreshConfig() {
 	turns := a.useTurnLayout()
 	for _, b := range a.bufs {
 		if e := b.Edit(); e != nil {
-			e.cacheW, e.decoW, e.view = 0, 0, styled.DocView{}
+			e.Redraw()
 		}
 		if c := b.Chat(); c != nil {
 			c.Redraw(turns)
@@ -378,7 +379,7 @@ func (a *App) widgetField(name string, v protocol.SessionView) string {
 		return wakeLabel(v)
 	case "elapsed":
 		if !v.Since.IsZero() && v.State != protocol.StateIdle {
-			return elapsed(a.now().Sub(v.Since))
+			return buffers.Elapsed(a.now().Sub(v.Since))
 		}
 	}
 	return ""
@@ -452,7 +453,7 @@ func (a *App) toggleWidgets(plugin string) {
 // go at once; the server hears of it after.
 func (a *App) closeWidgets(w *Window) bool {
 	v, ok := a.sessions[w.Buf.Session]
-	if !ok || w.Buf.Kind != KindChat {
+	if !ok || w.Buf.Kind != buffers.KindChat {
 		return false
 	}
 	closes := func(x protocol.Widget) bool { return x.Place == "above_prompt" && x.Close != "" }
@@ -479,7 +480,7 @@ func (a *App) openPluginView(command, session string) {
 	name := "neoharness://" + a.workspace + "/plugin/" + command + "/" + session
 	b := a.bufs[name]
 	if b == nil {
-		b = newBuffer(name, KindPlugin, &Plugin{View: command})
+		b = buffers.New(name, buffers.KindPlugin, &buffers.Plugin{View: command})
 		b.Workspace, b.Session = a.workspace, session
 		b.Title = session + " " + a.plugins.Views[command]
 		a.bufs[name] = b
@@ -494,10 +495,10 @@ func (a *App) openUIBuffer(buf *protocol.UIBuffer) {
 	name := "neoharness://buffer/" + buf.Name
 	b := a.bufs[name]
 	if b == nil {
-		b = newBuffer(name, KindPlugin, nil)
+		b = buffers.New(name, buffers.KindPlugin, nil)
 		a.bufs[name] = b
 	}
-	b.Title, b.Content = buf.Title, &Plugin{UI: buf}
+	b.Title, b.Content = buf.Title, &buffers.Plugin{UI: buf}
 	a.cur.show(b)
 	a.cur.Follow = false
 }
@@ -518,7 +519,7 @@ func (a *App) uiBufferLines(buf *protocol.UIBuffer, width int, focused bool) []s
 
 // enterUILine runs what a plugin's buffer has for <CR> on a line.
 func (a *App) enterUILine(l styled.Line) bool {
-	p, ok := a.cur.Buf.Content.(*Plugin)
+	p, ok := a.cur.Buf.Content.(*buffers.Plugin)
 	if !ok || p.UI == nil {
 		return false
 	}
@@ -529,7 +530,7 @@ func (a *App) enterUILine(l styled.Line) bool {
 }
 
 func (a *App) renderPluginView(w *Window, focused bool) {
-	p, ok := w.Buf.Content.(*Plugin)
+	p, ok := w.Buf.Content.(*buffers.Plugin)
 	if !ok {
 		return
 	}

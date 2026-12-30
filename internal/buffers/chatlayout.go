@@ -1,4 +1,4 @@
-package tui
+package buffers
 
 import (
 	"fmt"
@@ -116,7 +116,7 @@ func (b *Chat) chronologicalTurn(start int) chatTurn {
 	return turn
 }
 
-const peerFoldRow = "peer-fold"
+const PeerFoldRow = "peer-fold"
 
 func (b *Chat) appendPeerFold(out []styled.Line, turn chatTurn, w int, th *styled.Theme) []styled.Line {
 	glyph := "  ▸ "
@@ -128,7 +128,7 @@ func (b *Chat) appendPeerFold(out []styled.Line, turn chatTurn, w int, th *style
 	if open {
 		glyph = "  ▾ "
 	}
-	out = append(out, styled.Line{Block: turn.firstPeer, Item: peerFoldRow, Msg: true,
+	out = append(out, styled.Line{Block: turn.firstPeer, Item: PeerFoldRow, Msg: true,
 		Prefix: []styled.Span{{Text: glyph, Style: th.Fg3}}, Spans: []styled.Span{{Text: label, Style: th.Fg3}}})
 	if !open {
 		return out

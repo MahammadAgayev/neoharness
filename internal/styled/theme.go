@@ -75,7 +75,7 @@ type Theme struct {
 	Markdown *render.Renderer
 }
 
-// newTheme takes the terminal's color count, tcell's Screen.Colors.
+// NewTheme takes the terminal's color count, tcell's Screen.Colors.
 func NewTheme(colors int) *Theme {
 	base := tcell.StyleDefault
 	if _, ok := os.LookupEnv("NO_COLOR"); ok {
@@ -132,7 +132,7 @@ func Foreground(st tcell.Style) tcell.Color {
 	return fg
 }
 
-// overlay applies a background (cursor line, selection) on top of a style
+// Overlay applies a background (cursor line, selection) on top of a style
 // without losing its foreground.
 func Overlay(st, bg tcell.Style) tcell.Style {
 	_, b, attrs := bg.Decompose()
@@ -142,7 +142,7 @@ func Overlay(st, bg tcell.Style) tcell.Style {
 	return st.Background(b)
 }
 
-// stateGlyph is the one-character state marker used everywhere.
+// StateGlyph is the one-character state marker used everywhere.
 func StateGlyph(s protocol.State) string {
 	switch s {
 	case protocol.StateFailed:
@@ -183,7 +183,7 @@ func StateLabel(s protocol.State) string {
 	return string(s)
 }
 
-// viewLabel is a session's state in words; background work says how much
+// ViewLabel is a session's state in words; background work says how much
 // runs.
 func ViewLabel(v protocol.SessionView) string {
 	if v.State == protocol.StateBackground && v.Background > 0 {

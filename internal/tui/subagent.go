@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -30,7 +31,7 @@ func (a *App) refreshSubagent(session, id string) {
 	}
 }
 
-func (a *App) fillSubagent(b, chat *Buffer, id string) {
+func (a *App) fillSubagent(b, chat *buffers.Buffer, id string) {
 	s, running, _ := chat.Chat().Subagent(id)
 	b.Title = s.Name + "  " + subagentState(s, running)
 	b.Content = chat.Chat().SubagentWork(id, chat.Session)

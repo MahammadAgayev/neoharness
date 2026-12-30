@@ -10,6 +10,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/uniseg"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -38,7 +39,7 @@ func (a *App) draw() {
 		return
 	}
 	a.cursorX, a.cursorY = -1, -1
-	if a.cur.Buf.Kind == KindChat {
+	if a.cur.Buf.Kind == buffers.KindChat {
 		a.lastChat = a.cur
 	}
 	now := a.now()
@@ -116,7 +117,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	}
 	a.drawText(w, focused, lines, g, below)
 	a.drawPrompt(w, focused, g)
-	if w.Buf.Kind == KindChat {
+	if w.Buf.Kind == buffers.KindChat {
 		a.drawFloats(w, g.top, g.cardBottom)
 	}
 	if focused && a.menu != nil {
@@ -128,12 +129,12 @@ func (a *App) drawWindow(w *Window, focused bool) {
 // the chat a subagent's window belongs to.
 func (a *App) loadHistory(w *Window) {
 	b := w.Buf
-	if b.Kind == KindChat {
+	if b.Kind == buffers.KindChat {
 		if w.linesBuf != b {
 			b.Chat().RetryHistory()
 		}
 		a.fetchHistory(b)
-	} else if b.Kind == KindTool && b.Workspace == a.workspace && strings.HasPrefix(b.Name, subagentPrefix) {
+	} else if b.Kind == buffers.KindTool && b.Workspace == a.workspace && strings.HasPrefix(b.Name, subagentPrefix) {
 		a.fetchHistory(a.chat(b.Session))
 	}
 }
@@ -216,13 +217,13 @@ func (a *App) placeView(w *Window, tw, h int) (lines []styled.Line, below bool) 
 	}
 	// What came while you read above says so in the row over the prompt.
 	if w.seen == nil {
-		w.seen = map[*Buffer]int{}
+		w.seen = map[*buffers.Buffer]int{}
 	}
 	if c := b.Chat(); c != nil {
 		if w.Top+h >= n {
-			w.seen[b] = c.grew
+			w.seen[b] = c.Grew
 		} else {
-			below = c.Prompt != nil && c.grew > w.seen[b]
+			below = c.Prompt != nil && c.Grew > w.seen[b]
 		}
 	}
 	// The dock stays above the prompt when the chat is short.
@@ -386,7 +387,7 @@ func (a *App) drawRow(c viewport, x, y int, spans []styled.Span, p rowPaint) (in
 // railWidth is the left gutter of a Markdown window, where the outline rail
 // goes. Narrow windows keep their columns for the text.
 func railWidth(w *Window) int {
-	if w.Buf.Edit() == nil || w.Buf.Edit().plain || w.Buf.Edit().diff != nil || w.rect.W < 60 {
+	if w.Buf.Edit() == nil || w.Buf.Edit().Plain() || w.Buf.Edit().InDiff() || w.rect.W < 60 {
 		return 0
 	}
 	return 5
@@ -534,7 +535,7 @@ func (a *App) promptLines(w *Window, focused bool) ([]styled.Line, int, int) {
 	bottom := w.rect.Y + w.rect.H - 1 - promptGap
 	a.fitPrompt(w)
 	rows := a.promptRows(w, a.textWidth(w))
-	if p.empty() {
+	if p.Empty() {
 		// An empty prompt says who you write to.
 		rows[0].Spans = []styled.Span{{Text: "write to " + w.Buf.Session, Style: a.th.Fg3}}
 	}
@@ -542,7 +543,7 @@ func (a *App) promptLines(w *Window, focused bool) ([]styled.Line, int, int) {
 	row, col := -1, 0
 	switch {
 	case writing:
-		row, col = p.rowCol(rows, p.cursor())
+		row, col = p.RowCol(rows, p.Cursor())
 	case focused && w.inPrompt && (a.mode == modeNormal || a.mode == modeVisual):
 		row, col = min(w.Cur, len(rows)-1), w.Col
 	}
@@ -584,7 +585,7 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	a.fill(r.X, y, right, bar)
 	put := func(x int, text string, st tcell.Style) int { return a.put(x, y, right, text, styled.Overlay(st, bar)) }
 	v := a.sessions[b.Session]
-	if b.Kind == KindChat && a.pluginStatusLine(Rect{r.X + 1, y, r.W - 2, 1}, v, focused, bar) {
+	if b.Kind == buffers.KindChat && a.pluginStatusLine(Rect{r.X + 1, y, r.W - 2, 1}, v, focused, bar) {
 		return
 	}
 	dim := th.Fg3
@@ -609,7 +610,7 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 		nameSt = th.Fg.Bold(true)
 	}
 	x = put(x, name, nameSt) + 2
-	if b.Kind != KindChat {
+	if b.Kind != buffers.KindChat {
 		return
 	}
 	glyphSt := th.State(v.State)
@@ -621,23 +622,23 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	put(x, styled.ViewLabel(v), color(th.Fg2))
 }
 
-func bufTitle(b *Buffer) string {
+func bufTitle(b *buffers.Buffer) string {
 	switch b.Kind {
-	case KindChat:
+	case buffers.KindChat:
 		return b.Session
-	case KindSessions:
+	case buffers.KindSessions:
 		return "sessions"
-	case KindMessages:
+	case buffers.KindMessages:
 		return "messages"
-	case KindHelp:
+	case buffers.KindHelp:
 		return "help"
-	case KindFile:
+	case buffers.KindFile:
 		return b.Edit().Name
-	case KindPlugin, KindTool:
+	case buffers.KindPlugin, buffers.KindTool:
 		return b.Title
-	case KindReview:
+	case buffers.KindReview:
 		return "diff"
-	case KindGit:
+	case buffers.KindGit:
 		return "stage"
 	}
 	return b.Name
@@ -648,7 +649,7 @@ func bufTitle(b *Buffer) string {
 // rows, and its width. No title, no card.
 func (a *App) card(w *Window) (title string, body [][]styled.Span, bw int) {
 	v, ok := a.sessions[w.Buf.Session]
-	if w.Buf.Kind != KindChat || !ok {
+	if w.Buf.Kind != buffers.KindChat || !ok {
 		return
 	}
 	bw = a.textWidth(w)

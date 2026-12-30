@@ -5,6 +5,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
@@ -28,7 +29,7 @@ func (evMentionSessions) When() time.Time { return time.Now() }
 // of the prompt, `@` sessions and files at the start of a word. Session rows
 // carry a `#` so they stand out from files.
 type menu struct {
-	start pos // where the word with the sigil starts in the prompt
+	start buffers.Pos // where the word with the sigil starts in the prompt
 	sigil rune
 	items []pickItem
 	sel   int
@@ -37,7 +38,7 @@ type menu struct {
 // fetchCompletions asks the server in the background: a file list can take
 // seconds in a large folder, and the prompt must not wait on it.
 // query is the `@` word, for a folder with too many files to send.
-func (a *App) fetchCompletions(b *Buffer, query string) {
+func (a *App) fetchCompletions(b *buffers.Buffer, query string) {
 	a.compBusy[b.Name] = true
 	go func() {
 		c, err := a.c.Completions(b.Workspace, b.Session, query)
@@ -114,21 +115,21 @@ func (a *App) updateMenu() {
 	if a.mode != modeInsert || p == nil {
 		return
 	}
-	l, start := p.Src[p.Line], p.cursor()
-	for start.off > 0 && !unicode.IsSpace(l[start.off-1]) {
-		start.off--
+	l, start := p.Src[p.Line], p.Cursor()
+	for start.Off > 0 && !unicode.IsSpace(l[start.Off-1]) {
+		start.Off--
 	}
-	if start != p.cursor() && start == a.menuShut {
+	if start != p.Cursor() && start == a.menuShut {
 		return
 	}
 	a.menuShut = noPos
-	if start == p.cursor() {
+	if start == p.Cursor() {
 		return
 	}
-	word := string(l[start.off+1 : p.Off])
-	m := &menu{start: start, sigil: l[start.off]}
+	word := string(l[start.Off+1 : p.Off])
+	m := &menu{start: start, sigil: l[start.Off]}
 	switch {
-	case m.sigil == '/' && start == pos{}:
+	case m.sigil == '/' && start == buffers.Pos{}:
 		c := a.comps[a.cur.Buf.Name]
 		var items []pickItem
 		for _, s := range c.Commands {
@@ -173,8 +174,8 @@ func (a *App) menuKey(k string) bool {
 		if text == "" {
 			text = string(m.sigil) + it.label
 		}
-		p.remove(m.start, p.cursor())
-		p.insertText(text + " ")
+		p.Remove(m.start, p.Cursor())
+		p.InsertText(text + " ")
 		a.menu = nil
 	case "<Esc>":
 		a.menuShut = m.start

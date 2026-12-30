@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -139,7 +140,7 @@ func TestEnterOnASubagentOpensItsWork(t *testing.T) {
 		protocol.Event{Kind: protocol.EventText, Parent: "a1", Text: "the queue is a slice"},
 	)
 	h.press("<Esc>", "gg", "/Reading queue", "<CR>", "<CR>")
-	if b := h.a.cur.Buf; b.Kind != KindTool || !strings.Contains(b.Title, "read the queue") {
+	if b := h.a.cur.Buf; b.Kind != buffers.KindTool || !strings.Contains(b.Title, "read the queue") {
 		t.Fatalf("<CR> on the row opened %v %q", b.Kind, b.Title)
 	}
 	h.a.draw()
@@ -162,7 +163,7 @@ func TestEnterOnASubagentOpensItsWork(t *testing.T) {
 	}
 
 	h.press("<C-o>")
-	if h.a.cur.Buf.Kind != KindChat {
+	if h.a.cur.Buf.Kind != buffers.KindChat {
 		t.Fatalf("<C-o> went to %v", h.a.cur.Buf.Kind)
 	}
 }

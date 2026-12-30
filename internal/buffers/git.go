@@ -1,4 +1,4 @@
-package tui
+package buffers
 
 import (
 	"bytes"
@@ -30,9 +30,9 @@ type gitHunk struct {
 	Lines              []string
 }
 
-// gitStatus is the work tree of the project: its branch and what changed,
+// GitStatus is the work tree of the project: its branch and what changed,
 // not yet staged, staged, and not tracked.
-type gitStatus struct {
+type GitStatus struct {
 	Head                        string
 	Unstaged, Staged, Untracked []gitFile
 }
@@ -44,10 +44,10 @@ const (
 	maxUntrackedBytes = 512 << 10
 )
 
-// git runs git in dir. The output of a failed command is its error.
+// Git runs git in dir. The output of a failed command is its error.
 // GIT_OPTIONAL_LOCKS=0 keeps a status from taking the index lock that an
 // agent's own git command may need at the same time.
-func git(dir, stdin string, args ...string) (string, error) {
+func Git(dir, stdin string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-c", "core.quotePath=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
@@ -73,22 +73,22 @@ func git(dir, stdin string, args ...string) (string, error) {
 	return out.String(), nil
 }
 
-// diffArgs make git's output the same whatever the person's git config says.
-var diffArgs = []string{"diff", "--no-color", "--no-ext-diff", "--no-renames", "-U3", "--src-prefix=a/", "--dst-prefix=b/"}
+// DiffArgs make git's output the same whatever the person's git config says.
+var DiffArgs = []string{"diff", "--no-color", "--no-ext-diff", "--no-renames", "-U3", "--src-prefix=a/", "--dst-prefix=b/"}
 
-// readStatus reads the project's changes: its git commands run at once.
-func readStatus(dir string) (gitStatus, error) {
-	var st gitStatus
+// ReadStatus reads the project's changes: its git commands run at once.
+func ReadStatus(dir string) (GitStatus, error) {
+	var st GitStatus
 	var porcelain, unstaged, staged string
 	var errs [3]error
 	var wg sync.WaitGroup
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		porcelain, errs[0] = git(dir, "", "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal")
+		porcelain, errs[0] = Git(dir, "", "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal")
 	}()
-	go func() { defer wg.Done(); unstaged, errs[1] = git(dir, "", diffArgs...) }()
-	go func() { defer wg.Done(); staged, errs[2] = git(dir, "", append(diffArgs, "--cached")...) }()
+	go func() { defer wg.Done(); unstaged, errs[1] = Git(dir, "", DiffArgs...) }()
+	go func() { defer wg.Done(); staged, errs[2] = Git(dir, "", append(DiffArgs, "--cached")...) }()
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
@@ -122,7 +122,7 @@ func readUntracked(dir string, paths []string) []gitFile {
 		uw.Add(1)
 		go func() {
 			defer uw.Done()
-			out, err := git(dir, "", append(diffArgs, "--no-index", "--", os.DevNull, p)...)
+			out, err := Git(dir, "", append(DiffArgs, "--no-index", "--", os.DevNull, p)...)
 			if fs := parseDiff(out); err == nil && len(fs) == 1 {
 				fs[0].Path, fs[0].Status = p, '?'
 				files[i] = fs[0]
@@ -139,7 +139,7 @@ func parseDiff(out string) []gitFile {
 	var f *gitFile
 	var h *gitHunk
 	for _, l := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
-		if h != nil && (l == "" || strings.ContainsRune(" +-\\", rune(l[0]))) && !f.isConflict() {
+		if h != nil && (l == "" || strings.ContainsRune(" +-\\", rune(l[0]))) && !f.IsConflict() {
 			if l == "" {
 				l = " "
 			}
@@ -166,7 +166,7 @@ func parseDiff(out string) []gitFile {
 			}
 			f.header = append(f.header, l)
 		case f == nil:
-		case f.isConflict():
+		case f.IsConflict():
 			// A combined diff of a conflict shows, but no part of it stages.
 			if strings.HasPrefix(l, "@@@") {
 				f.Hunks = append(f.Hunks, gitHunk{Header: l})
@@ -197,7 +197,7 @@ func parseDiff(out string) []gitFile {
 	return files
 }
 
-func (f *gitFile) isConflict() bool { return f.Status == 'U' }
+func (f *gitFile) IsConflict() bool { return f.Status == 'U' }
 
 // parseHunkHeader reads "@@ -a,b +c,d @@ context".
 func parseHunkHeader(l string) gitHunk {
@@ -214,11 +214,11 @@ func parseHunkHeader(l string) gitHunk {
 	return h
 }
 
-// patch is a patch of the lines of hunk h that keep says, for git apply
+// Patch is a patch of the lines of hunk h that keep says, for git apply
 // --recount. Lines it leaves out stay as they are on the side the patch
 // applies to: going forward, a removed line becomes context and an added
 // one goes; in reverse, the other way. It is empty when no change is kept.
-func (f gitFile) patch(h int, keep func(i int) bool, reverse bool) string {
+func (f gitFile) Patch(h int, keep func(i int) bool, reverse bool) string {
 	hk := f.Hunks[h]
 	header := f.header
 	// Part of a new or deleted file is a change of a file that stays: the
@@ -263,7 +263,7 @@ func (f gitFile) patch(h int, keep func(i int) bool, reverse bool) string {
 }
 
 // apply runs git apply on a patch; cached applies it to the index.
-func gitApply(dir, patch string, cached, reverse bool) error {
+func GitApply(dir, patch string, cached, reverse bool) error {
 	args := []string{"apply", "--recount", "--whitespace=nowarn"}
 	if cached {
 		args = append(args, "--cached")
@@ -271,14 +271,14 @@ func gitApply(dir, patch string, cached, reverse bool) error {
 	if reverse {
 		args = append(args, "--reverse")
 	}
-	_, err := git(dir, patch, append(args, "-")...)
+	_, err := Git(dir, patch, append(args, "-")...)
 	return err
 }
 
-// saveDiscarded keeps a patch that X is about to drop in the repository's
+// SaveDiscarded keeps a patch that X is about to drop in the repository's
 // git folder, so the change can come back. It returns the file's path.
-func saveDiscarded(dir, patch, stamp string) (string, error) {
-	gd, err := git(dir, "", "rev-parse", "--absolute-git-dir")
+func SaveDiscarded(dir, patch, stamp string) (string, error) {
+	gd, err := Git(dir, "", "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return "", err
 	}

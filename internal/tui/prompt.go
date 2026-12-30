@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
@@ -21,9 +22,9 @@ func (a *App) promptRows(w *Window, textW int) []styled.Line {
 	inset := []styled.Span{{Text: strings.Repeat(" ", mark), Style: a.th.Fg}}
 	var rows []styled.Line
 	for li, l := range w.Buf.Prompt().Src {
-		starts := append(wrapRunes(l, max(textW-mark, 8)), len(l))
+		starts := append(buffers.WrapRunes(l, max(textW-mark, 8)), len(l))
 		for i, s := range starts[:len(starts)-1] {
-			rows = append(rows, styled.Line{Prefix: inset, Spans: []styled.Span{{Text: string(drawn(l[s:starts[i+1]])), Style: a.th.Fg}}, Src: li + 1, Off: s})
+			rows = append(rows, styled.Line{Prefix: inset, Spans: []styled.Span{{Text: string(buffers.Drawn(l[s:starts[i+1]])), Style: a.th.Fg}}, Src: li + 1, Off: s})
 		}
 	}
 	return rows

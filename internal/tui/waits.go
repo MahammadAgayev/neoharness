@@ -7,6 +7,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -74,7 +75,7 @@ func (a *App) jumpWait(i int) {
 	w := a.waits[i]
 	a.waitAt = waitKey(w)
 	a.goSession(w.Workspace, w.Session)
-	if a.cur.Buf.Kind != KindChat || a.cur.Buf.Session != w.Session {
+	if a.cur.Buf.Kind != buffers.KindChat || a.cur.Buf.Session != w.Session {
 		return
 	}
 	a.leavePrompt(a.cur)

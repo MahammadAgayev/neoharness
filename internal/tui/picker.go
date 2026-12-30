@@ -7,6 +7,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -224,7 +225,7 @@ func (a *App) sessionDetail(v protocol.SessionView) string {
 		detail += " · question"
 	}
 	if (v.State == protocol.StateRunning || v.State == protocol.StateWaiting) && !v.Since.IsZero() {
-		detail += " · " + elapsed(a.now().Sub(v.Since))
+		detail += " · " + buffers.Elapsed(a.now().Sub(v.Since))
 	}
 	if w := wakeLabel(v); w != "" {
 		detail += " · " + w
@@ -252,7 +253,7 @@ func (a *App) pickBuffers() {
 				split: func(vert bool) { a.splitCur(vert, b) }})
 		}
 	}
-	for _, b := range []*Buffer{a.messagesBuf, a.helpBuf()} {
+	for _, b := range []*buffers.Buffer{a.messagesBuf, a.helpBuf()} {
 		b := b
 		label := strings.TrimPrefix(b.Name, "neoharness://")
 		items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: label, detail: b.Name, run: func() { a.showBuf(a.cur, b) },

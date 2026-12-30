@@ -3,15 +3,23 @@ package tui
 import (
 	"testing"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
+
+// emptyChat is a chat whose history does not come.
+func emptyChat() *buffers.Chat {
+	c := buffers.NewChat("demo", "main").Chat()
+	c.StartHistory()
+	return c
+}
 
 func TestYankInAnEmptyChat(t *testing.T) {
 	for _, keys := range []string{"yy", "yiw", "yip", "yj", "vy", "viw", "<leader>y"} {
 		t.Run(keys, func(t *testing.T) {
 			h := start(t)
 			h.openDemo()
-			h.a.cur.Buf.Content = &Chat{Prompt: h.a.cur.Buf.Prompt(), history: chatHistory{loaded: true}}
+			h.a.cur.Buf.Content = emptyChat()
 			h.press(keys)
 		})
 	}
@@ -21,16 +29,16 @@ func TestYankKeepsTrailingBlanksInACharacterSelection(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	w := h.a.cur
-	for _, kind := range []BufKind{KindTool, KindSessions} {
+	for _, kind := range []buffers.BufKind{buffers.KindTool, buffers.KindSessions} {
 		w.Buf.Kind = kind
 		w.Buf.SetLines([]styled.Line{{Spans: []styled.Span{{Text: "ab   ", Style: h.a.th.Fg}}}})
 		w.Top, w.Cur, w.Col, w.Follow = 0, 0, 3, false
 		h.press("vy")
-		if got := h.a.reg.text; got != " " {
+		if got := h.a.reg.Text; got != " " {
 			t.Fatalf("kind %v: visual yank captured %q", kind, got)
 		}
 		h.press("yy")
-		if got := h.a.reg.text; got != "ab" {
+		if got := h.a.reg.Text; got != "ab" {
 			t.Fatalf("kind %v: whole-line yank captured %q", kind, got)
 		}
 	}

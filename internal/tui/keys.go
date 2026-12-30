@@ -10,6 +10,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -126,7 +127,7 @@ func (a *App) key(ev *tcell.EventKey) {
 			a.rec, a.recRev = nil, 0
 			a.recEditor = ed
 			if ed != nil {
-				a.recRev = ed.rev
+				a.recRev = ed.Rev
 			}
 		}
 		a.rec = append(a.rec, ev)
@@ -139,14 +140,14 @@ func (a *App) key(ev *tcell.EventKey) {
 	a.settle(a.cur)
 	// A change ends back in Normal; its keys are what `.` types again.
 	if recording && idle() && a.cur.Buf == b {
-		if ed := repeatEditor(b); ed != nil && ed == a.recEditor && ed.rev != a.recRev && !a.noRepeat {
+		if ed := repeatEditor(b); ed != nil && ed == a.recEditor && ed.Rev != a.recRev && !a.noRepeat {
 			a.lastChange = slices.Clone(a.rec)
 		}
 		a.noRepeat = false
 	}
 }
 
-func repeatEditor(b *Buffer) *Editor {
+func repeatEditor(b *buffers.Buffer) *buffers.Editor {
 	if b.Edit() == nil && b.Prompt() != nil {
 		return b.Prompt().Editor
 	}
@@ -414,7 +415,7 @@ func (a *App) textWidth(w *Window) int {
 	tw := max(w.rect.W-1-railWidth(w), 8)
 	// textwidth counts the text, not the 2-column gutter of a chat or the
 	// margin of a file.
-	if w.Buf.Kind == KindChat || w.Buf.Edit() != nil {
+	if w.Buf.Kind == buffers.KindChat || w.Buf.Edit() != nil {
 		i := slices.IndexFunc(a.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == a.workspace })
 		if i >= 0 && a.workspaces[i].TextWidth > 0 {
 			tw = min(tw, a.workspaces[i].TextWidth+2)
@@ -460,7 +461,7 @@ func (a *App) moveTo(w *Window, i int) {
 	}
 	w.Cur = max(min(i, n-1), 0)
 	if w.Buf.Edit() != nil {
-		w.Cur = max(w.Cur, metaRows)
+		w.Cur = max(w.Cur, buffers.MetaRows)
 	}
 	w.Follow = w.Cur >= n-1
 	a.clampCol(w)
@@ -503,53 +504,53 @@ func (a *App) clampCol(w *Window) {
 func (a *App) mark(m string, r rune) {
 	w := a.cur
 	b := w.Buf
-	if b.marks == nil {
-		b.marks = map[rune][2]int{}
+	if b.Marks == nil {
+		b.Marks = map[rune][2]int{}
 	}
 	// A Markdown file's rows move as its lines show raw or rendered, so its
 	// marks are places in the source.
 	if e := b.Edit(); e != nil {
 		a.fromWindow(w)
-		p, ok := b.marks[r]
+		p, ok := b.Marks[r]
 		switch {
 		case m == "m" && r >= 'a' && r <= 'z':
-			b.marks[r] = [2]int{e.Line, e.Off}
+			b.Marks[r] = [2]int{e.Line, e.Off}
 		case m == "m":
 		case r != '`' && r != '\'' && !ok:
 			a.notify("mark not set", a.th.Fg3)
 		default:
 			if r == '`' || r == '\'' {
-				p, ok = b.marks['\'']
+				p, ok = b.Marks['\'']
 				if !ok {
 					return
 				}
 			}
-			b.marks['\''] = [2]int{e.Line, e.Off}
+			b.Marks['\''] = [2]int{e.Line, e.Off}
 			e.Line, e.Off = p[0], p[1]
 			if m == "'" {
-				e.Off = firstNonBlank(e.Src[min(p[0], len(e.Src)-1)])
+				e.Off = buffers.FirstNonBlank(e.Src[min(p[0], len(e.Src)-1)])
 			}
-			e.shown = min(p[0], len(e.Src)-1)
-			e.shownTo = e.shown
+			e.Shown = min(p[0], len(e.Src)-1)
+			e.ShownTo = e.Shown
 			a.toWindow(w)
 		}
 		return
 	}
 	if m == "m" {
 		if r >= 'a' && r <= 'z' {
-			b.marks[r] = [2]int{w.Cur, w.Col}
+			b.Marks[r] = [2]int{w.Cur, w.Col}
 		}
 		return
 	}
 	if r == '`' {
 		r = '\''
 	}
-	p, ok := b.marks[r]
+	p, ok := b.Marks[r]
 	if !ok {
 		a.notify("mark not set", a.th.Fg3)
 		return
 	}
-	b.marks['\''] = [2]int{w.Cur, w.Col}
+	b.Marks['\''] = [2]int{w.Cur, w.Col}
 	a.moveTo(w, p[0])
 	w.Follow = false
 	if m == "`" {
@@ -558,35 +559,6 @@ func (a *App) mark(m string, r rune) {
 		w.Col = a.line(w).PrefixWidth()
 	}
 	a.clampCol(w)
-}
-
-// findRune is where f F t T with r land from i, the nth match: f on it, t
-// just before it, F and T the same backwards. again (; and ,) makes t skip
-// a match right next to the cursor, so it goes on to the next one.
-func findRune(l []rune, i int, kind byte, r rune, n int, again bool) (int, bool) {
-	step, from := 1, i+1
-	if kind == 'F' || kind == 'T' {
-		step, from = -1, i-1
-	}
-	if again && (kind == 't' || kind == 'T') {
-		from += step
-	}
-	for j := from; j >= 0 && j < len(l); j += step {
-		if l[j] != r {
-			continue
-		}
-		if n--; n > 0 {
-			continue
-		}
-		switch kind {
-		case 't':
-			return j - 1, true
-		case 'T':
-			return j + 1, true
-		}
-		return j, true
-	}
-	return i, false
 }
 
 func (a *App) nextMsg(w *Window, d int) {
@@ -628,7 +600,7 @@ func (a *App) outline() {
 		label := strings.TrimSpace(l.Text())
 		// A session's message and a question start with a label line ("from
 		// lint", "question"); the line under it says what it is about.
-		if c := w.Buf.Chat(); c != nil && l.Item != peerFoldRow && i+1 < len(lines) && c.FromSession(l.Block) {
+		if c := w.Buf.Chat(); c != nil && l.Item != buffers.PeerFoldRow && i+1 < len(lines) && c.FromSession(l.Block) {
 			label = strings.TrimPrefix(label, "from ") + ": " + strings.TrimSpace(lines[i+1].Text())
 		}
 		items = append(items, pickItem{
@@ -651,17 +623,17 @@ func (a *App) openPathAt() {
 	if a.openMarkdownAt(l) {
 		return
 	}
-	if a.cur.Buf.Kind == KindReview {
+	if a.cur.Buf.Kind == buffers.KindReview {
 		a.openChunkFile(l)
 		return
 	}
-	if a.cur.Buf.Kind == KindTool || a.cur.Buf.Kind == KindGit {
+	if a.cur.Buf.Kind == buffers.KindTool || a.cur.Buf.Kind == buffers.KindGit {
 		if l.Item == "" {
 			a.notify("no file on this line", a.th.Fg3)
 			return
 		}
 		a.editAt(l.Item, max(l.Src, 1))
-		if a.cur.Buf.Kind == KindGit {
+		if a.cur.Buf.Kind == buffers.KindGit {
 			a.refreshGit(true)
 		}
 		return
@@ -696,7 +668,7 @@ func (a *App) focusDir(dir rune) {
 	}
 }
 
-func (a *App) splitCur(vert bool, b *Buffer) {
+func (a *App) splitCur(vert bool, b *buffers.Buffer) {
 	if b == nil {
 		b = a.cur.Buf
 	}
@@ -721,9 +693,9 @@ func (a *App) interrupt() {
 		return
 	}
 	switch a.cur.Buf.Kind {
-	case KindChat:
+	case buffers.KindChat:
 		a.stopTurn(a.cur.Buf.Session)
-	case KindSessions:
+	case buffers.KindSessions:
 		a.stopTurn(a.line(a.cur).Item)
 	}
 }
@@ -828,7 +800,7 @@ func (a *App) cycleSession(d int) {
 		return
 	}
 	i := 0
-	if a.cur.Buf.Kind == KindChat {
+	if a.cur.Buf.Kind == buffers.KindChat {
 		for j, n := range names {
 			if n == a.cur.Buf.Session {
 				i = j
@@ -853,9 +825,9 @@ func (a *App) enter() {
 		return
 	}
 	switch a.cur.Buf.Kind {
-	case KindGit, KindReview:
+	case buffers.KindGit, buffers.KindReview:
 		a.openPathAt()
-	case KindSessions:
+	case buffers.KindSessions:
 		switch l.Item {
 		case "":
 		case resolvedRow:
@@ -868,15 +840,15 @@ func (a *App) enter() {
 		if a.enterUILine(l) || a.openWidget(a.cur) {
 			return
 		}
-		if id, ok := strings.CutPrefix(l.Item, toolRow); ok {
+		if id, ok := strings.CutPrefix(l.Item, buffers.ToolRow); ok {
 			a.openTool(id)
 			return
 		}
-		if id, ok := strings.CutPrefix(l.Item, agentRow); ok {
+		if id, ok := strings.CutPrefix(l.Item, buffers.AgentRow); ok {
 			a.openSubagent(id)
 			return
 		}
-		if strings.HasPrefix(l.Item, queuedRow) {
+		if strings.HasPrefix(l.Item, buffers.QueuedRow) {
 			if err := a.c.SendNow(a.cur.Buf.Workspace, a.cur.Buf.Session, ""); err != nil {
 				a.notify(err.Error(), a.th.Alert)
 			}
@@ -889,7 +861,7 @@ func (a *App) enter() {
 // splitFromList opens the session under the cursor of the sessions list in the
 // split on the right (<C-v>) or above (<C-x>), as in a picker.
 func (a *App) splitFromList(vert bool) {
-	if a.cur.Buf.Kind != KindSessions {
+	if a.cur.Buf.Kind != buffers.KindSessions {
 		return
 	}
 	l := a.line(a.cur)
@@ -941,7 +913,7 @@ func (a *App) send() {
 func (a *App) answer(d protocol.Decision, msg string) {
 	name := ""
 	for _, w := range append([]*Window{a.cur}, a.root.windows()...) {
-		if v := a.sessions[w.Buf.Session]; w.Buf.Kind == KindChat && v.Permission != nil {
+		if v := a.sessions[w.Buf.Session]; w.Buf.Kind == buffers.KindChat && v.Permission != nil {
 			name = w.Buf.Session
 			break
 		}
@@ -970,7 +942,7 @@ const vBlock = '\x16'
 // ctrlV opens a split from the sessions list, as in a picker; elsewhere it is
 // block Visual.
 func (a *App) ctrlV() {
-	if a.cur.Buf.Kind == KindSessions {
+	if a.cur.Buf.Kind == buffers.KindSessions {
 		a.splitFromList(true)
 		return
 	}

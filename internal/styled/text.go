@@ -35,7 +35,7 @@ type Line struct {
 	Dock bool
 	// Item is what <CR> on this line opens: a workspace or session name.
 	Item string
-	// widget is the plugin widget a row belongs to, kept when it wraps.
+	// Widget is the plugin widget a row belongs to, kept when it wraps.
 	Widget *protocol.Widget
 	// Ranks are set only on statusline spans that may be dropped to fit.
 	Ranks []int
@@ -63,7 +63,7 @@ func (l Line) PrefixWidth() int {
 
 func Width(s string) int { return uniseg.StringWidth(s) }
 
-// runeAt is the index in rs of the first rune of the character at screen
+// RuneAt is the index in rs of the first rune of the character at screen
 // column col. A wide character covers two columns.
 func RuneAt(rs []rune, col int) int {
 	g := uniseg.NewGraphemes(string(rs))
@@ -77,7 +77,7 @@ func RuneAt(rs []rune, col int) int {
 	return len(rs)
 }
 
-// truncate cuts s to at most n cells, marking the cut with an ellipsis.
+// Truncate cuts s to at most n cells, marking the cut with an ellipsis.
 func Truncate(s string, n int) string {
 	if n <= 0 {
 		return ""
@@ -104,7 +104,7 @@ func Flatten(s string) string { return strings.Join(strings.Fields(s), " ") }
 // plainTheme renders text whose styles are thrown away.
 var plainTheme = &Theme{NoColor: true}
 
-// plain is markdown as one line of text, without its marks: a toast or a
+// Plain is markdown as one line of text, without its marks: a toast or a
 // list row has no room for styles.
 func Plain(s string) string {
 	var parts []string
@@ -179,7 +179,7 @@ func tokenize(spans []Span) []token {
 	return out
 }
 
-// wrap word-wraps spans to width. first prefixes the first line, rest every
+// Wrap word-wraps spans to width. first prefixes the first line, rest every
 // following line; both count against the width.
 func Wrap(spans []Span, w int, first, rest []Span) []Line {
 	if w < 8 {
@@ -288,7 +288,7 @@ func firstGrapheme(s string) (string, string) {
 	return s[:end], s[end:]
 }
 
-// vimPattern turns a search in Vim's default (magic) syntax into a regexp:
+// VimPattern turns a search in Vim's default (magic) syntax into a regexp:
 // . * [ ] ^ $ keep their meaning, ( ) | + ? { } are plain text unless after
 // a backslash, and \< \> are word edges. fold ignores case. A pattern that
 // does not compile matches as plain text.

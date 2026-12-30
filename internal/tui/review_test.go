@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -92,7 +93,7 @@ func TestDiffBeforeTheFirstCommit(t *testing.T) {
 	// Commits before the first push show too.
 	gitOut(t, dir, "commit", "-qm", "one")
 	gitOut(t, dir, "commit", "-q", "--allow-empty", "-m", "two")
-	other := strings.TrimSpace(gitOut(t, dir, "commit-tree", emptyTree, "-m", "other"))
+	other := strings.TrimSpace(gitOut(t, dir, "commit-tree", buffers.EmptyTree, "-m", "other"))
 	gitOut(t, dir, "update-ref", "refs/remotes/origin/other", other)
 	h.press(":diff", "<CR>")
 	h.see("a.go  1 of 1  new file  not pushed")

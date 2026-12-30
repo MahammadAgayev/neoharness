@@ -1,4 +1,4 @@
-package tui
+package buffers
 
 import (
 	"cmp"
@@ -89,9 +89,9 @@ type Chat struct {
 	// children are the events of each subagent, by the tool call that
 	// started it; they are its own work, not the chat's.
 	children map[string][]protocol.Event
-	// grew counts what the chat got, so a window knows that something came
+	// Grew counts what the chat got, so a window knows that something came
 	// after it was last at the end, whatever the width.
-	grew int
+	Grew int
 	// subagents are the subagents the server says run now.
 	subagents map[string]bool
 	// turnFrom is when the running turn's first message came; zero between
@@ -107,13 +107,13 @@ type Chat struct {
 	layouts [2]chatLayout
 }
 
-func newChat(workspace, session string) *Buffer {
-	b := newBuffer(chatName(workspace, session), KindChat, &Chat{Prompt: &Prompt{Editor: promptText("")}})
+func NewChat(workspace, session string) *Buffer {
+	b := New(ChatName(workspace, session), KindChat, &Chat{Prompt: &Prompt{Editor: promptText("")}})
 	b.Workspace, b.Session = workspace, session
 	return b
 }
 
-func chatName(workspace, session string) string { return "neoharness://" + workspace + "/" + session }
+func ChatName(workspace, session string) string { return "neoharness://" + workspace + "/" + session }
 
 // Lines is the transcript at width w.
 func (b *Chat) Lines(w int, th *styled.Theme, spin int) []styled.Line {
@@ -158,7 +158,7 @@ func (b *Chat) Lines(w int, th *styled.Theme, spin int) []styled.Line {
 		for i, l := range rows {
 			l.Block = len(b.blocks)
 			if i > 0 {
-				l.Item = queuedRow + e.At.Format(time.RFC3339Nano)
+				l.Item = QueuedRow + e.At.Format(time.RFC3339Nano)
 			}
 			out = append(out, l)
 		}
@@ -215,7 +215,7 @@ func (b *Chat) SetStream(text string) {
 	if b.stream != text {
 		b.stream = text
 		b.dirty = true
-		b.grew++
+		b.Grew++
 	}
 }
 
@@ -264,7 +264,7 @@ func (b *Chat) ToolTitle(id string) string {
 		return "tool call"
 	}
 	call := b.blocks[i].tools[k]
-	return shortTool(call.tool) + " " + shortTools(call.detail)
+	return shortTool(call.tool) + " " + ShortTools(call.detail)
 }
 
 // lastMessage is the block of the last message to the session, from anyone;
@@ -504,7 +504,7 @@ func (b *Chat) AddEvent(e protocol.Event) {
 		b.children[e.Parent] = append(b.children[e.Parent], e)
 		return
 	}
-	b.grew++
+	b.Grew++
 	switch e.Kind {
 	case protocol.EventSubagent:
 		if e.Subagent != nil {
@@ -700,7 +700,7 @@ func (bl *block) renderPeer(w int, th *styled.Theme, fold bool) []styled.Line {
 // shellLines is how many lines of a `!` command's output show before za.
 const shellLines = 10
 
-var ansi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+var ANSI = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
 
 func (bl *block) renderShell(w int, th *styled.Theme, spin int) []styled.Line {
 	mark := styled.Span{Text: "  ! ", Style: th.Peer}
@@ -719,7 +719,7 @@ func (bl *block) renderShell(w int, th *styled.Theme, spin int) []styled.Line {
 	}
 	pad := []styled.Span{{Text: "    ", Style: th.Fg}}
 	for _, l := range out {
-		l = ansi.ReplaceAllString(l, "")
+		l = ANSI.ReplaceAllString(l, "")
 		if i := strings.LastIndexByte(l, '\r'); i >= 0 {
 			l = l[i+1:]
 		}
@@ -770,16 +770,16 @@ func changed(added, removed int) string {
 	return strings.Join(parts, " ")
 }
 
-// agentRow is the Item of a subagent's row, before its id: <CR> opens it.
-const agentRow = "\x00agent:"
+// AgentRow is the Item of a subagent's row, before its id: <CR> opens it.
+const AgentRow = "\x00agent:"
 
-// queuedRow starts the Item of a queued message's rows, then when it was
+// QueuedRow starts the Item of a queued message's rows, then when it was
 // queued: <CR> on one sends the queue now, x or dd takes it back.
-const queuedRow = "\x00queued"
+const QueuedRow = "\x00queued"
 
-// toolRow starts the Item of a tool call's row, then the call's ID: <CR> on
+// ToolRow starts the Item of a tool call's row, then the call's ID: <CR> on
 // one opens its diff or output.
-const toolRow = "\x00tool"
+const ToolRow = "\x00tool"
 
 // renderAgents is the group's head, its counts, and a row per subagent in
 // fixed columns, so a row that changes moves nothing.
@@ -857,7 +857,7 @@ func (bl *block) renderAgents(w int, th *styled.Theme, spin int) []styled.Line {
 			if d := s.Ended.Sub(s.Started); d < time.Minute {
 				tail += fmt.Sprintf(" · %ds", int(d.Seconds()))
 			} else {
-				tail += " · " + elapsed(d)
+				tail += " · " + Elapsed(d)
 			}
 		}
 		nm := styled.Truncate(s.Name, nameW)
@@ -868,7 +868,7 @@ func (bl *block) renderAgents(w int, th *styled.Theme, spin int) []styled.Line {
 		md += strings.Repeat(" ", midW-styled.Width(md))
 		lines = append(lines, styled.Line{Prefix: []styled.Span{{Text: "      " + glyph + " ", Style: gst}}, Spans: []styled.Span{
 			{Text: nm, Style: name}, {Text: "  " + md + "  ", Style: mst}, {Text: tail, Style: th.Fg3},
-		}, Item: agentRow + r.id})
+		}, Item: AgentRow + r.id})
 	}
 	return lines
 }
@@ -900,7 +900,7 @@ func (bl *block) renderTools(w int, th *styled.Theme, spin int) []styled.Line {
 		tool, tail := shortTool(last.tool), "  · "+count
 		head = styled.Line{Prefix: []styled.Span{{Text: "  " + styled.Spinner[spin%len(styled.Spinner)] + " ", Style: th.Run}}, Spans: []styled.Span{
 			{Text: tool, Style: th.Fg2},
-			{Text: "  " + styled.Truncate(shortTools(last.detail), w-4-styled.Width(tool)-2-styled.Width(tail)), Style: th.Fg3},
+			{Text: "  " + styled.Truncate(ShortTools(last.detail), w-4-styled.Width(tool)-2-styled.Width(tail)), Style: th.Fg3},
 			{Text: tail, Style: th.Fg3},
 		}}
 	case bl.open:
@@ -930,9 +930,9 @@ func (bl *block) renderTools(w int, th *styled.Theme, spin int) []styled.Line {
 			}
 			lines = append(lines, styled.Line{Prefix: []styled.Span{{Text: "      ", Style: th.Fg}}, Spans: []styled.Span{
 				{Text: shortTool(t.tool), Style: th.Fg2},
-				{Text: "  " + styled.Truncate(shortTools(t.detail), max(w-24-styled.Width(tail), 10)), Style: detail},
+				{Text: "  " + styled.Truncate(ShortTools(t.detail), max(w-24-styled.Width(tail), 10)), Style: detail},
 				{Text: tail, Style: th.Fg3},
-			}, Item: toolRow + t.id})
+			}, Item: ToolRow + t.id})
 			if t.failed != "" {
 				// The reason wraps, at most three rows: it says why.
 				why := styled.Truncate(strings.Join(strings.Fields(t.failed), " "), 3*max(w-12, 10))
@@ -947,9 +947,9 @@ func (bl *block) renderTools(w int, th *styled.Theme, spin int) []styled.Line {
 // mcpName is an MCP tool's full name inside a text.
 var mcpName = regexp.MustCompile(`mcp__([A-Za-z0-9_-]+?)__([A-Za-z0-9_-]+)`)
 
-// shortTools writes the MCP tool names in a tool call's detail as
+// ShortTools writes the MCP tool names in a tool call's detail as
 // shortTool does: ToolSearch's select:mcp__neoharness__x.
-func shortTools(s string) string { return mcpName.ReplaceAllString(s, "$1·$2") }
+func ShortTools(s string) string { return mcpName.ReplaceAllString(s, "$1·$2") }
 
 func shortTool(name string) string {
 	if rest, ok := strings.CutPrefix(name, "mcp__"); ok {
@@ -960,9 +960,9 @@ func shortTool(name string) string {
 	return name
 }
 
-// elapsed is a time in whole minutes, so it changes once a minute and no
+// Elapsed is a time in whole minutes, so it changes once a minute and no
 // seconds tick at the edge of the eye.
-func elapsed(d time.Duration) string {
+func Elapsed(d time.Duration) string {
 	switch {
 	case d < time.Minute:
 		return "now"

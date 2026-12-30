@@ -9,17 +9,17 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/render"
 )
 
-// docView draws a file with a plugin's renderer. Each source line keeps its
+// DocView draws a file with a plugin's renderer. Each source line keeps its
 // own rows so the cursor can still point to the source.
 type DocView struct {
 	rows map[*render.Line][]Line
 	w    int
 	th   *Theme
-	// err is why the renderer failed on this text.
+	// Err is why the renderer failed on this text.
 	Err error
 }
 
-// draw returns the rows of each source line, at most w cells wide, or nil
+// Draw returns the rows of each source line, at most w cells wide, or nil
 // when the source itself should show.
 func (v *DocView) Draw(src [][]rune, w int, th *Theme) [][]Line {
 	v.Err = nil

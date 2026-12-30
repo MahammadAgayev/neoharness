@@ -3,21 +3,22 @@ package tui
 import (
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
 const historyTail = 2000
 
 type evHistory struct {
-	buf    *Buffer
-	read   *HistoryRead
+	buf    *buffers.Buffer
+	read   *buffers.HistoryRead
 	events []protocol.Event
 	err    error
 }
 
 func (evHistory) When() time.Time { return time.Now() }
 
-func (a *App) fetchHistory(b *Buffer) {
+func (a *App) fetchHistory(b *buffers.Buffer) {
 	read := b.Chat().StartHistory()
 	if read == nil {
 		return

@@ -1,4 +1,4 @@
-package tui
+package buffers
 
 import (
 	"strings"
@@ -37,7 +37,7 @@ func (s *Scratch) Lines(w int, _ *styled.Theme, _ int) []styled.Line {
 
 func (s *Scratch) Live() bool        { return false }
 func (s *Scratch) Toggle(int) bool   { return false }
-func (s *Scratch) changeRows() []int { return s.changes }
+func (s *Scratch) ChangeRows() []int { return s.changes }
 
 // Plugin is the lines of a plugin: a buffer it opened, or a view of one of
 // its widgets.
@@ -49,8 +49,8 @@ type Plugin struct {
 	View string
 }
 
-// rowOf is the row where line i starts when the lines wrap at w.
-func (s *Scratch) rowOf(i, w int) int {
+// RowOf is the row where line i starts when the lines wrap at w.
+func (s *Scratch) RowOf(i, w int) int {
 	row := 0
 	for _, l := range s.lines[:i] {
 		row += len(wrapCode(l, w))

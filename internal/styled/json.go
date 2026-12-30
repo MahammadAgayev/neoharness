@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// renderJSON shows a text that is one JSON object or array as indented
+// RenderJSON shows a text that is one JSON object or array as indented
 // "key: value" lines, in the order it came. A string with line breaks gets
 // its own lines. It reports false when the text is not JSON.
 func RenderJSON(text string, w int, th *Theme, prefix []Span) ([]Line, bool) {

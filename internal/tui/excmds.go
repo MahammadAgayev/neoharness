@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -44,9 +45,9 @@ func (a *App) target(c exCall) string {
 		return n
 	}
 	switch a.cur.Buf.Kind {
-	case KindChat:
+	case buffers.KindChat:
 		return a.cur.Buf.Session
-	case KindSessions:
+	case buffers.KindSessions:
 		return a.line(a.cur).Item
 	}
 	return ""
@@ -79,8 +80,8 @@ func exCmds() []exCmd {
 		}},
 		{Names: []string{"diff"}, Bang: true, Project: true, Run: func(a *App, c exCall) {
 			base := c.arg(0)
-			if v := a.cur.Buf.review(); c.Bang && base == "" && v != nil {
-				base = v.base
+			if v := a.cur.Buf.Review(); c.Bang && base == "" && v != nil {
+				base = v.Base
 			}
 			a.openReview(base)
 		}},
@@ -151,7 +152,7 @@ func exCmds() []exCmd {
 			a.askRestartServer()
 		}},
 		{Names: []string{"vsplit", "split"}, Abbrev: []string{"vs", "sp"}, Run: func(a *App, c exCall) {
-			var b *Buffer
+			var b *buffers.Buffer
 			if c.arg(0) != "" {
 				if b = a.findBuffer(c.arg(0)); b == nil {
 					a.notify("no buffer "+c.arg(0), a.th.Alert)

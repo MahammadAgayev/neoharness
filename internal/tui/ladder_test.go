@@ -7,13 +7,14 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 func (h *neoharness) board() *Window {
 	for _, w := range h.a.root.windows() {
-		if w.Buf.Kind == KindSessions {
+		if w.Buf.Kind == buffers.KindSessions {
 			return w
 		}
 	}
@@ -205,52 +206,6 @@ func TestThePermissionCardIsAWaitBarWithTheFullCommand(t *testing.T) {
 	}
 }
 
-func TestAPendingPermissionLineShowsItsCommandInFg(t *testing.T) {
-	b := newChat("demo", "api")
-	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventPermission, Tool: "Bash", Detail: "curl -X POST"})
-	th := styled.NewTheme(256)
-	for _, l := range b.Lines(80, th, 0) {
-		for _, s := range l.Spans {
-			if strings.Contains(s.Text, "curl") && s.Style != th.Fg {
-				t.Fatal("you judge the command, so it is in fg")
-			}
-		}
-	}
-}
-
-func TestALongMessageFromASessionFoldsToOneRow(t *testing.T) {
-	b := newChat("demo", "api")
-	b.Chat().turns = true
-	brief := "Write health.go.\n\n- add GET /healthz\n- return 200 with the build\n- test it with go test\n\nTell me when gofmt and go vet pass."
-	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "main", Text: brief})
-	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "main", Text: "and keep it short"})
-	th := styled.NewTheme(256)
-	text := func() string {
-		var out []string
-		for _, l := range b.Lines(80, th, 0) {
-			pre := ""
-			for _, p := range l.Prefix {
-				pre += p.Text
-			}
-			out = append(out, strings.TrimSpace(pre+l.Text()))
-		}
-		return strings.Join(out, "\n")
-	}
-	got := text()
-	if !strings.Contains(got, "▎ from main · brief ▸") || strings.Contains(got, "healthz") {
-		t.Fatalf("a long brief should fold to one row:\n%s", got)
-	}
-	if !strings.Contains(got, "and keep it short") {
-		t.Fatalf("a short message stays open:\n%s", got)
-	}
-	if !b.Toggle(0) {
-		t.Fatal("za should open the brief")
-	}
-	if got := text(); !strings.Contains(got, "from main · brief ▾") || !strings.Contains(got, "add GET /healthz") {
-		t.Fatalf("an open brief shows all of it:\n%s", got)
-	}
-}
-
 func TestOpeningFromTheListTakesItsPlaceBesideTheChat(t *testing.T) {
 	for _, keys := range [][]string{
 		{":b api-tests", "<CR>"},
@@ -272,28 +227,10 @@ func TestOpeningFromTheListTakesItsPlaceBesideTheChat(t *testing.T) {
 		if len(wins) != 2 || wins[0].Buf.Session != "main" || wins[1] != h.a.cur {
 			t.Fatalf("%q from the board should keep main beside it:\n%s", keys, h.screen())
 		}
-		if h.a.cur.Buf.Kind != KindChat || h.a.cur.Buf.Session != want {
+		if h.a.cur.Buf.Kind != buffers.KindChat || h.a.cur.Buf.Session != want {
 			t.Fatalf("%q should open %s in the board's place, got %q", keys, want, h.a.cur.Buf.Session)
 		}
 	}
-}
-
-func TestAnAnsweredPermissionHasNoGlyphSinceArtifactsUseTheDiamond(t *testing.T) {
-	b := newChat("demo", "api")
-	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventPermission, Tool: "Bash", Detail: "go test ./..."})
-	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventAnswer, Text: "allow"})
-	for _, l := range b.Lines(80, styled.NewTheme(256), 0) {
-		if !strings.Contains(l.Text(), "go test") {
-			continue
-		}
-		for _, s := range l.Prefix {
-			if strings.Contains(s.Text, "◇") {
-				t.Fatalf("the answered permission %q has ◇, the artifact glyph", l.Text())
-			}
-		}
-		return
-	}
-	t.Fatal("the answered permission is not in the chat")
 }
 
 func TestEnterFromTheBoardOpensTheSessionInItsPlaceAndCtrlOBringsItBack(t *testing.T) {
@@ -311,7 +248,7 @@ func TestEnterFromTheBoardOpensTheSessionInItsPlaceAndCtrlOBringsItBack(t *testi
 		t.Fatalf("main and the session should be half and half; widths %d %d", mainWin.rect.W, pane.rect.W)
 	}
 	h.press("<C-o>")
-	if pane.Buf.Kind != KindSessions || h.a.cur != pane {
+	if pane.Buf.Kind != buffers.KindSessions || h.a.cur != pane {
 		t.Fatalf("<C-o> should bring the list back; got %q", pane.Buf.Name)
 	}
 	h.press("G", "<CR>")

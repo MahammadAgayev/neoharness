@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -54,6 +55,28 @@ func TestServerAndTUIStaySeparate(t *testing.T) {
 				inPackage(from, "internal/tui") && pkg != "tui",
 				inPackage(from, "internal/plugins") && dir != "internal/server/apiserver":
 				t.Errorf("%s must not import %s", dir, imp)
+			}
+		}
+	})
+}
+
+// The TUI draws in layers: styled text, then buffers, then windows and keys.
+// A lower layer that knows a higher one is not a layer.
+func TestTheTUIIsBuiltInLayers(t *testing.T) {
+	above := map[string][]string{
+		"internal/buffers": {"internal/tui"},
+		"internal/styled":  {"internal/buffers", "internal/tui"},
+	}
+	walkPackages(t, func(dir string, imports []string) {
+		for _, imp := range imports {
+			from := strings.TrimPrefix(imp, repo+"/")
+			for layer, users := range above {
+				if from != layer || inPackage(dir, layer) {
+					continue
+				}
+				if !slices.ContainsFunc(users, func(u string) bool { return inPackage(dir, u) }) {
+					t.Errorf("%s must not import %s", dir, imp)
+				}
 			}
 		}
 	})
@@ -172,7 +195,7 @@ func walkPackages(t *testing.T, visit func(string, []string)) {
 // TestSharedDataDependencies keeps protocol data independent of the code that
 // reads, writes, or interprets it.
 func TestSharedDataDependencies(t *testing.T) {
-	for _, pkg := range []string{"internal/protocol", "internal/linediff", "internal/actionargs", "internal/tui/internal/fileio"} {
+	for _, pkg := range []string{"internal/protocol", "internal/linediff", "internal/actionargs", "internal/buffers/internal/fileio"} {
 		for _, imp := range imports(t, pkg) {
 			if strings.HasPrefix(imp, repo+"/") {
 				t.Errorf("%s should be a leaf but imports %s", pkg, imp)

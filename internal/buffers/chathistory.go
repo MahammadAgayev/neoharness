@@ -1,4 +1,4 @@
-package tui
+package buffers
 
 import (
 	"time"
@@ -70,7 +70,7 @@ func (b *Chat) setHistory(events []protocol.Event, running bool) {
 	h.live = nil
 	b.blocks, b.children, b.turnFrom = nil, nil, time.Time{}
 	b.resetChatLayout()
-	stream, grew := b.stream, b.grew
+	stream, grew := b.stream, b.Grew
 	h.offset = 0
 	for _, ev := range events {
 		b.AddEvent(ev)
@@ -81,7 +81,7 @@ func (b *Chat) setHistory(events []protocol.Event, running bool) {
 	}
 	b.settle(running)
 	b.SetStream(stream)
-	b.grew = grew
+	b.Grew = grew
 }
 
 // AddLiveEvent adds an event of the stream. One that the history had already

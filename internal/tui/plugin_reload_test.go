@@ -3,6 +3,7 @@ package tui
 import (
 	"testing"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
@@ -26,7 +27,7 @@ func TestReconnectDoesNotExecuteStartupCommands(t *testing.T) {
 	h.openDemo()
 	h.press("idraft")
 	h.a.setPlugins(protocol.PluginUI{Cmds: []string{"help"}})
-	if h.a.mode != modeInsert || h.a.cur.Buf.Kind != KindChat {
+	if h.a.mode != modeInsert || h.a.cur.Buf.Kind != buffers.KindChat {
 		t.Fatalf("reconnect changed buffer or mode: %v, %v", h.a.cur.Buf.Kind, h.a.mode)
 	}
 }

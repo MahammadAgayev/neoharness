@@ -10,6 +10,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/luaapi"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
@@ -365,7 +366,7 @@ func TestAPluginViewFollowsItsWidget(t *testing.T) {
 	view.Place = "view:todo"
 	h.setWidgets("main", view)
 	h.press("<Esc>", ":todo", "<CR>")
-	if h.a.cur.Buf.Kind != KindPlugin {
+	if h.a.cur.Buf.Kind != buffers.KindPlugin {
 		t.Fatalf("buffer kind %v", h.a.cur.Buf.Kind)
 	}
 	h.see("● Write its test")
@@ -402,7 +403,7 @@ func TestADocumentShowsItsSourceWhenTheRendererFails(t *testing.T) {
 	if got := set(markdownLua); strings.Contains(got, "**bold**") || !strings.Contains(got, "bold") {
 		t.Fatalf("the document is not drawn:\n%s", got)
 	}
-	if got := set(`return { ft = "markdown", marks = function() error("oops") end }`); !strings.Contains(got, "**bold**") || !strings.Contains(h.a.cur.Buf.Edit().meta(), "shown as source: renderer:1: oops") {
+	if got := set(`return { ft = "markdown", marks = function() error("oops") end }`); !strings.Contains(got, "**bold**") || !strings.Contains(h.a.cur.Buf.Edit().Meta(), "shown as source: renderer:1: oops") {
 		t.Fatalf("a renderer that fails gave:\n%s", got)
 	}
 	if got := set(""); !strings.Contains(got, "**bold**") || strings.Contains(got, "shown as source") {
@@ -423,7 +424,7 @@ func TestAPluginOpensABufferAndItsLinesOpen(t *testing.T) {
 		func(serverapi.Call) protocol.UIReply {
 			return protocol.UIReply{Effects: []protocol.UIEffect{{Buffer: buf}}}
 		})
-	shown := func() bool { return h.a.cur.Buf.Kind == KindPlugin }
+	shown := func() bool { return h.a.cur.Buf.Kind == buffers.KindPlugin }
 	h.press("<Esc>", ":spend", "<CR>")
 	h.waitPlugin(shown)
 	p.call(t)
@@ -448,7 +449,7 @@ func TestAPluginOpensABufferAndItsLinesOpen(t *testing.T) {
 		t.Errorf(":sessions all ran %q", c.Name)
 	}
 	h.press(":sessions", "<CR>")
-	if h.a.cur.Buf.Kind != KindSessions {
+	if h.a.cur.Buf.Kind != buffers.KindSessions {
 		t.Errorf(":sessions opened %q", h.a.cur.Buf.Name)
 	}
 	h.press(":sessions al<Tab>")

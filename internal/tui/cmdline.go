@@ -8,6 +8,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/options"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
@@ -41,7 +42,7 @@ func (a *App) startCmd(prefix rune) {
 	if (prefix == '/' || prefix == '?') && a.cur != nil {
 		a.inc = &incsearch{w: a.cur, top: a.cur.Top, cur: a.cur.Cur, col: a.cur.Col, follow: a.cur.Follow}
 		if e := a.cur.Buf.Edit(); e != nil {
-			a.inc.shown, a.inc.shownTo = e.shown, e.shownTo
+			a.inc.shown, a.inc.shownTo = e.Shown, e.ShownTo
 		}
 	}
 }
@@ -60,7 +61,7 @@ func (a *App) incRestore() {
 	s := a.inc
 	s.w.Top, s.w.Cur, s.w.Col, s.w.Follow = s.top, s.cur, s.col, s.follow
 	if e := s.w.Buf.Edit(); e != nil {
-		e.shown, e.shownTo = s.shown, s.shownTo
+		e.Shown, e.ShownTo = s.shown, s.shownTo
 		a.fromWindow(s.w)
 	}
 }
@@ -248,7 +249,7 @@ func (a *App) complete(forward bool) {
 
 // findBuffer resolves a name typed after :b — a session name, a full buffer
 // name, or a unique substring of one.
-func (a *App) findBuffer(name string) *Buffer {
+func (a *App) findBuffer(name string) *buffers.Buffer {
 	if a.workspace != "" {
 		if _, ok := a.sessions[name]; ok {
 			return a.chat(name)
@@ -257,7 +258,7 @@ func (a *App) findBuffer(name string) *Buffer {
 	if b, ok := a.bufs[name]; ok {
 		return b
 	}
-	var match *Buffer
+	var match *buffers.Buffer
 	for n, b := range a.bufs {
 		if strings.Contains(n, name) {
 			if match != nil {
@@ -295,23 +296,23 @@ func (a *App) seek(q string, d int, report bool) bool {
 	re := styled.VimPattern(q, strings.ToLower(q) == q)
 	if e := w.Buf.Edit(); e != nil {
 		a.fromWindow(w)
-		p, ok := e.find(re, d)
+		p, ok := e.Find(re, d)
 		if !ok {
 			if report {
 				a.notify("pattern not found: "+q, a.th.Alert)
 			}
 			return false
 		}
-		wrapped := d > 0 && (p.line < e.Line || p.line == e.Line && p.off <= e.Off) ||
-			d < 0 && (p.line > e.Line || p.line == e.Line && p.off >= e.Off)
+		wrapped := d > 0 && (p.Line < e.Line || p.Line == e.Line && p.Off <= e.Off) ||
+			d < 0 && (p.Line > e.Line || p.Line == e.Line && p.Off >= e.Off)
 		rows := make([]string, len(e.Src))
 		for i, l := range e.Src {
 			rows[i] = string(l)
 		}
 		if report {
-			a.searchCount(re, rows, p.line, len(string(e.Src[p.line][:p.off])), wrapped)
+			a.searchCount(re, rows, p.Line, len(string(e.Src[p.Line][:p.Off])), wrapped)
 		}
-		e.Line, e.Off, e.shown, e.shownTo = p.line, p.off, p.line, p.line
+		e.Line, e.Off, e.Shown, e.ShownTo = p.Line, p.Off, p.Line, p.Line
 		a.toWindow(w)
 		return true
 	}
@@ -388,16 +389,16 @@ func (a *App) showHelp() {
 	a.cur.Follow = false
 }
 
-func (a *App) helpBuf() *Buffer {
+func (a *App) helpBuf() *buffers.Buffer {
 	if b, ok := a.bufs["neoharness://help"]; ok {
 		return b
 	}
 	th := a.th
-	sec := func(s string) helpLine { return helpLine{what: s} }
-	row := func(k, d string) helpLine { return helpLine{key: k, what: d} }
-	lines := []helpLine{
+	sec := func(s string) buffers.HelpLine { return buffers.HelpLine{What: s} }
+	row := func(k, d string) buffers.HelpLine { return buffers.HelpLine{Key: k, What: d} }
+	lines := []buffers.HelpLine{
 		{},
-		{l: styled.Line{Prefix: []styled.Span{{Text: "  ", Style: th.Fg}}, Spans: []styled.Span{{Text: "neoharness", Style: th.Accent.Bold(true)}, {Text: "  keys", Style: th.Fg2}}}},
+		{L: styled.Line{Prefix: []styled.Span{{Text: "  ", Style: th.Fg}}, Spans: []styled.Span{{Text: "neoharness", Style: th.Accent.Bold(true)}, {Text: "  keys", Style: th.Fg2}}}},
 		{},
 		sec("write"),
 		row("i a o", "write to the session in this window"),
@@ -530,7 +531,7 @@ func (a *App) helpBuf() *Buffer {
 	}
 	// The :setlocal rows come from the options themselves, first under
 	// commands.
-	local := []helpLine{}
+	local := []buffers.HelpLine{}
 	for _, o := range options.All {
 		v := "<agent>"
 		if o.Hints != nil {
@@ -539,9 +540,9 @@ func (a *App) helpBuf() *Buffer {
 		local = append(local, row(":setlocal "+o.Name+"="+v, o.Help))
 	}
 	local = append(local, row(":setlocal name& / name?", "back to the setup / show; no argument shows all"))
-	at := slices.IndexFunc(lines, func(hl helpLine) bool { return hl.key == "" && hl.what == "commands" })
+	at := slices.IndexFunc(lines, func(hl buffers.HelpLine) bool { return hl.Key == "" && hl.What == "commands" })
 	lines = slices.Insert(lines, at+1, local...)
-	b := newBuffer("neoharness://help", KindHelp, &Help{lines})
+	b := buffers.New("neoharness://help", buffers.KindHelp, &buffers.Help{Rows: lines})
 	a.bufs[b.Name] = b
 	return b
 }

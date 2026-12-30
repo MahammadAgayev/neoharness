@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -26,10 +27,10 @@ func (a *App) openTool(id string) {
 	a.showBuf(a.cur, b)
 }
 
-func (a *App) toolBuf(name string, chat *Buffer, title string) *Buffer {
+func (a *App) toolBuf(name string, chat *buffers.Buffer, title string) *buffers.Buffer {
 	b, ok := a.bufs[name]
 	if !ok {
-		b = newBuffer(name, KindTool, nil)
+		b = buffers.New(name, buffers.KindTool, nil)
 		a.bufs[name] = b
 	}
 	b.Workspace, b.Session, b.Title = chat.Workspace, chat.Session, title
@@ -38,7 +39,7 @@ func (a *App) toolBuf(name string, chat *Buffer, title string) *Buffer {
 
 // diffLines is a result's hunks. Each row knows its file and
 // its line in the new text, for gf.
-func (a *App) diffLines(r protocol.ToolResult) *Scratch {
+func (a *App) diffLines(r protocol.ToolResult) *buffers.Scratch {
 	th := a.th
 	in := []styled.Span{{Text: " ", Style: th.Fg}}
 	lines := []styled.Line{{Prefix: in, Spans: []styled.Span{{Text: r.File, Style: th.Fg}}, Item: r.File}}
@@ -65,7 +66,7 @@ func (a *App) diffLines(r protocol.ToolResult) *Scratch {
 			}
 		}
 	}
-	return NewScratch(lines, changes)
+	return buffers.NewScratch(lines, changes)
 }
 
 func (a *App) outputLines(r protocol.ToolResult) []styled.Line {
@@ -79,7 +80,7 @@ func (a *App) outputLines(r protocol.ToolResult) []styled.Line {
 		return append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: "no output", Style: th.Fg3}}})
 	}
 	for _, l := range strings.Split(strings.TrimRight(r.Output, "\n"), "\n") {
-		l = strings.ReplaceAll(ansi.ReplaceAllString(l, ""), "\t", "    ")
+		l = strings.ReplaceAll(buffers.ANSI.ReplaceAllString(l, ""), "\t", "    ")
 		lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: l, Style: th.Fg2}}})
 	}
 	return lines

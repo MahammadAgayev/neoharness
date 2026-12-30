@@ -1,4 +1,4 @@
-package tui
+package buffers
 
 import "math"
 
@@ -30,8 +30,8 @@ func (p *Prompt) Sent(text string, images [][]byte) {
 
 // TakeBack puts a sent message at the cursor again, with its images.
 func (p *Prompt) TakeBack(text string) {
-	p.save()
-	p.insertText(text)
+	p.SaveUndo()
+	p.InsertText(text)
 	if p.sent.text == text && len(p.Images) == 0 {
 		p.Images = p.sent.images
 	}
@@ -40,8 +40,8 @@ func (p *Prompt) TakeBack(text string) {
 // promptText is an editor on a prompt's text, the cursor at its end. All of
 // it shows as source.
 func promptText(text string) *Editor {
-	e := newEditor("", text)
-	e.shown, e.shownTo = 0, math.MaxInt
-	e.toEnd()
+	e := NewEditor("", text)
+	e.Shown, e.ShownTo = 0, math.MaxInt
+	e.ToEnd()
 	return e
 }

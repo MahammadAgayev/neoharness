@@ -8,17 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
-	"github.com/MahammadAgayev/neoharness/internal/tui/internal/fileio"
 )
-
-type fileSource struct {
-	path   string
-	base   fileio.Snapshot
-	warned bool
-}
-
-func isMarkdown(path string) bool { return strings.EqualFold(filepath.Ext(path), ".md") }
 
 func (a *App) filePath(path string) (string, error) {
 	if path == "~" || strings.HasPrefix(path, "~/") {
@@ -74,10 +66,10 @@ func nameByte(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
 // the cursor in the row's text.
 func (a *App) openMarkdownAt(l styled.Line) bool {
 	w := a.cur
-	if w.Buf.Kind != KindTool && w.Buf.Kind != KindChat {
+	if w.Buf.Kind != buffers.KindTool && w.Buf.Kind != buffers.KindChat {
 		return false
 	}
-	if w.Buf.Kind == KindTool && isMarkdown(l.Item) {
+	if w.Buf.Kind == buffers.KindTool && buffers.IsMarkdown(l.Item) {
 		a.openFile(l.Item, max(l.Src, 1))
 		return true
 	}
@@ -105,52 +97,33 @@ func (a *App) openFile(path string, line int) {
 	}
 	b := a.bufs[path]
 	if b == nil {
-		disk, err := fileio.Read(path)
+		e, err := buffers.OpenFile(path)
 		if err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}
-		e := newEditor(filepath.Base(path), disk.Text())
-		e.file = &fileSource{path: path, base: disk}
-		e.plain = !isMarkdown(path)
-		e.shown, e.shownTo = 0, 0
-		b = newBuffer(path, KindFile, e)
+		b = buffers.New(path, buffers.KindFile, e)
 		b.Workspace = a.workspace
 		a.bufs[path] = b
 	}
 	if line > 0 {
-		e := b.Edit()
-		e.Line, e.Off = min(line-1, len(e.Src)-1), 0
-		e.shown, e.shownTo = e.Line, e.Line
+		b.Edit().GoTo(line)
 	}
 	a.showBuf(a.cur, b)
 	a.mode = modeNormal
 }
 
-func (a *App) saveFile(e *Editor, force bool) error {
-	target, err := fileio.Target(e.file.path)
+func (a *App) saveFile(e *buffers.Editor, force bool) error {
+	newer, err := e.Write(force)
 	if err != nil {
 		return err
 	}
-	disk, err := fileio.Read(target)
-	if err != nil {
-		return err
-	}
-	if !force && !disk.SameText(e.file.base) {
-		a.closeDiff(e)
-		a.showDiff(a.cur, target+" on disk", disk.Text())
-		e.file.base = disk
+	a.closeDiff(e)
+	if newer != nil {
+		a.showDiff(a.cur, newer.Path+" on disk", newer.Text)
 		a.notify("file changed on disk · do takes its change, ]c [c move, :w saves yours", a.th.Wait)
 		return nil
 	}
-	text := e.Text()
-	disk, err = fileio.Write(target, text, disk)
-	if err != nil {
-		return err
-	}
-	e.file.base, e.saved, e.Dirty = disk, text, false
-	e.file.warned = false
-	a.closeDiff(e)
 	a.notify("saved "+e.Name, a.th.Fg2)
 	return nil
 }
@@ -158,58 +131,50 @@ func (a *App) saveFile(e *Editor, force bool) error {
 const fileCheckEvery = time.Second
 
 func (a *App) checkFiles() {
-	wins := a.root.windows()
-	seen := map[*Editor]bool{}
-	for _, w := range wins {
+	seen := map[*buffers.Editor]bool{}
+	for _, w := range a.root.windows() {
 		e := w.Buf.Edit()
-		if e == nil || e.file == nil || seen[e] {
+		if e == nil || seen[e] {
 			continue
 		}
 		seen[e] = true
-		f := e.file
-		if f.base.Matches(f.path) {
-			f.warned = false
+		changed, unsaved := e.Changed()
+		if !changed {
 			continue
 		}
-		if e.Dirty || e.diff != nil {
-			if !f.warned {
+		if unsaved {
+			if e.WarnOnce() {
 				a.notify(e.Name+" changed on disk · :w compares, :e! reloads", a.th.Wait)
-				f.warned = true
 			}
 			continue
 		}
-		disk, err := fileio.Read(f.path)
-		if err != nil {
-			if !f.warned {
-				a.notify(err.Error(), a.th.Alert)
-				f.warned = true
-			}
-			continue
+		if err := a.reloadFile(w.Buf); err != nil && e.WarnOnce() {
+			a.notify(err.Error(), a.th.Alert)
 		}
-		a.reloadFile(w.Buf, disk)
 	}
 }
 
-func (a *App) reloadFile(b *Buffer, disk fileio.Snapshot) {
+// reloadFile reads a buffer's file again and ends its diff; each window keeps
+// its place.
+func (a *App) reloadFile(b *buffers.Buffer) error {
 	e := b.Edit()
-	f := e.file
-	f.base, f.warned = disk, false
-	if disk.Text() == e.Text() && !e.Dirty {
-		return
+	next, err := e.Reload()
+	if err != nil {
+		return err
 	}
-	positions := map[*Window]pos{}
+	a.closeDiff(e)
+	if next == e {
+		return nil
+	}
+	positions := map[*Window]buffers.Pos{}
 	for _, w := range a.root.windows() {
 		if w.Buf == b {
 			positions[w] = a.posAt(w, w.Cur, w.Col)
 		}
 	}
-	next := newEditor(e.Name, disk.Text())
-	next.file, next.plain = f, e.plain
 	b.Content = next
-	setCursor := func(w *Window, p pos) {
-		next.Line, next.Off = p.line, p.off
-		next.shown = min(p.line, len(next.Src)-1)
-		next.shownTo = next.shown
+	setCursor := func(w *Window, p buffers.Pos) {
+		next.ShowAt(p)
 		w.vmode = 0
 		a.toWindow(w)
 	}
@@ -220,11 +185,12 @@ func (a *App) reloadFile(b *Buffer, disk fileio.Snapshot) {
 	}
 	if p, ok := positions[a.cur]; ok {
 		if a.mode == modeInsert {
-			p = e.cursor()
+			p = e.Cursor()
 		} else if a.mode == modeVisual {
 			a.mode = modeNormal
 		}
 		setCursor(a.cur, p)
 	}
 	a.dirty = true
+	return nil
 }

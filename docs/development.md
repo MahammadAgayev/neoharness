@@ -72,9 +72,10 @@ to this repository. The built-in Lua plugins live in `internal/plugins/lua/`.
 | `internal/server/agentproc` | an agent CLI as one process per conversation that speaks JSON lines, and the pool that keeps it between turns |
 | `internal/server/prompts` | system prompts and notes for agents |
 | `internal/server/procgroup` | process groups, so a stop ends a turn's children too |
-| `internal/tui` | the terminal UI |
-| `internal/tui/internal/fileio` | reads and writes local editor files, preserving permissions and line endings |
-| `internal/tui/internal/md` | Markdown headings and code fences for the file editor |
+| `internal/buffers` | what a window can show: an open file, a chat, git's changes, help, or a plugin's lines. A buffer knows its data and draws itself as lines |
+| `internal/tui` | the terminal UI: windows, keys, commands and the screen |
+| `internal/buffers/internal/fileio` | reads and writes local editor files, preserving permissions and line endings |
+| `internal/buffers/internal/md` | Markdown headings and code fences for the file editor |
 
 `entities.Session` decides whether a message can reopen a session. The server
 holds the lock, cancels work when needed, and saves and publishes the result.
@@ -87,6 +88,8 @@ Import rules, checked in `cmd/neoharness/architecture_test.go`:
   import either side.
 - `plugins` imports no server package. Only `cmd/neoharness` and `apiserver`
   import it.
+- The TUI is built in layers: `styled`, then `buffers`, then `tui`. Only `tui`
+  imports `buffers`, and only those two import `styled`.
 - The `server` package imports no adapter, MCP or API server.
 - Only `cmd/neoharness` imports an adapter (`internal/server/agent/<kind>`).
   An adapter can use the agent interface, `agentproc`, `procgroup`, `linediff`,

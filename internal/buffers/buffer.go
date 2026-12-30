@@ -1,4 +1,7 @@
-package tui
+// Package buffers holds what a window can show: an open file, a chat, git's
+// changes, help, or lines that something else made. A buffer knows its data
+// and draws itself as lines; windows, keys and the screen are the TUI's.
+package buffers
 
 import "github.com/MahammadAgayev/neoharness/internal/styled"
 
@@ -33,9 +36,9 @@ type Buffer struct {
 	// Title is what the status line says, when it is not the kind.
 	Title string
 	Content
-	// marks are m's places, a line and a column; ' is the place before the
+	// Marks are m's places, a line and a column; ' is the place before the
 	// last jump.
-	marks map[rune][2]int
+	Marks map[rune][2]int
 }
 
 // Content is what a buffer holds: an Editor for a file, a Chat, a Stage, a
@@ -49,7 +52,7 @@ type Content interface {
 	Toggle(block int) bool
 }
 
-func newBuffer(name string, kind BufKind, c Content) *Buffer {
+func New(name string, kind BufKind, c Content) *Buffer {
 	return &Buffer{Name: name, Kind: kind, Content: c}
 }
 
@@ -72,11 +75,12 @@ func (b *Buffer) Prompt() *Prompt {
 
 // Changes are the rows where a change starts, for ]c and [c.
 func (b *Buffer) Changes() []int {
-	if c, ok := b.Content.(interface{ changeRows() []int }); ok {
-		return c.changeRows()
+	if c, ok := b.Content.(interface{ ChangeRows() []int }); ok {
+		return c.ChangeRows()
 	}
 	return nil
 }
 
-func (b *Buffer) stage() *Stage   { s, _ := b.Content.(*Stage); return s }
-func (b *Buffer) review() *Review { r, _ := b.Content.(*Review); return r }
+// Stage and Review are the content of :stage and :diff, nil in others.
+func (b *Buffer) Stage() *Stage   { s, _ := b.Content.(*Stage); return s }
+func (b *Buffer) Review() *Review { r, _ := b.Content.(*Review); return r }

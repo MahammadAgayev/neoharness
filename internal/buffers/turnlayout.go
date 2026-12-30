@@ -1,4 +1,4 @@
-package tui
+package buffers
 
 import "github.com/MahammadAgayev/neoharness/internal/styled"
 
@@ -16,7 +16,7 @@ func (b *Chat) turnLines(c *chatLayout, w int, th *styled.Theme, spin int) ([]st
 		if running {
 			rows[0].Prefix = []styled.Span{{Text: "  " + styled.Spinner[spin%len(styled.Spinner)] + " ", Style: th.Accent}}
 			last := tools[len(tools)-1]
-			preview := styled.Flatten(shortTool(last.tool) + " " + shortTools(last.detail))
+			preview := styled.Flatten(shortTool(last.tool) + " " + ShortTools(last.detail))
 			status = styled.Truncate(preview, w-rows[0].PrefixWidth()-styled.Width(rows[0].Text())-styled.Width(" · "))
 		}
 		if status != "" {

@@ -1,13 +1,17 @@
 package tui
 
-import "github.com/MahammadAgayev/neoharness/internal/styled"
+import (
+	"github.com/MahammadAgayev/neoharness/internal/styled"
+
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
+)
 
 type promptDock struct {
 	rows []styled.Line
 }
 
 func (a *App) syncPromptDock(w *Window, focused bool) {
-	if w.Buf.Kind == KindChat {
+	if w.Buf.Kind == buffers.KindChat {
 		w.dock.rows = a.dockRows(w, focused)
 	}
 }

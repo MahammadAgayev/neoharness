@@ -21,7 +21,7 @@ var parser = goldmark.New(goldmark.WithExtensions(extension.GFM))
 
 var codeStyle = styles.Get("rose-pine-moon")
 
-// renderMarkdown turns markdown into wrapped lines. prefix is drawn before
+// RenderMarkdown turns markdown into wrapped lines. prefix is drawn before
 // every line (a message's gutter bar).
 func RenderMarkdown(src string, w int, th *Theme, prefix []Span) []Line {
 	source := []byte(src)
@@ -62,7 +62,7 @@ func (r *mdRenderer) alertStyle(kind string) tcell.Style {
 	return r.th.Run
 }
 
-// headingStyle shows a heading's level by its ink and, in a document, its
+// HeadingStyle shows a heading's level by its ink and, in a document, its
 // rule. A hue would make it quieter than the text under it, and the hues
 // mean states.
 func HeadingStyle(th *Theme, level int) tcell.Style {
@@ -416,7 +416,7 @@ func strike(spans []Span, th *Theme) {
 // lineBreak is an HTML line break: <br>, <br/>, <br />.
 var lineBreak = regexp.MustCompile(`(?i)^<br\s*/?>$`)
 
-// linkStyle is the style of a link's text. It carries the URL, so the
+// LinkStyle is the style of a link's text. It carries the URL, so the
 // terminal opens it on a click and gx finds it.
 func LinkStyle(th *Theme, url string) tcell.Style {
 	return th.Link().Url(url)
