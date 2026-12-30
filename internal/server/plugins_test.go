@@ -218,6 +218,8 @@ func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
 	if got := say(firstSession, "and now"); !strings.Contains(got, "plan.md is gone") {
 		t.Fatalf("the prompt after a delete = %q", got)
 	}
+	// The commit of the last turn must end before the test's folder goes.
+	log(firstSession + " " + firstSession + " " + firstSession)
 }
 
 func TestArtifactsListsTheNewestDocumentFirst(t *testing.T) {
