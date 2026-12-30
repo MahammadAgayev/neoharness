@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -95,36 +94,16 @@ func TestTheCostPluginWithNothingSpent(t *testing.T) {
 	has(t, text, "nothing spent yet")
 }
 
-// The projects page is a core plugin: a config that clears the list keeps it.
-func TestTheProjectsPlugin(t *testing.T) {
+// :sessions all is not a plugin, so a config that clears them keeps it.
+func TestTheProjectsPageNeedsNoPlugin(t *testing.T) {
 	h, work := twoAPIs(t)
-	if err := h.OpenSession(work, protocol.User, "old", ""); err != nil {
-		t.Fatal(err)
+	e := testPlugins(t, h, `neoharness.plugins.clear()`)
+	if got := e.UI().Commands["sessions all"]; got != "sessions.all" {
+		t.Errorf(":sessions all runs %q", got)
 	}
-	if err := h.Resolve(work, protocol.User, "old"); err != nil {
-		t.Fatal(err)
-	}
-	pin := h.workspaces[work].p.Pin
-	t.Setenv("HOME", strings.TrimSuffix(pin, string(os.PathSeparator)+"api"))
-	// Two that nobody used stay in the order they were made.
-	for _, name := range []string{"zoo", "ant"} {
-		if err := h.CreateWorkspace(name, mkdir(t, t.TempDir(), name)); err != nil {
-			t.Fatal(err)
-		}
-		delete(h.workspaces[name].sessions, firstSession)
-	}
-	page, text := openPage(t, testPlugins(t, h, `neoharness.plugins.clear()`), work, "sessions.all")
-	if strings.Index(text, "zoo") > strings.Index(text, "ant") {
-		t.Errorf("unused projects changed order:\n%s", text)
-	}
-	has(t, text, "work/api  ~"+string(os.PathSeparator)+"api\n", "private/api  ", "builder  now", "  1 resolved")
-	if strings.Index(text, "work/api") > strings.Index(text, "private/api") {
-		t.Errorf("the project used last should come first:\n%s", text)
-	}
-	if first := page.Rows[0].Spans[0]; !first.Bold {
-		t.Error("the open project should stand out")
-	}
-	if row := page.Rows[1]; row.State != protocol.StateIdle || row.Spans[0].Field != "glyph" {
-		t.Errorf("a session's row = %+v", row)
+	_, text := openPage(t, e, work, "sessions.all")
+	has(t, text, "work/api  ", "private/api  ", "builder  now")
+	if _, err := e.Call(script.Ctx{Project: work}, "sessions.all", nil); err == nil {
+		t.Error("with no TUI there is nowhere to draw it")
 	}
 }

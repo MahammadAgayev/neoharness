@@ -29,9 +29,6 @@ neoharness.plugins.clear()
 neoharness.use("statusline")
 ```
 
-The plugins in [`plugins/core/`](../plugins/core), such as `:sessions all`,
-always run: `clear` and `use` do not change them.
-
 `use` loads `~/.neoharness/plugins/<name>.lua`, or the built-in file if you
 have none of that name. A plugin reads its options with `local opts = ...`.
 Plugins run in the server, once, after `init.lua`.
@@ -137,9 +134,9 @@ end }
 `state = "waiting"` fills in the `glyph` field of its spans. `ui.width(text)`
 gives the cells of a text, to line up columns, and `time(text)` the seconds of
 a time in an action's result. A `command` can have two words, to add to a
-command that exists. [`cost.lua`](../plugins/cost.lua) (`:cost`) and
-[`projects.lua`](../plugins/core/projects.lua) (`:sessions all`) are made this
-way.
+command that exists. [`cost.lua`](../plugins/cost.lua) (`:cost`) is made this way;
+`neoharness.use("cost", false)` turns it off. `:sessions all` is part of
+neoharness and always there.
 
 `prompt{ text }` adds text to new work prompts.
 In this text, `{{data_dir}}`, `{{workspace}}` and `{{name}}` expand to the

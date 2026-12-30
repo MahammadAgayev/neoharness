@@ -23,9 +23,10 @@ init.lua + plugins/*.lua -> server -> rows, keys, commands, colors -> every TUI
 TUI key or command       -> an action in the server               -> new rows
 ```
 
-A page, such as `:cost` or `:sessions all`, is a plugin: its action reads other
-actions and gives rows to `ui.page`, and the TUI only draws them. The TUI has no
-code for what a page is about.
+A page is rows that an action in the server gives, and the TUI only draws them:
+it has no code for what a page is about. `:cost` is a Lua plugin that calls
+`ui.page`. `:sessions all` is part of neoharness, so it is Go, in
+`internal/pages`, and no config turns it off.
 
 A plugin's widgets render when its session or its state changes
 (`internal/server/script/widgets.go`). The rows go to every TUI in the session's view,

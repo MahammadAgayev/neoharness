@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,8 +16,6 @@ import (
 
 type plugin struct {
 	name string
-	// core plugins load from the binary only, whatever init.lua says.
-	core bool
 	opts lua.LValue
 }
 
@@ -47,7 +44,7 @@ func (s *startup) use(l *lua.LState) int {
 		s.list = slices.DeleteFunc(s.list, func(p plugin) bool { return p.name == name })
 		return 0
 	}
-	entry := plugin{name: name, opts: l.Get(2)}
+	entry := plugin{name, l.Get(2)}
 	if entry.opts != lua.LNil {
 		entry.opts = l.CheckTable(2)
 	}
@@ -69,23 +66,12 @@ func (s *startup) clear(l *lua.LState) int {
 	return 0
 }
 
-// corePlugins are the built-in plugins that no config turns off.
-func corePlugins() []plugin {
-	files, _ := fs.Glob(plugins.Files, "core/*.lua")
-	var out []plugin
-	for _, f := range files {
-		out = append(out, plugin{name: strings.TrimSuffix(path.Base(f), ".lua"), core: true, opts: lua.LNil})
-	}
-	return out
-}
-
-// load runs each plugin once, the core ones first. One that fails does not
-// stop the others.
+// load runs each plugin once. One that fails does not stop the others.
 func (s *startup) load(l *lua.LState, run func(func() error) error) error {
 	s.loaded = true
 	s.renderers = map[string]string{}
 	var errs []error
-	for _, p := range append(corePlugins(), s.list...) {
+	for _, p := range s.list {
 		s.name = p.name
 		if err := run(func() error { return s.loadOne(l, p) }); err != nil {
 			errs = append(errs, fmt.Errorf("plugin %s: %w", p.name, err))
@@ -97,24 +83,21 @@ func (s *startup) load(l *lua.LState, run func(func() error) error) error {
 
 func (s *startup) loadOne(l *lua.LState, p plugin) error {
 	file := p.name + ".lua"
-	if p.core {
-		file = "core/" + file
-	}
-	from, src, err := file, []byte(nil), fs.ErrNotExist
-	if s.dir != "" && !p.core {
-		from = filepath.Join(s.dir, "plugins", file)
-		src, err = os.ReadFile(from)
+	path, src, err := file, []byte(nil), fs.ErrNotExist
+	if s.dir != "" {
+		path = filepath.Join(s.dir, "plugins", file)
+		src, err = os.ReadFile(path)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		if src, err = plugins.Files.ReadFile(file); err != nil {
-			return fmt.Errorf("no %s, and no built-in plugin of that name", from)
+			return fmt.Errorf("no %s, and no built-in plugin of that name", path)
 		}
-		from = "plugins/" + file
+		path = "plugins/" + file
 	}
 	if err != nil {
 		return err
 	}
-	fn, err := l.Load(strings.NewReader(string(src)), "@"+from)
+	fn, err := l.Load(strings.NewReader(string(src)), "@"+path)
 	if err != nil {
 		return err
 	}

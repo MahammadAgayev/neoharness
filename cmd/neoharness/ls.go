@@ -6,11 +6,11 @@ import (
 	"io"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/pages"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
@@ -50,11 +50,7 @@ func listSessions(out io.Writer, ws []protocol.WorkspaceView, sessions map[strin
 		if i > 0 {
 			fmt.Fprintln(out)
 		}
-		dir := w.Pin
-		if home != "" && (dir == home || strings.HasPrefix(dir, home+string(os.PathSeparator))) {
-			dir = "~" + dir[len(home):]
-		}
-		fmt.Fprintf(out, "%s  %s\n", w.Shown(), dir)
+		fmt.Fprintf(out, "%s  %s\n", w.Shown(), pages.ShortDir(w.Pin, home))
 		tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 		resolved := 0
 		for _, v := range sessions[w.Name] {
@@ -62,7 +58,7 @@ func listSessions(out io.Writer, ws []protocol.WorkspaceView, sessions map[strin
 				resolved++
 				continue
 			}
-			row := "  " + v.Name + "\t" + string(v.State) + "\t" + ago(now.Sub(v.UpdatedAt))
+			row := "  " + v.Name + "\t" + string(v.State) + "\t" + pages.Ago(now.Sub(v.UpdatedAt))
 			if why := waitingFor(v); why != "" {
 				row += "\t" + why
 			}
@@ -89,16 +85,4 @@ func waitingFor(v protocol.SessionView) string {
 		why = string(r[:59]) + "…"
 	}
 	return why
-}
-
-func ago(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return "now"
-	case d < time.Hour:
-		return strconv.Itoa(int(d/time.Minute)) + "m"
-	case d < 24*time.Hour:
-		return strconv.Itoa(int(d/time.Hour)) + "h"
-	}
-	return strconv.Itoa(int(d/(24*time.Hour))) + "d"
 }
