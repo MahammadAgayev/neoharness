@@ -468,10 +468,10 @@ func (e *Editor) find(re *regexp.Regexp, d int) (pos, bool) {
 	return pos{}, false
 }
 
-// render shows the lines soft-wrapped to w cells: rendered, or raw with
+// Lines shows the source soft-wrapped to w cells: rendered, or raw with
 // headings in their colors. Headings are marked for
 // the outline rail. The path is shown above the file.
-func (e *Editor) render(w int, th *Theme) []Line {
+func (e *Editor) Lines(w int, th *Theme, _ int) []Line {
 	margin := []Span{{"  ", th.Fg}}
 	if e.cacheW == w && e.cacheR == e.rev && e.cacheShown == [2]int{e.shown, e.shownTo} {
 		return e.cache
@@ -526,6 +526,16 @@ func (e *Editor) render(w int, th *Theme) []Line {
 	}
 	e.cache, e.cacheW, e.cacheR, e.cacheShown = out, w, e.rev, [2]int{e.shown, e.shownTo}
 	return out
+}
+
+func (e *Editor) Live() bool      { return false }
+func (e *Editor) Toggle(int) bool { return false }
+
+func (e *Editor) changeRows() []int {
+	if e.diff == nil {
+		return nil
+	}
+	return e.diff.starts
 }
 
 // meta is the line about the file above its text.
@@ -666,7 +676,7 @@ func (e *Editor) isRaw(i int) bool {
 // with them. In Insert the editor's cursor is the true place, as the keys
 // move it in the source.
 func (a *App) settle(w *Window) {
-	e := w.Buf.Edit
+	e := w.Buf.Edit()
 	if e == nil || e.diff != nil || a.pasting {
 		return
 	}
@@ -694,17 +704,17 @@ func (a *App) settle(w *Window) {
 // dropEdit reloads a file from disk and closes its conflict diff.
 func (a *App) dropEdit() {
 	b := a.cur.Buf
-	disk, err := fileio.Read(b.Edit.file.path)
+	disk, err := fileio.Read(b.Edit().file.path)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	a.closeDiff(b.Edit)
+	a.closeDiff(b.Edit())
 	a.reloadFile(b, disk)
 }
 
 func (a *App) saveEdit(force bool) bool {
-	e := a.cur.Buf.Edit
+	e := a.cur.Buf.Edit()
 	if err := a.saveFile(e, force); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return false
@@ -721,18 +731,18 @@ func (a *App) takeBack(w *Window) bool {
 	var text string
 	var err error
 	queued := -1
-	for i, e := range b.pending {
+	for i, e := range b.Chat().pending {
 		if e.From == protocol.User {
 			queued = i
 		}
 	}
-	last := b.lastMessage()
+	last := b.Chat().lastMessage()
 	switch {
 	case queued >= 0:
-		e := b.pending[queued]
+		e := b.Chat().pending[queued]
 		text, err = e.Text, a.c.Unqueue(b.Workspace, b.Session, e.At)
-	case last >= 0 && b.blocks[last].from == protocol.User && a.sessions[b.Session].Allows(protocol.CanTakeBack):
-		text, err = b.blocks[last].text, a.c.TakeBack(b.Workspace, b.Session)
+	case last >= 0 && b.Chat().blocks[last].from == protocol.User && a.sessions[b.Session].Allows(protocol.CanTakeBack):
+		text, err = b.Chat().blocks[last].text, a.c.TakeBack(b.Workspace, b.Session)
 	default:
 		return false
 	}
@@ -740,11 +750,11 @@ func (a *App) takeBack(w *Window) bool {
 		a.notify(err.Error(), a.th.Alert)
 		return true
 	}
-	p := b.Prompt.Editor
+	p := b.Prompt().Editor
 	p.save()
 	p.insertText(text)
-	if s := b.Prompt.sent; s.text == text && len(b.Prompt.Images) == 0 {
-		b.Prompt.Images = s.images
+	if s := b.Prompt().sent; s.text == text && len(b.Prompt().Images) == 0 {
+		b.Prompt().Images = s.images
 	}
 	if w.inPrompt {
 		a.leavePrompt(w)

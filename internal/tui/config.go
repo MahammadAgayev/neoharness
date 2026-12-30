@@ -47,7 +47,7 @@ func bufFT(b *Buffer) string {
 	case KindChat:
 		return "chat"
 	case KindFile:
-		if b.Edit.plain {
+		if b.Edit().plain {
 			return "file"
 		}
 		return "markdown"

@@ -7,7 +7,7 @@ func TestYankInAnEmptyChat(t *testing.T) {
 		t.Run(keys, func(t *testing.T) {
 			h := start(t)
 			h.openDemo()
-			h.a.cur.Buf.SetLines(nil)
+			h.a.cur.Buf.Content = &Chat{Prompt: h.a.cur.Buf.Prompt(), history: chatHistory{loaded: true}}
 			h.press(keys)
 		})
 	}
@@ -17,7 +17,7 @@ func TestYankKeepsTrailingBlanksInACharacterSelection(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	w := h.a.cur
-	for _, kind := range []BufKind{KindChat, KindSessions} {
+	for _, kind := range []BufKind{KindTool, KindSessions} {
 		w.Buf.Kind = kind
 		w.Buf.SetLines([]Line{{Spans: []Span{{"ab   ", h.a.th.Fg}}}})
 		w.Top, w.Cur, w.Col, w.Follow = 0, 0, 3, false

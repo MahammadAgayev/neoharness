@@ -86,7 +86,7 @@ func (a *App) scheduleNext(now time.Time, live bool) {
 		consider(nextPhase(now, spinEvery))
 	}
 	for _, w := range a.root.windows() {
-		if e := w.Buf.Edit; e != nil && e.file != nil {
+		if e := w.Buf.Edit(); e != nil && e.file != nil {
 			consider(nextPhase(now, fileCheckEvery))
 			break
 		}

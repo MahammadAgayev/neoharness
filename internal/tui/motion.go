@@ -398,7 +398,7 @@ func (a *App) selectObject(ia string, r rune) {
 func (a *App) yankVisual() {
 	w := a.cur
 	switch {
-	case w.inPrompt || a.mode == modeVisual && w.Buf.Edit != nil:
+	case w.inPrompt || a.mode == modeVisual && w.Buf.Edit() != nil:
 		a.editVisual("y")
 		return
 	case a.mode != modeVisual:

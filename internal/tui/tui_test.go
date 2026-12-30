@@ -259,7 +259,7 @@ func (h *neoharness) settle() {
 	h.a.draw()
 }
 
-func (h *neoharness) prompt() string { return h.a.cur.Buf.Prompt.Text() }
+func (h *neoharness) prompt() string { return h.a.cur.Buf.Prompt().Text() }
 
 func (h *neoharness) screen() string {
 	cells, w, ht := h.s.GetContents()
@@ -435,7 +435,7 @@ func TestEventsAppendLiveAndFold(t *testing.T) {
 	h.press(":b auth-refactor", "<CR>")
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "auth-refactor",
 		Event: &protocol.Event{Kind: protocol.EventTool, Tool: "Edit", Detail: "session.go"}})
-	h.a.chat("auth-refactor").SetWorking(true)
+	h.a.chat("auth-refactor").Chat().SetWorking(true)
 	h.a.draw()
 	h.see("3 tool calls · Edit session.go")
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "auth-refactor",
@@ -981,7 +981,7 @@ func TestHalfPagesAndSearchRecenter(t *testing.T) {
 		evs = append(evs, protocol.Event{Kind: protocol.EventNote, Text: fmt.Sprintf("more %d", i)})
 	}
 	for _, e := range evs {
-		h.a.chat("main").AddEvent(e)
+		h.a.chat("main").Chat().AddEvent(e)
 	}
 	h.a.draw()
 	w := h.a.cur
@@ -1186,7 +1186,7 @@ func TestSessionsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 func TestEnterOnAQueuedMessageSendsItNow(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.chat("main").SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "stop"}})
+	h.a.chat("main").Chat().SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "stop"}})
 	h.press("<Esc>", "G")
 	for !strings.HasPrefix(h.a.line(h.a.cur).Item, queuedRow) {
 		h.press("k")
@@ -1240,7 +1240,7 @@ func TestStoppedTurnStopsSpinning(t *testing.T) {
 	}
 	v.State = protocol.StateIdle
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
-	for _, bl := range h.a.chat("main").blocks {
+	for _, bl := range h.a.chat("main").Chat().blocks {
 		if bl.live {
 			t.Fatal("a tool block of a stopped turn is still live")
 		}
@@ -1299,7 +1299,7 @@ func docRows(src string, w int, th *Theme) []Line {
 	if th.Markdown, err = render.New(markdownLua, width); err != nil {
 		panic(err)
 	}
-	return e.render(w, th)
+	return e.Lines(w, th, 0)
 }
 
 func TestDocumentRendering(t *testing.T) {
@@ -1421,15 +1421,15 @@ func TestOnlyTheNewestToolBlockSpins(t *testing.T) {
 		{Kind: protocol.EventPermission, Tool: "Write", Detail: "a"},
 		{Kind: protocol.EventTool, Tool: "Read", Detail: "b"},
 	} {
-		b.AddEvent(e)
+		b.Chat().AddEvent(e)
 	}
 	live := 0
-	for _, bl := range b.blocks {
+	for _, bl := range b.Chat().blocks {
 		if bl.live {
 			live++
 		}
 	}
-	if live != 1 || !b.last().live {
+	if live != 1 || !b.Chat().last().live {
 		t.Fatalf("%d live blocks; only the last should spin", live)
 	}
 }
@@ -1441,7 +1441,7 @@ func TestTurnEndStopsEverySpinner(t *testing.T) {
 		{Kind: protocol.EventPermission, Tool: "Bash", Detail: "make release"},
 		{Kind: protocol.EventTurnEnd},
 	} {
-		b.AddEvent(e)
+		b.Chat().AddEvent(e)
 	}
 	if b.Live() {
 		t.Fatal("a turn that ended still spins")
@@ -1563,7 +1563,7 @@ func TestMacrosRecordAndPlay(t *testing.T) {
 	h.a.draw()
 	h.see("recording @y")
 	h.press("q")
-	if h.a.recordInto != 0 || h.a.cur.Buf.Edit == nil {
+	if h.a.recordInto != 0 || h.a.cur.Buf.Edit() == nil {
 		t.Fatal("q stops recording and keeps the artifact")
 	}
 }
@@ -1621,7 +1621,7 @@ func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
 	h.see("## Store")
 	h.press("<Down>", "<Down>", "<End>", "<Esc>")
 	b := h.a.cur.Buf
-	if h.a.mode != modeNormal || !b.Edit.Dirty {
+	if h.a.mode != modeNormal || !b.Edit().Dirty {
 		t.Fatal("<Esc> goes back to Normal with the change in the buffer")
 	}
 	h.a.draw()
@@ -1638,7 +1638,7 @@ func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
 	if readText(t, path) != "# Design\n\nIntro.\n\n## Store\n\nKeep it in redis. Or sqlite.\n" {
 		t.Fatalf("saved %q", readText(t, path))
 	}
-	if b.Edit.Dirty || h.a.cur.Buf != b {
+	if b.Edit().Dirty || h.a.cur.Buf != b {
 		t.Fatal(":w should save and keep the artifact in the window")
 	}
 	h.a.draw()
@@ -1653,7 +1653,7 @@ const richDoc = "# Title\n\nSome **bold** text that is long enough to wrap when 
 
 func TestJAndKVisitEverySourceLine(t *testing.T) {
 	h := editDemo(t, richDoc)
-	e := h.a.cur.Buf.Edit
+	e := h.a.cur.Buf.Edit()
 	h.press("gg")
 	seen := []int{e.Line}
 	for range 60 {
@@ -1702,11 +1702,11 @@ func TestTheCursorLineShowsRaw(t *testing.T) {
 		t.Fatal("after Visual only the cursor's line shows raw")
 	}
 	h.press("/bold", "<CR>")
-	if e := h.a.cur.Buf.Edit; e.Line != 2 || e.Off != 7 {
+	if e := h.a.cur.Buf.Edit(); e.Line != 2 || e.Off != 7 {
 		t.Fatalf("/ finds the place in the source, at %d:%d", e.Line, e.Off)
 	}
 	h.press("ma", "G", "`", "a")
-	if e := h.a.cur.Buf.Edit; e.Line != 2 || e.Off != 7 {
+	if e := h.a.cur.Buf.Edit(); e.Line != 2 || e.Off != 7 {
 		t.Fatalf("a mark keeps its place in the source, at %d:%d", e.Line, e.Off)
 	}
 }
@@ -1785,7 +1785,7 @@ func TestRenderedColumnsMapToTheSource(t *testing.T) {
 
 func TestArtifactKeepsItsCursorInEveryWindow(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n\ntwo\n\nthree\n")
-	e := h.a.cur.Buf.Edit
+	e := h.a.cur.Buf.Edit()
 	h.press("/three", "<CR>")
 	h.press(":b main", "<CR>", ":b design", "<CR>")
 	if e.Line != 6 || !strings.Contains(h.a.line(h.a.cur).Text(), "three") {
@@ -1799,7 +1799,7 @@ func TestArtifactKeepsItsCursorInEveryWindow(t *testing.T) {
 
 func TestQuestionMarkSearchesUp(t *testing.T) {
 	h := editDemo(t, "# D\n\nred one\n\nred two\n\nred three\n")
-	e := h.a.cur.Buf.Edit
+	e := h.a.cur.Buf.Edit()
 	h.press("G", "?red", "<CR>")
 	if e.Line != 6 {
 		t.Fatalf("? from the end should find the last red, on %d", e.Line)
@@ -1816,7 +1816,7 @@ func TestQuestionMarkSearchesUp(t *testing.T) {
 
 func TestInsertUpDownKeepTheColumn(t *testing.T) {
 	h := editDemo(t, "# D\n\nabcdef\n\nabcdef\n")
-	e := h.a.cur.Buf.Edit
+	e := h.a.cur.Buf.Edit()
 	h.press("/cd", "<CR>", "a")
 	h.press("<Down>")
 	if e.Line != 3 || e.Off != 0 {
@@ -1846,12 +1846,12 @@ func TestUnsavedChangesStayAndDrop(t *testing.T) {
 	h.see("one!")
 	h.see("design.md [+]")
 	h.press("u")
-	if b.Edit.Text() != "# D\n\none\n" || b.Edit.Dirty {
-		t.Fatalf("u goes back to the saved text: %q", b.Edit.Text())
+	if b.Edit().Text() != "# D\n\none\n" || b.Edit().Dirty {
+		t.Fatalf("u goes back to the saved text: %q", b.Edit().Text())
 	}
 	h.press("<C-r>", ":q!", "<CR>")
-	if b.Edit.Dirty || b.Edit.Text() != "# D\n\none\n" || readText(t, path) != "# D\n\none\n" {
-		t.Fatalf(":q! should drop the change: %q", b.Edit.Text())
+	if b.Edit().Dirty || b.Edit().Text() != "# D\n\none\n" || readText(t, path) != "# D\n\none\n" {
+		t.Fatalf(":q! should drop the change: %q", b.Edit().Text())
 	}
 }
 
@@ -1859,7 +1859,7 @@ func TestArtifactEditNormalCommandsAndUndo(t *testing.T) {
 	h := editDemo(t, "# D\n\none\ntwo\n")
 	path := h.a.cur.Buf.Name
 	h.press(":e", "<CR>", "gg")
-	ed := h.a.cur.Buf.Edit
+	ed := h.a.cur.Buf.Edit()
 	h.press("j", "j", "dd", "p")
 	if got := ed.Text(); got != "# D\n\ntwo\none\n" {
 		t.Fatalf("dd p = %q", got)
@@ -1881,7 +1881,7 @@ func TestArtifactEditNormalCommandsAndUndo(t *testing.T) {
 		t.Fatalf("<C-r> = %q", got)
 	}
 	h.press(":q!", "<CR>")
-	if h.a.cur.Buf.Edit != nil || readText(t, path) != "# D\n\none\ntwo\n" {
+	if h.a.cur.Buf.Edit() != nil || readText(t, path) != "# D\n\none\ntwo\n" {
 		t.Fatal(":q! should drop the changes and show the document")
 	}
 }
@@ -1895,11 +1895,11 @@ func TestArtifactEditWrapsLongLines(t *testing.T) {
 		t.Fatalf("a long line should wrap; %d rows", len(lines))
 	}
 	h.press("k", "$", "x")
-	if got := w.Buf.Edit.Text(); !strings.HasSuffix(got, "word en\n") {
+	if got := w.Buf.Edit().Text(); !strings.HasSuffix(got, "word en\n") {
 		t.Fatalf("x at the end of a wrapped line = %q", got[len(got)-12:])
 	}
 	h.press("k", "0", "i", "X", "<Esc>")
-	l := w.Buf.Edit.Src[2]
+	l := w.Buf.Edit().Src[2]
 	if strings.Count(string(l), "X") != 1 || l[0] == 'X' {
 		t.Fatalf("i on a wrapped row should write in that row, got %q", string(l))
 	}
@@ -1907,13 +1907,13 @@ func TestArtifactEditWrapsLongLines(t *testing.T) {
 
 func TestAConflictOpensADiff(t *testing.T) {
 	h := editDemo(t, "# D\n\nkeep\nmine\nend\n")
-	e := h.a.cur.Buf.Edit
+	e := h.a.cur.Buf.Edit()
 	h.press("/mine", "<CR>", "A", "!", "<Esc>")
 	path := e.file.path
 	writeText(t, path, "# D\n\nkeep\ntheirs\nend\nadded\n")
 	mine := h.a.cur
 	h.press(":w", "<CR>")
-	if e.diff == nil || h.a.cur != mine || h.a.root.find(e.diff.win) == nil || e.diff.win.Buf.Kind != KindDiff {
+	if e.diff == nil || h.a.cur != mine || h.a.root.find(h.a.diffWins[e]) == nil || h.a.diffWins[e].Buf.Kind != KindDiff {
 		t.Fatal("a refused :w should open the newer version beside the source")
 	}
 	h.a.draw()
@@ -1925,7 +1925,7 @@ func TestAConflictOpensADiff(t *testing.T) {
 		t.Fatalf("do should take the change: %q", got)
 	}
 	h.press("]c")
-	if l := h.a.line(mine); l.Off >= 0 || e.diff.win.Cur != mine.Cur {
+	if l := h.a.line(mine); l.Off >= 0 || h.a.diffWins[e].Cur != mine.Cur {
 		t.Fatalf("]c should go to the added line's filler row, beside it: %+v", l)
 	}
 	h.press("do")
@@ -1943,7 +1943,7 @@ func TestAConflictOpensADiff(t *testing.T) {
 	h.press("A", "!", "<Esc>")
 	writeText(t, path, "# D v4\n")
 	h.press(":w", "<CR>", "<C-w>", "l", ":q", "<CR>")
-	if e.diff != nil || h.a.cur.Buf.Edit != e || len(h.a.root.windows()) != 2 {
+	if e.diff != nil || h.a.cur.Buf.Edit() != e || len(h.a.root.windows()) != 2 {
 		t.Fatal(":q in the newer version's window should end the diff")
 	}
 }
@@ -1952,7 +1952,7 @@ func TestAConflictOpensADiff(t *testing.T) {
 func srcEdit(t *testing.T, line string) (*neoharness, *Editor) {
 	h := editDemo(t, "# D\n\n"+line+"\n")
 	h.press(":e", "<CR>", "/"+strings.Fields(line)[0], "<CR>", "0")
-	return h, h.a.cur.Buf.Edit
+	return h, h.a.cur.Buf.Edit()
 }
 
 func TestArtifactEditOperators(t *testing.T) {
@@ -2019,7 +2019,7 @@ func TestArtifactEditOperators(t *testing.T) {
 func TestFileEditLinesAndYank(t *testing.T) {
 	h := editDemo(t, "# D\n\none\ntwo\nthree\n")
 	h.press(":e", "<CR>", "/one", "<CR>")
-	ed := h.a.cur.Buf.Edit
+	ed := h.a.cur.Buf.Edit()
 	h.press("yy", "j", "p")
 	if got := ed.Text(); got != "# D\n\none\ntwo\none\nthree\n" {
 		t.Fatalf("yy j p = %q", got)
@@ -2047,7 +2047,7 @@ func TestFileEditLinesAndYank(t *testing.T) {
 func TestRepeatOnTheDocument(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n\ntwo\n")
 	h.press("/one", "<CR>", "A", "!", "<Esc>", "/two", "<CR>", ".")
-	if got := h.a.cur.Buf.Edit.Text(); got != "# D\n\none!\n\ntwo!\n" {
+	if got := h.a.cur.Buf.Edit().Text(); got != "# D\n\none!\n\ntwo!\n" {
 		t.Fatalf(". on the document should type the change again: %q", got)
 	}
 }
@@ -2310,7 +2310,7 @@ func TestBracketObjectsOverLines(t *testing.T) {
 	} {
 		h := editDemo(t, "f {\n  a\n  b\n}\n")
 		h.press(":e", "<CR>", "/a", "<CR>")
-		ed := h.a.cur.Buf.Edit
+		ed := h.a.cur.Buf.Edit()
 		h.press(c.keys...)
 		if got := ed.Text(); got != c.want {
 			t.Errorf("%v = %q, want %q", c.keys, got, c.want)
@@ -2413,7 +2413,7 @@ func TestBlockVisual(t *testing.T) {
 	}
 
 	h.press(":e", "<CR>", "/abcd", "<CR>", "l", "<C-v>", "4j", "l", "d")
-	ed := h.a.cur.Buf.Edit
+	ed := h.a.cur.Buf.Edit()
 	if got := ed.Text(); got != "# D\n\nad\n\neh\n\nil\n" {
 		t.Fatalf("<C-v> 4j l d = %q", got)
 	}
@@ -2489,7 +2489,7 @@ func TestPromptMotionsFollowItsWrappedRows(t *testing.T) {
 		t.Fatalf("wrapped rows should share the same inset with one marker: %v, %v", first[0].Prefix, first[1].Prefix)
 	}
 	h.press("k", "$")
-	p := w.Buf.Prompt.posAt(rows, w.Cur, w.Col)
+	p := w.Buf.Prompt().posAt(rows, w.Cur, w.Col)
 	if p.line != 0 || p.off != rows[len(rows)-1].Off-1 {
 		t.Fatalf("k $ should end the row above: line %d off %d, want off %d", p.line, p.off, rows[len(rows)-1].Off-1)
 	}
@@ -2699,10 +2699,10 @@ func TestEmptyMessagesSaySo(t *testing.T) {
 func TestARunningToolKeepsItsCountWholeInANarrowPane(t *testing.T) {
 	b := newChat("demo", "api")
 	for range 12 {
-		b.AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "mcp__neoharness__report_progress", Detail: strings.Repeat("a long summary ", 8)})
+		b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "mcp__neoharness__report_progress", Detail: strings.Repeat("a long summary ", 8)})
 	}
-	b.AddEvent(protocol.Event{Kind: protocol.EventPermission, Tool: "mcp__neoharness__report_progress", Detail: strings.Repeat("a long summary ", 8)})
-	b.AddEvent(protocol.Event{Kind: protocol.EventAnswer, Text: "deny"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventPermission, Tool: "mcp__neoharness__report_progress", Detail: strings.Repeat("a long summary ", 8)})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventAnswer, Text: "deny"})
 	const w = 50
 	lines := b.Lines(w, newTheme(256), 0)
 	for _, want := range []string{"· 12 tool calls", "· deny"} {
@@ -2791,7 +2791,7 @@ func TestSearchUsesVimPatterns(t *testing.T) {
 	}
 	h := editDemo(t, "# D\n\nline 15\nline 150\n")
 	h.press("/line 150$", "<CR>")
-	if e := h.a.cur.Buf.Edit; e.Line != 3 {
+	if e := h.a.cur.Buf.Edit(); e.Line != 3 {
 		t.Fatalf("/line 150$ should find line 3, on %d", e.Line)
 	}
 }
@@ -2840,24 +2840,24 @@ func TestOneRegisterForEveryWindow(t *testing.T) {
 		t.Fatalf("<C-r>\" should put the register; prompt %q", got)
 	}
 	h.press("<Esc>", ":b design", "<CR>")
-	if h.a.cur.Buf.Edit == nil {
+	if h.a.cur.Buf.Edit() == nil {
 		t.Fatal(":b design should go back to the artifact")
 	}
 	h.press("G", "p")
-	if got := h.a.cur.Buf.Edit.Text(); got != "# D\n\nfirst\n\ncount.py is 70 bytes" {
+	if got := h.a.cur.Buf.Edit().Text(); got != "# D\n\nfirst\n\ncount.py is 70 bytes" {
 		t.Fatalf("p in an artifact should put the chat's line under the cursor; text %q", got)
 	}
 }
 
 func TestQueuedMessagesShowAfterTheTranscript(t *testing.T) {
 	b := newChat("demo", "api")
-	b.AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "first"})
-	b.SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "second"}})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "first"})
+	b.Chat().SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "second"}})
 	all := strings.Join(texts(b.Lines(80, newTheme(256), 0)), "\n")
 	if !strings.HasSuffix(all, "queued\nsecond") {
 		t.Fatalf("a queued message should end the chat, marked queued:\n%s", all)
 	}
-	b.SetPending(nil)
+	b.Chat().SetPending(nil)
 	if all := strings.Join(texts(b.Lines(80, newTheme(256), 0)), "\n"); strings.Contains(all, "queued") {
 		t.Fatalf("a delivered message is no longer queued:\n%s", all)
 	}
@@ -2865,7 +2865,7 @@ func TestQueuedMessagesShowAfterTheTranscript(t *testing.T) {
 
 func TestYourMessagesShowAsTyped(t *testing.T) {
 	b := newChat("demo", "api")
-	b.AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "run sum(i*i for i in range(3*10))\n\n# not a heading"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "run sum(i*i for i in range(3*10))\n\n# not a heading"})
 	all := strings.Join(texts(b.Lines(80, newTheme(256), 0)), "\n")
 	if !strings.Contains(all, "sum(i*i for i in range(3*10))") || !strings.Contains(all, "# not a heading") {
 		t.Fatalf("your message should show as typed:\n%s", all)
@@ -2874,8 +2874,8 @@ func TestYourMessagesShowAsTyped(t *testing.T) {
 
 func TestYourMessagesUseAnIrisBarWithoutATint(t *testing.T) {
 	b := newChat("demo", "api")
-	b.AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "first line\nsecond line"})
-	b.AddEvent(protocol.Event{Kind: protocol.EventText, Text: "the reply"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "first line\nsecond line"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventText, Text: "the reply"})
 	th := newTheme(256)
 	for _, l := range b.Lines(80, th, 0) {
 		text := strings.Join(texts([]Line{l}), "")
@@ -2894,10 +2894,10 @@ func TestATurnEndsWithItsTimeAndLength(t *testing.T) {
 	today := time.Now()
 	start := time.Date(today.Year(), today.Month(), today.Day(), 16, 32, 0, 0, time.Local)
 	b := newChat("demo", "api")
-	b.AddEvent(protocol.Event{At: start, Kind: protocol.EventMessage, From: protocol.User, Text: "go"})
-	b.AddEvent(protocol.Event{At: start.Add(10 * time.Second), Kind: protocol.EventMessage, From: protocol.User, Text: "and this"})
-	b.AddEvent(protocol.Event{At: start.Add(20 * time.Second), Kind: protocol.EventText, Text: "done"})
-	b.AddEvent(protocol.Event{At: start.Add(105 * time.Second), Kind: protocol.EventTurnEnd})
+	b.Chat().AddEvent(protocol.Event{At: start, Kind: protocol.EventMessage, From: protocol.User, Text: "go"})
+	b.Chat().AddEvent(protocol.Event{At: start.Add(10 * time.Second), Kind: protocol.EventMessage, From: protocol.User, Text: "and this"})
+	b.Chat().AddEvent(protocol.Event{At: start.Add(20 * time.Second), Kind: protocol.EventText, Text: "done"})
+	b.Chat().AddEvent(protocol.Event{At: start.Add(105 * time.Second), Kind: protocol.EventTurnEnd})
 	all := strings.Join(texts(b.Lines(80, newTheme(256), 0)), "\n")
 	want := "done " + start.Add(105*time.Second).Format("3:04 PM") + " · 1m 45s"
 	if !strings.HasSuffix(strings.TrimSpace(all), want) {
@@ -2907,7 +2907,7 @@ func TestATurnEndsWithItsTimeAndLength(t *testing.T) {
 
 func TestChatKeepsLineBreaks(t *testing.T) {
 	b := newChat("demo", "api")
-	b.AddEvent(protocol.Event{Kind: protocol.EventText, Text: "line 1\nline 2\n\npara"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventText, Text: "line 1\nline 2\n\npara"})
 	all := strings.Join(texts(b.Lines(80, newTheme(256), 0)), "\n")
 	if !strings.Contains(all, "line 1\n") || strings.Contains(all, "line 1 line 2") {
 		t.Fatalf("a chat should keep the agent's line breaks:\n%s", all)
@@ -3056,9 +3056,9 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 	h.press("<Esc>")
 	chat := h.a.chat("main")
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	chat.SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "queued one", At: at}})
+	chat.Chat().SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "queued one", At: at}})
 	h.press("u")
-	if got := chat.Prompt.Text(); got != "queued one" || strings.Join(h.srv.sent, "|") != "unqueue main 2026-01-02T03:04:05Z" {
+	if got := chat.Prompt().Text(); got != "queued one" || strings.Join(h.srv.sent, "|") != "unqueue main 2026-01-02T03:04:05Z" {
 		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
 	}
 
@@ -3068,29 +3068,29 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 		t.Fatalf("sent = %q, want nothing more with a draft", h.srv.sent)
 	}
 
-	chat.Prompt.Editor = promptText("")
-	chat.SetPending(nil)
+	chat.Chat().Prompt.Editor = promptText("")
+	chat.Chat().SetPending(nil)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "fix it"}})
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: "main",
 		View: &protocol.SessionView{Workspace: "demo", Name: "main", State: protocol.StateRunning, Can: []string{protocol.CanStop, protocol.CanTakeBack}}})
 	h.press("u")
-	if got := chat.Prompt.Text(); got != "fix it" || h.srv.sent[len(h.srv.sent)-1] != "takeback main" {
+	if got := chat.Prompt().Text(); got != "fix it" || h.srv.sent[len(h.srv.sent)-1] != "takeback main" {
 		t.Fatalf("prompt %q, sent %q", got, h.srv.sent)
 	}
 	// The server says it is taken back: it leaves the transcript.
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventTakeBack, Text: "fix it"}})
-	if chat.lastMessage() >= 0 && chat.blocks[chat.lastMessage()].text == "fix it" {
+	if chat.Chat().lastMessage() >= 0 && chat.Chat().blocks[chat.Chat().lastMessage()].text == "fix it" {
 		t.Fatal("the taken-back message still shows")
 	}
 
 	// Answered: nothing to take back.
-	chat.Prompt.Editor = promptText("")
+	chat.Chat().Prompt.Editor = promptText("")
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: "main",
 		View: &protocol.SessionView{Workspace: "demo", Name: "main", State: protocol.StateIdle}})
 	n := len(h.srv.sent)
 	h.press("u")
-	if !chat.Prompt.empty() || len(h.srv.sent) != n {
-		t.Fatalf("prompt %q, sent %q: an answered message stays", chat.Prompt.Text(), h.srv.sent)
+	if !chat.Prompt().empty() || len(h.srv.sent) != n {
+		t.Fatalf("prompt %q, sent %q: an answered message stays", chat.Prompt().Text(), h.srv.sent)
 	}
 }
 
@@ -3128,7 +3128,7 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	// spinning, as after any stop.
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: "auth-refactor",
 		View: &protocol.SessionView{Workspace: "demo", Name: "auth-refactor", State: protocol.StateWaiting, Waiting: "paused"}})
-	for _, bl := range h.a.chat("auth-refactor").blocks {
+	for _, bl := range h.a.chat("auth-refactor").Chat().blocks {
 		if bl.live {
 			t.Fatalf("%+v still spins", bl)
 		}
@@ -3144,7 +3144,7 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 func TestMouseDoubleClickOnAQueuedMessageSendsItNow(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.chat("main").SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "stop now please"}})
+	h.a.chat("main").Chat().SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "stop now please"}})
 	h.a.draw()
 	x, y := h.at("stop now please")
 	h.click(x, y)
@@ -3224,12 +3224,12 @@ func TestAtFindsSameNamedSessionsAcrossWorkspacesAndQuotesAReply(t *testing.T) {
 		}
 	}
 	h.press("<C-w>", "@south/main", "<Tab>")
-	if got := h.a.cur.Buf.Prompt.Text(); got != "@south/main " {
+	if got := h.a.cur.Buf.Prompt().Text(); got != "@south/main " {
 		t.Fatalf("draft for a session without a reply = %q", got)
 	}
 	h.press("<C-u>")
 	h.press("@north/main", "<CR>")
-	if got := h.a.cur.Buf.Prompt.Text(); got != "From north/main: “The tests passed.” " {
+	if got := h.a.cur.Buf.Prompt().Text(); got != "From north/main: “The tests passed.” " {
 		t.Fatalf("draft = %q", got)
 	}
 	if len(h.srv.sent) != 0 {
@@ -3249,12 +3249,12 @@ func TestQuitKeepsAnEditedArtifactOpen(t *testing.T) {
 		t.Fatal("another window shows the edit, so :q closes this one")
 	}
 	h.press(":q", "<CR>")
-	if h.a.cur.Buf != b || !b.Edit.Dirty {
+	if h.a.cur.Buf != b || !b.Edit().Dirty {
 		t.Fatal(":q should keep the last window of an unsaved edit")
 	}
 	h.see("no write since the last change")
 	h.press(":q!", "<CR>")
-	if h.a.cur.Buf == b || b.Edit.Dirty {
+	if h.a.cur.Buf == b || b.Edit().Dirty {
 		t.Fatal(":q! should close the window and drop the edit")
 	}
 }

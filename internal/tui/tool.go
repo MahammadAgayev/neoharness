@@ -16,16 +16,17 @@ func (a *App) openTool(id string) {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	i, k := chat.toolByID(id)
+	i, k := chat.Chat().toolByID(id)
 	title := "tool call"
 	if i >= 0 {
-		call := chat.blocks[i].tools[k]
+		call := chat.Chat().blocks[i].tools[k]
 		title = shortTool(call.tool) + " " + shortTools(call.detail)
 	}
 	b := a.toolBuf("neoharness://tool/"+chat.Session+"/"+id, chat, title)
 	if len(r.Hunks) > 0 {
-		b.SetLines(nil)
-		a.addDiff(b, r)
+		s := &Scratch{}
+		a.addDiff(s, r)
+		b.Content = s
 	} else {
 		b.SetLines(a.outputLines(r))
 	}
@@ -35,19 +36,19 @@ func (a *App) openTool(id string) {
 func (a *App) toolBuf(name string, chat *Buffer, title string) *Buffer {
 	b, ok := a.bufs[name]
 	if !ok {
-		b = newBuffer(name, KindTool)
+		b = newBuffer(name, KindTool, nil)
 		a.bufs[name] = b
 	}
-	b.Workspace, b.Session, b.Title, b.changes = chat.Workspace, chat.Session, title, nil
+	b.Workspace, b.Session, b.Title = chat.Workspace, chat.Session, title
 	return b
 }
 
 // addDiff adds a result's hunks to a tool buffer. Each row knows its file and
 // its line in the new text, for gf.
-func (a *App) addDiff(b *Buffer, r protocol.ToolResult) {
+func (a *App) addDiff(s *Scratch, r protocol.ToolResult) {
 	th := a.th
 	in := []Span{{" ", th.Fg}}
-	lines := b.blocks[0].raw
+	lines := s.lines
 	if len(lines) > 0 {
 		lines = append(lines, Line{})
 	}
@@ -58,7 +59,7 @@ func (a *App) addDiff(b *Buffer, r protocol.ToolResult) {
 		if h.NewStart == 0 && h.OldStart == 0 && h.OldLines > 0 {
 			head = "@@ line not known @@"
 		}
-		b.changes = append(b.changes, len(lines))
+		s.changes = append(s.changes, len(lines))
 		lines = append(lines, Line{Prefix: in, Spans: []Span{{head, th.Fg3}}, Item: r.File, Src: at})
 		for _, l := range h.Lines {
 			st := th.Fg2
@@ -74,7 +75,7 @@ func (a *App) addDiff(b *Buffer, r protocol.ToolResult) {
 			}
 		}
 	}
-	b.SetLines(lines)
+	s.lines = lines
 }
 
 func (a *App) outputLines(r protocol.ToolResult) []Line {

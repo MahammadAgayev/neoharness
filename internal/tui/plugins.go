@@ -129,19 +129,12 @@ func (a *App) refreshConfig() {
 	a.buildMaps()
 	turns := a.useTurnLayout()
 	for _, b := range a.bufs {
-		if e := b.Edit; e != nil {
-			e.cacheW, e.decoW = 0, 0
+		if e := b.Edit(); e != nil {
+			e.cacheW, e.decoW, e.view = 0, 0, docView{}
 		}
-		for _, block := range b.blocks {
-			block.cache = nil
+		if c := b.Chat(); c != nil {
+			c.redraw(turns)
 		}
-		if b.Kind == KindChat {
-			b.turns = turns
-		}
-		if b.Edit != nil {
-			b.Edit.cacheW, b.Edit.decoW, b.Edit.view = 0, 0, docView{}
-		}
-		b.changedBlock(0)
 	}
 	a.dirty = true
 }
@@ -485,25 +478,25 @@ func (a *App) openPluginView(command, session string) {
 	name := "neoharness://" + a.workspace + "/plugin/" + command + "/" + session
 	b := a.bufs[name]
 	if b == nil {
-		b = newBuffer(name, KindPlugin)
+		b = newBuffer(name, KindPlugin, &Plugin{view: command})
 		b.Workspace, b.Session = a.workspace, session
-		b.pluginView, b.pluginTitle = command, a.plugins.Views[command]
+		b.Title = session + " " + a.plugins.Views[command]
 		a.bufs[name] = b
 	}
 	a.cur.show(b)
 	a.cur.Follow = false
 }
 
-// openUIBuffer shows a plugin's buffer in the window. The rows are styled as they
-// draw, so a change of colors shows.
+// openUIBuffer shows a plugin's buffer in the window. The rows are styled as
+// they draw, so a change of colors shows.
 func (a *App) openUIBuffer(buf *protocol.UIBuffer) {
 	name := "neoharness://buffer/" + buf.Name
 	b := a.bufs[name]
 	if b == nil {
-		b = newBuffer(name, KindPlugin)
+		b = newBuffer(name, KindPlugin, nil)
 		a.bufs[name] = b
 	}
-	b.ui = buf
+	b.Title, b.Content = buf.Title, &Plugin{ui: buf}
 	a.cur.show(b)
 	a.cur.Follow = false
 }
@@ -524,35 +517,31 @@ func (a *App) uiBufferLines(buf *protocol.UIBuffer, width int, focused bool) []L
 
 // enterUILine runs what a plugin's buffer has for <CR> on a line.
 func (a *App) enterUILine(l Line) bool {
-	buf := a.cur.Buf.ui
-	if buf == nil {
+	p, ok := a.cur.Buf.Content.(*Plugin)
+	if !ok || p.ui == nil {
 		return false
 	}
-	if i, err := strconv.Atoi(l.Item); err == nil && buf.Lines[i].Enter != nil {
-		a.runEffect(*buf.Lines[i].Enter)
+	if i, err := strconv.Atoi(l.Item); err == nil && p.ui.Lines[i].Enter != nil {
+		a.runEffect(*p.ui.Lines[i].Enter)
 	}
 	return true
 }
 
 func (a *App) renderPluginView(w *Window, focused bool) {
-	b := w.Buf
-	if b.Kind != KindPlugin {
+	p, ok := w.Buf.Content.(*Plugin)
+	if !ok {
 		return
 	}
-	if b.ui != nil {
-		if rows := a.uiBufferLines(b.ui, a.textWidth(w), focused); !reflect.DeepEqual(rows, b.lines) {
-			b.SetLines(rows)
-		}
+	if p.ui != nil {
+		p.lines = a.uiBufferLines(p.ui, a.textWidth(w), focused)
 		return
 	}
-	v := a.sessions[b.Session]
+	v := a.sessions[w.Buf.Session]
 	var stack widgetStack
-	for _, widget := range widgetsAt("view:"+b.pluginView, v) {
+	for _, widget := range widgetsAt("view:"+p.view, v) {
 		stack.children = append(stack.children, a.widgetBlock(widget.Rows, v, focused))
 	}
-	if rows := stack.lines(a.textWidth(w)); !reflect.DeepEqual(rows, b.lines) {
-		b.SetLines(rows)
-	}
+	p.lines = stack.lines(a.textWidth(w))
 }
 
 func (a *App) pluginStatusLine(area Rect, v protocol.SessionView, focused bool, bar tcell.Style) bool {

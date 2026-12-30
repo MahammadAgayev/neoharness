@@ -126,7 +126,9 @@ type App struct {
 	// opens a session in, as Vim's quickfix opens in the previous window.
 	lastChat    *Window
 	messagesBuf *Buffer
-	messages    []Line
+	// diffWins are the windows beside a file in diff mode.
+	diffWins map[*Editor]*Window
+	messages []Line
 
 	mode  mode
 	binds map[string]func(int)
@@ -319,6 +321,7 @@ func newApp(s tcell.Screen, c Client) *App {
 		now:         time.Now,
 		boardAt:     map[string]protocol.State{},
 		settleUntil: map[string]time.Time{},
+		diffWins:    map[*Editor]*Window{},
 	}
 	a.after = func(d time.Duration, ev tcell.Event) {
 		time.AfterFunc(d, func() { _ = a.s.PostEvent(ev) })
@@ -326,7 +329,7 @@ func newApp(s tcell.Screen, c Client) *App {
 	a.readHistory = func(read func() evHistory) {
 		go func() { a.s.PostEventWait(read()) }()
 	}
-	a.messagesBuf = newBuffer("neoharness://messages", KindMessages)
+	a.messagesBuf = newBuffer("neoharness://messages", KindMessages, nil)
 	a.messagesBuf.SetLines([]Line{{Prefix: []Span{{" ", a.th.Fg}}, Spans: []Span{{"no messages yet", a.th.Fg3}}}})
 	a.bufs[a.messagesBuf.Name] = a.messagesBuf
 	a.cmd = &cmdline{}
@@ -369,7 +372,7 @@ func (a *App) handle(ev tcell.Event) {
 		a.mouse(ev)
 	case *tcell.EventPaste:
 		a.pasting = ev.Start()
-		if !a.pasting && a.mode == modeInsert && a.cur.Buf.Edit != nil {
+		if !a.pasting && a.mode == modeInsert && a.cur.Buf.Edit() != nil {
 			a.toWindow(a.cur)
 			a.settle(a.cur)
 		}
@@ -516,8 +519,8 @@ func (a *App) resync() {
 	a.order = nil
 	for _, b := range a.bufs {
 		if b.Kind == KindChat {
-			b.history = chatHistory{}
-			b.SetStream("")
+			b.Chat().history = chatHistory{}
+			b.Chat().SetStream("")
 		}
 	}
 	for _, v := range vs {
@@ -587,7 +590,7 @@ func (a *App) apply(u protocol.Update) {
 		// The text lands in the buffer now and shows on the next frame, so a
 		// fast stream costs at most the frame budget.
 		if u.Workspace == a.workspace && u.Session != "" {
-			a.chat(u.Session).SetStream(u.Text)
+			a.chat(u.Session).Chat().SetStream(u.Text)
 		}
 	case protocol.UpdateSession:
 		if u.View != nil && u.Workspace == a.workspace {
@@ -612,7 +615,7 @@ func (a *App) apply(u protocol.Update) {
 		if u.Event == nil || u.Workspace != a.workspace {
 			return
 		}
-		a.chat(u.Session).addLiveEvent(*u.Event)
+		a.chat(u.Session).Chat().addLiveEvent(*u.Event)
 		if a.rexOut != nil && !a.blurAt.IsZero() && u.Event.Kind == protocol.EventTurnEnd && u.Event.Parent == "" {
 			a.rexDone++
 			a.rexDoneSession = u.Session
@@ -721,7 +724,7 @@ func (a *App) onView(v protocol.SessionView) {
 	}
 	// A stopped turn sends no turn end, so its tool calls would spin forever.
 	if v.State == protocol.StateIdle || v.State == protocol.StateBackground || v.State == protocol.StateResolved || v.State == protocol.StateFailed || v.Waiting == "paused" {
-		a.chat(v.Name).settle(false)
+		a.chat(v.Name).Chat().settle(false)
 	}
 	a.renderSessions()
 }
@@ -731,9 +734,9 @@ func (a *App) focusedOn(session string) bool {
 }
 
 func (a *App) setChatView(b *Buffer, v protocol.SessionView) {
-	b.SetPending(v.Pending)
-	b.SetWorking(v.State == protocol.StateRunning)
-	b.SetSubagents(v.Subagents)
+	b.Chat().SetPending(v.Pending)
+	b.Chat().SetWorking(v.State == protocol.StateRunning)
+	b.Chat().SetSubagents(v.Subagents)
 }
 
 // chat returns the chat buffer of a session in the open workspace, creating it.
@@ -743,7 +746,7 @@ func (a *App) chat(session string) *Buffer {
 		return b
 	}
 	b := newChat(a.workspace, session)
-	b.turns = a.useTurnLayout()
+	b.Chat().turns = a.useTurnLayout()
 	a.bufs[name] = b
 	return b
 }
@@ -759,7 +762,7 @@ func (a *App) enterWorkspace(name string) {
 		}
 	}
 	a.workspace = name
-	a.sessionsBuf = newBuffer("neoharness://"+name+"/sessions", KindSessions)
+	a.sessionsBuf = newBuffer("neoharness://"+name+"/sessions", KindSessions, &Scratch{})
 	a.bufs[a.sessionsBuf.Name] = a.sessionsBuf
 	a.resync()
 
@@ -906,7 +909,7 @@ func (a *App) leaveList() bool {
 // the source, so the window takes it from there.
 func (a *App) showBuf(w *Window, b *Buffer) {
 	w.show(b)
-	if b.Edit != nil {
+	if b.Edit() != nil {
 		a.toWindow(w)
 	}
 }
@@ -958,10 +961,10 @@ func (a *App) linkAt(w *Window) string {
 	src := l.Text()
 	b := w.Buf
 	switch {
-	case b.Edit != nil && l.Src > 0:
-		src = string(b.Edit.Src[l.Src-1])
+	case b.Edit() != nil && l.Src > 0:
+		src = string(b.Edit().Src[l.Src-1])
 		// A raw line shows the link itself: the one around the cursor.
-		if b.Edit.isRaw(l.Src - 1) {
+		if b.Edit().isRaw(l.Src - 1) {
 			off := len(string([]rune(src)[:a.posAt(w, w.Cur, w.Col).off]))
 			for _, m := range mdLink.FindAllStringSubmatchIndex(src, -1) {
 				if off < m[0] || off >= m[1] {
@@ -974,13 +977,13 @@ func (a *App) linkAt(w *Window) string {
 			}
 			for _, m := range mdRefLink.FindAllStringSubmatchIndex(src, -1) {
 				if off >= m[0] && off < m[1] {
-					return refTarget(src, m, refURLs(b.Edit.Src))
+					return refTarget(src, m, refURLs(b.Edit().Src))
 				}
 			}
 			return ""
 		}
-	case l.Block < len(b.blocks) && b.blocks[l.Block].text != "":
-		src = b.blocks[l.Block].text
+	case b.Chat() != nil && l.Block < len(b.Chat().blocks) && b.Chat().blocks[l.Block].text != "":
+		src = b.Chat().blocks[l.Block].text
 	}
 	var urls, labels []string
 	for _, m := range mdLink.FindAllStringSubmatch(src, -1) {

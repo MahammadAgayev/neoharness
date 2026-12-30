@@ -58,14 +58,14 @@ func exCmds() []exCmd {
 		{Names: []string{"reload"}, Run: func(a *App, _ exCall) { a.reloadConfig() }},
 		{Names: []string{"q", "quit", "close"}, Bang: true, Run: func(a *App, c exCall) {
 			if c.Bang {
-				if e := a.cur.Buf.Edit; e != nil && e.Dirty {
+				if e := a.cur.Buf.Edit(); e != nil && e.Dirty {
 					a.dropEdit()
 				}
 			}
 			a.closeCur(c.Bang)
 		}},
 		{Names: []string{"e", "edit"}, Bang: true, Run: func(a *App, c exCall) {
-			edit := a.cur.Buf.Edit
+			edit := a.cur.Buf.Edit()
 			switch {
 			case len(c.Args) > 0:
 				a.openFile(strings.TrimSpace(c.Line[len(strings.Fields(c.Line)[0]):]), 0)
@@ -79,7 +79,7 @@ func exCmds() []exCmd {
 		}},
 		{Names: []string{"diff"}, Bang: true, Project: true, Run: func(a *App, c exCall) {
 			base := c.arg(0)
-			if v := a.cur.Buf.review; c.Bang && base == "" && v != nil {
+			if v := a.cur.Buf.review(); c.Bang && base == "" && v != nil {
 				base = v.base
 			}
 			a.openReview(base)
@@ -92,7 +92,7 @@ func exCmds() []exCmd {
 			}
 		}},
 		{Names: []string{"w", "write"}, Bang: true, Run: func(a *App, c exCall) {
-			if a.cur.Buf.Edit == nil {
+			if a.cur.Buf.Edit() == nil {
 				a.notify("nothing to write here", a.th.Fg3)
 				return
 			}
@@ -100,7 +100,7 @@ func exCmds() []exCmd {
 		}},
 		{Names: []string{"wq", "x"}, Abbrev: []string{"xit"}, Run: func(a *App, c exCall) {
 			switch {
-			case a.cur.Buf.Edit == nil:
+			case a.cur.Buf.Edit() == nil:
 				a.notify("nothing to write here", a.th.Fg3)
 			case a.saveEdit(false):
 				a.closeCur(false)

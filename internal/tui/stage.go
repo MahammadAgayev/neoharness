@@ -8,7 +8,7 @@ import (
 
 // gitSelection is the hunk lines a Visual selection covers in hunk r, and ends
 // Visual. Outside Visual it is nil: the action takes the whole row.
-func (a *App) gitSelection(g *gitView, r gitRow) map[int]bool {
+func (a *App) gitSelection(g *Stage, r gitRow) map[int]bool {
 	w := a.cur
 	if a.mode != modeVisual {
 		return nil
@@ -71,7 +71,7 @@ func (a *App) gitToggle() {
 }
 
 // stageRow runs op on row r. A discard returns where it kept what it dropped.
-func (a *App) stageRow(g *gitView, r gitRow, sel map[int]bool, op stageOp) (string, error) {
+func (a *App) stageRow(g *Stage, r gitRow, sel map[int]bool, op stageOp) (string, error) {
 	dir := a.dir
 	switch {
 	case op == opStage && r.sec == secStaged, op == opUnstage && r.sec != secStaged:

@@ -206,7 +206,7 @@ func TestThePermissionCardIsAWaitBarWithTheFullCommand(t *testing.T) {
 
 func TestAPendingPermissionLineShowsItsCommandInFg(t *testing.T) {
 	b := newChat("demo", "api")
-	b.AddEvent(protocol.Event{Kind: protocol.EventPermission, Tool: "Bash", Detail: "curl -X POST"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventPermission, Tool: "Bash", Detail: "curl -X POST"})
 	th := newTheme(256)
 	for _, l := range b.Lines(80, th, 0) {
 		for _, s := range l.Spans {
@@ -219,10 +219,10 @@ func TestAPendingPermissionLineShowsItsCommandInFg(t *testing.T) {
 
 func TestALongMessageFromASessionFoldsToOneRow(t *testing.T) {
 	b := newChat("demo", "api")
-	b.turns = true
+	b.Chat().turns = true
 	brief := "Write health.go.\n\n- add GET /healthz\n- return 200 with the build\n- test it with go test\n\nTell me when gofmt and go vet pass."
-	b.AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "main", Text: brief})
-	b.AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "main", Text: "and keep it short"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "main", Text: brief})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "main", Text: "and keep it short"})
 	th := newTheme(256)
 	text := func() string {
 		var out []string
@@ -279,8 +279,8 @@ func TestOpeningFromTheListTakesItsPlaceBesideTheChat(t *testing.T) {
 
 func TestAnAnsweredPermissionHasNoGlyphSinceArtifactsUseTheDiamond(t *testing.T) {
 	b := newChat("demo", "api")
-	b.AddEvent(protocol.Event{Kind: protocol.EventPermission, Tool: "Bash", Detail: "go test ./..."})
-	b.AddEvent(protocol.Event{Kind: protocol.EventAnswer, Text: "allow"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventPermission, Tool: "Bash", Detail: "go test ./..."})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventAnswer, Text: "allow"})
 	for _, l := range b.Lines(80, newTheme(256), 0) {
 		if !strings.Contains(l.Text(), "go test") {
 			continue

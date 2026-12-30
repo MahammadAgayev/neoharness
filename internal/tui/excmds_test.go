@@ -11,8 +11,8 @@ import (
 func TestEveryCommandIsInHelp(t *testing.T) {
 	h := start(t)
 	var text strings.Builder
-	for _, bl := range h.a.helpBuf().blocks {
-		text.WriteString(" " + bl.text + " ")
+	for _, row := range h.a.helpBuf().Content.(*Help).rows {
+		text.WriteString(" " + row.key + " ")
 	}
 	for _, c := range exCmds() {
 		name := c.Names[0]

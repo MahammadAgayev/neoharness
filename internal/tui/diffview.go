@@ -18,9 +18,10 @@ const (
 
 var secNames = [...]string{"Unstaged", "Staged", "Untracked"}
 
-// gitView is the :stage buffer: the project's work tree as git sees it,
+// Stage is :stage: the project's work tree as git sees it,
 // as fugitive's status: a line per file, and = shows its diff inline.
-type gitView struct {
+type Stage struct {
+	Scratch
 	st  gitStatus
 	err string
 	// rows say what each line of the buffer is, by its index.
@@ -39,8 +40,7 @@ const stageName = "neoharness://stage"
 func (a *App) openStage() {
 	b, ok := a.bufs[stageName]
 	if !ok {
-		b = newBuffer(stageName, KindGit)
-		b.git = &gitView{open: map[string]bool{}}
+		b = newBuffer(stageName, KindGit, &Stage{open: map[string]bool{}})
 		a.bufs[stageName] = b
 	}
 	anchor := a.cur.Buf == b
@@ -50,8 +50,8 @@ func (a *App) openStage() {
 	}
 	a.refreshGit(anchor)
 	// On the first file, so the first key has something to act on.
-	if !ok && len(b.changes) > 0 {
-		a.cur.Cur = b.changes[0]
+	if changes := b.Changes(); !ok && len(changes) > 0 {
+		a.cur.Cur = changes[0]
 	}
 }
 
@@ -68,7 +68,7 @@ func (a *App) refreshGit(anchor bool) {
 }
 
 func (a *App) setGitStatus(b *Buffer, st gitStatus, err error, anchor bool) {
-	g := b.git
+	g := b.stage()
 	type place struct {
 		w        *Window
 		row      gitRow
@@ -91,7 +91,7 @@ func (a *App) setGitStatus(b *Buffer, st gitStatus, err error, anchor bool) {
 	if err != nil {
 		g.st, g.err = gitStatus{}, err.Error()
 	}
-	a.renderGit(b)
+	g.draw(a.th)
 	for _, p := range places {
 		to := p.w.Cur
 		if anchor && p.path != "" {
@@ -116,7 +116,7 @@ func (a *App) setGitStatus(b *Buffer, st gitStatus, err error, anchor bool) {
 	}
 }
 
-func (g *gitView) section(sec int) []gitFile {
+func (g *Stage) section(sec int) []gitFile {
 	switch sec {
 	case secUnstaged:
 		return g.st.Unstaged
@@ -128,7 +128,7 @@ func (g *gitView) section(sec int) []gitFile {
 	return nil
 }
 
-func (g *gitView) file(r gitRow) *gitFile {
+func (g *Stage) file(r gitRow) *gitFile {
 	fs := g.section(r.sec)
 	if r.file < 0 || r.file >= len(fs) {
 		return nil
@@ -136,7 +136,7 @@ func (g *gitView) file(r gitRow) *gitFile {
 	return &fs[r.file]
 }
 
-func (g *gitView) find(sec int, path string) int {
+func (g *Stage) find(sec int, path string) int {
 	for i, f := range g.section(sec) {
 		if f.Path == path {
 			return i
@@ -146,7 +146,7 @@ func (g *gitView) find(sec int, path string) int {
 }
 
 // fileRow is the row of a file's own line.
-func (g *gitView) fileRow(sec, file int) int {
+func (g *Stage) fileRow(sec, file int) int {
 	for i, r := range g.rows {
 		if r.sec == sec && r.file == file {
 			return i
@@ -157,22 +157,21 @@ func (g *gitView) fileRow(sec, file int) int {
 
 func foldKey(sec int, path string) string { return strconv.Itoa(sec) + "\x00" + path }
 
-// renderGit lays the status out: the branch, then each section that has
+// draw lays the status out: the branch, then each section that has
 // files, each file with its diff if open.
-func (a *App) renderGit(b *Buffer) {
-	th, g := a.th, b.git
+func (g *Stage) draw(th *Theme) {
 	in := []Span{{" ", th.Fg}}
 	none := gitRow{sec: -1, file: -1, hunk: -1, line: -1}
 	var lines []Line
 	var rows []gitRow
-	b.changes = nil
+	g.changes = nil
 	add := func(l Line, r gitRow) {
 		l.Prefix = append(append([]Span{}, in...), l.Prefix...)
 		lines, rows = append(lines, l), append(rows, r)
 	}
 	if g.err != "" {
 		add(Line{Spans: []Span{{g.err, th.Alert}}}, none)
-		b.SetLines(lines)
+		g.lines = lines
 		g.rows = rows
 		return
 	}
@@ -192,7 +191,7 @@ func (a *App) renderGit(b *Buffer) {
 		add(Line{Spans: []Span{{fmt.Sprintf("%s (%d)", secNames[sec], len(fs)), th.Fg2}}}, gitRow{sec: sec, file: -1, hunk: -1, line: -1})
 		for fi, f := range fs {
 			fr := gitRow{sec: sec, file: fi, hunk: -1, line: -1}
-			b.changes = append(b.changes, len(lines))
+			g.changes = append(g.changes, len(lines))
 			spans := []Span{{string(f.Status) + " ", th.Fg3}, {f.Path, th.Fg}}
 			if f.Added > 0 {
 				spans = append(spans, Span{fmt.Sprintf("  +%d", f.Added), th.DiffAdd})
@@ -213,11 +212,11 @@ func (a *App) renderGit(b *Buffer) {
 			gut := gutterWidth(f)
 			for hi, h := range f.Hunks {
 				if hi > 0 {
-					b.changes = append(b.changes, len(lines))
+					g.changes = append(g.changes, len(lines))
 				}
 				add(Line{Prefix: []Span{{strings.Repeat(" ", gut+1), th.Fg}}, Spans: []Span{{h.Header, th.Fg3}}, Item: f.Path, Src: max(h.NewStart, 1)},
 					gitRow{sec: sec, file: fi, hunk: hi, line: -1})
-				for li, l := range a.hunkLines(f, h, gut) {
+				for li, l := range hunkLines(th, f, h, gut) {
 					add(l, gitRow{sec: sec, file: fi, hunk: hi, line: li})
 				}
 			}
@@ -227,7 +226,7 @@ func (a *App) renderGit(b *Buffer) {
 		add(Line{}, none)
 		add(Line{Spans: []Span{{"nothing changed", th.Fg3}}}, none)
 	}
-	b.SetLines(lines)
+	g.lines = lines
 	g.rows = rows
 }
 
@@ -252,8 +251,7 @@ func gutterWidth(f gitFile) int {
 // new text (in the old one for a removed line), then the line. A removed
 // line followed by the added line that replaced it marks only the words
 // that differ.
-func (a *App) hunkLines(f gitFile, h gitHunk, gut int) []Line {
-	th := a.th
+func hunkLines(th *Theme, f gitFile, h gitHunk, gut int) []Line {
 	out := make([]Line, len(h.Lines))
 	oldN, newN := h.OldStart, h.NewStart
 	if f.isConflict() {
@@ -300,7 +298,7 @@ func (a *App) hunkLines(f gitFile, h gitHunk, gut int) []Line {
 			i++
 		}
 		for k := 0; k < min(p-d, i-p); k++ {
-			if o, n, ok := a.wordDiff(untab(h.Lines[d+k][1:]), untab(h.Lines[p+k][1:])); ok {
+			if o, n, ok := wordDiff(th, untab(h.Lines[d+k][1:]), untab(h.Lines[p+k][1:])); ok {
 				out[d+k].Spans = append([]Span{{"-", th.DiffDelete}}, o...)
 				out[p+k].Spans = append([]Span{{"+", th.DiffAdd}}, n...)
 			}
@@ -314,7 +312,7 @@ func untab(s string) string { return strings.ReplaceAll(s, "\t", "    ") }
 // wordDiff marks the words that differ between a removed line and the line
 // that replaced it: struck through in the old one, DiffText in the new.
 // Lines with too little in common are not marked: every word would be.
-func (a *App) wordDiff(old, new string) (o, n []Span, ok bool) {
+func wordDiff(th *Theme, old, new string) (o, n []Span, ok bool) {
 	ow, nw := words(old), words(new)
 	ops := linediff.Lines(ow, nw)
 	same := 0
@@ -326,7 +324,6 @@ func (a *App) wordDiff(old, new string) (o, n []Span, ok bool) {
 	if same*2 < len(strings.TrimSpace(old)) && same*2 < len(strings.TrimSpace(new)) {
 		return nil, nil, false
 	}
-	th := a.th
 	push := func(spans []Span, text string, st Span) []Span {
 		if k := len(spans) - 1; k >= 0 && spans[k].Style == st.Style {
 			spans[k].Text += text
@@ -376,13 +373,13 @@ func words(s string) []string {
 }
 
 // gitHere is the diff buffer and the row under the cursor, or a notice.
-func (a *App) gitHere() (*gitView, gitRow, bool) {
+func (a *App) gitHere() (*Stage, gitRow, bool) {
 	b := a.cur.Buf
-	if b.Kind != KindGit || b.git == nil {
+	if b.stage() == nil {
 		a.notify("not in :stage", a.th.Fg3)
 		return nil, gitRow{}, false
 	}
-	g := b.git
+	g := b.stage()
 	if a.cur.Cur >= len(g.rows) || g.rows[a.cur.Cur].sec < 0 {
 		a.notify("no file here", a.th.Fg3)
 		return nil, gitRow{}, false
@@ -425,7 +422,7 @@ func (a *App) gitFold(op int) {
 			delete(g.open, k)
 		}
 	}
-	a.renderGit(a.cur.Buf)
+	g.draw(a.th)
 	a.cur.Cur = at
 	a.clampCol(a.cur)
 }

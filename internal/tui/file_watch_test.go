@@ -18,7 +18,7 @@ func TestAVisibleFileReloadsAtTheSameSourcePosition(t *testing.T) {
 	if got := h.a.posAt(w, w.Cur, w.Col); got != (pos{1, 1}) {
 		t.Fatalf("cursor moved to %+v", got)
 	}
-	if got := w.Buf.Edit.Text(); !strings.HasPrefix(got, "changed first") {
+	if got := w.Buf.Edit().Text(); !strings.HasPrefix(got, "changed first") {
 		t.Fatalf("buffer kept stale text: %q", got)
 	}
 	h.press("A!", "<Esc>")
@@ -26,8 +26,8 @@ func TestAVisibleFileReloadsAtTheSameSourcePosition(t *testing.T) {
 	h.a.checkFiles()
 	n := len(h.a.messages)
 	h.a.checkFiles()
-	if !strings.Contains(h.a.notice, "changed on disk") || len(h.a.messages) != n || w.Buf.Edit.Text() != "changed first\nsecond!\nthird" {
-		t.Fatalf("dirty file: text %q, notice %q, messages %d -> %d", w.Buf.Edit.Text(), h.a.notice, n, len(h.a.messages))
+	if !strings.Contains(h.a.notice, "changed on disk") || len(h.a.messages) != n || w.Buf.Edit().Text() != "changed first\nsecond!\nthird" {
+		t.Fatalf("dirty file: text %q, notice %q, messages %d -> %d", w.Buf.Edit().Text(), h.a.notice, n, len(h.a.messages))
 	}
 }
 
@@ -43,7 +43,7 @@ func TestFileCompletionAndMarkdownFiletype(t *testing.T) {
 	}
 	h.a.useInit(`neoharness.bind("gz", ":help<CR>", { ft = "file" })`)
 	h.press(":e my n", "<Tab>", "<CR>")
-	if b := h.a.cur.Buf; b.Kind != KindFile || bufFT(b) != "markdown" || b.Edit.Name != "my notes.md" {
+	if b := h.a.cur.Buf; b.Kind != KindFile || bufFT(b) != "markdown" || b.Edit().Name != "my notes.md" {
 		t.Fatalf("completed file: %s (%v)", b.Name, b.Kind)
 	}
 	h.press("gz")
@@ -60,10 +60,12 @@ func TestMarkdownPathInChatOpensAtItsLine(t *testing.T) {
 			h := start(t)
 			h.openDemo()
 			w := h.a.cur
-			w.Buf.SetLines([]Line{{Spans: []Span{{filepath.Join(dir, "notes.md") + ":3", h.a.th.Fg}}}})
+			// Drawn already, so the long path does not wrap.
+			drawn := []Line{{Spans: []Span{{filepath.Join(dir, "notes.md") + ":3", h.a.th.Fg}}}}
+			w.Buf.Content = &Chat{Prompt: w.Buf.Prompt(), history: chatHistory{loaded: true}, blocks: []*block{{kind: bText, cache: drawn, cacheW: h.a.textWidth(w)}}}
 			w.Top, w.Cur, w.Col, w.Follow = 0, 0, 2, false
 			h.press(key)
-			e := h.a.cur.Buf.Edit
+			e := h.a.cur.Buf.Edit()
 			if e == nil || e.file == nil || e.Line != 2 {
 				t.Fatalf("file and line not opened: %v", h.a.cur.Buf.Name)
 			}

@@ -11,13 +11,20 @@ import (
 // The disk copy on the right is read-only.
 type diffMode struct {
 	theirs []string
-	buf    *Buffer
-	win    *Window
+	// side is what the window beside the source shows.
+	side *DiffSide
 	// w is the text width of both sides: the narrower window's.
 	w     int
 	hunks []hunk
 	// starts are the rows where each hunk begins.
 	starts []int
+}
+
+// DiffSide is the disk copy of a file beside its unsaved edits, read-only. Its
+// rows are drawn with the source's, so the two stay side by side.
+type DiffSide struct {
+	Scratch
+	of *Editor
 }
 
 // hunk is a change between the source, lines mFrom..mTo, and the newer
@@ -111,17 +118,17 @@ func (e *Editor) renderDiff(avail int, th *Theme, margin []Span) []Line {
 			pair(mi, ti, true)
 		}
 	}
-	d.buf.SetLines(theirs)
+	d.side.lines = theirs
 	return out
 }
 
 func (a *App) showDiff(w *Window, title, text string) {
-	e := w.Buf.Edit
-	tb := newBuffer(title, KindDiff)
-	tb.diffOf = e
-	tw := newWindow(tb)
+	e := w.Buf.Edit()
+	side := &DiffSide{of: e}
+	tw := newWindow(newBuffer(title, KindDiff, side))
 	tw.Follow = false
-	e.diff = &diffMode{theirs: strings.Split(text, "\n"), buf: tb, win: tw}
+	e.diff = &diffMode{theirs: strings.Split(text, "\n"), side: side}
+	a.diffWins[e] = tw
 	e.cacheW = 0
 	a.root.splitWindow(w, tw, true)
 	a.equalAlways(true)
@@ -134,7 +141,8 @@ func (a *App) closeDiff(e *Editor) {
 	if e.diff == nil {
 		return
 	}
-	tw := e.diff.win
+	tw := a.diffWins[e]
+	delete(a.diffWins, e)
 	e.diff = nil
 	e.cacheW = 0
 	to, vert := a.root.closeWindow(tw)
@@ -145,7 +153,7 @@ func (a *App) closeDiff(e *Editor) {
 		}
 	}
 	for _, w := range a.root.windows() {
-		if w.Buf.Edit == e {
+		if w.Buf.Edit() == e {
 			a.toWindow(w)
 		}
 	}
@@ -154,11 +162,11 @@ func (a *App) closeDiff(e *Editor) {
 // diffOf is the source in diff mode that a window shows, its own or the one
 // beside it.
 func diffOf(w *Window) *Editor {
-	if e := w.Buf.Edit; e != nil && e.diff != nil {
+	if e := w.Buf.Edit(); e != nil && e.diff != nil {
 		return e
 	}
-	if e := w.Buf.diffOf; e != nil && e.diff != nil {
-		return e
+	if s, ok := w.Buf.Content.(*DiffSide); ok && s.of.diff != nil {
+		return s.of
 	}
 	return nil
 }
@@ -176,9 +184,9 @@ func (a *App) diffJump(d int) {
 		return
 	}
 	a.lineCount(w)
-	starts := w.Buf.changes
+	starts := w.Buf.Changes()
 	if e != nil {
-		starts = e.diff.starts
+		starts = e.changeRows()
 	}
 	if d < 0 {
 		starts = slices.Clone(starts)
@@ -187,7 +195,7 @@ func (a *App) diffJump(d int) {
 	for _, row := range starts {
 		if d > 0 && row > w.Cur || d < 0 && row < w.Cur {
 			w.Cur, w.Follow = row, false
-			if w.Buf.Edit != nil {
+			if w.Buf.Edit() != nil {
 				a.fromWindow(w)
 			}
 			center(w)
@@ -231,7 +239,7 @@ func (a *App) diffTake() {
 	e.changed()
 	e.Line, e.Off = min(h.mFrom, len(e.Src)-1), 0
 	for _, ow := range a.root.windows() {
-		if ow.Buf.Edit == e {
+		if ow.Buf.Edit() == e {
 			a.toWindow(ow)
 		}
 	}
@@ -244,11 +252,11 @@ func (a *App) diffTake() {
 func (a *App) bindDiff() []*Window {
 	var out []*Window
 	for _, w := range a.root.windows() {
-		e := w.Buf.Edit
-		if e == nil || e.diff == nil || a.root.find(e.diff.win) == nil {
+		e := w.Buf.Edit()
+		if e == nil || e.diff == nil || a.root.find(a.diffWins[e]) == nil {
 			continue
 		}
-		tw := e.diff.win
+		tw := a.diffWins[e]
 		if tw := min(a.textWidth(w), a.textWidth(tw)); tw != e.diff.w {
 			e.diff.w, e.cacheW = tw, 0
 		}

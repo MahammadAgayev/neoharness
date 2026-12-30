@@ -10,10 +10,11 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
-// review is :diff: what changed in the folder since a base, one chunk at a
+// Review is :diff: what changed in the folder since a base, one chunk at a
 // time. The base is what a remote has, so it shows the work that is not
 // pushed yet, whether an agent committed it or not.
-type review struct {
+type Review struct {
+	Scratch
 	// base is the argument of :diff; empty for what is not pushed.
 	base  string
 	files []gitFile
@@ -41,11 +42,10 @@ const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 func (a *App) openReview(base string) {
 	b, ok := a.bufs[reviewName]
 	if !ok {
-		b = newBuffer(reviewName, KindReview)
-		b.review = &review{}
+		b = newBuffer(reviewName, KindReview, &Review{})
 		a.bufs[reviewName] = b
 	}
-	next := &review{base: base, session: b.review.session}
+	next := &Review{base: base, session: b.review().session}
 	if a.cur.Buf.Kind == KindChat {
 		next.session = a.cur.Buf.Session
 	}
@@ -54,10 +54,10 @@ func (a *App) openReview(base string) {
 		return
 	}
 	same := false
-	if base == b.review.base {
-		same = next.goTo(b.review)
+	if base == b.review().base {
+		same = next.goTo(b.review())
 	}
-	b.review = next
+	b.Content = next
 	if a.cur.Buf != b {
 		a.showBuf(a.cur, b)
 	}
@@ -65,7 +65,7 @@ func (a *App) openReview(base string) {
 }
 
 // read fills the review from git.
-func (v *review) read(dir string) error {
+func (v *Review) read(dir string) error {
 	var err error
 	if v.prefix, err = gitLine(dir, "rev-parse", "--show-prefix"); err != nil {
 		return err
@@ -144,18 +144,18 @@ func reviewBase(dir, base string) (rev, since string, err error) {
 // goTo moves to the chunk old was at: the same lines, or, when they changed,
 // the chunk of that file nearest to where they were, or what took the file's
 // place. It says whether the chunk is the same.
-func (v *review) goTo(old *review) bool {
+func (v *Review) goTo(old *Review) bool {
 	if old.at >= len(old.chunks) {
 		return false
 	}
 	was := old.chunks[old.at]
-	path, lines, line := old.files[was.file].Path, old.lines(old.at), old.start(old.at)
+	path, lines, line := old.files[was.file].Path, old.chunkLines(old.at), old.start(old.at)
 	best, far := -1, 0
 	for i, c := range v.chunks {
 		if v.files[c.file].Path != path {
 			continue
 		}
-		if slices.Equal(v.lines(i), lines) {
+		if slices.Equal(v.chunkLines(i), lines) {
 			v.at = i
 			return true
 		}
@@ -170,14 +170,14 @@ func (v *review) goTo(old *review) bool {
 	return false
 }
 
-func (v *review) lines(i int) []string {
+func (v *Review) chunkLines(i int) []string {
 	if c := v.chunks[i]; c.hunk >= 0 {
 		return v.files[c.file].Hunks[c.hunk].Lines
 	}
 	return nil
 }
 
-func (v *review) start(i int) int {
+func (v *Review) start(i int) int {
 	if c := v.chunks[i]; c.hunk >= 0 {
 		return v.files[c.file].Hunks[c.hunk].NewStart
 	}
@@ -185,21 +185,20 @@ func (v *review) start(i int) int {
 }
 
 // path is a file's path from the project's folder.
-func (v *review) path(f gitFile) string {
+func (v *Review) path(f gitFile) string {
 	if p, ok := strings.CutPrefix(f.Path, v.prefix); ok {
 		return p
 	}
 	return v.up + f.Path
 }
 
-// renderReview draws the chunk. The windows on it go to its first change,
-// unless keep says it is the chunk they already show.
-func (a *App) renderReview(b *Buffer, keep bool) {
-	th, v := a.th, b.review
+// draw makes the lines of the chunk; first is the line of its first change.
+func (v *Review) draw(th *Theme) (first int) {
+	v.wraps = true
 	in := Span{" ", th.Fg}
 	if len(v.chunks) == 0 {
-		b.SetLines([]Line{{Prefix: []Span{in}, Spans: []Span{{"nothing to review", th.Fg}, {"  " + v.since, th.Fg3}}}})
-		return
+		v.lines = []Line{{Prefix: []Span{in}, Spans: []Span{{"nothing to review", th.Fg}, {"  " + v.since, th.Fg3}}}}
+		return 0
 	}
 	c := v.chunks[v.at]
 	f := v.files[c.file]
@@ -215,7 +214,6 @@ func (a *App) renderReview(b *Buffer, keep bool) {
 	}
 	head = append(head, Span{"  " + v.since, th.Fg3})
 	lines := []Line{{Prefix: []Span{in}, Spans: head, Item: path, Src: v.start(v.at)}, {}}
-	first := 0
 	if c.hunk < 0 {
 		why := "no text to show"
 		if f.Binary {
@@ -229,7 +227,7 @@ func (a *App) renderReview(b *Buffer, keep bool) {
 		if p := strings.SplitN(h.Header, "@@", 3); len(p) == 3 && strings.TrimSpace(p[2]) != "" && !f.isConflict() {
 			lines = append(lines, Line{Prefix: []Span{in, {strings.Repeat(" ", gut+2), th.Fg}}, Spans: []Span{{strings.TrimSpace(untab(p[2])), th.Fg3}}, Item: path, Src: max(h.NewStart, 1)})
 		}
-		for i, l := range a.hunkLines(f, h, gut) {
+		for i, l := range hunkLines(th, f, h, gut) {
 			if first == 0 && h.Lines[i][0] != ' ' {
 				first = len(lines)
 			}
@@ -237,64 +235,35 @@ func (a *App) renderReview(b *Buffer, keep bool) {
 			lines = append(lines, l)
 		}
 	}
-	b.SetLines(lines)
-	b.blocks[0].wraps = true
+	v.lines = lines
+	return first
+}
+
+// renderReview draws the chunk. The windows on it go to its first change,
+// unless keep says it is the chunk they already show.
+func (a *App) renderReview(b *Buffer, keep bool) {
+	v := b.review()
+	first := v.draw(a.th)
+	if len(v.chunks) == 0 {
+		return
+	}
 	for _, w := range a.root.windows() {
 		if w.Buf != b {
 			continue
 		}
 		w.Follow = false
 		if !keep {
-			w.Top, w.Cur, w.Col = 0, a.rowOf(w, first), 0
+			w.Top, w.Cur, w.Col = 0, v.rowOf(first, a.textWidth(w)), 0
 		}
 		w.Cur = min(w.Cur, a.lineCount(w)-1)
 		a.clampCol(w)
 	}
 }
 
-// rowOf is the row where line i of a buffer whose lines wrap starts.
-func (a *App) rowOf(w *Window, i int) int {
-	row := 0
-	for _, l := range w.Buf.blocks[0].raw[:i] {
-		row += len(wrapCode(l, a.textWidth(w)))
-	}
-	return row
-}
-
-// wrapCode breaks a line of code at the window's width and keeps its spaces,
-// so a change at its end shows too.
-func wrapCode(l Line, w int) []Line {
-	pre := l.prefixWidth()
-	// The second row starts under the code, after the + or the -.
-	rest := []Span{{Text: strings.Repeat(" ", pre+1)}}
-	room := max(w-pre, 8)
-	out := []Line{l}
-	out[0].Spans = nil
-	used := 0
-	for _, s := range l.Spans {
-		for _, r := range s.Text {
-			rw := width(string(r))
-			if used+rw > room {
-				next := l
-				next.Prefix, next.Spans = rest, nil
-				out, used, room = append(out, next), 0, max(w-pre-1, 8)
-			}
-			cur := &out[len(out)-1]
-			if k := len(cur.Spans) - 1; k >= 0 && cur.Spans[k].Style == s.Style {
-				cur.Spans[k].Text += string(r)
-			} else {
-				cur.Spans = append(cur.Spans, Span{string(r), s.Style})
-			}
-			used += rw
-		}
-	}
-	return out
-}
-
 // reviewMove is ]c and [c in :diff: the next or the previous chunk.
 func (a *App) reviewMove(d int) {
 	b := a.cur.Buf
-	v := b.review
+	v := b.review()
 	to := max(min(v.at+d, len(v.chunks)-1), 0)
 	if to == v.at || len(v.chunks) == 0 {
 		where := "the last chunk"
@@ -315,11 +284,11 @@ func (a *App) reviewMove(d int) {
 // lines, goes into the prompt of the session, and you write what to change.
 func (a *App) askAboutChunk() {
 	w := a.cur
-	if w.Buf.Kind != KindReview || len(w.Buf.review.chunks) == 0 {
+	if w.Buf.Kind != KindReview || len(w.Buf.review().chunks) == 0 {
 		a.notify("no chunk here", a.th.Fg3)
 		return
 	}
-	v := w.Buf.review
+	v := w.Buf.review()
 	ref := v.ref(v.at)
 	if a.mode == modeVisual {
 		ls := a.rows(w)
@@ -338,7 +307,7 @@ func (a *App) askAboutChunk() {
 		return
 	}
 	a.showSession(to)
-	p := a.cur.Buf.Prompt
+	p := a.cur.Buf.Prompt()
 	p.save()
 	p.toEnd()
 	if t := p.Text(); t != "" && !strings.HasSuffix(t, "\n") {
@@ -350,10 +319,10 @@ func (a *App) askAboutChunk() {
 }
 
 // ref names the changed lines of chunk i, as todo.py:32-36.
-func (v *review) ref(i int) string {
+func (v *Review) ref(i int) string {
 	f := v.files[v.chunks[i].file]
 	path := v.path(f)
-	ls := v.lines(i)
+	ls := v.chunkLines(i)
 	if len(ls) == 0 || f.Status == 'D' {
 		return path
 	}
@@ -390,7 +359,7 @@ func (a *App) openChunkFile(l Line) {
 		return
 	}
 	a.editAt(l.Item, max(l.Src, 1))
-	a.openReview(a.cur.Buf.review.base)
+	a.openReview(a.cur.Buf.review().base)
 }
 
 // diffBases are what :diff <Tab> offers.

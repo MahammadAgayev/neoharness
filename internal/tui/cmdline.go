@@ -39,7 +39,7 @@ func (a *App) startCmd(prefix rune) {
 	a.inc = nil
 	if (prefix == '/' || prefix == '?') && a.cur != nil {
 		a.inc = &incsearch{w: a.cur, top: a.cur.Top, cur: a.cur.Cur, col: a.cur.Col, follow: a.cur.Follow}
-		if e := a.cur.Buf.Edit; e != nil {
+		if e := a.cur.Buf.Edit(); e != nil {
 			a.inc.shown, a.inc.shownTo = e.shown, e.shownTo
 		}
 	}
@@ -58,7 +58,7 @@ type incsearch struct {
 func (a *App) incRestore() {
 	s := a.inc
 	s.w.Top, s.w.Cur, s.w.Col, s.w.Follow = s.top, s.cur, s.col, s.follow
-	if e := s.w.Buf.Edit; e != nil {
+	if e := s.w.Buf.Edit(); e != nil {
 		e.shown, e.shownTo = s.shown, s.shownTo
 		a.fromWindow(s.w)
 	}
@@ -292,7 +292,7 @@ func (a *App) findNext(d int) {
 func (a *App) seek(q string, d int, report bool) bool {
 	w := a.cur
 	re := vimPattern(q, strings.ToLower(q) == q)
-	if e := w.Buf.Edit; e != nil {
+	if e := w.Buf.Edit(); e != nil {
 		a.fromWindow(w)
 		p, ok := e.find(re, d)
 		if !ok {
@@ -392,11 +392,6 @@ func (a *App) helpBuf() *Buffer {
 		return b
 	}
 	th := a.th
-	// Key rows and headings wrap to the window; the other lines are fixed.
-	type helpLine struct {
-		key, what string
-		l         Line
-	}
 	sec := func(s string) helpLine { return helpLine{what: s} }
 	row := func(k, d string) helpLine { return helpLine{key: k, what: d} }
 	lines := []helpLine{
@@ -545,16 +540,7 @@ func (a *App) helpBuf() *Buffer {
 	local = append(local, row(":setlocal name& / name?", "back to the setup / show; no argument shows all"))
 	at := slices.IndexFunc(lines, func(hl helpLine) bool { return hl.key == "" && hl.what == "commands" })
 	lines = slices.Insert(lines, at+1, local...)
-	b := newBuffer("neoharness://help", KindHelp)
-	for _, hl := range lines {
-		if hl.what != "" {
-			b.push(&block{kind: bKey, text: hl.key, text2: hl.what})
-		} else if l := b.last(); l != nil && l.kind == bRaw {
-			l.raw = append(l.raw, hl.l)
-		} else {
-			b.push(&block{kind: bRaw, raw: []Line{hl.l}})
-		}
-	}
+	b := newBuffer("neoharness://help", KindHelp, &Help{lines})
 	a.bufs[b.Name] = b
 	return b
 }

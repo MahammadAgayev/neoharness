@@ -108,7 +108,7 @@ func (a *App) mentionItems(word string) []pickItem {
 func (a *App) updateMenu() {
 	old := a.menu
 	a.menu = nil
-	p := a.cur.Buf.Prompt
+	p := a.cur.Buf.Prompt()
 	if a.mode != modeInsert || p == nil {
 		return
 	}
@@ -165,7 +165,7 @@ func (a *App) menuKey(k string) bool {
 	case "<C-p>", "<Up>":
 		m.sel = (m.sel - 1 + len(m.items)) % len(m.items)
 	case "<Tab>", "<CR>":
-		p := a.cur.Buf.Prompt
+		p := a.cur.Buf.Prompt()
 		it := m.items[m.sel]
 		text := it.value
 		if text == "" {

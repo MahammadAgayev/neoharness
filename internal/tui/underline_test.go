@@ -10,11 +10,11 @@ import (
 
 func TestAFailedToolHasAnAlertUndercurlAndLinksADottedLine(t *testing.T) {
 	th := newTheme(256)
-	b := newBuffer("c", KindChat)
-	b.AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "Bash", Detail: "go test ./...", ID: "t1"})
-	b.AddEvent(protocol.Event{Kind: protocol.EventTool, ID: "t1", Exit: 1, Text: "exit status 1"})
-	b.AddEvent(protocol.Event{Kind: protocol.EventTurnEnd})
-	for i, bl := range b.blocks {
+	b := newBuffer("c", KindChat, &Chat{})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "Bash", Detail: "go test ./...", ID: "t1"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTool, ID: "t1", Exit: 1, Text: "exit status 1"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTurnEnd})
+	for i, bl := range b.Chat().blocks {
 		if bl.kind == bTools {
 			b.Toggle(i)
 		}

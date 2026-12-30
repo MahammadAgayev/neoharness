@@ -3,7 +3,7 @@ package tui
 // turnLines renders tools after the reply without changing the transcript.
 // A footer keeps the first tool block's ID, so the usual fold and tool
 // navigation still work.
-func (b *Buffer) turnLines(c *chatLayout, w int, th *Theme, spin int) ([]Line, bool) {
+func (b *Chat) turnLines(c *chatLayout, w int, th *Theme, spin int) ([]Line, bool) {
 	out := c.lines[:c.rows]
 	stable := true
 	first := -1

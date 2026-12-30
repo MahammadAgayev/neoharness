@@ -85,7 +85,7 @@ func (a *App) click(w *Window, x, y int, when time.Time) {
 		if double {
 			a.enter()
 		}
-	case w.Buf.Prompt != nil:
+	case w.Buf.Prompt() != nil:
 		a.insert('i')
 	}
 }

@@ -161,7 +161,7 @@ func withImages(text string, images map[int][]byte) (string, [][]byte) {
 // path, goes in the prompt after the cursor, and Insert goes on after it.
 func (a *App) attachImage(path string) {
 	w := a.cur
-	p := w.Buf.Prompt
+	p := w.Buf.Prompt()
 	if p == nil {
 		a.notify(":image puts a picture in the prompt of a session", a.th.Fg3)
 		return

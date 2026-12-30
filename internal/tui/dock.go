@@ -12,14 +12,14 @@ func (a *App) syncPromptDock(w *Window, focused bool) {
 
 func (w *Window) displayLines(width int, th *Theme, spin int) []Line {
 	rows := w.Buf.Lines(width, th, spin)
+	if len(w.dock.rows) == 0 {
+		return rows
+	}
 	// Two windows can have the same cached transcript and different widgets.
-	return w.dock.appendTo(rows, len(w.Buf.blocks))
+	return w.dock.appendTo(rows, len(w.Buf.Chat().blocks))
 }
 
 func (d *promptDock) appendTo(out []Line, block int) []Line {
-	if len(d.rows) == 0 {
-		return out
-	}
 	rows := make([]Line, 0, len(out)+1+len(d.rows))
 	rows = append(rows, out...)
 	rows = append(rows, Line{Block: block})

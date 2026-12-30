@@ -109,17 +109,18 @@ func (a *App) openFile(path string, line int) {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}
-		b = newBuffer(path, KindFile)
+		e := newEditor(filepath.Base(path), disk.Text())
+		e.file = &fileSource{path: path, base: disk}
+		e.plain = !isMarkdown(path)
+		e.shown, e.shownTo = 0, 0
+		b = newBuffer(path, KindFile, e)
 		b.Workspace = a.workspace
-		b.Edit = newEditor(filepath.Base(path), disk.Text())
-		b.Edit.file = &fileSource{path: path, base: disk}
-		b.Edit.plain = !isMarkdown(path)
-		b.Edit.shown, b.Edit.shownTo = 0, 0
 		a.bufs[path] = b
 	}
 	if line > 0 {
-		b.Edit.Line, b.Edit.Off = min(line-1, len(b.Edit.Src)-1), 0
-		b.Edit.shown, b.Edit.shownTo = b.Edit.Line, b.Edit.Line
+		e := b.Edit()
+		e.Line, e.Off = min(line-1, len(e.Src)-1), 0
+		e.shown, e.shownTo = e.Line, e.Line
 	}
 	a.showBuf(a.cur, b)
 	a.mode = modeNormal
@@ -159,7 +160,7 @@ func (a *App) checkFiles() {
 	wins := a.root.windows()
 	seen := map[*Editor]bool{}
 	for _, w := range wins {
-		e := w.Buf.Edit
+		e := w.Buf.Edit()
 		if e == nil || e.file == nil || seen[e] {
 			continue
 		}
@@ -189,7 +190,7 @@ func (a *App) checkFiles() {
 }
 
 func (a *App) reloadFile(b *Buffer, disk fileio.Snapshot) {
-	e := b.Edit
+	e := b.Edit()
 	f := e.file
 	f.base, f.warned = disk, false
 	if disk.Text() == e.Text() && !e.Dirty {
@@ -203,7 +204,7 @@ func (a *App) reloadFile(b *Buffer, disk fileio.Snapshot) {
 	}
 	next := newEditor(e.Name, disk.Text())
 	next.file, next.plain = f, e.plain
-	b.Edit = next
+	b.Content = next
 	setCursor := func(w *Window, p pos) {
 		next.Line, next.Off = p.line, p.off
 		next.shown = min(p.line, len(next.Src)-1)

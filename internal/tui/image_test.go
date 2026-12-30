@@ -116,9 +116,9 @@ func TestTakingAMessageBackBringsItsImagesBack(t *testing.T) {
 	h.openDemo()
 	h.press("i", "see", "<Esc>", ":image", "<CR>", "<CR>", "<Esc>")
 	chat := h.a.chat("main")
-	chat.SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "see [image 1]", At: time.Now()}})
+	chat.Chat().SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "see [image 1]", At: time.Now()}})
 	h.press("u")
-	if got := chat.Prompt.Text(); got != "see [image 1]" {
+	if got := chat.Prompt().Text(); got != "see [image 1]" {
 		t.Fatalf("prompt = %q", got)
 	}
 	h.press("A", "<CR>")

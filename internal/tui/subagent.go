@@ -12,7 +12,7 @@ func subagentName(session, id string) string { return subagentPrefix + session +
 
 // subagent is the state of a subagent of the chat, by the tool call that
 // started it.
-func (b *Buffer) subagent(id string) (protocol.Subagent, bool) {
+func (b *Chat) subagent(id string) (protocol.Subagent, bool) {
 	for _, bl := range b.blocks {
 		if bl.kind != bAgents {
 			continue
@@ -30,7 +30,7 @@ func (b *Buffer) subagent(id string) (protocol.Subagent, bool) {
 // brief, its tool calls and its text, as in a chat.
 func (a *App) openSubagent(id string) {
 	chat := a.cur.Buf
-	if _, ok := chat.subagent(id); !ok {
+	if _, ok := chat.Chat().subagent(id); !ok {
 		return
 	}
 	b := a.toolBuf(subagentName(chat.Session, id), chat, "")
@@ -47,27 +47,28 @@ func (a *App) refreshSubagent(session, id string) {
 }
 
 func (a *App) fillSubagent(b, chat *Buffer, id string) {
-	s, _ := chat.subagent(id)
-	b.Title = s.Name + "  " + subagentState(s, chat.subRunning(id, s))
-	b.blocks = nil
+	from := chat.Chat()
+	s, _ := from.subagent(id)
+	running := from.subRunning(id, s)
+	b.Title = s.Name + "  " + subagentState(s, running)
+	c := &Chat{flat: true}
 	if s.Prompt != "" {
-		b.push(&block{kind: bMessage, from: chat.Session, text: s.Prompt})
+		c.push(&block{kind: bMessage, from: chat.Session, text: s.Prompt})
 	}
 	last := ""
-	for _, e := range chat.children[id] {
+	for _, e := range from.children[id] {
 		e.Parent = ""
-		b.AddEvent(e)
+		c.AddEvent(e)
 		if e.Kind == protocol.EventText {
 			last = e.Text
 		}
 	}
-	running := chat.subRunning(id, s)
-	b.settle(running)
+	c.settle(running)
 	// The report is often its last message; it shows once.
 	if s.Summary != "" && s.Summary != last {
-		b.push(&block{kind: bText, text: s.Summary})
+		c.push(&block{kind: bText, text: s.Summary})
 	}
-	b.dirty = true
+	b.Content = c
 }
 
 // subagentState is what a subagent's status line says of it.

@@ -11,7 +11,7 @@ type chatLayout struct {
 	streamRows          []Line
 }
 
-func (b *Buffer) chatLayout(w int) *chatLayout {
+func (b *Chat) chatLayout(w int) *chatLayout {
 	if b.layouts[0].width != w {
 		if b.layouts[1].width != w {
 			b.layouts[1] = chatLayout{width: w}
@@ -21,7 +21,7 @@ func (b *Buffer) chatLayout(w int) *chatLayout {
 	return &b.layouts[0]
 }
 
-func (b *Buffer) changedBlock(i int) {
+func (b *Chat) changedBlock(i int) {
 	for k := range b.layouts {
 		c := &b.layouts[k]
 		if i < c.blocks {
@@ -31,12 +31,12 @@ func (b *Buffer) changedBlock(i int) {
 	b.dirty = true
 }
 
-func (b *Buffer) resetChatLayout() {
+func (b *Chat) resetChatLayout() {
 	b.layouts = [2]chatLayout{}
 	b.dirty = true
 }
 
-func (b *Buffer) chronologicalLines(c *chatLayout, w int, th *Theme, spin int) []Line {
+func (b *Chat) chronologicalLines(c *chatLayout, w int, th *Theme, spin int) []Line {
 	out := c.lines[:c.rows]
 	for start := c.blocks; start < len(b.blocks); {
 		turn := b.chronologicalTurn(start)
@@ -67,7 +67,7 @@ type chatTurn struct {
 	closed, animated, hasTools       bool
 }
 
-func (b *Buffer) chronologicalTurn(start int) chatTurn {
+func (b *Chat) chronologicalTurn(start int) chatTurn {
 	turn := chatTurn{end: start, foldAfter: -1}
 	tool, reply, body := -1, -1, -1
 	for i := start; i < len(b.blocks); i++ {
@@ -114,7 +114,7 @@ func (b *Buffer) chronologicalTurn(start int) chatTurn {
 
 const peerFoldRow = "peer-fold"
 
-func (b *Buffer) appendPeerFold(out []Line, turn chatTurn, w int, th *Theme) []Line {
+func (b *Chat) appendPeerFold(out []Line, turn chatTurn, w int, th *Theme) []Line {
 	glyph := "  ▸ "
 	label := "1 session message"
 	if turn.peers > 1 {

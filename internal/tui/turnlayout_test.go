@@ -15,13 +15,13 @@ func TestLiveChatMatchesAFreshLayoutAtBothWidths(t *testing.T) {
 	for _, turns := range []bool{false, true} {
 		t.Run(fmt.Sprintf("turns=%t", turns), func(t *testing.T) {
 			cached, fresh := newChat("demo", "main"), newChat("demo", "main")
-			cached.turns, fresh.turns = turns, turns
+			cached.Chat().turns, fresh.Chat().turns = turns, turns
 			th := newTheme(256)
 			compare := func() {
 				t.Helper()
 				for _, width := range []int{84, 42, 84} {
 					for spin := range 2 {
-						fresh.resetChatLayout()
+						fresh.Chat().resetChatLayout()
 						got, want := cached.Lines(width, th, spin), fresh.Lines(width, th, spin)
 						if !reflect.DeepEqual(got, want) {
 							t.Fatalf("width %d, spin %d:\ngot  %q\nwant %q", width, spin, texts(got), texts(want))
@@ -42,22 +42,22 @@ func TestLiveChatMatchesAFreshLayoutAtBothWidths(t *testing.T) {
 				{Kind: protocol.EventAnswer, Text: "allowed"},
 			} {
 				for _, b := range []*Buffer{cached, fresh} {
-					b.SetWorking(true)
-					b.AddEvent(ev)
+					b.Chat().SetWorking(true)
+					b.Chat().AddEvent(ev)
 				}
 				compare()
 			}
 			for _, b := range []*Buffer{cached, fresh} {
-				b.SetStream("a live reply that wraps at different places in the two open splits")
+				b.Chat().SetStream("a live reply that wraps at different places in the two open splits")
 				if !b.Toggle(2) {
 					t.Fatal("could not open the old tool fold")
 				}
 			}
 			compare()
 			for _, b := range []*Buffer{cached, fresh} {
-				b.AddEvent(protocol.Event{Kind: protocol.EventClear, Text: "cleared"})
-				b.SetStream("")
-				b.SetWorking(false)
+				b.Chat().AddEvent(protocol.Event{Kind: protocol.EventClear, Text: "cleared"})
+				b.Chat().SetStream("")
+				b.Chat().SetWorking(false)
 			}
 			compare()
 		})
@@ -78,7 +78,7 @@ func TestChronologicalChatFoldsSessionMessagesBelowTheLastTool(t *testing.T) {
 		{Kind: protocol.EventMessage, From: "lint", Text: "another turn's message"},
 		{Kind: protocol.EventText, Text: "a reply without tools"},
 	} {
-		b.AddEvent(e)
+		b.Chat().AddEvent(e)
 	}
 	th := newTheme(256)
 	visible := func() []Line { return b.Lines(80, th, 0) }
@@ -102,21 +102,21 @@ func TestChronologicalChatFoldsSessionMessagesBelowTheLastTool(t *testing.T) {
 
 func TestChronologicalChatFoldsLiveMessagesAfterTheStreamWithoutTools(t *testing.T) {
 	b := newChat("demo", "main")
-	b.SetWorking(true)
-	b.AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "ops", Text: "a peer message"})
+	b.Chat().SetWorking(true)
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "ops", Text: "a peer message"})
 	th := newTheme(256)
 	b.Lines(80, th, 0)
-	b.SetStream("live reply")
+	b.Chat().SetStream("live reply")
 	got := slices.DeleteFunc(texts(b.Lines(80, th, 0)), func(s string) bool { return s == "" })
 	if !slices.Equal(got, []string{"live reply", "1 session message"}) {
 		t.Fatalf("live chat = %q", got)
 	}
-	b.SetStream("")
-	b.AddEvent(protocol.Event{Kind: protocol.EventNote, Text: "Interrupted."})
-	b.AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "ops", Text: "a new turn"})
-	b.AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "Read", ID: "read"})
-	b.AddEvent(protocol.Event{Kind: protocol.EventTurnEnd})
-	b.SetWorking(false)
+	b.Chat().SetStream("")
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventNote, Text: "Interrupted."})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "ops", Text: "a new turn"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "Read", ID: "read"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTurnEnd})
+	b.Chat().SetWorking(false)
 	got = slices.DeleteFunc(texts(b.Lines(80, th, 0)), func(s string) bool { return s == "" })
 	want := []string{"Interrupted.", "1 session message", "1 tool call", "1 session message", "done"}
 	if !slices.Equal(got, want) {
@@ -137,9 +137,9 @@ func TestTurnLayoutCombinesToolGroupsUnderTheReply(t *testing.T) {
 		{Kind: protocol.EventText, Text: "the reply"},
 		{Kind: protocol.EventTurnEnd, At: at.Add(8 * time.Second)},
 	} {
-		b.AddEvent(e)
+		b.Chat().AddEvent(e)
 	}
-	b.SetWorking(false)
+	b.Chat().SetWorking(false)
 	render := func() string { return strings.Join(texts(b.Lines(100, h.a.th, 0)), "\n") }
 	h.a.useInit(`neoharness.o.chat_layout = "chronological"`)
 	if text := render(); strings.Index(text, "1 tool call") < 0 || strings.Index(text, "1 tool call") > strings.Index(text, "one finding") {
@@ -168,11 +168,11 @@ func TestTurnLayoutCombinesToolGroupsUnderTheReply(t *testing.T) {
 
 func TestTurnLayoutKeepsTheLiveFooterUnderTheStream(t *testing.T) {
 	b := newChat("demo", "main")
-	b.turns = true
-	b.SetWorking(true)
-	b.AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "Read", ID: "read"})
-	b.AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "Grep", Detail: "tool calls\nin tui/buffer.go", ID: "grep"})
-	b.SetStream("streaming reply")
+	b.Chat().turns = true
+	b.Chat().SetWorking(true)
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "Read", ID: "read"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "Grep", Detail: "tool calls\nin tui/buffer.go", ID: "grep"})
+	b.Chat().SetStream("streaming reply")
 	th := newTheme(256)
 	lines := b.Lines(80, th, 0)
 	reply := slices.Index(texts(lines), "streaming reply")
@@ -191,9 +191,9 @@ func TestTurnLayoutKeepsTheLiveFooterUnderTheStream(t *testing.T) {
 	if narrow := texts(b.Lines(30, th, 0)); !slices.Contains(narrow, "2 tool calls · Grep tool …") {
 		t.Fatalf("want the tool preview to fit on one row, got %q", narrow)
 	}
-	b.AddEvent(protocol.Event{Kind: protocol.EventText, Text: "finished reply"})
-	b.AddEvent(protocol.Event{Kind: protocol.EventTurnEnd})
-	b.SetWorking(false)
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventText, Text: "finished reply"})
+	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTurnEnd})
+	b.Chat().SetWorking(false)
 	settled := texts(b.Lines(80, th, 0))
 	if !slices.Contains(settled, "2 tool calls · done") {
 		t.Fatalf("the footer should settle to done: %q", settled)

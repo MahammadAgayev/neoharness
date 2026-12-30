@@ -402,7 +402,7 @@ func TestADocumentShowsItsSourceWhenTheRendererFails(t *testing.T) {
 	if got := set(markdownLua); strings.Contains(got, "**bold**") || !strings.Contains(got, "bold") {
 		t.Fatalf("the document is not drawn:\n%s", got)
 	}
-	if got := set(`return { ft = "markdown", marks = function() error("oops") end }`); !strings.Contains(got, "**bold**") || !strings.Contains(h.a.cur.Buf.Edit.meta(), "shown as source: renderer:1: oops") {
+	if got := set(`return { ft = "markdown", marks = function() error("oops") end }`); !strings.Contains(got, "**bold**") || !strings.Contains(h.a.cur.Buf.Edit().meta(), "shown as source: renderer:1: oops") {
 		t.Fatalf("a renderer that fails gave:\n%s", got)
 	}
 	if got := set(""); !strings.Contains(got, "**bold**") || strings.Contains(got, "shown as source") {
@@ -423,7 +423,7 @@ func TestAPluginOpensABufferAndItsLinesOpen(t *testing.T) {
 		func(serverapi.Call) protocol.UIReply {
 			return protocol.UIReply{Effects: []protocol.UIEffect{{Buffer: buf}}}
 		})
-	shown := func() bool { return h.a.cur.Buf.ui != nil }
+	shown := func() bool { return h.a.cur.Buf.Kind == KindPlugin }
 	h.press("<Esc>", ":spend", "<CR>")
 	h.waitPlugin(shown)
 	p.call(t)

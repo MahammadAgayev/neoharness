@@ -86,9 +86,9 @@ var promptKeys = map[string]string{"<C-b>": "<Left>", "<C-f>": "<Right>", "<C-a>
 // editing is the text the cursor of w is in: a file's or a prompt's,
 // nil in a transcript.
 func (a *App) editing(w *Window) *Editor {
-	e := w.Buf.Edit
+	e := w.Buf.Edit()
 	if e == nil && w.inPrompt {
-		e = w.Buf.Prompt.Editor
+		e = w.Buf.Prompt().Editor
 	}
 	if e != nil {
 		e.reg = &a.reg
@@ -119,7 +119,7 @@ func (a *App) toWindow(w *Window) {
 
 // enterPrompt puts the Normal cursor of a chat in its prompt.
 func (a *App) enterPrompt(w *Window) {
-	if w.Buf.Prompt == nil || w.inPrompt || w.Buf.Edit != nil {
+	if w.Buf.Prompt() == nil || w.inPrompt || w.Buf.Edit() != nil {
 		return
 	}
 	w.chatCur, w.chatCol = w.Cur, w.Col
@@ -139,7 +139,7 @@ func (a *App) leavePrompt(w *Window) {
 func (a *App) fitPrompt(w *Window) {
 	tw := a.textWidth(w)
 	if w.inPrompt && w.promptW > 0 && w.promptW != tw {
-		e := w.Buf.Prompt.Editor
+		e := w.Buf.Prompt().Editor
 		w.Cur, w.Col = e.rowCol(a.promptRows(w, tw), e.posAt(a.promptRows(w, w.promptW), w.Cur, w.Col))
 	}
 	w.promptW = tw
@@ -148,8 +148,8 @@ func (a *App) fitPrompt(w *Window) {
 // insert starts Insert in a file or a prompt.
 func (a *App) insert(k rune) {
 	w := a.cur
-	if w.Buf.Edit == nil {
-		if w.Buf.Prompt == nil {
+	if w.Buf.Edit() == nil {
+		if w.Buf.Prompt() == nil {
 			a.notify("this buffer is read-only; i writes in a session", a.th.Fg3)
 			return
 		}
@@ -161,7 +161,7 @@ func (a *App) insert(k rune) {
 	}
 	e := a.editing(w)
 	if e == nil {
-		if p := w.Buf.Prompt; p != nil {
+		if p := w.Buf.Prompt(); p != nil {
 			p.save()
 			a.toInsert(w)
 		}
@@ -193,7 +193,7 @@ func (a *App) insert(k rune) {
 func (a *App) toInsert(w *Window) {
 	a.mode = modeInsert
 	w.vmode = 0
-	if e := w.Buf.Edit; e != nil {
+	if e := w.Buf.Edit(); e != nil {
 		e.shown, e.shownTo = e.Line, e.Line
 		a.toWindow(w)
 		return
@@ -222,7 +222,7 @@ func (a *App) change(w *Window, f func(e *Editor) (insert, ok bool)) {
 
 func (a *App) editNormal(k string, n int) {
 	w := a.cur
-	p := w.Buf.Prompt
+	p := w.Buf.Prompt()
 	switch {
 	case k == "u" && p != nil && p.empty() && a.takeBack(w):
 	case a.editing(w) != nil:
@@ -251,8 +251,8 @@ func (a *App) editVisual(k string) {
 }
 
 func (a *App) insertKey(k string, ev *tcell.EventKey) {
-	w, p := a.cur, a.cur.Buf.Prompt
-	e, chat := w.Buf.Edit, p != nil
+	w, p := a.cur, a.cur.Buf.Prompt()
+	e, chat := w.Buf.Edit(), p != nil
 	switch {
 	case e == nil && !chat:
 		a.mode = modeNormal

@@ -32,7 +32,7 @@ func TestAnOperatorThatTakesNothingKeepsTheRegister(t *testing.T) {
 func TestYankInsideBracketsOverLinesMovesToItsStart(t *testing.T) {
 	h := editDemo(t, "f { a\n  b }\n")
 	h.press(":e", "<CR>", "/a", "<CR>")
-	ed := h.a.cur.Buf.Edit
+	ed := h.a.cur.Buf.Edit()
 	h.press("yi{")
 	if got := h.a.reg.text; got != " a\n  b " || ed.Line != 0 || ed.Off != 3 {
 		t.Fatalf("yi{ took %q and left the cursor at %d:%d, want 0:3, the start of it", got, ed.Line, ed.Off)

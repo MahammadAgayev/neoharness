@@ -132,8 +132,8 @@ func TestStageShowsTheWorkTreeInline(t *testing.T) {
 // openDiffs opens each file's diff with >, as :stage starts with them closed.
 func (h *neoharness) openDiffs() {
 	h.t.Helper()
-	for i := 0; i < len(h.a.cur.Buf.git.rows); i++ {
-		if r := h.a.cur.Buf.git.rows[i]; r.file >= 0 && r.hunk < 0 {
+	for i := 0; i < len(h.a.cur.Buf.stage().rows); i++ {
+		if r := h.a.cur.Buf.stage().rows[i]; r.file >= 0 && r.hunk < 0 {
 			h.a.cur.Cur = i
 			h.press(">")
 		}
@@ -179,7 +179,7 @@ func TestStageOneHunk(t *testing.T) {
 	h.see("Unstaged (1)")
 	h.see("Staged (1)")
 	// The cursor stays on its row: on what came after the hunk that left.
-	if h.a.cur.Cur >= len(h.a.cur.Buf.git.rows) {
+	if h.a.cur.Cur >= len(h.a.cur.Buf.stage().rows) {
 		t.Fatal("cursor past the end")
 	}
 }
@@ -263,7 +263,7 @@ func TestTheKeysAreOnlyInTheStageList(t *testing.T) {
 
 func TestWordsThatChangedAreMarked(t *testing.T) {
 	h := start(t)
-	o, n, ok := h.a.wordDiff("return a + b", "return a - b")
+	o, n, ok := wordDiff(h.a.th, "return a + b", "return a - b")
 	if !ok {
 		t.Fatal("not marked")
 	}
@@ -281,7 +281,7 @@ func TestWordsThatChangedAreMarked(t *testing.T) {
 	if struck != "+" || under != "-" {
 		t.Fatalf("struck %q, marked %q", struck, under)
 	}
-	if _, _, ok := h.a.wordDiff("completely different words", "zz yy"); ok {
+	if _, _, ok := wordDiff(h.a.th, "completely different words", "zz yy"); ok {
 		t.Fatal("lines with nothing in common are marked")
 	}
 }
@@ -289,7 +289,7 @@ func TestWordsThatChangedAreMarked(t *testing.T) {
 func TestAMessageKeepsItsIndentation(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.chat("main").AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "fix this:\n    indented\n+\tprint(n)"})
+	h.a.chat("main").Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "fix this:\n    indented\n+\tprint(n)"})
 	h.a.draw()
 	h.see("▎     indented")
 	h.see("▎ +    print(n)")

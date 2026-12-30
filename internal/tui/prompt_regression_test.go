@@ -39,7 +39,7 @@ func TestUndoAfterTakeBackClearsTheDraft(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	chat := h.a.chat("main")
-	chat.SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "queued", At: time.Now()}})
+	chat.Chat().SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "queued", At: time.Now()}})
 	h.press("u", "u")
 	if got := h.prompt(); got != "" || len(h.srv.sent) != 1 {
 		t.Fatalf("undone draft: %q; server calls: %q", got, h.srv.sent)

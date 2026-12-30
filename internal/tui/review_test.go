@@ -141,7 +141,7 @@ func TestGaPutsTheChunkInThePrompt(t *testing.T) {
 	h.press("]c")
 	h.cursorTo("+later")
 	h.press("V", "ga", "why?")
-	if got := h.a.chat("main").Prompt.Text(); got != "a.go:3-4 better names\na.go:25 why?" {
+	if got := h.a.chat("main").Prompt().Text(); got != "a.go:3-4 better names\na.go:25 why?" {
 		t.Fatalf("prompt %q", got)
 	}
 	h.press("<CR>")
@@ -208,7 +208,7 @@ func TestDiffOfABinaryAndADeletedFile(t *testing.T) {
 	h.press("]c")
 	h.see("binary")
 	h.press("ga")
-	if got := h.a.cur.Buf.Prompt.Text(); got != "b.bin " {
+	if got := h.a.cur.Buf.Prompt().Text(); got != "b.bin " {
 		t.Fatalf("prompt %q", got)
 	}
 }

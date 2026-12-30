@@ -110,7 +110,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	a.drawStatus(w, r.Y+r.H-1, focused)
 	g := a.layout(w, focused)
 	lines, below := a.placeView(w, a.textWidth(w), g.h)
-	if len(lines) == 0 && w.Buf.history.request != nil {
+	if len(lines) == 0 && w.Buf.Chat() != nil && w.Buf.Chat().loading() {
 		a.put(r.X, g.top, r.X+r.W, "reading history…", a.th.Fg3)
 	}
 	a.drawText(w, focused, lines, g, below)
@@ -129,7 +129,7 @@ func (a *App) loadHistory(w *Window) {
 	b := w.Buf
 	if b.Kind == KindChat {
 		if w.linesBuf != b {
-			b.history.failed = false
+			b.Chat().history.failed = false
 		}
 		a.fetchHistory(b)
 	} else if b.Kind == KindTool && b.Workspace == a.workspace && strings.HasPrefix(b.Name, subagentPrefix) {
@@ -153,7 +153,7 @@ func (a *App) layout(w *Window, focused bool) winRows {
 	b := w.Buf
 	bottom := w.rect.Y + w.rect.H - 1
 	g := winRows{top: w.rect.Y + chromeRows, promptTop: bottom, promptCur: -1}
-	if b.Prompt != nil {
+	if b.Prompt() != nil {
 		g.prompt, g.promptCur, g.promptFirst = a.promptLines(w, focused)
 		g.promptTop = bottom - promptGap - len(g.prompt)
 	}
@@ -164,7 +164,7 @@ func (a *App) layout(w *Window, focused bool) winRows {
 	g.cardBottom = textBottom - 1
 	if title, body, _ := a.card(w); title != "" && textBottom-len(body)-2 > g.top {
 		textBottom -= len(body) + 2
-	} else if b.Prompt != nil {
+	} else if b.Prompt() != nil {
 		// A blank row parts the prompt from the chat or its dock.
 		textBottom--
 	}
@@ -217,10 +217,12 @@ func (a *App) placeView(w *Window, tw, h int) (lines []Line, below bool) {
 	if w.seen == nil {
 		w.seen = map[*Buffer]int{}
 	}
-	if w.Top+h >= n {
-		w.seen[b] = b.grew
-	} else {
-		below = b.Prompt != nil && b.grew > w.seen[b]
+	if c := b.Chat(); c != nil {
+		if w.Top+h >= n {
+			w.seen[b] = c.grew
+		} else {
+			below = c.Prompt != nil && c.grew > w.seen[b]
+		}
 	}
 	// The dock stays above the prompt when the chat is short.
 	w.dockFrom, w.dockGap = n, 0
@@ -237,7 +239,7 @@ func (a *App) placeView(w *Window, tw, h int) (lines []Line, below bool) {
 func (a *App) drawText(w *Window, focused bool, lines []Line, g winRows, below bool) {
 	r, b := w.rect, w.Buf
 	right, n, rail := r.X+r.W, len(lines), railWidth(w)
-	editing := b.Edit != nil && focused && a.mode == modeInsert
+	editing := b.Edit() != nil && focused && a.mode == modeInsert
 	showCursor := focused && !w.inPrompt && (a.mode == modeNormal || a.mode == modeVisual) || editing
 	vl1, vl2 := -1, -1
 	if w.vmode != 0 && focused {
@@ -286,7 +288,7 @@ func (a *App) drawText(w *Window, focused bool, lines []Line, g winRows, below b
 			}
 		}
 	}
-	if showCursor && n == 0 && b.Prompt == nil {
+	if showCursor && n == 0 && b.Prompt() == nil {
 		a.cursorX, a.cursorY = r.X+rail, g.top
 	}
 	if rail > 0 {
@@ -301,7 +303,7 @@ func (a *App) drawText(w *Window, focused bool, lines []Line, g winRows, below b
 
 // drawPrompt draws the prompt rows, each over its background.
 func (a *App) drawPrompt(w *Window, focused bool, g winRows) {
-	if w.Buf.Prompt == nil {
+	if w.Buf.Prompt() == nil {
 		return
 	}
 	r := w.rect
@@ -383,7 +385,7 @@ func (a *App) drawRow(c viewport, x, y int, spans []Span, p rowPaint) (int, bool
 // railWidth is the left gutter of a Markdown window, where the outline rail
 // goes. Narrow windows keep their columns for the text.
 func railWidth(w *Window) int {
-	if w.Buf.Edit == nil || w.Buf.Edit.plain || w.Buf.Edit.diff != nil || w.rect.W < 60 {
+	if w.Buf.Edit() == nil || w.Buf.Edit().plain || w.Buf.Edit().diff != nil || w.rect.W < 60 {
 		return 0
 	}
 	return 5
@@ -526,7 +528,7 @@ func sameText(old, lines []Line, i int) int {
 // the row of the Normal cursor, -1 when there is none, and the prompt row
 // the first line shows, as long prompts scroll.
 func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
-	p := w.Buf.Prompt
+	p := w.Buf.Prompt()
 	writing := focused && a.mode == modeInsert
 	bottom := w.rect.Y + w.rect.H - 1 - promptGap
 	a.fitPrompt(w)
@@ -599,7 +601,7 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 		x = put(x, a.label(b.Workspace)+" · ", th.Run)
 	}
 	name, nameSt := bufTitle(b), th.Fg2
-	if e := b.Edit; e != nil && e.Dirty {
+	if e := b.Edit(); e != nil && e.Dirty {
 		name += " [+]"
 	}
 	if focused {
@@ -629,13 +631,8 @@ func bufTitle(b *Buffer) string {
 	case KindHelp:
 		return "help"
 	case KindFile:
-		return b.Edit.Name
-	case KindPlugin:
-		if b.ui != nil {
-			return b.ui.Title
-		}
-		return b.Session + " " + b.pluginTitle
-	case KindTool:
+		return b.Edit().Name
+	case KindPlugin, KindTool:
 		return b.Title
 	case KindReview:
 		return "diff"

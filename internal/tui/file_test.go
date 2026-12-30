@@ -39,7 +39,7 @@ func TestWriteAFileThatChangedShowsDiskDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.press(":w", "<CR>")
-	if h.a.cur.Buf.Edit == nil || h.a.cur.Buf.Edit.diff == nil {
+	if h.a.cur.Buf.Edit() == nil || h.a.cur.Buf.Edit().diff == nil {
 		t.Fatal("write should show a diff when another editor created the file")
 	}
 	h.press(":w!", "<CR>")
