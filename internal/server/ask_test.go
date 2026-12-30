@@ -11,7 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/plugins"
+	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
@@ -41,7 +41,7 @@ func askingServer(t *testing.T, f askingAgent, cfg Config) *Server {
 
 func useProgress(t *testing.T, h *Server) {
 	t.Helper()
-	e, err := plugins.New(h, slog.New(slog.NewTextHandler(t.Output(), nil)), "", plugins.Source{Name: "test.lua", Text: `neoharness.use("progress")`})
+	e, err := lua.New(h, slog.New(slog.NewTextHandler(t.Output(), nil)), "", lua.Source{Name: "test.lua", Text: `neoharness.use("progress")`})
 	if err != nil {
 		t.Fatal(err)
 	}

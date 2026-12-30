@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/plugins"
+	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
@@ -56,13 +56,13 @@ func TestTheRecapShowsAfterAwayUntilItCloses(t *testing.T) {
 	}
 	back := func(away float64) {
 		t.Helper()
-		if _, err := e.Call(plugins.Ctx{Project: "demo", Kind: "event", UI: true}, "ui.back", map[string]any{"away": away}); err != nil {
+		if _, err := e.Call(lua.Ctx{Project: "demo", Kind: "event", UI: true}, "ui.back", map[string]any{"away": away}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	run := func(name string) protocol.UIReply {
 		t.Helper()
-		out, err := e.Call(plugins.Ctx{Project: "demo", Session: firstSession, UI: true}, name, nil)
+		out, err := e.Call(lua.Ctx{Project: "demo", Session: firstSession, UI: true}, name, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,7 +102,7 @@ func TestTheTodoListShowsInEveryPlace(t *testing.T) {
 	}
 	h := newServer(t, f)
 	pinned(t, h, "demo")
-	testFilePlugin(t, h, "../plugins/lua/optional/todo.lua")
+	testFilePlugin(t, h, "../plugins/optional/todo.lua")
 	if err := h.Send("demo", protocol.User, firstSession, "go"); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
 	h := newServer(t, f)
 	pinned(t, h, "demo")
 	dir = filepath.Join(store.Dir("demo"), "artifacts")
-	h.SetTurnContext(testFilePlugin(t, h, "../plugins/lua/wip/artifact.lua").TurnContext)
+	h.SetTurnContext(testFilePlugin(t, h, "../plugins/wip/artifact.lua").TurnContext)
 	say := func(session, text string) string {
 		t.Helper()
 		if err := h.Send("demo", protocol.User, session, text); err != nil {
@@ -225,10 +225,10 @@ func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
 func TestArtifactsListsTheNewestDocumentFirst(t *testing.T) {
 	h := newServer(t, &fake{})
 	pinned(t, h, "demo")
-	e := testFilePlugin(t, h, "../plugins/lua/wip/artifact.lua")
+	e := testFilePlugin(t, h, "../plugins/wip/artifact.lua")
 	pick := func() protocol.UIReply {
 		t.Helper()
-		out, err := e.Call(plugins.Ctx{Project: "demo", Session: firstSession, UI: true}, "artifacts", nil)
+		out, err := e.Call(lua.Ctx{Project: "demo", Session: firstSession, UI: true}, "artifacts", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -263,7 +263,7 @@ func TestAPluginThatReturnsARendererGoesToTheTUI(t *testing.T) {
 	}
 }
 
-func testFilePlugin(t *testing.T, h *Server, path string) *plugins.Engine {
+func testFilePlugin(t *testing.T, h *Server, path string) *lua.Engine {
 	t.Helper()
 	src, err := os.ReadFile(path)
 	if err != nil {
@@ -272,7 +272,7 @@ func testFilePlugin(t *testing.T, h *Server, path string) *plugins.Engine {
 	return testLuaPlugin(t, h, strings.TrimSuffix(filepath.Base(path), ".lua"), src)
 }
 
-func testLuaPlugin(t *testing.T, h *Server, name string, src []byte) *plugins.Engine {
+func testLuaPlugin(t *testing.T, h *Server, name string, src []byte) *lua.Engine {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "plugins"), 0o755); err != nil {
@@ -281,7 +281,7 @@ func testLuaPlugin(t *testing.T, h *Server, name string, src []byte) *plugins.En
 	if err := os.WriteFile(filepath.Join(dir, "plugins", name+".lua"), src, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	e, err := plugins.New(h, slog.New(slog.NewTextHandler(t.Output(), nil)), dir, plugins.Source{Name: "init.lua", Text: `neoharness.use("` + name + `")`})
+	e, err := lua.New(h, slog.New(slog.NewTextHandler(t.Output(), nil)), dir, lua.Source{Name: "init.lua", Text: `neoharness.use("` + name + `")`})
 	if err != nil {
 		t.Fatal(err)
 	}

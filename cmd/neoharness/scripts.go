@@ -13,8 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/luaapi"
-	"github.com/MahammadAgayev/neoharness/internal/plugins"
+	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
@@ -22,7 +21,7 @@ import (
 )
 
 type luaRuntime struct {
-	*plugins.Engine
+	*lua.Engine
 	mcp http.Handler
 }
 
@@ -41,7 +40,7 @@ type serverScripts struct {
 
 func (s *serverScripts) Actions() []protocol.Action { return s.current.Load().Actions() }
 
-func (s *serverScripts) Call(ctx plugins.Ctx, name string, args map[string]any) (any, error) {
+func (s *serverScripts) Call(ctx lua.Ctx, name string, args map[string]any) (any, error) {
 	return s.current.Load().Call(ctx, name, args)
 }
 
@@ -82,8 +81,8 @@ func (s *serverScripts) Reload() (err error) {
 	if readErr != nil && s.current.Load() != nil {
 		return readErr
 	}
-	next, err := plugins.Prepare(s.h, s.log, filepath.Dir(s.path),
-		plugins.Source{Name: plugins.DefaultsName, Text: luaapi.Defaults}, plugins.Source{Name: s.path, Text: string(src)})
+	next, err := lua.Prepare(s.h, s.log, filepath.Dir(s.path),
+		lua.Source{Name: lua.DefaultsName, Text: lua.Defaults}, lua.Source{Name: s.path, Text: string(src)})
 	if old := s.current.Load(); old != nil {
 		if err != nil {
 			next.Close()

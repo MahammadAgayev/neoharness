@@ -12,10 +12,10 @@ an agent resumes is its `Conversation`.
 
 `defaults.lua`, `init.lua` and the plugins run only in the server, in one Lua
 state. The TUI has no Lua: the server sends it the binds, colors, options and
-start-up commands as data (`protocol.PluginUI`, made by `internal/luaapi/ui.go`). A bind
+start-up commands as data (`protocol.PluginUI`, made by `internal/lua/recorder.go`). A bind
 to a function runs in the server; the key waits up to 200 ms for the reply, so
 the next key sees what it did. The built-in plugins are in
-[`internal/plugins/lua/`](../internal/plugins/lua); a file of the same name in `~/.neoharness/plugins`
+[`internal/plugins/`](../internal/plugins); a file of the same name in `~/.neoharness/plugins`
 takes the place of one.
 
 ```text
@@ -26,10 +26,10 @@ TUI key or command       -> an action in the server               -> new rows
 A plugin's buffer is lines that an action in the server gives, and the TUI only
 draws them: it has no code for what they are about. `:cost` is a Lua plugin that
 calls `ui.buffer`. `:sessions all` is part of neoharness, so it is Go,
-`internal/plugins/sessions_all.go`, and no config turns it off.
+`internal/lua/sessions_all.go`, and no config turns it off.
 
 A plugin's widgets render when its session or its state changes
-(`internal/plugins/widgets.go`). The rows go to every TUI in the session's view,
+(`internal/lua/widgets.go`). The rows go to every TUI in the session's view,
 and Go wraps, clips and draws them (`internal/tui/widget.go`). Folds belong to a
 window, so the TUI keeps them.
 
@@ -43,7 +43,7 @@ room for it, as they do for a reply that streams in.
 When a plugin asks the person (`ui.pick`, `ui.input`), the prompt is the
 reply to the TUI that called the action. The answer is a new call, with the
 prompt's token, and its reply is what the plugin does next
-(`internal/plugins/ui.go`).
+(`internal/lua/ui.go`).
 
 The server looks at `init.lua` and `plugins/*.lua` once a second. After a
 change, or on `:reload`, it reads the server and agent settings and loads a new
@@ -307,7 +307,7 @@ workspace. The totals per session count every turn. The days, the
 models and the turns that cost the most come from the cost log, which
 began later, so they start at its first line (`since`).
 
-The [experimental artifact plugin](../internal/plugins/lua/wip/) keeps its Markdown files
+The [experimental artifact plugin](../internal/plugins/wip/) keeps its Markdown files
 and their Git history in `artifacts/`.
 
 A session's state is not stored. The server calculates it from the stored

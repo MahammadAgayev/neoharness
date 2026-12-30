@@ -11,7 +11,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
-	"github.com/MahammadAgayev/neoharness/internal/luaapi"
+	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
@@ -43,10 +43,10 @@ func (h *neoharness) useConfig(src string, reply func(serverapi.Call) protocol.U
 
 // useInit is what the server sends when init.lua is src: defaults.lua's
 // binds and colors, and what src adds.
-func (a *App) useInit(src string) { a.setPlugins(luaapi.ReadUI("init.lua", src)) }
+func (a *App) useInit(src string) { a.setPlugins(lua.ReadUI("init.lua", src)) }
 
 func (f *fakeClient) Plugins() (protocol.PluginUI, error) {
-	return luaapi.ReadUI("init.lua", ""), nil
+	return lua.ReadUI("init.lua", ""), nil
 }
 
 // Tests opt into the Markdown renderer explicitly.
@@ -65,7 +65,7 @@ func (h *neoharness) usePlugins(ui protocol.PluginUI, reply func(serverapi.Call)
 	p := &pluginServer{h.srv, make(chan serverapi.Call, 16), reply}
 	h.a.c = p
 	// The plugins' binds come after those of defaults.lua.
-	all := luaapi.ReadUI("init.lua", "")
+	all := lua.ReadUI("init.lua", "")
 	all.Binds = append(all.Binds, ui.Binds...)
 	ui.Binds, ui.Colors, ui.Options = all.Binds, all.Colors, all.Options
 	h.a.setPlugins(ui)

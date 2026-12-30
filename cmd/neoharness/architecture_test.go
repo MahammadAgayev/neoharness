@@ -53,7 +53,7 @@ func TestServerAndTUIStaySeparate(t *testing.T) {
 			switch {
 			case inPackage(from, "internal/server") && pkg != "server",
 				inPackage(from, "internal/tui") && pkg != "tui",
-				inPackage(from, "internal/plugins") && dir != "internal/server/apiserver":
+				inPackage(from, "internal/lua") && dir != "internal/server/apiserver":
 				t.Errorf("%s must not import %s", dir, imp)
 			}
 		}
