@@ -95,6 +95,7 @@ func TestTheCostPluginWithNothingSpent(t *testing.T) {
 	has(t, text, "nothing spent yet")
 }
 
+// The projects page is a core plugin: a config that clears the list keeps it.
 func TestTheProjectsPlugin(t *testing.T) {
 	h, work := twoAPIs(t)
 	if err := h.OpenSession(work, protocol.User, "old", ""); err != nil {
@@ -112,7 +113,7 @@ func TestTheProjectsPlugin(t *testing.T) {
 		}
 		delete(h.workspaces[name].sessions, firstSession)
 	}
-	page, text := openPage(t, testPlugins(t, h, `neoharness.use("projects")`), work, "sessions.all")
+	page, text := openPage(t, testPlugins(t, h, `neoharness.plugins.clear()`), work, "sessions.all")
 	if strings.Index(text, "zoo") > strings.Index(text, "ant") {
 		t.Errorf("unused projects changed order:\n%s", text)
 	}

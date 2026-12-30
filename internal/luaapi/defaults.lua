@@ -42,12 +42,12 @@ require("neoharness.agents").setup({
 
 -- Plugins, from ~/.neoharness/plugins or the built-in ones. In init.lua,
 -- neoharness.use("recap", false) turns one off, and neoharness.plugins.clear()
--- all of them. blocked is built in too, and off.
+-- all of them. blocked is built in too, and off. The core ones, such as
+-- :sessions all, are not in this list and always run.
 neoharness.use("statusline", { full = true })  -- the branch, model and context % too; without full, the name and state
 neoharness.use("recap")                        -- where the work stands when you come back, :recap
 neoharness.use("progress", { every = false })  -- :progress asks for an estimate; every = 30 also asks each 30 s of a turn, which costs tokens
 neoharness.use("cost")                         -- :cost, :cost all
-neoharness.use("projects")                     -- :sessions all
 
 local bind = neoharness.bind
 local hl = neoharness.hl

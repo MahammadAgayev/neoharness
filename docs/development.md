@@ -46,7 +46,9 @@ made from the commits.
 
 The root `go.mod` covers the whole application. `cmd/neoharness` joins the
 server and the TUI into one binary. Go keeps packages in `internal/` private
-to this repository. The built-in Lua plugins live in `plugins/`.
+to this repository. The built-in Lua plugins live in `plugins/`: `defaults.lua`
+turns those on, and `init.lua` can turn them off. A page neoharness needs goes in
+`plugins/core/`, which always loads. Both draw with the same API.
 
 | Package directory | What it does |
 |---|---|

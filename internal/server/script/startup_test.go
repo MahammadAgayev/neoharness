@@ -53,8 +53,9 @@ func TestInitLuaTurnsBuiltInPluginsOff(t *testing.T) {
 	}{
 		{"", "cost cost all progress recap sessions all", ""},
 		{`neoharness.use("recap", false)`, "cost cost all progress sessions all", ""},
-		{`neoharness.plugins.clear()`, "", ""},
-		{`neoharness.plugins.clear(); neoharness.use("recap")`, "recap", ""},
+		{`neoharness.plugins.clear()`, "sessions all", ""},
+		{`neoharness.use("projects", false); neoharness.use("cost", false)`, "progress recap sessions all", ""},
+		{`neoharness.plugins.clear(); neoharness.use("recap")`, "recap sessions all", ""},
 		{`neoharness.use("todo")`, "cost cost all progress recap sessions all", "no todo.lua, and no built-in plugin of that name"},
 	} {
 		e, err := New(newFake(), testLogger(t), "", Source{DefaultsName, luaapi.Defaults}, Source{"init.lua", c.init})

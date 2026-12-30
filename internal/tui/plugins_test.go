@@ -429,7 +429,7 @@ func TestAPluginDrawsAPageAndItsRowsOpen(t *testing.T) {
 	p.call(t)
 	h.see("what it cost")
 	h.see("       ◆ deploy") // the margin and the row's own spaces
-	h.press("j", "<CR>") // a row with nothing to open
+	h.press("j", "<CR>")     // a row with nothing to open
 	if !shown() {
 		t.Fatalf("<CR> on a plain row left the page for %q", h.a.cur.Buf.Name)
 	}
