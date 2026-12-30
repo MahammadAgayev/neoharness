@@ -183,7 +183,12 @@ func New(cfg Config) (*Server, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, p := range ps {
-		if _, err := h.load(h.adoptID(p)); err != nil {
+		// A project from before names were paths moves to its ID. When it
+		// cannot, it keeps its name, and the next start tries again.
+		if p.Pin != "" && !strings.HasPrefix(p.Name, p.ID()) {
+			p, _ = store.Rename(p, h.freeName(p.ID()))
+		}
+		if _, err := h.load(p); err != nil {
 			return nil, err
 		}
 	}

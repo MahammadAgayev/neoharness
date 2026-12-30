@@ -5,9 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
@@ -43,7 +40,7 @@ func (h *Server) OpenFolder(dir string) (protocol.WorkspaceView, error) {
 		}
 	}
 	if ws == nil {
-		if ws, err = h.create(h.freeName(dir), dir); err != nil {
+		if ws, err = h.create(h.freeName(entities.Workspace{Pin: dir}.ID()), dir); err != nil {
 			return protocol.WorkspaceView{}, err
 		}
 		// A folder of the same name changes the others' labels.
@@ -72,77 +69,17 @@ func realFolder(dir string) (string, error) {
 	return filepath.EvalSymlinks(abs)
 }
 
-var notID = regexp.MustCompile(`[^A-Za-z0-9]`)
-
-// maxID leaves room for a number in a file name, which holds 255 bytes.
-const maxID = 200
-
-// folderID is a folder's path as a file name, by the rule of Claude Code's
-// ~/.claude/projects: /src/my.api is -src-my-api.
-func folderID(dir string) string {
-	id := notID.ReplaceAllString(dir, "-")
-	return id[:min(len(id), maxID)]
-}
-
-// freeName is the workspace name of a folder. Two paths can have the same
-// id, as /a/b-c and /a/b/c do, so a taken one gets a number; one whose data
-// is still on disk is taken too. Callers hold h.mu.
-func (h *Server) freeName(dir string) string {
-	base := folderID(dir)
-	for i := 1; ; i++ {
-		name := base
-		if i > 1 {
-			name = fmt.Sprintf("%s-%d", base, i)
-		}
+// freeName is id, or id with a number: two paths can have the same one, as
+// /a/b-c and /a/b/c do. One whose data is still on disk is taken too. Callers
+// hold h.mu.
+func (h *Server) freeName(id string) string {
+	for i, name := 2, id; ; i++ {
 		_, taken := h.workspaces[name]
 		if _, err := os.Stat(store.Dir(name)); err != nil && !taken {
 			return name
 		}
+		name = fmt.Sprintf("%s-%d", id, i)
 	}
-}
-
-// adoptID moves a workspace from before names were paths to its path's name.
-// One that cannot move keeps its name, and the next start tries again.
-// Callers hold h.mu.
-func (h *Server) adoptID(p entities.Workspace) entities.Workspace {
-	if p.Pin == "" {
-		return p
-	}
-	if rest, ok := strings.CutPrefix(p.Name, folderID(p.Pin)); ok && numbered.MatchString(rest) {
-		return p
-	}
-	p, _ = store.Rename(p, h.freeName(p.Pin))
-	return p
-}
-
-var numbered = regexp.MustCompile(`^(-[0-9]+)?$`)
-
-// label is what a person sees for a workspace: its folder's name, with as
-// many parents as tell it from the others. Callers hold h.mu.
-func (h *Server) label(ws *space) string {
-	if ws.p.Pin == "" {
-		return ws.p.Name
-	}
-	parts := pathParts(ws.p.Pin)
-	for n := 1; n <= len(parts); n++ {
-		tail := parts[len(parts)-n:]
-		shared := false
-		for _, w := range h.workspaces {
-			other := pathParts(w.p.Pin)
-			if w != ws && len(other) >= n && slices.Equal(other[len(other)-n:], tail) {
-				shared = true
-				break
-			}
-		}
-		if !shared {
-			return strings.Join(tail, "/")
-		}
-	}
-	return ws.p.Name
-}
-
-func pathParts(dir string) []string {
-	return strings.FieldsFunc(dir, func(r rune) bool { return r == '/' || r == filepath.Separator })
 }
 
 // lastMoved is when a session of the workspace last changed its state.

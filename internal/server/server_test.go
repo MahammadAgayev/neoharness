@@ -2278,7 +2278,7 @@ func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	project = folderID(pin)
+	project = entities.Workspace{Pin: pin}.ID()
 	if got := read(h2, 100); !slices.Equal(got, all) {
 		t.Fatalf("after a restart = %q\nwant %q", got, all)
 	}

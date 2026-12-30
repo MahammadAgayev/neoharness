@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
@@ -37,7 +38,7 @@ func TestOpenFolderIsOneProjectPerFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if name != folderID(real) || !strings.HasSuffix(name, "-a-My-API") {
+	if name != (entities.Workspace{Pin: real}).ID() || !strings.HasSuffix(name, "-a-My-API") {
 		t.Errorf("name = %q, want the path of %s", name, real)
 	}
 	if again := openFolder(t, h, api); again != name {
@@ -103,10 +104,10 @@ func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Its data is still on disk, though the server does not load it.
-	if err := os.MkdirAll(store.Dir(folderID(dir)), 0o755); err != nil {
+	if err := os.MkdirAll(store.Dir(entities.Workspace{Pin: dir}.ID()), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := openFolder(t, h, dir), folderID(dir)+"-2"; got != want {
+	if got, want := openFolder(t, h, dir), (entities.Workspace{Pin: dir}).ID()+"-2"; got != want {
 		t.Errorf("opened %q, want %s", got, want)
 	}
 }
@@ -125,19 +126,6 @@ func TestTheConfigNamesTheFirstSession(t *testing.T) {
 		name := openFolder(t, h, filepath.Join(root, folder))
 		if vs, _ := h.Sessions(name); len(vs) != 1 || vs[0].Name != want {
 			t.Errorf("%s has sessions %+v, want %s", name, vs, want)
-		}
-	}
-}
-
-func TestFolderIDIsThePathAsClaudeCodeWritesIt(t *testing.T) {
-	for dir, want := range map[string]string{
-		"/src/EcoSteaMobile":      "-src-EcoSteaMobile",
-		"/src/my_api.v2":          "-src-my-api-v2",
-		`C:\src\api`:              "C--src-api",
-		strings.Repeat("/a", 200): strings.Repeat("-a", maxID/2),
-	} {
-		if got := folderID(dir); got != want {
-			t.Errorf("folderID(%q) = %q, want %q", dir, got, want)
 		}
 	}
 }
@@ -215,7 +203,7 @@ func TestAnOldProjectMovesToItsPathsName(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h.Close()
-	name := folderID(dir)
+	name := (entities.Workspace{Pin: dir}).ID()
 	after, _ := store.Events(name, firstSession, 0)
 	if len(before) == 0 || len(after) != len(before) {
 		t.Errorf("%d events before, %d after", len(before), len(after))

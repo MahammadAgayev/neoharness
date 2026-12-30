@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/pages"
@@ -66,8 +65,12 @@ func str(args map[string]any, k string) string {
 // else where it runs from.
 func where(h Server, c Ctx, args map[string]any) (string, string, error) {
 	p, s := str(args, "project"), str(args, "session")
-	if p != "" {
-		p = projectID(h, p)
+	// A person names a project by its label.
+	for _, w := range h.Workspaces() {
+		if p != "" && p == w.Label {
+			p = w.Name
+			break
+		}
 	}
 	if p == "" {
 		p = c.Project
@@ -79,18 +82,6 @@ func where(h Server, c Ctx, args map[string]any) (string, string, error) {
 		return "", "", fmt.Errorf("no project: give project=<name>")
 	}
 	return p, s, nil
-}
-
-// projectID is the id of a project a person named by its label, such as api.
-func projectID(h Server, name string) string {
-	ws := h.Workspaces()
-	if slices.ContainsFunc(ws, func(w protocol.WorkspaceView) bool { return w.Name == name }) {
-		return name
-	}
-	if i := slices.IndexFunc(ws, func(w protocol.WorkspaceView) bool { return w.Label == name }); i >= 0 {
-		return ws[i].Name
-	}
-	return name
 }
 
 func builtins(h Server) map[string]builtin {

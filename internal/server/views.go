@@ -199,9 +199,13 @@ func (h *Server) views(ws *space) []protocol.SessionView {
 }
 
 func (h *Server) summary(ws *space) protocol.WorkspaceView {
+	var all []entities.Workspace
+	for _, w := range h.workspaces {
+		all = append(all, w.p)
+	}
 	v := protocol.WorkspaceView{
 		Name:        ws.p.Name,
-		Label:       h.label(ws),
+		Label:       ws.p.Label(all),
 		Pin:         ws.p.Pin,
 		CreatedAt:   ws.p.CreatedAt,
 		Counts:      map[protocol.State]int{},
