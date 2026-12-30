@@ -11,16 +11,16 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/plugins"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server"
-	"github.com/MahammadAgayev/neoharness/internal/server/script"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
 // Actions runs the actions of init.lua and the built-in ones.
 type Actions interface {
 	Actions() []protocol.Action
-	Call(c script.Ctx, name string, args map[string]any) (any, error)
+	Call(c plugins.Ctx, name string, args map[string]any) (any, error)
 }
 
 // Handler routes the API. stop asks the process that runs the server to stop
@@ -51,7 +51,7 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 		if !decode(w, r, &in) {
 			return
 		}
-		out, err := acts.Call(script.Ctx{Project: in.Project, Session: in.Session, Kind: in.Kind, UI: in.UI, UIOptions: in.UIOptions, Request: r.Context()}, in.Name, in.Args)
+		out, err := acts.Call(plugins.Ctx{Project: in.Project, Session: in.Session, Kind: in.Kind, UI: in.UI, UIOptions: in.UIOptions, Request: r.Context()}, in.Name, in.Args)
 		if out == nil && in.Kind != "" {
 			out = json.RawMessage("null")
 		}

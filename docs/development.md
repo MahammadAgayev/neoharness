@@ -46,7 +46,7 @@ made from the commits.
 
 The root `go.mod` covers the whole application. `cmd/neoharness` joins the
 server and the TUI into one binary. Go keeps packages in `internal/` private
-to this repository. The built-in Lua plugins live in `plugins/`.
+to this repository. The built-in Lua plugins live in `internal/plugins/lua/`.
 
 | Package directory | What it does |
 |---|---|
@@ -56,7 +56,7 @@ to this repository. The built-in Lua plugins live in `plugins/`.
 | `internal/actionargs` | parse and check arguments to actions |
 | `internal/signals` | turn session updates into named events for Lua and `neoharness events` |
 | `internal/serverapi` | the local API client and the request paths it shares with the server |
-| `internal/buffers` | the read-only buffers that are part of neoharness, such as `:sessions all`: they turn views into lines, and know no TUI and no server. Add one to `buffers.All` and it has its command |
+| `internal/plugins` | the Lua engine: runs `init.lua` and the plugins, the built-in ones in `lua/` too, and `:sessions all`. It asks the server through its own `Server` interface |
 | `internal/linediff` | line diff for file conflict views and tool output |
 | `internal/luaapi` | the `neoharness` Lua table and conversion of Lua values to Go and TUI configuration data |
 | `internal/render` | runs an optional renderer in its own Lua state; `internal/tui/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships as a Neovim plugin |
@@ -83,13 +83,15 @@ and `protocol.SessionView` is what clients see.
 Import rules, checked in `cmd/neoharness/architecture_test.go`:
 
 - The TUI and server cannot import each other. Shared packages cannot
-  import either side. The server loads the built-in `plugins`.
+  import either side.
+- `plugins` imports no server package. Only `cmd/neoharness` and `apiserver`
+  import it.
 - The `server` package imports no adapter, MCP or API server.
 - Only `cmd/neoharness` imports an adapter (`internal/server/agent/<kind>`).
   An adapter can use the agent interface, `agentproc`, `procgroup`, `linediff`,
   and `oneline`.
 - `protocol`, `actionargs`, `linediff`, and `fileio` are leaves. `entities`,
-  `serverapi`, `options`, `signals` and `buffers` import only `protocol` from this repository.
+  `serverapi`, `options` and `signals` import only `protocol` from this repository.
   `store` can also import `entities`.
 
 Keep Claude-specific code in `internal/server/agent/claude`. The server and the TUI see

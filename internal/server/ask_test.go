@@ -11,10 +11,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/plugins"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
-	"github.com/MahammadAgayev/neoharness/internal/server/script"
 )
 
 type askingAgent struct {
@@ -41,7 +41,7 @@ func askingServer(t *testing.T, f askingAgent, cfg Config) *Server {
 
 func useProgress(t *testing.T, h *Server) {
 	t.Helper()
-	e, err := script.New(h, slog.New(slog.NewTextHandler(t.Output(), nil)), "", script.Source{Name: "test.lua", Text: `neoharness.use("progress")`})
+	e, err := plugins.New(h, slog.New(slog.NewTextHandler(t.Output(), nil)), "", plugins.Source{Name: "test.lua", Text: `neoharness.use("progress")`})
 	if err != nil {
 		t.Fatal(err)
 	}

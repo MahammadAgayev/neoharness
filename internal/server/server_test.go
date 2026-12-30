@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/plugins"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
-	"github.com/MahammadAgayev/neoharness/internal/server/script"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
@@ -2079,9 +2079,9 @@ func TestARecapStaysWithTheSession(t *testing.T) {
 	}
 }
 
-func testPlugins(t *testing.T, h *Server, config string) *script.Engine {
+func testPlugins(t *testing.T, h *Server, config string) *plugins.Engine {
 	t.Helper()
-	e, err := script.New(h, slog.New(slog.NewTextHandler(t.Output(), nil)), "", script.Source{Name: "plugins.lua", Text: config})
+	e, err := plugins.New(h, slog.New(slog.NewTextHandler(t.Output(), nil)), "", plugins.Source{Name: "plugins.lua", Text: config})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2089,7 +2089,7 @@ func testPlugins(t *testing.T, h *Server, config string) *script.Engine {
 	return e
 }
 
-func toolRecap(e *script.Engine, name, text string) error {
+func toolRecap(e *plugins.Engine, name, text string) error {
 	_, err := e.CallTool(context.Background(), protocol.PluginTarget{Project: "demo", Session: name},
 		"recap", map[string]any{"text": text})
 	return err
@@ -2126,7 +2126,7 @@ func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 	}
 	h := newServer(t, f)
 	pinned(t, h, "demo")
-	testFilePlugin(t, h, "../../plugins/optional/todo.lua")
+	testFilePlugin(t, h, "../plugins/lua/optional/todo.lua")
 	type todo struct{ ID, Text, State string }
 	todos := func() []todo {
 		var items []todo
@@ -2210,7 +2210,7 @@ func TestTodosOffKeepsNoTodoList(t *testing.T) {
 
 // newsScript is a session that does what its message asks: talk, recap,
 // fail, or run tools without a recap.
-func newsScript(e **script.Engine) func(ctx context.Context, req agent.Request) agent.Result {
+func newsScript(e **plugins.Engine) func(ctx context.Context, req agent.Request) agent.Result {
 	return func(ctx context.Context, req agent.Request) agent.Result {
 		name := ""
 		if _, rest, ok := strings.Cut(req.Prompt, "as "); ok {
@@ -2234,7 +2234,7 @@ func newsScript(e **script.Engine) func(ctx context.Context, req agent.Request) 
 // starts no turn.
 func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 	f := &fake{}
-	var e *script.Engine
+	var e *plugins.Engine
 	f.script = newsScript(&e)
 	h := newServer(t, f)
 	pinned(t, h, "demo")

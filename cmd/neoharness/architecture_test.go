@@ -37,7 +37,7 @@ func imports(t *testing.T, pkg string) []string {
 }
 
 // The TUI and server communicate through shared packages. Those packages
-// cannot depend on either side, and only the server loads built-in plugins.
+// cannot depend on either side, and only the binary and the local API know the plugin engine.
 func TestServerAndTUIStaySeparate(t *testing.T) {
 	walkPackages(t, func(dir string, imports []string) {
 		pkg, _, _ := strings.Cut(strings.TrimPrefix(dir, "internal/"), "/")
@@ -52,7 +52,7 @@ func TestServerAndTUIStaySeparate(t *testing.T) {
 			switch {
 			case inPackage(from, "internal/server") && pkg != "server",
 				inPackage(from, "internal/tui") && pkg != "tui",
-				inPackage(from, "plugins") && pkg != "server":
+				inPackage(from, "internal/plugins") && dir != "internal/server/apiserver":
 				t.Errorf("%s must not import %s", dir, imp)
 			}
 		}
@@ -179,7 +179,7 @@ func TestSharedDataDependencies(t *testing.T) {
 			}
 		}
 	}
-	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/serverapi", "internal/options", "internal/signals", "internal/buffers"} {
+	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/serverapi", "internal/options", "internal/signals"} {
 		for _, imp := range imports(t, pkg) {
 			if !strings.HasPrefix(imp, repo+"/") || imp == repo+"/internal/protocol" {
 				continue
