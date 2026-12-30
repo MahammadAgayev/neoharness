@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -68,7 +68,7 @@ func (e *Engine) waitUI(request context.Context, c *uiCall) (any, error) {
 }
 
 // answer gives a prompt the person's text, or nothing when they left it.
-func (e *Engine) answer(c Ctx, token string, args map[string]any) (any, error) {
+func (e *Engine) answer(c api.Ctx, token string, args map[string]any) (any, error) {
 	e.mu.Lock()
 	p, ok := e.asked[token]
 	delete(e.asked, token)
@@ -81,7 +81,7 @@ func (e *Engine) answer(c Ctx, token string, args map[string]any) (any, error) {
 		value = &s
 	}
 	p.answer <- value
-	return e.waitUI(c.request(), p.call)
+	return e.waitUI(c.Context(), p.call)
 }
 
 // ask shows the person a prompt and waits for the answer, which is nil when
@@ -179,7 +179,7 @@ func (e *Engine) luaNotify(l *lua.LState) int {
 	if e.reading {
 		return failure(l, errReading)
 	}
-	e.h.PluginNotice(e.active.Project, text)
+	e.api.Notice(e.active.Project, text)
 	return 0
 }
 
@@ -223,11 +223,12 @@ func (e *Engine) luaOpen(l *lua.LState) int {
 }
 
 func (e *Engine) openFile(l *lua.LState, name, path string) int {
-	args := map[string]any{"path": path}
-	if line, ok := l.CheckTable(1).RawGetString("line").(lua.LNumber); ok {
-		args["line"] = float64(line)
+	var line *float64
+	if n, ok := l.CheckTable(1).RawGetString("line").(lua.LNumber); ok {
+		line = new(float64)
+		*line = float64(n)
 	}
-	return e.effect(l, name, protocol.UIEffect{Action: "ui.open", Args: args})
+	return e.effect(l, name, api.OpenFile(path, line))
 }
 
 func (e *Engine) luaUIAction(l *lua.LState, name string) int {
@@ -235,10 +236,11 @@ func (e *Engine) luaUIAction(l *lua.LState, name string) int {
 	if err != nil {
 		return failure(l, err)
 	}
-	if !slices.ContainsFunc(protocol.UIActions, func(a protocol.Action) bool { return a.Name == name }) {
-		return failure(l, fmt.Errorf("no UI action %q", name))
+	effect, err := api.UIAction(name, args)
+	if err != nil {
+		return failure(l, err)
 	}
-	return e.effect(l, name, protocol.UIEffect{Action: name, Args: args})
+	return e.effect(l, name, effect)
 }
 
 // back tells the plugins that the person came back to a project.

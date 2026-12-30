@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/MahammadAgayev/neoharness/internal/api"
 )
 
 func TestPluginStartupCanBeClearedAndSelectedAgain(t *testing.T) {
@@ -40,7 +42,7 @@ func TestPluginStartupCanBeClearedAndSelectedAgain(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "plugin broken") || !strings.Contains(err.Error(), "plugin missing: no ") || strings.Contains(err.Error(), "disabled plugin ran") {
 		t.Fatalf("startup error = %v", err)
 	}
-	if got, err := e.Call(Ctx{}, "count", nil); err != nil || got != 1.0 {
+	if got, err := e.Call(api.Ctx{}, "count", nil); err != nil || got != 1.0 {
 		t.Fatalf("chosen plugin ran %v times: %v", got, err)
 	}
 }

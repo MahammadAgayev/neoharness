@@ -2,13 +2,12 @@ package lua
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -36,7 +35,7 @@ func (e *Engine) luaTool(l *lua.LState) int {
 		l.ArgError(1, "tool is already registered: "+name)
 		return 0
 	}
-	args, schema, err := objectSchema(spec.RawGetString("args"), toolTypes)
+	args, schema, err := api.Schema(schemaFields(spec.RawGetString("args")), api.ToolTypes)
 	if err != nil {
 		l.ArgError(1, err.Error())
 		return 0
@@ -66,39 +65,19 @@ func (e *Engine) CallTool(ctx context.Context, target protocol.PluginTarget, nam
 	return e.runAndWait(ctx, tool.plugin, "tool", target, tool.run, args, nil)
 }
 
-// toolTypes are the argument types of a tool. actionargs.Check only checks
-// that an argument is there, so a tool takes no type it cannot check; a
-// question also takes integer, which its answer is checked for.
-var (
-	toolTypes     = []string{"string", "boolean", "number"}
-	questionTypes = append(slices.Clone(toolTypes), "integer")
-)
-
-// objectSchema is a JSON schema for a table of name = "type", or
-// { type, description }; a type that ends in ? may be left out.
-func objectSchema(v lua.LValue, types []string) (kinds map[string]string, schema []byte, err error) {
-	kinds, props, required := map[string]string{}, map[string]map[string]string{}, []string{}
-	if t, ok := v.(*lua.LTable); ok {
-		t.ForEach(func(k, v lua.LValue) {
-			key, kind, help := lua.LVAsString(k), lua.LVAsString(v), ""
-			if x, ok := v.(*lua.LTable); ok {
-				kind, help = optionString(x, "type"), optionString(x, "description")
-			}
-			base := strings.TrimSuffix(kind, "?")
-			if !slices.Contains(types, base) && err == nil {
-				err = fmt.Errorf("unsupported type %q for %s", kind, key)
-			}
-			kinds[key], props[key] = kind, map[string]string{"type": base}
-			if help != "" {
-				props[key]["description"] = help
-			}
-			if base == kind {
-				required = append(required, key)
-			}
-		})
+// schemaFields reads a table of name = "type", or { type, description }.
+func schemaFields(v lua.LValue) map[string]api.Field {
+	fields := map[string]api.Field{}
+	t, ok := v.(*lua.LTable)
+	if !ok {
+		return fields
 	}
-	schema, _ = json.Marshal(map[string]any{
-		"type": "object", "properties": props, "required": required, "additionalProperties": false,
+	t.ForEach(func(k, v lua.LValue) {
+		f := api.Field{Type: lua.LVAsString(v)}
+		if x, ok := v.(*lua.LTable); ok {
+			f = api.Field{Type: optionString(x, "type"), Help: optionString(x, "description")}
+		}
+		fields[lua.LVAsString(k)] = f
 	})
-	return kinds, schema, err
+	return fields
 }

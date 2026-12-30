@@ -4,13 +4,11 @@ import (
 	"errors"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/rivo/uniseg"
 	lua "github.com/yuin/gopher-lua"
 )
-
-// maxBufferLines is the most a buffer has: a TUI holds and styles all of it.
-const maxBufferLines = 2000
 
 // luaBuffer is ui.buffer, which opens a buffer in the window of the TUI that
 // called: { file, line } a file, and { name, title, lines } a read-only one. A line is spans, as a widget's, and can have a state
@@ -22,10 +20,10 @@ func (e *Engine) luaBuffer(l *lua.LState) int {
 	}
 	buf := protocol.UIBuffer{Name: optionString(opts, "name"), Title: optionString(opts, "title")}
 	lines, ok := opts.RawGetString("lines").(*lua.LTable)
-	if !validCommand(buf.Name) || !ok {
-		return failure(l, errors.New("ui.buffer needs a file, or a name and lines"))
+	if ok {
+		buf.Lines = []protocol.UILine{}
 	}
-	for i := 1; i <= min(maxBufferLines, lines.Len()); i++ {
+	for i := 1; ok && i <= min(api.MaxBufferLines, lines.Len()); i++ {
 		t, ok := lines.RawGetInt(i).(*lua.LTable)
 		if !ok {
 			return failure(l, errors.New("a line of ui.buffer is a list of spans"))
@@ -36,7 +34,11 @@ func (e *Engine) luaBuffer(l *lua.LState) int {
 		}
 		buf.Lines = append(buf.Lines, line)
 	}
-	return e.effect(l, "ui.buffer", protocol.UIEffect{Buffer: &buf})
+	effect, err := api.OpenBuffer(buf)
+	if err != nil {
+		return failure(l, err)
+	}
+	return e.effect(l, "ui.buffer", effect)
 }
 
 // luaWidth is ui.width(text): its cells in a terminal, to line columns up.

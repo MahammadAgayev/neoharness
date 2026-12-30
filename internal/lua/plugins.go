@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -89,15 +90,7 @@ func (e *Engine) luaPrompt(l *lua.LState) int {
 func (e *Engine) Prompts() []string { return e.prompts }
 
 func (e *Engine) stateTarget(args *lua.LTable) protocol.PluginTarget {
-	target := e.active.PluginTarget
-	project, session := optionString(args, "project"), optionString(args, "session")
-	if project != "" && project != target.Project {
-		target = protocol.PluginTarget{Project: project, Session: target.Session}
-	}
-	if session != "" && session != target.Session {
-		target = protocol.PluginTarget{Project: target.Project, Session: session}
-	}
-	return target
+	return api.Target(e.active.PluginTarget, optionString(args, "project"), optionString(args, "session"))
 }
 
 func (e *Engine) luaStateGet(l *lua.LState) int {
@@ -109,15 +102,9 @@ func (e *Engine) luaStateGet(l *lua.LState) int {
 	if plugin == "" {
 		plugin = e.active.name
 	}
-	raw, err := e.h.PluginState(e.stateTarget(args), plugin, optionString(args, "key"))
+	value, err := e.api.State(e.stateTarget(args), plugin, optionString(args, "key"))
 	if err != nil {
 		return failure(l, err)
-	}
-	var value any
-	if raw != nil {
-		if err := json.Unmarshal(raw, &value); err != nil {
-			return failure(l, err)
-		}
 	}
 	l.Push(ToLua(l, value))
 	return 1
@@ -136,7 +123,20 @@ func (e *Engine) luaStateSet(l *lua.LState) int {
 			return failure(l, err)
 		}
 	}
-	if err := e.h.SetPluginState(e.stateTarget(args), e.active.name, optionString(args, "key"), optionString(args, "life"), raw); err != nil {
+	if err := e.api.SetState(e.stateTarget(args), e.active.name, optionString(args, "key"), optionString(args, "life"), raw); err != nil {
+		return failure(l, err)
+	}
+	l.Push(lua.LTrue)
+	return 1
+}
+
+func (e *Engine) luaJournal(l *lua.LState) int {
+	args := l.CheckTable(1)
+	text := optionString(args, "text")
+	if e.active.name == "" || e.reading {
+		return failure(l, errors.New("journal must run in a server plugin callback"))
+	}
+	if err := e.api.Journal(e.stateTarget(args), text); err != nil {
 		return failure(l, err)
 	}
 	l.Push(lua.LTrue)

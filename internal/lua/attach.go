@@ -8,14 +8,15 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
 
-// api makes the neoharness table init.lua sees in the server. The binds,
+// attach makes the neoharness table init.lua sees in the server. The binds,
 // colors and options it sets go to a TUI as data (UI); a bind to a function
 // runs here when the TUI calls it.
-func (e *Engine) api() {
+func (e *Engine) attach() {
 	run := e.rec.Funcs()
 	run["hl"] = e.liveHighlight(run["hl"])
 	run["action"], run["call"], run["invoke"], run["notify"] = e.luaAction, e.luaCall, e.luaInvoke, e.luaPlainNotify
@@ -63,14 +64,14 @@ func (e *Engine) luaAction(l *lua.LState) int {
 	if a.plugin != "" {
 		command := optionString(t, "command")
 		first, second, two := strings.Cut(command, " ")
-		if validCommand(first) && (!two || validCommand(second)) {
+		if api.ValidCommand(first) && (!two || api.ValidCommand(second)) {
 			e.ui.Commands[command] = a.Name
 		}
 	}
 	switch {
 	case a.Name == "":
 		l.ArgError(1, "an action needs a name")
-	case strings.HasPrefix(a.Name, "ui.") || e.builtins[a.Name].Name != "":
+	case strings.HasPrefix(a.Name, "ui.") || e.api.Has(a.Name):
 		l.ArgError(1, fmt.Sprintf("%s is a built-in action", a.Name))
 	}
 	if args, ok := t.RawGetString("args").(*lua.LTable); ok {
@@ -97,7 +98,7 @@ func (e *Engine) luaCall(l *lua.LState) int {
 	e.mu.Lock()
 	_, made := e.actions[name]
 	e.mu.Unlock()
-	if _, builtin := e.builtins[name]; made && !builtin {
+	if made && !e.api.Has(name) {
 		return e.luaInvoke(l)
 	}
 	return e.luaBuiltin(l, name, 2)
@@ -107,18 +108,11 @@ func (e *Engine) luaBuiltin(l *lua.LState, name string, at int) int {
 	if e.reading {
 		return failure(l, errReading)
 	}
-	b, ok := e.builtins[name]
-	if !ok {
-		return failure(l, fmt.Errorf("no built-in action %q", name))
-	}
 	args, err := Args(l.Get(at))
 	if err != nil {
 		return failure(l, err)
 	}
-	if err := actionargs.Check(name, b.Args, args); err != nil {
-		return failure(l, err)
-	}
-	out, err := b.fn(Ctx{Project: e.active.Project, Session: e.active.Session}, args)
+	out, err := e.api.Call(api.Ctx{Project: e.active.Project, Session: e.active.Session}, name, args)
 	if err != nil {
 		return failure(l, err)
 	}

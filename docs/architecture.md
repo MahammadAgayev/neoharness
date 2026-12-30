@@ -26,7 +26,7 @@ TUI key or command       -> an action in the server               -> new rows
 A plugin's buffer is lines that an action in the server gives, and the TUI only
 draws them: it has no code for what they are about. `:cost` is a Lua plugin that
 calls `ui.buffer`. `:sessions all` is part of neoharness, so it is Go,
-`internal/lua/sessions_all.go`, and no config turns it off.
+`internal/api/sessions_all.go`, and no config turns it off.
 
 A plugin's widgets render when its session or its state changes
 (`internal/lua/widgets.go`). The rows go to every TUI in the session's view,

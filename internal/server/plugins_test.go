@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
@@ -56,13 +57,13 @@ func TestTheRecapShowsAfterAwayUntilItCloses(t *testing.T) {
 	}
 	back := func(away float64) {
 		t.Helper()
-		if _, err := e.Call(lua.Ctx{Project: "demo", Kind: "event", UI: true}, "ui.back", map[string]any{"away": away}); err != nil {
+		if _, err := e.Call(api.Ctx{Project: "demo", Kind: "event", UI: true}, "ui.back", map[string]any{"away": away}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	run := func(name string) protocol.UIReply {
 		t.Helper()
-		out, err := e.Call(lua.Ctx{Project: "demo", Session: firstSession, UI: true}, name, nil)
+		out, err := e.Call(api.Ctx{Project: "demo", Session: firstSession, UI: true}, name, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +229,7 @@ func TestArtifactsListsTheNewestDocumentFirst(t *testing.T) {
 	e := testFilePlugin(t, h, "../plugins/wip/artifact.lua")
 	pick := func() protocol.UIReply {
 		t.Helper()
-		out, err := e.Call(lua.Ctx{Project: "demo", Session: firstSession, UI: true}, "artifacts", nil)
+		out, err := e.Call(api.Ctx{Project: "demo", Session: firstSession, UI: true}, "artifacts", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

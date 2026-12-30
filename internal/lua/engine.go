@@ -13,12 +13,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -48,9 +50,9 @@ var (
 
 // Engine runs actions and signal handlers.
 type Engine struct {
-	h         Server
+	h         api.Server
+	api       *api.API
 	log       *slog.Logger
-	builtins  map[string]builtin
 	jobs      chan func()
 	done      chan struct{}
 	started   chan struct{}
@@ -94,14 +96,14 @@ type Engine struct {
 
 // New runs the sources and starts the Lua goroutine. A Lua error in a
 // source is returned and the engine still runs, with what loaded before it.
-func New(h Server, log *slog.Logger, configDir string, srcs ...Source) (*Engine, error) {
+func New(h api.Server, log *slog.Logger, configDir string, srcs ...Source) (*Engine, error) {
 	e, err := Prepare(h, log, configDir, srcs...)
 	e.Start()
 	return e, err
 }
 
 // Prepare loads a runtime without subscribing to server events yet.
-func Prepare(h Server, log *slog.Logger, configDir string, srcs ...Source) (*Engine, error) {
+func Prepare(h api.Server, log *slog.Logger, configDir string, srcs ...Source) (*Engine, error) {
 	e := &Engine{h: h, log: log, limit: Limit, jobs: make(chan func(), 64), done: make(chan struct{}), started: make(chan struct{}),
 		actions:        map[string]luaAction{},
 		pluginHandlers: map[string][]pluginHandler{}, timers: map[*pluginTimer]bool{}}
@@ -109,8 +111,7 @@ func Prepare(h Server, log *slog.Logger, configDir string, srcs ...Source) (*Eng
 	e.asked = make(map[string]askedPrompt)
 	e.views, e.stale = make(map[sessionKey]protocol.SessionView), make(map[sessionKey]bool)
 	e.reported = make(map[string]bool)
-	e.ui = protocol.PluginUI{Commands: map[string]string{}, Views: map[string]string{}}
-	e.ui.Commands["sessions all"] = "sessions.all"
+	e.ui = protocol.PluginUI{Commands: maps.Clone(api.Commands), Views: map[string]string{}}
 	e.rec = &Recorder{Loading: true}
 	e.rec.Func = func(v lua.LValue) string {
 		e.binds++
@@ -119,9 +120,9 @@ func Prepare(h Server, log *slog.Logger, configDir string, srcs ...Source) (*Eng
 	e.plugins = &startup{dir: configDir}
 	e.resume = make(chan *waitingCall)
 	e.ctx, e.cancel = context.WithCancel(context.Background())
-	e.builtins = builtins(h)
+	e.api = api.New(h)
 	e.L = lua.NewState()
-	e.api()
+	e.attach()
 	var errs []error
 	for _, s := range srcs {
 		e.rec.Name, e.rec.From = s.Name, protocol.BindInit
@@ -232,11 +233,7 @@ func (e *Engine) runFor(limit time.Duration, fn func() error) error {
 
 // Actions lists every action, built-in and made, by name.
 func (e *Engine) Actions() []protocol.Action {
-	var out []protocol.Action
-	for _, b := range e.builtins {
-		out = append(out, b.Action)
-	}
-	out = append(out, protocol.UIActions...)
+	out := append(e.api.Actions(), protocol.UIActions...)
 	e.mu.Lock()
 	for _, a := range e.actions {
 		if !a.hidden {
@@ -249,7 +246,7 @@ func (e *Engine) Actions() []protocol.Action {
 }
 
 // Call runs an action and returns its result: a protocol.UIReply for a TUI.
-func (e *Engine) Call(c Ctx, name string, args map[string]any) (any, error) {
+func (e *Engine) Call(c api.Ctx, name string, args map[string]any) (any, error) {
 	switch c.Kind {
 	case "event":
 		if name != "ui.back" {
@@ -267,15 +264,12 @@ func (e *Engine) Call(c Ctx, name string, args map[string]any) (any, error) {
 	return out, err
 }
 
-func (e *Engine) call(c Ctx, name string, args map[string]any) (any, error) {
+func (e *Engine) call(c api.Ctx, name string, args map[string]any) (any, error) {
 	if args == nil {
 		args = map[string]any{}
 	}
-	if b, ok := e.builtins[name]; ok && c.Kind != "lua" {
-		if err := actionargs.Check(name, b.Args, args); err != nil {
-			return nil, err
-		}
-		out, err := b.fn(c, args)
+	if e.api.Has(name) && c.Kind != "lua" {
+		out, err := e.api.Call(c, name, args)
 		if out == nil && err == nil && c.Kind == "builtin" {
 			out = true
 		}
@@ -300,7 +294,7 @@ func (e *Engine) call(c Ctx, name string, args map[string]any) (any, error) {
 	if c.UI {
 		ui = &uiCall{prompts: make(chan protocol.UIPrompt), done: make(chan outcome, 1), uiConfig: uiConfig{startOptions: c.UIOptions}}
 	}
-	return e.runAndWait(c.request(), a.plugin, "command", protocol.PluginTarget{Project: c.Project, Session: c.Session}, a.fn, args, ui)
+	return e.runAndWait(c.Context(), a.plugin, "command", protocol.PluginTarget{Project: c.Project, Session: c.Session}, a.fn, args, ui)
 }
 
 // runAndWait runs fn for a request. With ui it returns at the first prompt

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -20,10 +21,6 @@ type luaWidget struct {
 
 type sessionKey struct{ project, session string }
 
-func validCommand(name string) bool {
-	return name != "" && strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789_-") == ""
-}
-
 // luaWidget is neoharness.ui.widget{ place, render, order, fold, on_open, on_close }.
 func (e *Engine) luaWidget(l *lua.LState) int {
 	spec := l.CheckTable(1)
@@ -36,7 +33,7 @@ func (e *Engine) luaWidget(l *lua.LState) int {
 	case "above_prompt", "session_row", "statusline":
 	case "view":
 		command := optionString(spec, "command")
-		if !validCommand(command) {
+		if !api.ValidCommand(command) {
 			l.RaiseError("a view needs a command name")
 		}
 		place = "view:" + command
@@ -112,7 +109,7 @@ func (e *Engine) drawWidgets(k sessionKey) {
 				if e.ctx.Err() == nil {
 					e.log.Error("plugin widget failed", "plugin", w.Plugin, "project", k.project, "session", k.session, "error", err)
 				}
-				e.h.PluginNotice(k.project, text)
+				e.api.Notice(k.project, text)
 			}
 		} else if len(drawn.Rows)+len(drawn.Right) > 0 {
 			out = append(out, drawn)
@@ -188,13 +185,7 @@ func widgetRow(value lua.LValue) []protocol.WidgetSpan {
 				span.Rank = int(n)
 			}
 		}
-		span.Text = strings.ToValidUTF8(span.Text[:min(2048, len(span.Text))], "")
-		span.Text = strings.Map(func(r rune) rune {
-			if r < 32 || r >= 127 && r < 160 {
-				return ' '
-			}
-			return r
-		}, span.Text)
+		span.Text = api.SpanText(span.Text)
 		out = append(out, span)
 	}
 	return out

@@ -3,6 +3,7 @@ package lua
 import (
 	"testing"
 
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -17,7 +18,7 @@ end)
 neoharness.action{ name="defaults", run=function() return o.equalalways end }
 `)
 	b := e.UI().Binds[0]
-	out, err := e.Call(Ctx{UI: true}, b.Action, nil)
+	out, err := e.Call(api.Ctx{UI: true}, b.Action, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,11 +27,11 @@ neoharness.action{ name="defaults", run=function() return o.equalalways end }
 		effects[1].Action != "config.options" || effects[1].Args["equalalways"] != false {
 		t.Fatalf("effects: %+v", effects)
 	}
-	out, err = e.Call(Ctx{}, "defaults", nil)
+	out, err = e.Call(api.Ctx{}, "defaults", nil)
 	if err != nil || out != true {
 		t.Fatalf("the calling TUI's option leaked into the server: %v, %v", out, err)
 	}
-	out, err = e.Call(Ctx{UI: true, UIOptions: map[string]any{"equalalways": false}}, b.Action, nil)
+	out, err = e.Call(api.Ctx{UI: true, UIOptions: map[string]any{"equalalways": false}}, b.Action, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

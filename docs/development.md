@@ -56,9 +56,10 @@ to this repository. The built-in Lua plugins live in `internal/plugins/`.
 | `internal/actionargs` | parse and check arguments to actions |
 | `internal/signals` | turn session updates into named events for Lua and `neoharness events` |
 | `internal/serverapi` | the local API client and the request paths it shares with the server |
-| `internal/plugins` | the Lua engine: runs `init.lua` and the plugins, the built-in ones in `lua/` too, and `:sessions all`. It asks the server through its own `Server` interface |
+| `internal/api` | what a plugin, the shell and a key can ask of the server: sessions, projects, permissions, state, the journal, buffers. It knows no Lua, and asks the server through its own `Server` interface |
+| `internal/lua` | the Lua engine: runs `init.lua` and the plugins, gives them the API as the `neoharness` table, and converts values between Lua and Go |
+| `internal/plugins` | the built-in plugins, Lua files only |
 | `internal/linediff` | line diff for file conflict views and tool output |
-| `internal/lua` | the `neoharness` Lua table and conversion of Lua values to Go and TUI configuration data |
 | `internal/render` | runs an optional renderer in its own Lua state; `internal/styled/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships as a Neovim plugin |
 | `internal/oneline` | one line of a text: its first line, or all of it cut to a length |
 | `internal/styled` | text with colors for a terminal: spans, lines, the theme, and Markdown and JSON drawn as lines |
@@ -86,8 +87,9 @@ Import rules, checked in `cmd/neoharness/architecture_test.go`:
 
 - The TUI and server cannot import each other. Shared packages cannot
   import either side.
-- `plugins` imports no server package. Only `cmd/neoharness` and `apiserver`
-  import it.
+- Plugins are built in layers too: `api`, then `lua`, then the files in
+  `plugins`. `api` imports no Lua, and none of the three imports the server.
+  Only `cmd/neoharness` imports `lua`.
 - The TUI is built in layers: `styled`, then `buffers`, then `tui`. Only `tui`
   imports `buffers`, and only those two import `styled`.
 - The `server` package imports no adapter, MCP or API server.
@@ -97,6 +99,10 @@ Import rules, checked in `cmd/neoharness/architecture_test.go`:
 - `protocol`, `actionargs`, `linediff`, and `fileio` are leaves. `entities`,
   `serverapi`, `options` and `signals` import only `protocol` from this repository.
   `store` can also import `entities`.
+
+To give plugins a new function, write it in `internal/api` with Go types, then
+give it a name in `internal/lua`: add the name to `Names` in `table.go`, and in
+`attach.go` a function that converts the arguments and calls it.
 
 Keep Claude-specific code in `internal/server/agent/claude`. The server and the TUI see
 only neutral fields.

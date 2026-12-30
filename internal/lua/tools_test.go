@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -47,7 +48,7 @@ end }`)
 	for answer, want := range map[string]any{`{"n":3}`: 3.0, `{"n":1.5}`: "invalid"} {
 		f.answer <- json.RawMessage(answer)
 		go func() { <-f.started }()
-		got, err := e.Call(Ctx{Project: "demo", Session: "api"}, "ask", nil)
+		got, err := e.Call(api.Ctx{Project: "demo", Session: "api"}, "ask", nil)
 		if err != nil || got != want {
 			t.Errorf("answer %s: got %v, %v; want %v", answer, got, err, want)
 		}

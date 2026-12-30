@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -14,10 +15,10 @@ neoharness.action{ name = "readme", run = function()
   local ok, err = neoharness.`+open+`
   assert(ok, err)
 end }`)
-		if _, err := e.Call(Ctx{}, "readme", nil); err == nil || !strings.Contains(err.Error(), "needs a key or a command") {
+		if _, err := e.Call(api.Ctx{}, "readme", nil); err == nil || !strings.Contains(err.Error(), "needs a key or a command") {
 			t.Fatalf("call without a TUI: %v", err)
 		}
-		reply, err := e.Call(Ctx{UI: true}, "readme", nil)
+		reply, err := e.Call(api.Ctx{UI: true}, "readme", nil)
 		out, ok := reply.(protocol.UIReply)
 		if err != nil || !ok || len(out.Effects) != 1 || out.Effects[0].Action != "ui.open" ||
 			out.Effects[0].Args["path"] != "doc/readme.md" || out.Effects[0].Args["line"] != 17.0 {

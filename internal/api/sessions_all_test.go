@@ -1,4 +1,4 @@
-package lua
+package api
 
 import (
 	"os"
@@ -11,7 +11,7 @@ import (
 )
 
 type fakeSource struct {
-	*fakeServer
+	Server
 	sessions map[string][]protocol.SessionView
 }
 
@@ -27,7 +27,7 @@ func (f fakeSource) Workspaces() []protocol.WorkspaceView {
 
 func TestSessionsAllListsEveryProjectAndItsSessions(t *testing.T) {
 	now := time.Now()
-	buf, err := allSessions(fakeSource{newFake(), map[string][]protocol.SessionView{"-work-api": {
+	buf, err := allSessions(fakeSource{nil, map[string][]protocol.SessionView{"-work-api": {
 		{Name: "builder", State: protocol.StateWaiting, UpdatedAt: now.Add(-5 * time.Minute)},
 		{Name: "fix", State: protocol.StateIdle, UpdatedAt: now.Add(-49 * time.Hour)},
 		{Name: "old", State: protocol.StateResolved},
