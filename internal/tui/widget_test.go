@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 func TestWidgetClipsWholeGlyphsAtBothEdges(t *testing.T) {
@@ -15,7 +17,7 @@ func TestWidgetClipsWholeGlyphsAtBothEdges(t *testing.T) {
 	c := newCanvas(screen)
 	c.Clear()
 	block := func(x, y int, text string) renderNode {
-		part := textBlock{rows: []Line{{Spans: []Span{{text, tcell.StyleDefault}}}}}
+		part := textBlock{rows: []styled.Line{{Spans: []styled.Span{{Text: text, Style: tcell.StyleDefault}}}}}
 		return part.layout(Rect{x, y, 6, 1})
 	}
 	node := renderNode{bounds: Rect{2, 0, 4, 1}, children: []renderNode{

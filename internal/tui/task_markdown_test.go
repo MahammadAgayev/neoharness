@@ -5,13 +5,15 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 func TestDoneTasksAreStruckThroughInChatsAndArtifacts(t *testing.T) {
-	th := newTheme(256)
+	th := styled.NewTheme(256)
 	src := "- [x] ship the `fix`\n- [ ] write the docs\n"
-	for name, lines := range map[string][]Line{
-		"chat":     renderMarkdown(src, 80, th, nil),
+	for name, lines := range map[string][]styled.Line{
+		"chat":     styled.RenderMarkdown(src, 80, th, nil),
 		"artifact": docRows(src, 80, th),
 	} {
 		struck := map[string]bool{}

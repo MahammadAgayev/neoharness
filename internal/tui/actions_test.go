@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
@@ -63,7 +64,7 @@ nh.bind("gH", "hello", { args = { who = "you" } })
 		t.Fatalf("gH gave %q", h.a.notice)
 	}
 	h.press("g", "S")
-	if h.a.cur.Buf.Kind != KindSessions {
+	if h.a.cur.Buf.Kind != buffers.KindSessions {
 		t.Fatalf("gS opened %v", h.a.cur.Buf.Kind)
 	}
 	h.press(":do ui.notify text=done", "<CR>")
@@ -122,7 +123,7 @@ func TestABindForAFiletypeWorksOnlyThere(t *testing.T) {
 	}
 	h.a.notify("", h.a.th.Fg)
 	h.press(":sessions", "<CR>")
-	if h.a.cur.Buf.Kind == KindChat {
+	if h.a.cur.Buf.Kind == buffers.KindChat {
 		t.Fatal(":sessions did not leave the chat")
 	}
 	h.press("g", "Z")
@@ -156,7 +157,7 @@ func TestAKeyAfterABindToALuaFunctionSeesWhatItDid(t *testing.T) {
 		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "messages"}}}
 	})
 	h.press("g", "z")
-	if h.a.cur.Buf.Kind != KindMessages {
+	if h.a.cur.Buf.Kind != buffers.KindMessages {
 		t.Fatalf("the server answered in time, so gz should have run its command before the next key; window shows %v", h.a.cur.Buf.Kind)
 	}
 }
@@ -173,9 +174,9 @@ func TestABindToASlowLuaFunctionLetsTheNextKeyGo(t *testing.T) {
 	if took := time.Since(start); took < 150*time.Millisecond || took > 500*time.Millisecond {
 		t.Fatalf("a key should wait about %v for the server, then go on; it took %v", bindWait, took)
 	}
-	if h.a.cur.Buf.Kind == KindMessages {
+	if h.a.cur.Buf.Kind == buffers.KindMessages {
 		t.Fatal("the reply was not there yet")
 	}
 	h.press("j")
-	h.waitPlugin(func() bool { return h.a.cur.Buf.Kind == KindMessages })
+	h.waitPlugin(func() bool { return h.a.cur.Buf.Kind == buffers.KindMessages })
 }

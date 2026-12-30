@@ -161,7 +161,7 @@ func withImages(text string, images map[int][]byte) (string, [][]byte) {
 // path, goes in the prompt after the cursor, and Insert goes on after it.
 func (a *App) attachImage(path string) {
 	w := a.cur
-	p := w.Buf.Prompt
+	p := w.Buf.Prompt()
 	if p == nil {
 		a.notify(":image puts a picture in the prompt of a session", a.th.Fg3)
 		return
@@ -194,17 +194,17 @@ func (a *App) attachImage(path string) {
 		a.leavePrompt(w)
 		p.Off = min(p.Off+1, len(p.Src[p.Line]))
 	} else {
-		p.toEnd()
+		p.ToEnd()
 	}
 	tok := protocol.ImageToken(n) + " "
 	if p.Off > 0 && !unicode.IsSpace(p.Src[p.Line][p.Off-1]) {
 		tok = " " + tok
 	}
-	at := p.cursor()
+	at := p.Cursor()
 	a.enterPrompt(w)
 	a.insert('i')
-	p.Line, p.Off = at.line, at.off
-	p.insertText(tok)
+	p.Line, p.Off = at.Line, at.Off
+	p.InsertText(tok)
 }
 
 func readImage(path string) ([]byte, error) {

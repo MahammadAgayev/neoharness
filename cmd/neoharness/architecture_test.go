@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -37,7 +38,7 @@ func imports(t *testing.T, pkg string) []string {
 }
 
 // The TUI and server communicate through shared packages. Those packages
-// cannot depend on either side, and only the server loads built-in plugins.
+// cannot depend on either side.
 func TestServerAndTUIStaySeparate(t *testing.T) {
 	walkPackages(t, func(dir string, imports []string) {
 		pkg, _, _ := strings.Cut(strings.TrimPrefix(dir, "internal/"), "/")
@@ -51,12 +52,42 @@ func TestServerAndTUIStaySeparate(t *testing.T) {
 			}
 			switch {
 			case inPackage(from, "internal/server") && pkg != "server",
-				inPackage(from, "internal/tui") && pkg != "tui",
-				inPackage(from, "plugins") && pkg != "server":
+				inPackage(from, "internal/tui") && pkg != "tui":
 				t.Errorf("%s must not import %s", dir, imp)
 			}
 		}
 	})
+}
+
+// Each side is built in layers, and a lower layer that knows a higher one is
+// not a layer. The TUI is styled text, then buffers, then windows and keys.
+// Plugins are Lua files, which the engine runs over the API.
+func TestLayersKnowOnlyWhatIsBelow(t *testing.T) {
+	above := map[string][]string{
+		"internal/buffers": {"internal/tui"},
+		"internal/styled":  {"internal/buffers", "internal/tui"},
+		"internal/api":     {"internal/lua", "internal/server/apiserver", "cmd/neoharness"},
+		"internal/lua":     {"cmd/neoharness"},
+		"internal/plugins": {"internal/lua"},
+	}
+	walkPackages(t, func(dir string, imports []string) {
+		for _, imp := range imports {
+			layer := strings.TrimPrefix(imp, repo+"/")
+			users, ok := above[layer]
+			if ok && !inPackage(dir, layer) && !slices.ContainsFunc(users, func(u string) bool { return inPackage(dir, u) }) {
+				t.Errorf("%s must not import %s", dir, imp)
+			}
+		}
+	})
+}
+
+// TestTheAPIKnowsNoLua keeps the API what the shell and a key can use too.
+func TestTheAPIKnowsNoLua(t *testing.T) {
+	for _, imp := range imports(t, "internal/api") {
+		if strings.HasPrefix(imp, "github.com/yuin/gopher-lua") {
+			t.Errorf("internal/api imports %s; convert values in internal/lua", imp)
+		}
+	}
 }
 
 func inPackage(path, root string) bool {
@@ -172,14 +203,14 @@ func walkPackages(t *testing.T, visit func(string, []string)) {
 // TestSharedDataDependencies keeps protocol data independent of the code that
 // reads, writes, or interprets it.
 func TestSharedDataDependencies(t *testing.T) {
-	for _, pkg := range []string{"internal/protocol", "internal/linediff", "internal/actionargs", "internal/tui/internal/fileio"} {
+	for _, pkg := range []string{"internal/protocol", "internal/linediff", "internal/actionargs", "internal/buffers/internal/fileio"} {
 		for _, imp := range imports(t, pkg) {
 			if strings.HasPrefix(imp, repo+"/") {
 				t.Errorf("%s should be a leaf but imports %s", pkg, imp)
 			}
 		}
 	}
-	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/serverapi", "internal/options", "internal/signals", "internal/pages"} {
+	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/serverapi", "internal/options", "internal/signals"} {
 		for _, imp := range imports(t, pkg) {
 			if !strings.HasPrefix(imp, repo+"/") || imp == repo+"/internal/protocol" {
 				continue

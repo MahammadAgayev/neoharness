@@ -21,7 +21,7 @@ Read first:
 
 The Go code is one module. `cmd/neoharness` joins the server and TUI in one
 binary. The implementation is in `internal/`, and the built-in Lua plugins
-are in `plugins/`. The TUI talks to the server through the local API.
+are in `internal/plugins/`. The TUI talks to the server through the local API.
 
 The tests need no model and no terminal: a fake agent, a fake client and the
 tcell simulation screen. A bug fix starts with a test that fails without it.

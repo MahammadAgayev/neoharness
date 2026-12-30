@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
@@ -77,7 +78,7 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 // window.
 func (a *App) here() map[string]any {
 	c := map[string]any{"project": a.workspace}
-	if a.cur != nil && a.cur.Buf.Kind == KindChat {
+	if a.cur != nil && a.cur.Buf.Kind == buffers.KindChat {
 		c["session"] = a.cur.Buf.Session
 	}
 	return c

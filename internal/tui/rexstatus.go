@@ -9,6 +9,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/oneline"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // The sessions run under the server, so the TUI reports their state to Rex
@@ -59,8 +60,8 @@ func (a *App) rexStatus() string {
 	}
 	s += ":app=neoharness"
 	if msg != "" {
-		msg = flatten(strings.Map(noControl, msg))
-		s += ":msg=" + base64.StdEncoding.EncodeToString([]byte(truncate(msg, 120)))
+		msg = styled.Flatten(strings.Map(noControl, msg))
+		s += ":msg=" + base64.StdEncoding.EncodeToString([]byte(styled.Truncate(msg, 120)))
 	}
 	return "\x1b]7501;" + s + "\x1b\\"
 }

@@ -251,7 +251,7 @@ take the disk version. Files must be UTF-8 text and at most 1 MB. Visible
 files reload when they change on disk. A buffer with unsaved edits keeps them
 and shows a notice. Use `ft = "file"` for local files or `ft = "markdown"`
 for Markdown files. Press `<C-o>` to go back to the chat. The
-[experimental artifact plugin](../plugins/wip/) is available separately.
+[experimental artifact plugin](../internal/plugins/wip/) is available separately.
 
 ## Keys
 

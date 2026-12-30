@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 )
 
 // Every `:` command is in :help, so a command added to the table and not to
@@ -11,8 +13,8 @@ import (
 func TestEveryCommandIsInHelp(t *testing.T) {
 	h := start(t)
 	var text strings.Builder
-	for _, bl := range h.a.helpBuf().blocks {
-		text.WriteString(" " + bl.text + " ")
+	for _, row := range h.a.helpBuf().Content.(*buffers.Help).Rows {
+		text.WriteString(" " + row.Key + " ")
 	}
 	for _, c := range exCmds() {
 		name := c.Names[0]

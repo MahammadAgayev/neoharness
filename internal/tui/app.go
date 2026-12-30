@@ -21,9 +21,11 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/options"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // Client is the part of serverapi the TUI uses. An interface so tests can drive
@@ -97,7 +99,7 @@ type App struct {
 	plugins pluginSet
 	s       *canvas
 	c       Client
-	th      *Theme
+	th      *styled.Theme
 	// openURL runs the system opener on a URL; tests replace it.
 	openURL func(command ...string) error
 	// runTTY runs a program on the terminal and waits; tests replace it.
@@ -105,7 +107,7 @@ type App struct {
 
 	root        *node
 	cur         *Window
-	bufs        map[string]*Buffer
+	bufs        map[string]*buffers.Buffer
 	readHistory func(func() evHistory)
 
 	// dir is the project's folder, which Run opens.
@@ -117,7 +119,7 @@ type App struct {
 	// stopping are the sessions the person stopped here, until their turn ends.
 	stopping map[string]bool
 
-	sessionsBuf *Buffer
+	sessionsBuf *buffers.Buffer
 	// pane is the window on the right that <leader>s opens. It shows the
 	// sessions list, and the sessions opened from it.
 	pane         *Window
@@ -125,8 +127,10 @@ type App struct {
 	// lastChat is the chat window that had focus last: what the waits list
 	// opens a session in, as Vim's quickfix opens in the previous window.
 	lastChat    *Window
-	messagesBuf *Buffer
-	messages    []Line
+	messagesBuf *buffers.Buffer
+	// diffWins are the windows beside a file in diff mode.
+	diffWins map[*buffers.Editor]*Window
+	messages []styled.Line
 
 	mode  mode
 	binds map[string]func(int)
@@ -157,7 +161,7 @@ type App struct {
 	cmd      *cmdline
 	picker   *picker
 	menu     *menu
-	menuShut pos // the word whose menu <Esc> closed, or noPos
+	menuShut buffers.Pos // the word whose menu <Esc> closed, or noPos
 	// mouseDown is the left button's state, as the terminal sends a press
 	// and a release; lastClick is the last press, for double clicks.
 	mouseDown              bool
@@ -197,7 +201,7 @@ type App struct {
 	// lastChange the last finished one, for `.`.
 	rec        []*tcell.EventKey
 	recRev     int
-	recEditor  *Editor
+	recEditor  *buffers.Editor
 	lastChange []*tcell.EventKey
 	replaying  bool
 	noRepeat   bool
@@ -244,7 +248,7 @@ type App struct {
 	newer string
 	// reg is the unnamed register: every yank and delete, in any window.
 	// ctrlR is <C-r> in Insert waiting for the register it names.
-	reg   register
+	reg   buffers.Register
 	ctrlR bool
 }
 
@@ -308,10 +312,10 @@ func newApp(s tcell.Screen, c Client) *App {
 	a := &App{
 		s:           newCanvas(s),
 		c:           c,
-		th:          newTheme(s.Colors()),
+		th:          styled.NewTheme(s.Colors()),
 		openURL:     func(command ...string) error { return exec.Command(command[0], command[1:]...).Start() },
 		runTTY:      runTTY,
-		bufs:        map[string]*Buffer{},
+		bufs:        map[string]*buffers.Buffer{},
 		sessions:    map[string]protocol.SessionView{},
 		comps:       map[string]protocol.Completions{},
 		compBusy:    map[string]bool{},
@@ -319,6 +323,7 @@ func newApp(s tcell.Screen, c Client) *App {
 		now:         time.Now,
 		boardAt:     map[string]protocol.State{},
 		settleUntil: map[string]time.Time{},
+		diffWins:    map[*buffers.Editor]*Window{},
 	}
 	a.after = func(d time.Duration, ev tcell.Event) {
 		time.AfterFunc(d, func() { _ = a.s.PostEvent(ev) })
@@ -326,8 +331,8 @@ func newApp(s tcell.Screen, c Client) *App {
 	a.readHistory = func(read func() evHistory) {
 		go func() { a.s.PostEventWait(read()) }()
 	}
-	a.messagesBuf = newBuffer("neoharness://messages", KindMessages)
-	a.messagesBuf.SetLines([]Line{{Prefix: []Span{{" ", a.th.Fg}}, Spans: []Span{{"no messages yet", a.th.Fg3}}}})
+	a.messagesBuf = buffers.New("neoharness://messages", buffers.KindMessages, nil)
+	a.messagesBuf.SetLines([]styled.Line{{Prefix: []styled.Span{{Text: " ", Style: a.th.Fg}}, Spans: []styled.Span{{Text: "no messages yet", Style: a.th.Fg3}}}})
 	a.bufs[a.messagesBuf.Name] = a.messagesBuf
 	a.cmd = &cmdline{}
 	a.builtin = a.normalBindings()
@@ -369,7 +374,7 @@ func (a *App) handle(ev tcell.Event) {
 		a.mouse(ev)
 	case *tcell.EventPaste:
 		a.pasting = ev.Start()
-		if !a.pasting && a.mode == modeInsert && a.cur.Buf.Edit != nil {
+		if !a.pasting && a.mode == modeInsert && a.cur.Buf.Edit() != nil {
 			a.toWindow(a.cur)
 			a.settle(a.cur)
 		}
@@ -515,9 +520,8 @@ func (a *App) resync() {
 	a.sessions = map[string]protocol.SessionView{}
 	a.order = nil
 	for _, b := range a.bufs {
-		if b.Kind == KindChat {
-			b.history = chatHistory{}
-			b.SetStream("")
+		if b.Kind == buffers.KindChat {
+			b.Chat().DropHistory()
 		}
 	}
 	for _, v := range vs {
@@ -544,10 +548,10 @@ func (a *App) followRename(old []protocol.WorkspaceView) {
 	}
 	from, to := a.workspace, a.workspaces[now].Name
 	a.workspace = to
-	bufs := map[string]*Buffer{}
+	bufs := map[string]*buffers.Buffer{}
 	for name, b := range a.bufs {
-		if rest, ok := strings.CutPrefix(name, chatName(from, "")); ok {
-			name = chatName(to, rest)
+		if rest, ok := strings.CutPrefix(name, buffers.ChatName(from, "")); ok {
+			name = buffers.ChatName(to, rest)
 			b.Name = name
 		}
 		if b.Workspace == from {
@@ -587,7 +591,7 @@ func (a *App) apply(u protocol.Update) {
 		// The text lands in the buffer now and shows on the next frame, so a
 		// fast stream costs at most the frame budget.
 		if u.Workspace == a.workspace && u.Session != "" {
-			a.chat(u.Session).SetStream(u.Text)
+			a.chat(u.Session).Chat().SetStream(u.Text)
 		}
 	case protocol.UpdateSession:
 		if u.View != nil && u.Workspace == a.workspace {
@@ -612,7 +616,7 @@ func (a *App) apply(u protocol.Update) {
 		if u.Event == nil || u.Workspace != a.workspace {
 			return
 		}
-		a.chat(u.Session).addLiveEvent(*u.Event)
+		a.chat(u.Session).Chat().AddLiveEvent(*u.Event)
 		if a.rexOut != nil && !a.blurAt.IsZero() && u.Event.Kind == protocol.EventTurnEnd && u.Event.Parent == "" {
 			a.rexDone++
 			a.rexDoneSession = u.Session
@@ -721,29 +725,29 @@ func (a *App) onView(v protocol.SessionView) {
 	}
 	// A stopped turn sends no turn end, so its tool calls would spin forever.
 	if v.State == protocol.StateIdle || v.State == protocol.StateBackground || v.State == protocol.StateResolved || v.State == protocol.StateFailed || v.Waiting == "paused" {
-		a.chat(v.Name).settle(false)
+		a.chat(v.Name).Chat().Stopped()
 	}
 	a.renderSessions()
 }
 
 func (a *App) focusedOn(session string) bool {
-	return a.cur != nil && a.cur.Buf.Kind == KindChat && a.cur.Buf.Session == session
+	return a.cur != nil && a.cur.Buf.Kind == buffers.KindChat && a.cur.Buf.Session == session
 }
 
-func (a *App) setChatView(b *Buffer, v protocol.SessionView) {
-	b.SetPending(v.Pending)
-	b.SetWorking(v.State == protocol.StateRunning)
-	b.SetSubagents(v.Subagents)
+func (a *App) setChatView(b *buffers.Buffer, v protocol.SessionView) {
+	b.Chat().SetPending(v.Pending)
+	b.Chat().SetWorking(v.State == protocol.StateRunning)
+	b.Chat().SetSubagents(v.Subagents)
 }
 
 // chat returns the chat buffer of a session in the open workspace, creating it.
-func (a *App) chat(session string) *Buffer {
-	name := chatName(a.workspace, session)
+func (a *App) chat(session string) *buffers.Buffer {
+	name := buffers.ChatName(a.workspace, session)
 	if b, ok := a.bufs[name]; ok {
 		return b
 	}
-	b := newChat(a.workspace, session)
-	b.turns = a.useTurnLayout()
+	b := buffers.NewChat(a.workspace, session)
+	b.Chat().Redraw(a.useTurnLayout())
 	a.bufs[name] = b
 	return b
 }
@@ -759,7 +763,7 @@ func (a *App) enterWorkspace(name string) {
 		}
 	}
 	a.workspace = name
-	a.sessionsBuf = newBuffer("neoharness://"+name+"/sessions", KindSessions)
+	a.sessionsBuf = buffers.New("neoharness://"+name+"/:sessions", buffers.KindSessions, &buffers.Scratch{})
 	a.bufs[a.sessionsBuf.Name] = a.sessionsBuf
 	a.resync()
 
@@ -788,7 +792,7 @@ func (a *App) lastSession() string {
 }
 
 // lastBuf is the chat of lastSession, or the list when there is no session.
-func (a *App) lastBuf() *Buffer {
+func (a *App) lastBuf() *buffers.Buffer {
 	if n := a.lastSession(); n != "" {
 		return a.chat(n)
 	}
@@ -797,7 +801,7 @@ func (a *App) lastBuf() *Buffer {
 
 func (a *App) windowOf(session string) *Window {
 	for _, w := range a.root.windows() {
-		if w.Buf.Kind == KindChat && w.Buf.Session == session {
+		if w.Buf.Kind == buffers.KindChat && w.Buf.Session == session {
 			return w
 		}
 	}
@@ -817,7 +821,7 @@ func (a *App) knownSession(name string) bool {
 
 // toPane shows a buffer in the sessions pane on the right and focuses it. If
 // the pane was closed, it opens again at full height.
-func (a *App) toPane(b *Buffer) {
+func (a *App) toPane(b *buffers.Buffer) {
 	switch {
 	case a.pane == nil:
 		a.pane = newWindow(b)
@@ -899,20 +903,17 @@ func (a *App) showSession(name string) {
 // leaveList says the session opens in a.cur: from the board it does, the
 // session takes the list's place, and <C-o> brings the list back.
 func (a *App) leaveList() bool {
-	return a.cur.Buf.Kind == KindSessions
+	return a.cur.Buf.Kind == buffers.KindSessions
 }
 
 // showBuf shows a buffer in a window. A file's cursor is its place in
 // the source, so the window takes it from there.
-func (a *App) showBuf(w *Window, b *Buffer) {
+func (a *App) showBuf(w *Window, b *buffers.Buffer) {
 	w.show(b)
-	if b.Edit != nil {
+	if b.Edit() != nil {
 		a.toWindow(w)
 	}
 }
-
-// mdLink finds markdown links and bare URLs: [label](url), <url>, url.
-var mdLink = regexp.MustCompile(`\[([^\]]*)\]\(<?([^)\s>]+)>?[^)]*\)|<?(https?://[^\s>)\]]+)`)
 
 // mdRefLink finds reference links, [label][id] and [label][], and refURL
 // the definitions they point to, [id]: url.
@@ -946,24 +947,24 @@ func refTarget(s string, m []int, refs map[string]string) string {
 // style, which carries it.
 func (a *App) linkAt(w *Window) string {
 	l := a.line(w)
-	col := w.Col - l.prefixWidth()
-	var under Span
+	col := w.Col - l.PrefixWidth()
+	var under styled.Span
 	for _, sp := range l.Spans {
-		if col < width(sp.Text) {
+		if col < styled.Width(sp.Text) {
 			under = sp
 			break
 		}
-		col -= width(sp.Text)
+		col -= styled.Width(sp.Text)
 	}
 	src := l.Text()
 	b := w.Buf
 	switch {
-	case b.Edit != nil && l.Src > 0:
-		src = string(b.Edit.Src[l.Src-1])
+	case b.Edit() != nil && l.Src > 0:
+		src = string(b.Edit().Src[l.Src-1])
 		// A raw line shows the link itself: the one around the cursor.
-		if b.Edit.isRaw(l.Src - 1) {
-			off := len(string([]rune(src)[:a.posAt(w, w.Cur, w.Col).off]))
-			for _, m := range mdLink.FindAllStringSubmatchIndex(src, -1) {
+		if b.Edit().IsRaw(l.Src - 1) {
+			off := len(string([]rune(src)[:a.posAt(w, w.Cur, w.Col).Off]))
+			for _, m := range buffers.Link.FindAllStringSubmatchIndex(src, -1) {
 				if off < m[0] || off >= m[1] {
 					continue
 				}
@@ -974,20 +975,20 @@ func (a *App) linkAt(w *Window) string {
 			}
 			for _, m := range mdRefLink.FindAllStringSubmatchIndex(src, -1) {
 				if off >= m[0] && off < m[1] {
-					return refTarget(src, m, refURLs(b.Edit.Src))
+					return refTarget(src, m, refURLs(b.Edit().Src))
 				}
 			}
 			return ""
 		}
-	case l.Block < len(b.blocks) && b.blocks[l.Block].text != "":
-		src = b.blocks[l.Block].text
+	case b.Chat() != nil && b.Chat().Source(l.Block) != "":
+		src = b.Chat().Source(l.Block)
 	}
 	var urls, labels []string
-	for _, m := range mdLink.FindAllStringSubmatch(src, -1) {
+	for _, m := range buffers.Link.FindAllStringSubmatch(src, -1) {
 		if m[3] != "" {
 			m[1], m[2] = m[3], m[3]
 		}
-		if linkStyle(a.th, m[2]) == under.Style {
+		if styled.LinkStyle(a.th, m[2]) == under.Style {
 			return m[2]
 		}
 		urls, labels = append(urls, m[2]), append(labels, m[1])
@@ -1044,14 +1045,6 @@ func wakeLabel(v protocol.SessionView) string {
 // session name cannot hold a NUL.
 const resolvedRow = "\x00resolved"
 
-// queuedRow starts the Item of a queued message's rows, then when it was
-// queued: <CR> on one sends the queue now, x or dd takes it back.
-const queuedRow = "\x00queued"
-
-// toolRow starts the Item of a tool call's row, then the call's ID: <CR> on
-// one opens its diff or output.
-const toolRow = "\x00tool"
-
 func (a *App) renderSessions() {
 	if a.sessionsBuf == nil {
 		return
@@ -1060,12 +1053,12 @@ func (a *App) renderSessions() {
 	names := a.listOrder()
 	nameW := 0
 	for _, n := range names {
-		nameW = max(nameW, width(n))
+		nameW = max(nameW, styled.Width(n))
 	}
 	shown := map[string]bool{}
 	if a.root != nil {
 		for _, w := range a.root.windows() {
-			if w.Buf.Kind == KindChat {
+			if w.Buf.Kind == buffers.KindChat {
 				shown[w.Buf.Session] = true
 			}
 		}
@@ -1076,7 +1069,7 @@ func (a *App) renderSessions() {
 	if w := a.boardWin(); w != nil {
 		boardW = a.textWidth(w)
 	}
-	rows := func(n string) []Line {
+	rows := func(n string) []styled.Line {
 		v := a.sessions[n]
 		nameSt, info := th.Fg2, ""
 		if shown[n] {
@@ -1087,15 +1080,15 @@ func (a *App) renderSessions() {
 		}
 		info = wakeLabel(v)
 		if v.State == protocol.StateBackground {
-			info = viewLabel(v)
+			info = styled.ViewLabel(v)
 		}
 		if v.Queued > 0 {
 			info = strings.TrimSpace(fmt.Sprintf("+%d queued  %s", v.Queued, info))
 		}
-		spans := []Span{
-			{a.glyph(v.State) + " ", th.state(v.State)},
-			{pad(n, nameW+2), nameSt},
-			{info, th.Fg3},
+		spans := []styled.Span{
+			{Text: a.glyph(v.State) + " ", Style: th.State(v.State)},
+			{Text: pad(n, nameW+2), Style: nameSt},
+			{Text: info, Style: th.Fg3},
 		}
 		if !v.Since.IsZero() {
 			// One column of the row's width is its prefix, one stays blank
@@ -1103,40 +1096,40 @@ func (a *App) renderSessions() {
 			t := ago(now.Sub(v.Since))
 			used := 0
 			for _, s := range spans {
-				used += width(s.Text)
+				used += styled.Width(s.Text)
 			}
-			spans = append(spans, Span{strings.Repeat(" ", max(boardW-1-used-width(t), 1)) + t, th.Fg3})
+			spans = append(spans, styled.Span{Text: strings.Repeat(" ", max(boardW-1-used-styled.Width(t), 1)) + t, Style: th.Fg3})
 		}
-		out := []Line{{
-			Prefix: []Span{{" ", th.Fg}},
+		out := []styled.Line{{
+			Prefix: []styled.Span{{Text: " ", Style: th.Fg}},
 			Spans:  spans,
 			Item:   n,
 			Tint:   tint(n),
 		}}
 		// What a waiting session needs, to read without opening it.
-		var need []Span
+		var need []styled.Span
 		if v.State == protocol.StateWaiting {
 			switch {
 			case v.Permission != nil:
-				need = []Span{{"permission · " + v.Permission.Tool, th.Wait}, {"  " + flatten(v.Permission.Detail), th.Fg}}
+				need = []styled.Span{{Text: "permission · " + v.Permission.Tool, Style: th.Wait}, {Text: "  " + styled.Flatten(v.Permission.Detail), Style: th.Fg}}
 			case v.Waiting == "paused":
-				need = []Span{{"paused", th.Wait}, {"  write to continue", th.Fg3}}
+				need = []styled.Span{{Text: "paused", Style: th.Wait}, {Text: "  write to continue", Style: th.Fg3}}
 			}
 		}
 		if need != nil {
-			out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: need, Item: n, Tint: tint(n)})
+			out = append(out, styled.Line{Prefix: []styled.Span{{Text: "   ", Style: th.Fg}}, Spans: need, Item: n, Tint: tint(n)})
 		}
 		for _, w := range widgetsAt("session_row", v) {
 			if row := a.widgetLine(w.Rows[0], v, true); len(row.Spans) != 0 {
-				out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: row.Spans, Item: n, Tint: tint(n)})
+				out = append(out, styled.Line{Prefix: []styled.Span{{Text: "   ", Style: th.Fg}}, Spans: row.Spans, Item: n, Tint: tint(n)})
 			}
 		}
 		return out
 	}
-	row := func(n string) Line { return rows(n)[0] }
+	row := func(n string) styled.Line { return rows(n)[0] }
 	// A row changes group only when the person is not on the board or the
 	// command line; then it settles with a tint.
-	hold := a.mode == modeCommand || a.cur != nil && a.cur.Buf.Kind == KindSessions
+	hold := a.mode == modeCommand || a.cur != nil && a.cur.Buf.Kind == buffers.KindSessions
 	group := func(s protocol.State) protocol.State {
 		if s == "" {
 			return protocol.StateIdle
@@ -1156,15 +1149,15 @@ func (a *App) renderSessions() {
 		}
 		groups[group(a.boardAt[n])] = append(groups[group(a.boardAt[n])], n)
 	}
-	var lines []Line
+	var lines []styled.Line
 	for _, s := range []protocol.State{protocol.StateWaiting, protocol.StateFailed, protocol.StateRunning, protocol.StateBackground, protocol.StateIdle} {
 		if len(groups[s]) == 0 {
 			continue
 		}
 		if len(lines) > 0 {
-			lines = append(lines, Line{})
+			lines = append(lines, styled.Line{})
 		}
-		lines = append(lines, Line{Prefix: []Span{{" ", th.Fg}}, Spans: []Span{{fmt.Sprintf("%s · %d", stateLabel(s), len(groups[s])), th.Fg3}}})
+		lines = append(lines, styled.Line{Prefix: []styled.Span{{Text: " ", Style: th.Fg}}, Spans: []styled.Span{{Text: fmt.Sprintf("%s · %d", styled.StateLabel(s), len(groups[s])), Style: th.Fg3}}})
 		for _, n := range groups[s] {
 			lines = append(lines, rows(n)...)
 		}
@@ -1175,11 +1168,11 @@ func (a *App) renderSessions() {
 			fold = "▾"
 		}
 		if len(lines) > 0 {
-			lines = append(lines, Line{})
+			lines = append(lines, styled.Line{})
 		}
-		lines = append(lines, Line{
-			Prefix: []Span{{" ", th.Fg}},
-			Spans:  []Span{{fmt.Sprintf("%s %d resolved", fold, len(done)), th.Fg3}},
+		lines = append(lines, styled.Line{
+			Prefix: []styled.Span{{Text: " ", Style: th.Fg}},
+			Spans:  []styled.Span{{Text: fmt.Sprintf("%s %d resolved", fold, len(done)), Style: th.Fg3}},
 			Item:   resolvedRow,
 		})
 		if a.showResolved {
@@ -1189,7 +1182,7 @@ func (a *App) renderSessions() {
 		}
 	}
 	if len(lines) == 0 {
-		lines = []Line{{Prefix: []Span{{" ", th.Fg}}, Spans: []Span{{"no sessions yet", th.Fg3}}}}
+		lines = []styled.Line{{Prefix: []styled.Span{{Text: " ", Style: th.Fg}}, Spans: []styled.Span{{Text: "no sessions yet", Style: th.Fg3}}}}
 	}
 	a.sessionsBuf.SetLines(lines)
 }
@@ -1200,7 +1193,7 @@ func (a *App) boardWin() *Window {
 		return nil
 	}
 	for _, w := range a.root.windows() {
-		if w.Buf.Kind == KindSessions {
+		if w.Buf.Kind == buffers.KindSessions {
 			return w
 		}
 	}
@@ -1215,14 +1208,14 @@ const settle = 1500 * time.Millisecond
 func (a *App) hover() {
 	n := a.line(a.cur).Item
 	v, ok := a.sessions[n]
-	if a.cur.Buf.Kind != KindSessions || !ok {
+	if a.cur.Buf.Kind != buffers.KindSessions || !ok {
 		return
 	}
 	if v.Reply == "" {
 		a.notify(n+": no reply yet", a.th.Fg3)
 		return
 	}
-	a.notify(n+": "+flatten(v.Reply), a.th.Fg2)
+	a.notify(n+": "+styled.Flatten(v.Reply), a.th.Fg2)
 }
 
 // listOrder is the sessions in display order: open ones by age, resolved last.
@@ -1247,15 +1240,15 @@ func (a *App) notify(text string, st tcell.Style) {
 
 // logMessage adds a line to :messages without showing it on the bottom line.
 func (a *App) logMessage(text string, st tcell.Style) {
-	a.messages = append(a.messages, Line{
-		Prefix: []Span{{" " + time.Now().Format("15:04:05") + "  ", a.th.Fg3}},
-		Spans:  []Span{{text, st}},
+	a.messages = append(a.messages, styled.Line{
+		Prefix: []styled.Span{{Text: " " + time.Now().Format("15:04:05") + "  ", Style: a.th.Fg3}},
+		Spans:  []styled.Span{{Text: text, Style: st}},
 	})
 	a.messagesBuf.SetLines(a.messages)
 }
 
 func pad(s string, n int) string {
-	if w := width(s); w < n {
+	if w := styled.Width(s); w < n {
 		return s + strings.Repeat(" ", n-w)
 	}
 	return s

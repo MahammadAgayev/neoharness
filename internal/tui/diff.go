@@ -2,127 +2,15 @@ package tui
 
 import (
 	"slices"
-	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/linediff"
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 )
 
-// diffMode shows a file that changed on disk beside its unsaved edits.
-// The disk copy on the right is read-only.
-type diffMode struct {
-	theirs []string
-	buf    *Buffer
-	win    *Window
-	// w is the text width of both sides: the narrower window's.
-	w     int
-	hunks []hunk
-	// starts are the rows where each hunk begins.
-	starts []int
-}
-
-// hunk is a change between the source, lines mFrom..mTo, and the newer
-// version, lines tFrom..tTo.
-type hunk struct{ mFrom, mTo, tFrom, tTo int }
-
-// renderDiff lays both sides out at avail cells: a pair of lines takes as
-// many rows as the longer of the two, the shorter padded with filler rows,
-// so the rows of the two windows stay side by side. The newer version's
-// rows go to its buffer. A filler row has Off -1 and the Src of the source
-// line above it, 0 on top.
-func (e *Editor) renderDiff(avail int, th *Theme, margin []Span) []Line {
-	d := e.diff
-	mine := make([]string, len(e.Src))
-	for i, l := range e.Src {
-		mine[i] = string(l)
-	}
-	ops := linediff.Lines(mine, d.theirs)
-	d.hunks, d.starts = nil, nil
-	fill := Span{strings.Repeat("╱", avail), th.Separator}
-	out := []Line{{}, {Prefix: margin, Spans: []Span{{e.meta(), th.Fg3}}}, {}}
-	label := "on disk · read-only"
-	theirs := []Line{{}, {Prefix: margin, Spans: []Span{{label, th.Fg3}}}, {}}
-	rows := func(s string, src, at int, st Span) []Line {
-		var ls []Line
-		r := []rune(strings.ReplaceAll(s, "\t", " "))
-		starts := wrapRunes(r, avail)
-		for j, from := range starts {
-			end := len(r)
-			if j+1 < len(starts) {
-				end = starts[j+1]
-			}
-			l := Line{Prefix: margin, Src: src, Off: at + from}
-			if end > from {
-				l.Spans = []Span{{string(r[from:end]), st.Style}}
-			}
-			ls = append(ls, l)
-		}
-		return ls
-	}
-	last := -1
-	pair := func(mi, ti int, changed bool) {
-		mst, tst := Span{Style: th.Fg}, Span{Style: th.Fg2}
-		if changed {
-			mst, tst = Span{Style: th.Wait}, Span{Style: th.Run}
-		}
-		var m, t []Line
-		if mi >= 0 {
-			m = rows(mine[mi], mi+1, 0, mst)
-			last = mi
-		}
-		if ti >= 0 {
-			t = rows(d.theirs[ti], 0, 0, tst)
-		}
-		for len(m) < max(len(t), 1) {
-			m = append(m, Line{Prefix: margin, Src: last + 1, Off: -1, Spans: []Span{fill}})
-		}
-		for len(t) < len(m) {
-			t = append(t, Line{Prefix: margin, Spans: []Span{fill}})
-		}
-		for k := range t {
-			t[k].Src, t[k].Off = m[k].Src, m[k].Off
-		}
-		out, theirs = append(out, m...), append(theirs, t...)
-	}
-	i, j := 0, 0
-	for k := 0; k < len(ops); {
-		if ops[k].Kind == ' ' {
-			pair(i, j, false)
-			i, j, k = i+1, j+1, k+1
-			continue
-		}
-		h := hunk{mFrom: i, tFrom: j}
-		for ; k < len(ops) && ops[k].Kind != ' '; k++ {
-			if ops[k].Kind == '-' {
-				i++
-			} else {
-				j++
-			}
-		}
-		h.mTo, h.tTo = i, j
-		d.hunks, d.starts = append(d.hunks, h), append(d.starts, len(out))
-		for n := 0; n < max(h.mTo-h.mFrom, h.tTo-h.tFrom); n++ {
-			mi, ti := -1, -1
-			if h.mFrom+n < h.mTo {
-				mi = h.mFrom + n
-			}
-			if h.tFrom+n < h.tTo {
-				ti = h.tFrom + n
-			}
-			pair(mi, ti, true)
-		}
-	}
-	d.buf.SetLines(theirs)
-	return out
-}
-
 func (a *App) showDiff(w *Window, title, text string) {
-	e := w.Buf.Edit
-	tb := newBuffer(title, KindDiff)
-	tb.diffOf = e
-	tw := newWindow(tb)
+	e := w.Buf.Edit()
+	tw := newWindow(buffers.New(title, buffers.KindDiff, e.StartDiff(text)))
 	tw.Follow = false
-	e.diff = &diffMode{theirs: strings.Split(text, "\n"), buf: tb, win: tw}
-	e.cacheW = 0
+	a.diffWins[e] = tw
 	a.root.splitWindow(w, tw, true)
 	a.equalAlways(true)
 	a.cur = w
@@ -130,13 +18,13 @@ func (a *App) showDiff(w *Window, title, text string) {
 }
 
 // closeDiff ends diff mode: the newer version's window closes.
-func (a *App) closeDiff(e *Editor) {
-	if e.diff == nil {
+func (a *App) closeDiff(e *buffers.Editor) {
+	if !e.InDiff() {
 		return
 	}
-	tw := e.diff.win
-	e.diff = nil
-	e.cacheW = 0
+	tw := a.diffWins[e]
+	delete(a.diffWins, e)
+	e.EndDiff()
 	to, vert := a.root.closeWindow(tw)
 	if to != nil {
 		a.equalAlways(vert)
@@ -145,7 +33,7 @@ func (a *App) closeDiff(e *Editor) {
 		}
 	}
 	for _, w := range a.root.windows() {
-		if w.Buf.Edit == e {
+		if w.Buf.Edit() == e {
 			a.toWindow(w)
 		}
 	}
@@ -153,12 +41,12 @@ func (a *App) closeDiff(e *Editor) {
 
 // diffOf is the source in diff mode that a window shows, its own or the one
 // beside it.
-func diffOf(w *Window) *Editor {
-	if e := w.Buf.Edit; e != nil && e.diff != nil {
+func diffOf(w *Window) *buffers.Editor {
+	if e := w.Buf.Edit(); e != nil && e.InDiff() {
 		return e
 	}
-	if e := w.Buf.diffOf; e != nil && e.diff != nil {
-		return e
+	if s, ok := w.Buf.Content.(*buffers.DiffSide); ok && s.Of.InDiff() {
+		return s.Of
 	}
 	return nil
 }
@@ -166,19 +54,19 @@ func diffOf(w *Window) *Editor {
 // diffJump is ]c and [c: the next or previous change.
 func (a *App) diffJump(d int) {
 	w := a.cur
-	if w.Buf.Kind == KindReview {
+	if w.Buf.Kind == buffers.KindReview {
 		a.reviewMove(d)
 		return
 	}
 	e := diffOf(w)
-	if e == nil && w.Buf.Kind != KindTool && w.Buf.Kind != KindGit {
+	if e == nil && w.Buf.Kind != buffers.KindTool && w.Buf.Kind != buffers.KindGit {
 		a.notify("not in a diff", a.th.Fg3)
 		return
 	}
 	a.lineCount(w)
-	starts := w.Buf.changes
+	starts := w.Buf.Changes()
 	if e != nil {
-		starts = e.diff.starts
+		starts = e.ChangeRows()
 	}
 	if d < 0 {
 		starts = slices.Clone(starts)
@@ -187,7 +75,7 @@ func (a *App) diffJump(d int) {
 	for _, row := range starts {
 		if d > 0 && row > w.Cur || d < 0 && row < w.Cur {
 			w.Cur, w.Follow = row, false
-			if w.Buf.Edit != nil {
+			if w.Buf.Edit() != nil {
 				a.fromWindow(w)
 			}
 			center(w)
@@ -206,32 +94,12 @@ func (a *App) diffTake() {
 		return
 	}
 	l := a.line(w)
-	line, filler := l.Src-1, l.Off < 0
-	at := -1
-	for i, h := range e.diff.hunks {
-		if h.mFrom == h.mTo && filler && line+1 == h.mFrom || line >= h.mFrom && line < h.mTo {
-			at = i
-			break
-		}
-	}
-	if at < 0 {
+	if !e.TakeChange(l.Src-1, l.Off < 0) {
 		a.notify("no change here", a.th.Fg3)
 		return
 	}
-	h := e.diff.hunks[at]
-	e.save()
-	var lines [][]rune
-	for _, s := range e.diff.theirs[h.tFrom:h.tTo] {
-		lines = append(lines, []rune(s))
-	}
-	e.Src = slices.Concat(e.Src[:h.mFrom], lines, e.Src[h.mTo:])
-	if len(e.Src) == 0 {
-		e.Src = [][]rune{{}}
-	}
-	e.changed()
-	e.Line, e.Off = min(h.mFrom, len(e.Src)-1), 0
 	for _, ow := range a.root.windows() {
-		if ow.Buf.Edit == e {
+		if ow.Buf.Edit() == e {
 			a.toWindow(ow)
 		}
 	}
@@ -244,14 +112,12 @@ func (a *App) diffTake() {
 func (a *App) bindDiff() []*Window {
 	var out []*Window
 	for _, w := range a.root.windows() {
-		e := w.Buf.Edit
-		if e == nil || e.diff == nil || a.root.find(e.diff.win) == nil {
+		e := w.Buf.Edit()
+		if e == nil || !e.InDiff() || a.root.find(a.diffWins[e]) == nil {
 			continue
 		}
-		tw := e.diff.win
-		if tw := min(a.textWidth(w), a.textWidth(tw)); tw != e.diff.w {
-			e.diff.w, e.cacheW = tw, 0
-		}
+		tw := a.diffWins[e]
+		e.DiffWidth(min(a.textWidth(w), a.textWidth(tw)))
 		lead, follow := w, tw
 		if a.cur == tw {
 			lead, follow = tw, w

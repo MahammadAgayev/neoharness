@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // rowOf is the screen row a text first shows on; -1 when it does not.
@@ -31,7 +32,7 @@ func TestPromptMarksOnlyTheFirstVisibleDraftRow(t *testing.T) {
 	}
 	h.a.draw()
 	first := h.rowOf("▎ draft line 4")
-	if first < 0 || h.fgAt("▎ draft line 4") != fgOf(h.a.th.Accent) {
+	if first < 0 || h.fgAt("▎ draft line 4") != styled.Foreground(h.a.th.Accent) {
 		t.Fatalf("the first visible row should have the accent marker:\n%s", h.screen())
 	}
 	x := h.a.cur.rect.X
@@ -61,10 +62,10 @@ func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 	}
 	cells, w, _ := h.s.GetContents()
 	name := func(win *Window) tcell.Style { return cells[foot*w+win.rect.X+1].Style }
-	if fgOf(name(left)) != fgOf(h.a.th.Fg) || !boldOf(name(left)) {
+	if styled.Foreground(name(left)) != styled.Foreground(h.a.th.Fg) || !boldOf(name(left)) {
 		t.Fatal("the focused pane's name should be in bold fg")
 	}
-	if fgOf(name(right)) != fgOf(h.a.th.Fg2) || boldOf(name(right)) {
+	if styled.Foreground(name(right)) != styled.Foreground(h.a.th.Fg2) || boldOf(name(right)) {
 		t.Fatal("a pane without focus should have its name in fg-2")
 	}
 	h.a.cur = right
@@ -121,7 +122,7 @@ func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 	if messageX != promptX {
 		t.Fatalf("prompt marker at column %d, want sent message column %d", promptX, messageX)
 	}
-	if got := h.fgAt("▎ write to main"); got != fgOf(h.a.th.Fg3) {
+	if got := h.fgAt("▎ write to main"); got != styled.Foreground(h.a.th.Fg3) {
 		t.Fatalf("idle prompt marker = %v, want muted", got)
 	}
 	if prompt != H-4 || h.inPane(w, H-3) != "" || !strings.HasPrefix(h.inPane(w, H-2), "main") {
@@ -174,7 +175,7 @@ func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 	if strings.Contains(h.screen(), "╭") || strings.Contains(h.screen(), "▍") || strings.Contains(h.screen(), "×") {
 		t.Fatalf("the recap is dim text, with no box, bar or ×:\n%s", h.screen())
 	}
-	if fg := h.fgAt("Cache added"); fg != fgOf(h.a.th.Fg3) {
+	if fg := h.fgAt("Cache added"); fg != styled.Foreground(h.a.th.Fg3) {
 		t.Fatal("the recap should be dim, in fg-3")
 	}
 
@@ -229,15 +230,15 @@ func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 		t.Fatal("a pane without focus should have a StatusLineNC bar")
 	}
 	for text, want := range map[string]tcell.Style{"trunk": h.a.th.Run, "opus-5": h.a.th.Peer, "ctx 10%": h.a.th.Done} {
-		if fg := h.fgAt(text); fg != fgOf(want) {
+		if fg := h.fgAt(text); fg != styled.Foreground(want) {
 			t.Errorf("%q should have its color in the focused pane", text)
 		}
 	}
-	if fg := fgOf(at(board, board.rect.X+1)); fg != fgOf(h.a.th.Fg2) {
+	if fg := styled.Foreground(at(board, board.rect.X+1)); fg != styled.Foreground(h.a.th.Fg2) {
 		t.Fatal("a pane without focus should have its name in fg-2")
 	}
 	h.press("<C-w>l")
-	if fg := h.fgAt("ctx 10%"); fg != fgOf(h.a.th.Fg3) {
+	if fg := h.fgAt("ctx 10%"); fg != styled.Foreground(h.a.th.Fg3) {
 		t.Fatal("a pane without focus should have its meta in fg-3")
 	}
 }

@@ -57,7 +57,7 @@ func TestChatHistoryLoadsOnDemandAndMergesLiveEvents(t *testing.T) {
 	h.a.readHistory = func(read func() evHistory) { requests = append(requests, read) }
 	h.a.openProject()
 	h.a.draw()
-	if len(requests) != 1 || h.a.chat("main").history.request != nil {
+	if len(requests) != 1 || h.a.chat("main").Chat().Loading() {
 		t.Fatalf("project open started %d history reads, want only fix", len(requests))
 	}
 	first := protocol.Event{Kind: protocol.EventText, Offset: 10, Text: "already in history"}
@@ -75,13 +75,13 @@ func TestChatHistoryLoadsOnDemandAndMergesLiveEvents(t *testing.T) {
 	apply(first)
 	h.a.draw()
 	b := h.a.chat("fix")
-	if len(b.blocks) != 3 || b.blocks[0].text != first.Text ||
-		b.blocks[1].text != second.Text || b.blocks[2].text != third.Text {
-		t.Fatalf("history and stream did not merge in order: %d blocks", len(b.blocks))
+	if b.Chat().Blocks() != 3 || b.Chat().Source(0) != first.Text ||
+		b.Chat().Source(1) != second.Text || b.Chat().Source(2) != third.Text {
+		t.Fatalf("history and stream did not merge in order: %d blocks", b.Chat().Blocks())
 	}
 	h.see("my draft")
 	h.press("<Esc>", ":b main", "<CR>")
-	if len(requests) != 2 || h.a.chat("main").history.request == nil {
+	if len(requests) != 2 || !h.a.chat("main").Chat().Loading() {
 		t.Fatalf("opening main did not start its own history read: %d requests", len(requests))
 	}
 }

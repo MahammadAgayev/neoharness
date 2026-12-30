@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -10,27 +11,11 @@ const subagentPrefix = "neoharness://agent/"
 
 func subagentName(session, id string) string { return subagentPrefix + session + "/" + id }
 
-// subagent is the state of a subagent of the chat, by the tool call that
-// started it.
-func (b *Buffer) subagent(id string) (protocol.Subagent, bool) {
-	for _, bl := range b.blocks {
-		if bl.kind != bAgents {
-			continue
-		}
-		for _, r := range bl.subs {
-			if r.id == id {
-				return r.s, true
-			}
-		}
-	}
-	return protocol.Subagent{}, false
-}
-
 // openSubagent shows a subagent's own work in the window, read-only: its
 // brief, its tool calls and its text, as in a chat.
 func (a *App) openSubagent(id string) {
 	chat := a.cur.Buf
-	if _, ok := chat.subagent(id); !ok {
+	if _, _, ok := chat.Chat().Subagent(id); !ok {
 		return
 	}
 	b := a.toolBuf(subagentName(chat.Session, id), chat, "")
@@ -46,28 +31,10 @@ func (a *App) refreshSubagent(session, id string) {
 	}
 }
 
-func (a *App) fillSubagent(b, chat *Buffer, id string) {
-	s, _ := chat.subagent(id)
-	b.Title = s.Name + "  " + subagentState(s, chat.subRunning(id, s))
-	b.blocks = nil
-	if s.Prompt != "" {
-		b.push(&block{kind: bMessage, from: chat.Session, text: s.Prompt})
-	}
-	last := ""
-	for _, e := range chat.children[id] {
-		e.Parent = ""
-		b.AddEvent(e)
-		if e.Kind == protocol.EventText {
-			last = e.Text
-		}
-	}
-	running := chat.subRunning(id, s)
-	b.settle(running)
-	// The report is often its last message; it shows once.
-	if s.Summary != "" && s.Summary != last {
-		b.push(&block{kind: bText, text: s.Summary})
-	}
-	b.dirty = true
+func (a *App) fillSubagent(b, chat *buffers.Buffer, id string) {
+	s, running, _ := chat.Chat().Subagent(id)
+	b.Title = s.Name + "  " + subagentState(s, running)
+	b.Content = chat.Chat().SubagentWork(id, chat.Session)
 }
 
 // subagentState is what a subagent's status line says of it.

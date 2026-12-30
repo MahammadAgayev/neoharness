@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // openTool shows what one tool call of the chat in the window did: its
@@ -16,50 +18,40 @@ func (a *App) openTool(id string) {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	i, k := chat.toolByID(id)
-	title := "tool call"
-	if i >= 0 {
-		call := chat.blocks[i].tools[k]
-		title = shortTool(call.tool) + " " + shortTools(call.detail)
-	}
-	b := a.toolBuf("neoharness://tool/"+chat.Session+"/"+id, chat, title)
+	b := a.toolBuf("neoharness://tool/"+chat.Session+"/"+id, chat, chat.Chat().ToolTitle(id))
 	if len(r.Hunks) > 0 {
-		b.SetLines(nil)
-		a.addDiff(b, r)
+		b.Content = a.diffLines(r)
 	} else {
 		b.SetLines(a.outputLines(r))
 	}
 	a.showBuf(a.cur, b)
 }
 
-func (a *App) toolBuf(name string, chat *Buffer, title string) *Buffer {
+func (a *App) toolBuf(name string, chat *buffers.Buffer, title string) *buffers.Buffer {
 	b, ok := a.bufs[name]
 	if !ok {
-		b = newBuffer(name, KindTool)
+		b = buffers.New(name, buffers.KindTool, nil)
 		a.bufs[name] = b
 	}
-	b.Workspace, b.Session, b.Title, b.changes = chat.Workspace, chat.Session, title, nil
+	b.Workspace, b.Session, b.Title = chat.Workspace, chat.Session, title
 	return b
 }
 
-// addDiff adds a result's hunks to a tool buffer. Each row knows its file and
+// diffLines is a result's hunks. Each row knows its file and
 // its line in the new text, for gf.
-func (a *App) addDiff(b *Buffer, r protocol.ToolResult) {
+func (a *App) diffLines(r protocol.ToolResult) *buffers.Scratch {
 	th := a.th
-	in := []Span{{" ", th.Fg}}
-	lines := b.blocks[0].raw
-	if len(lines) > 0 {
-		lines = append(lines, Line{})
-	}
-	lines = append(lines, Line{Prefix: in, Spans: []Span{{r.File, th.Fg}}, Item: r.File})
+	in := []styled.Span{{Text: " ", Style: th.Fg}}
+	lines := []styled.Line{{Prefix: in, Spans: []styled.Span{{Text: r.File, Style: th.Fg}}, Item: r.File}}
+	var changes []int
 	for _, h := range r.Hunks {
 		at := max(h.NewStart, 1)
 		head := fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)
 		if h.NewStart == 0 && h.OldStart == 0 && h.OldLines > 0 {
 			head = "@@ line not known @@"
 		}
-		b.changes = append(b.changes, len(lines))
-		lines = append(lines, Line{Prefix: in, Spans: []Span{{head, th.Fg3}}, Item: r.File, Src: at})
+		changes = append(changes, len(lines))
+		lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: head, Style: th.Fg3}}, Item: r.File, Src: at})
 		for _, l := range h.Lines {
 			st := th.Fg2
 			switch {
@@ -68,28 +60,28 @@ func (a *App) addDiff(b *Buffer, r protocol.ToolResult) {
 			case strings.HasPrefix(l, "-"):
 				st = th.DiffDelete
 			}
-			lines = append(lines, Line{Prefix: in, Spans: []Span{{strings.ReplaceAll(l, "\t", "    "), st}}, Item: r.File, Src: at})
+			lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: strings.ReplaceAll(l, "\t", "    "), Style: st}}, Item: r.File, Src: at})
 			if !strings.HasPrefix(l, "-") {
 				at++
 			}
 		}
 	}
-	b.SetLines(lines)
+	return buffers.NewScratch(lines, changes)
 }
 
-func (a *App) outputLines(r protocol.ToolResult) []Line {
+func (a *App) outputLines(r protocol.ToolResult) []styled.Line {
 	th := a.th
-	in := []Span{{" ", th.Fg}}
-	var lines []Line
+	in := []styled.Span{{Text: " ", Style: th.Fg}}
+	var lines []styled.Line
 	if r.Cut > 0 {
-		lines = append(lines, Line{Prefix: in, Spans: []Span{{fmt.Sprintf("%d KB cut from the middle", (r.Cut+1023)/1024), th.Fg3.Italic(true)}}}, Line{})
+		lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: fmt.Sprintf("%d KB cut from the middle", (r.Cut+1023)/1024), Style: th.Fg3.Italic(true)}}}, styled.Line{})
 	}
 	if r.Output == "" {
-		return append(lines, Line{Prefix: in, Spans: []Span{{"no output", th.Fg3}}})
+		return append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: "no output", Style: th.Fg3}}})
 	}
 	for _, l := range strings.Split(strings.TrimRight(r.Output, "\n"), "\n") {
-		l = strings.ReplaceAll(ansi.ReplaceAllString(l, ""), "\t", "    ")
-		lines = append(lines, Line{Prefix: in, Spans: []Span{{l, th.Fg2}}})
+		l = strings.ReplaceAll(buffers.ANSI.ReplaceAllString(l, ""), "\t", "    ")
+		lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: l, Style: th.Fg2}}})
 	}
 	return lines
 }

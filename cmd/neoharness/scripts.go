@@ -13,16 +13,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/luaapi"
+	"github.com/MahammadAgayev/neoharness/internal/api"
+	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
 	"github.com/MahammadAgayev/neoharness/internal/server/mcpserver"
-	"github.com/MahammadAgayev/neoharness/internal/server/script"
 )
 
 type luaRuntime struct {
-	*script.Engine
+	*lua.Engine
 	mcp http.Handler
 }
 
@@ -41,7 +41,7 @@ type serverScripts struct {
 
 func (s *serverScripts) Actions() []protocol.Action { return s.current.Load().Actions() }
 
-func (s *serverScripts) Call(ctx script.Ctx, name string, args map[string]any) (any, error) {
+func (s *serverScripts) Call(ctx api.Ctx, name string, args map[string]any) (any, error) {
 	return s.current.Load().Call(ctx, name, args)
 }
 
@@ -82,8 +82,8 @@ func (s *serverScripts) Reload() (err error) {
 	if readErr != nil && s.current.Load() != nil {
 		return readErr
 	}
-	next, err := script.Prepare(s.h, s.log, filepath.Dir(s.path),
-		script.Source{Name: script.DefaultsName, Text: luaapi.Defaults}, script.Source{Name: s.path, Text: string(src)})
+	next, err := lua.Prepare(s.h, s.log, filepath.Dir(s.path),
+		lua.Source{Name: lua.DefaultsName, Text: lua.Defaults}, lua.Source{Name: s.path, Text: string(src)})
 	if old := s.current.Load(); old != nil {
 		if err != nil {
 			next.Close()

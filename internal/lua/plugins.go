@@ -1,0 +1,225 @@
+package lua
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"time"
+
+	"github.com/MahammadAgayev/neoharness/internal/api"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	lua "github.com/yuin/gopher-lua"
+)
+
+type pluginHandler struct {
+	name string
+	fn   *lua.LFunction
+}
+
+type pluginCall struct {
+	protocol.PluginTarget
+	name, origin string
+	parent       context.Context
+	ui           *uiCall
+}
+
+func (e *Engine) luaContext(l *lua.LState, c pluginCall) lua.LValue {
+	t := ViaJSON(l, c.PluginTarget).(*lua.LTable)
+	t.RawSetString("origin", lua.LString(c.origin))
+	t.RawSetString("data_dir", lua.LString(e.h.DataDir(c.Project)))
+	return t
+}
+
+func (e *Engine) pluginName() string {
+	if e.plugins.name != "" {
+		return e.plugins.name
+	}
+	return e.active.name
+}
+
+func (e *Engine) withPlugin(c pluginCall, run func() error) error {
+	previous := e.active
+	e.active = c
+	defer func() { e.active = previous }()
+	return run()
+}
+
+func (e *Engine) firePlugin(ev *protocol.PluginEvent) {
+	if ev.Name == "turn.done" {
+		for t := range e.timers {
+			if t.life == "turn" && t.call.Turn == ev.Turn {
+				t.cancel()
+			}
+		}
+	}
+	for _, handler := range e.pluginHandlers[ev.Name] {
+		c := pluginCall{PluginTarget: ev.PluginTarget, name: handler.name, origin: "event"}
+		data := ViaJSON(e.L, ev.Data)
+		if data == lua.LNil {
+			data = e.L.NewTable()
+		}
+		e.runPlugin(c, handler.fn, []lua.LValue{e.luaContext(e.L, c), data}, func(_ lua.LValue, err error) {
+			if err != nil && e.ctx.Err() == nil {
+				e.log.Error("plugin event handler failed", "plugin", handler.name, "event", ev.Name, "error", err)
+			}
+		})
+	}
+}
+
+func optionString(t *lua.LTable, key string) string {
+	return lua.LVAsString(t.RawGetString(key))
+}
+
+func (e *Engine) luaPrompt(l *lua.LState) int {
+	if e.plugins.name == "" {
+		l.RaiseError("prompt must run while loading a server plugin")
+		return 0
+	}
+	args := l.CheckTable(1)
+	text := optionString(args, "text")
+	if text == "" {
+		l.ArgError(1, "prompt needs text")
+		return 0
+	}
+	e.prompts = append(e.prompts, text)
+	return 0
+}
+
+// Prompts returns the loaded plugins' prompt additions, in startup order.
+func (e *Engine) Prompts() []string { return e.prompts }
+
+func (e *Engine) stateTarget(args *lua.LTable) protocol.PluginTarget {
+	return api.Target(e.active.PluginTarget, optionString(args, "project"), optionString(args, "session"))
+}
+
+func (e *Engine) luaStateGet(l *lua.LState) int {
+	args := l.CheckTable(1)
+	if e.active.name == "" {
+		return failure(l, errors.New("state.get must run in a server plugin handler or action"))
+	}
+	plugin := optionString(args, "plugin")
+	if plugin == "" {
+		plugin = e.active.name
+	}
+	value, err := e.api.State(e.stateTarget(args), plugin, optionString(args, "key"))
+	if err != nil {
+		return failure(l, err)
+	}
+	l.Push(ToLua(l, value))
+	return 1
+}
+
+func (e *Engine) luaStateSet(l *lua.LState) int {
+	args := l.CheckTable(1)
+	if e.active.name == "" || e.reading {
+		return failure(l, errors.New("state.set must run in a server plugin handler or action"))
+	}
+	var raw json.RawMessage
+	if value := args.RawGetString("value"); value != lua.LNil {
+		var err error
+		raw, err = Encode(value)
+		if err != nil {
+			return failure(l, err)
+		}
+	}
+	if err := e.api.SetState(e.stateTarget(args), e.active.name, optionString(args, "key"), optionString(args, "life"), raw); err != nil {
+		return failure(l, err)
+	}
+	l.Push(lua.LTrue)
+	return 1
+}
+
+func (e *Engine) luaJournal(l *lua.LState) int {
+	args := l.CheckTable(1)
+	text := optionString(args, "text")
+	if e.active.name == "" || e.reading {
+		return failure(l, errors.New("journal must run in a server plugin callback"))
+	}
+	if err := e.api.Journal(e.stateTarget(args), text); err != nil {
+		return failure(l, err)
+	}
+	l.Push(lua.LTrue)
+	return 1
+}
+
+type pluginTimer struct {
+	engine *Engine
+	call   pluginCall
+	life   string
+	timer  *time.Timer
+	stop   context.CancelFunc
+}
+
+func (t *pluginTimer) cancel() {
+	t.timer.Stop()
+	t.stop()
+	delete(t.engine.timers, t)
+}
+
+func (e *Engine) luaTimer(repeat bool) lua.LGFunction {
+	return func(l *lua.LState) int {
+		seconds, fn, opts := float64(l.CheckNumber(1)), l.CheckFunction(2), l.OptTable(3, l.NewTable())
+		life := optionString(opts, "life")
+		delay := time.Duration(seconds * float64(time.Second))
+		if math.IsNaN(seconds) || seconds < 0 || delay < 0 || repeat && delay == 0 {
+			l.ArgError(1, "invalid timer delay")
+			return 0
+		}
+		if e.reading || len(e.timers) >= 1024 {
+			return failure(l, errors.New("cannot start a timer here"))
+		}
+		c := e.active
+		c.name, c.origin, c.ui = e.pluginName(), "timer", nil
+		timerCtx, stop := context.WithCancel(e.ctx)
+		if life == "turn" {
+			if c.Turn == "" {
+				stop()
+				return failure(l, errors.New("no active turn"))
+			}
+			turn := e.h.PluginTurnContext(c.PluginTarget)
+			if turn == nil || turn.Err() != nil {
+				stop()
+				return failure(l, errors.New("ended"))
+			}
+			detach := context.AfterFunc(turn, stop)
+			cancel := stop
+			stop = func() { detach(); cancel() }
+		}
+		c.parent = timerCtx
+		t := &pluginTimer{engine: e, call: c, life: life, stop: stop}
+		start := time.Now()
+		var tick func()
+		tick = func() {
+			e.later(func() {
+				if !e.timers[t] {
+					return
+				}
+				if timerCtx.Err() != nil {
+					t.cancel()
+					return
+				}
+				e.runPlugin(c, fn, []lua.LValue{e.luaContext(e.L, c)}, func(_ lua.LValue, err error) {
+					if err != nil && timerCtx.Err() == nil {
+						e.log.Error("plugin timer failed", "plugin", c.name, "error", err)
+					}
+					if repeat && e.timers[t] {
+						t.timer.Reset(delay - time.Since(start)%delay)
+					} else {
+						t.cancel()
+					}
+				})
+			})
+		}
+		t.timer = time.AfterFunc(delay, tick)
+		e.timers[t] = true
+		handle := l.NewTable()
+		handle.RawSetString("cancel", l.NewFunction(func(*lua.LState) int { t.cancel(); return 0 }))
+		handle.RawSetString("active", l.NewFunction(func(l *lua.LState) int {
+			l.Push(lua.LBool(e.timers[t]))
+			return 1
+		}))
+		l.Push(handle)
+		return 1
+	}
+}

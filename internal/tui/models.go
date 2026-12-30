@@ -3,19 +3,20 @@ package tui
 import (
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
 type evModelChoices struct {
 	picker  *picker
-	buf     *Buffer
+	buf     *buffers.Buffer
 	choices protocol.Choices
 	err     error
 }
 
 func (evModelChoices) When() time.Time { return time.Now() }
 
-func (a *App) pickModel(b *Buffer) {
+func (a *App) pickModel(b *buffers.Buffer) {
 	a.openPicker("loading models", func(string) []pickItem { return nil })
 	p := a.picker
 	go func() {

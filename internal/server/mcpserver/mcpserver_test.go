@@ -17,13 +17,13 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/prompts"
-	"github.com/MahammadAgayev/neoharness/internal/server/script"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
@@ -133,7 +133,7 @@ func TestRecapToolComesFromTheSelectedLuaPlugin(t *testing.T) {
 	h, _ := setup(t)
 	makeClient := func(config, name string) *mcp.ClientSession {
 		t.Helper()
-		engine, err := script.New(h, slog.New(slog.NewTextHandler(t.Output(), nil)), "", script.Source{Name: "init.lua", Text: config})
+		engine, err := lua.New(h, slog.New(slog.NewTextHandler(t.Output(), nil)), "", lua.Source{Name: "init.lua", Text: config})
 		if err != nil {
 			t.Fatal(err)
 		}

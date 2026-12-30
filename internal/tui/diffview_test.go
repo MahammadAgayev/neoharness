@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -26,7 +27,7 @@ func repo(t *testing.T) string {
 	dir := t.TempDir()
 	write(t, dir, "a.go", numbered(30))
 	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "."}, {"commit", "-q", "-m", "one"}} {
-		if _, err := git(dir, "", args...); err != nil {
+		if _, err := buffers.Git(dir, "", args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -61,7 +62,7 @@ func edit(t *testing.T, dir string, repl map[int]string) {
 
 func gitOut(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	out, err := git(dir, "", args...)
+	out, err := buffers.Git(dir, "", args...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,8 +133,8 @@ func TestStageShowsTheWorkTreeInline(t *testing.T) {
 // openDiffs opens each file's diff with >, as :stage starts with them closed.
 func (h *neoharness) openDiffs() {
 	h.t.Helper()
-	for i := 0; i < len(h.a.cur.Buf.git.rows); i++ {
-		if r := h.a.cur.Buf.git.rows[i]; r.file >= 0 && r.hunk < 0 {
+	for i := 0; i < len(h.a.cur.Buf.Stage().Rows); i++ {
+		if r := h.a.cur.Buf.Stage().Rows[i]; r.File >= 0 && r.Hunk < 0 {
 			h.a.cur.Cur = i
 			h.press(">")
 		}
@@ -179,7 +180,7 @@ func TestStageOneHunk(t *testing.T) {
 	h.see("Unstaged (1)")
 	h.see("Staged (1)")
 	// The cursor stays on its row: on what came after the hunk that left.
-	if h.a.cur.Cur >= len(h.a.cur.Buf.git.rows) {
+	if h.a.cur.Cur >= len(h.a.cur.Buf.Stage().Rows) {
 		t.Fatal("cursor past the end")
 	}
 }
@@ -227,7 +228,7 @@ func TestDiscardKeepsACopy(t *testing.T) {
 		t.Fatalf("notice %q", h.a.notice)
 	}
 	p := strings.TrimSuffix(strings.TrimPrefix(h.a.notice, "discarded · git apply "), " brings it back")
-	if _, err := git(dir, "", "apply", p); err != nil {
+	if _, err := buffers.Git(dir, "", "apply", p); err != nil {
 		t.Fatalf("the copy does not bring it back: %v", err)
 	}
 	b, _ = os.ReadFile(filepath.Join(dir, "a.go"))
@@ -249,7 +250,7 @@ func TestTheKeysAreOnlyInTheStageList(t *testing.T) {
 	edit(t, dir, map[int]string{3: "changed"})
 	h := startIn(t, dir)
 	h.press("<C-o>")
-	if h.a.cur.Buf.Kind != KindChat {
+	if h.a.cur.Buf.Kind != buffers.KindChat {
 		t.Fatalf("back in %v", h.a.cur.Buf.Kind)
 	}
 	h.press("s", "u", "X")
@@ -263,7 +264,7 @@ func TestTheKeysAreOnlyInTheStageList(t *testing.T) {
 
 func TestWordsThatChangedAreMarked(t *testing.T) {
 	h := start(t)
-	o, n, ok := h.a.wordDiff("return a + b", "return a - b")
+	o, n, ok := buffers.WordDiff(h.a.th, "return a + b", "return a - b")
 	if !ok {
 		t.Fatal("not marked")
 	}
@@ -281,7 +282,7 @@ func TestWordsThatChangedAreMarked(t *testing.T) {
 	if struck != "+" || under != "-" {
 		t.Fatalf("struck %q, marked %q", struck, under)
 	}
-	if _, _, ok := h.a.wordDiff("completely different words", "zz yy"); ok {
+	if _, _, ok := buffers.WordDiff(h.a.th, "completely different words", "zz yy"); ok {
 		t.Fatal("lines with nothing in common are marked")
 	}
 }
@@ -289,7 +290,7 @@ func TestWordsThatChangedAreMarked(t *testing.T) {
 func TestAMessageKeepsItsIndentation(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.chat("main").AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "fix this:\n    indented\n+\tprint(n)"})
+	h.a.chat("main").Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "fix this:\n    indented\n+\tprint(n)"})
 	h.a.draw()
 	h.see("▎     indented")
 	h.see("▎ +    print(n)")
@@ -359,7 +360,7 @@ func TestDiscardABinaryFileKeepsIt(t *testing.T) {
 	h.cursorTo("M b.bin")
 	h.press("X")
 	p := strings.TrimSuffix(strings.TrimPrefix(h.a.notice, "discarded · git apply "), " brings it back")
-	if _, err := git(dir, "", "apply", p); err != nil {
+	if _, err := buffers.Git(dir, "", "apply", p); err != nil {
 		t.Fatalf("notice %q: the copy does not bring it back: %v", h.a.notice, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "b.bin")); string(b) != "\x00\x01new data" {

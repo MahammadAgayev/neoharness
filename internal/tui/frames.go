@@ -6,6 +6,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // The frame scheduler spends the person's attention, and the terminal's
@@ -34,7 +35,7 @@ func (a *App) glyph(s protocol.State) string {
 	if s == protocol.StateRunning && phase(a.now(), pulseEvery)%2 == 1 {
 		return "◉"
 	}
-	return stateGlyph(s)
+	return styled.StateGlyph(s)
 }
 
 // take handles an event; true when it must draw at once: everything the
@@ -86,7 +87,7 @@ func (a *App) scheduleNext(now time.Time, live bool) {
 		consider(nextPhase(now, spinEvery))
 	}
 	for _, w := range a.root.windows() {
-		if e := w.Buf.Edit; e != nil && e.file != nil {
+		if e := w.Buf.Edit(); e != nil && e.Path() != "" {
 			consider(nextPhase(now, fileCheckEvery))
 			break
 		}
