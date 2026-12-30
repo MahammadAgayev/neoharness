@@ -529,6 +529,9 @@ func (e *Editor) Lines(w int, th *styled.Theme, _ int) []styled.Line {
 	return out
 }
 
+// Redraw drops what was drawn: the colors or the renderer changed.
+func (e *Editor) Redraw() { e.cacheW, e.decoW, e.view = 0, 0, styled.DocView{} }
+
 func (e *Editor) Live() bool      { return false }
 func (e *Editor) Toggle(int) bool { return false }
 
@@ -731,19 +734,13 @@ func (a *App) takeBack(w *Window) bool {
 	b := w.Buf
 	var text string
 	var err error
-	queued := -1
-	for i, e := range b.Chat().pending {
-		if e.From == protocol.User {
-			queued = i
-		}
-	}
-	last := b.Chat().lastMessage()
+	queued, waits := b.Chat().Queued()
+	said, last := b.Chat().LastSaid()
 	switch {
-	case queued >= 0:
-		e := b.Chat().pending[queued]
-		text, err = e.Text, a.c.Unqueue(b.Workspace, b.Session, e.At)
-	case last >= 0 && b.Chat().blocks[last].from == protocol.User && a.sessions[b.Session].Allows(protocol.CanTakeBack):
-		text, err = b.Chat().blocks[last].text, a.c.TakeBack(b.Workspace, b.Session)
+	case waits:
+		text, err = queued.Text, a.c.Unqueue(b.Workspace, b.Session, queued.At)
+	case last && a.sessions[b.Session].Allows(protocol.CanTakeBack):
+		text, err = said, a.c.TakeBack(b.Workspace, b.Session)
 	default:
 		return false
 	}
@@ -751,12 +748,7 @@ func (a *App) takeBack(w *Window) bool {
 		a.notify(err.Error(), a.th.Alert)
 		return true
 	}
-	p := b.Prompt().Editor
-	p.save()
-	p.insertText(text)
-	if s := b.Prompt().sent; s.text == text && len(b.Prompt().Images) == 0 {
-		b.Prompt().Images = s.images
-	}
+	b.Prompt().TakeBack(text)
 	if w.inPrompt {
 		a.leavePrompt(w)
 	}

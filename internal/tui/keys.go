@@ -628,10 +628,8 @@ func (a *App) outline() {
 		label := strings.TrimSpace(l.Text())
 		// A session's message and a question start with a label line ("from
 		// lint", "question"); the line under it says what it is about.
-		if w.Buf.Chat() != nil && l.Item != peerFoldRow && l.Block < len(w.Buf.Chat().blocks) && i+1 < len(lines) {
-			if bl := w.Buf.Chat().blocks[l.Block]; bl.kind == bMessage && bl.from != protocol.User {
-				label = strings.TrimPrefix(label, "from ") + ": " + strings.TrimSpace(lines[i+1].Text())
-			}
+		if c := w.Buf.Chat(); c != nil && l.Item != peerFoldRow && i+1 < len(lines) && c.FromSession(l.Block) {
+			label = strings.TrimPrefix(label, "from ") + ": " + strings.TrimSpace(lines[i+1].Text())
 		}
 		items = append(items, pickItem{
 			glyph: styled.Span{Text: "─", Style: a.th.Fg3},
@@ -923,12 +921,9 @@ func (a *App) send() {
 		}
 	}
 	if len(images) > 0 {
-		p.sent = sentImages{text: text, images: map[int][]byte{}}
-		for i, data := range images {
-			p.sent.images[i+1] = data
-		}
+		p.Sent(text, images)
 	}
-	p.Editor, p.Images = promptText(""), nil
+	p.Clear()
 	a.closeWidgets(a.cur)
 	if a.cur.inPrompt {
 		a.cur.Cur, a.cur.Col = 0, styled.Width(a.th.Marker())

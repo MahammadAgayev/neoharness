@@ -520,8 +520,7 @@ func (a *App) resync() {
 	a.order = nil
 	for _, b := range a.bufs {
 		if b.Kind == KindChat {
-			b.Chat().history = chatHistory{}
-			b.Chat().SetStream("")
+			b.Chat().DropHistory()
 		}
 	}
 	for _, v := range vs {
@@ -616,7 +615,7 @@ func (a *App) apply(u protocol.Update) {
 		if u.Event == nil || u.Workspace != a.workspace {
 			return
 		}
-		a.chat(u.Session).Chat().addLiveEvent(*u.Event)
+		a.chat(u.Session).Chat().AddLiveEvent(*u.Event)
 		if a.rexOut != nil && !a.blurAt.IsZero() && u.Event.Kind == protocol.EventTurnEnd && u.Event.Parent == "" {
 			a.rexDone++
 			a.rexDoneSession = u.Session
@@ -725,7 +724,7 @@ func (a *App) onView(v protocol.SessionView) {
 	}
 	// A stopped turn sends no turn end, so its tool calls would spin forever.
 	if v.State == protocol.StateIdle || v.State == protocol.StateBackground || v.State == protocol.StateResolved || v.State == protocol.StateFailed || v.Waiting == "paused" {
-		a.chat(v.Name).Chat().settle(false)
+		a.chat(v.Name).Chat().Stopped()
 	}
 	a.renderSessions()
 }
@@ -983,8 +982,8 @@ func (a *App) linkAt(w *Window) string {
 			}
 			return ""
 		}
-	case b.Chat() != nil && l.Block < len(b.Chat().blocks) && b.Chat().blocks[l.Block].text != "":
-		src = b.Chat().blocks[l.Block].text
+	case b.Chat() != nil && b.Chat().Source(l.Block) != "":
+		src = b.Chat().Source(l.Block)
 	}
 	var urls, labels []string
 	for _, m := range mdLink.FindAllStringSubmatch(src, -1) {
@@ -1047,14 +1046,6 @@ func wakeLabel(v protocol.SessionView) string {
 // resolvedRow is the Item of the row that folds the resolved sessions. A
 // session name cannot hold a NUL.
 const resolvedRow = "\x00resolved"
-
-// queuedRow starts the Item of a queued message's rows, then when it was
-// queued: <CR> on one sends the queue now, x or dd takes it back.
-const queuedRow = "\x00queued"
-
-// toolRow starts the Item of a tool call's row, then the call's ID: <CR> on
-// one opens its diff or output.
-const toolRow = "\x00tool"
 
 func (a *App) renderSessions() {
 	if a.sessionsBuf == nil {

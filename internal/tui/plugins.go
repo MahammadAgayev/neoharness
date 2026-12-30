@@ -134,7 +134,7 @@ func (a *App) refreshConfig() {
 			e.cacheW, e.decoW, e.view = 0, 0, styled.DocView{}
 		}
 		if c := b.Chat(); c != nil {
-			c.redraw(turns)
+			c.Redraw(turns)
 		}
 	}
 	a.dirty = true
@@ -479,7 +479,7 @@ func (a *App) openPluginView(command, session string) {
 	name := "neoharness://" + a.workspace + "/plugin/" + command + "/" + session
 	b := a.bufs[name]
 	if b == nil {
-		b = newBuffer(name, KindPlugin, &Plugin{view: command})
+		b = newBuffer(name, KindPlugin, &Plugin{View: command})
 		b.Workspace, b.Session = a.workspace, session
 		b.Title = session + " " + a.plugins.Views[command]
 		a.bufs[name] = b
@@ -497,7 +497,7 @@ func (a *App) openUIBuffer(buf *protocol.UIBuffer) {
 		b = newBuffer(name, KindPlugin, nil)
 		a.bufs[name] = b
 	}
-	b.Title, b.Content = buf.Title, &Plugin{ui: buf}
+	b.Title, b.Content = buf.Title, &Plugin{UI: buf}
 	a.cur.show(b)
 	a.cur.Follow = false
 }
@@ -519,11 +519,11 @@ func (a *App) uiBufferLines(buf *protocol.UIBuffer, width int, focused bool) []s
 // enterUILine runs what a plugin's buffer has for <CR> on a line.
 func (a *App) enterUILine(l styled.Line) bool {
 	p, ok := a.cur.Buf.Content.(*Plugin)
-	if !ok || p.ui == nil {
+	if !ok || p.UI == nil {
 		return false
 	}
-	if i, err := strconv.Atoi(l.Item); err == nil && p.ui.Lines[i].Enter != nil {
-		a.runEffect(*p.ui.Lines[i].Enter)
+	if i, err := strconv.Atoi(l.Item); err == nil && p.UI.Lines[i].Enter != nil {
+		a.runEffect(*p.UI.Lines[i].Enter)
 	}
 	return true
 }
@@ -533,16 +533,16 @@ func (a *App) renderPluginView(w *Window, focused bool) {
 	if !ok {
 		return
 	}
-	if p.ui != nil {
-		p.lines = a.uiBufferLines(p.ui, a.textWidth(w), focused)
+	if p.UI != nil {
+		p.SetLines(a.uiBufferLines(p.UI, a.textWidth(w), focused))
 		return
 	}
 	v := a.sessions[w.Buf.Session]
 	var stack widgetStack
-	for _, widget := range widgetsAt("view:"+p.view, v) {
+	for _, widget := range widgetsAt("view:"+p.View, v) {
 		stack.children = append(stack.children, a.widgetBlock(widget.Rows, v, focused))
 	}
-	p.lines = stack.lines(a.textWidth(w))
+	p.SetLines(stack.lines(a.textWidth(w)))
 }
 
 func (a *App) pluginStatusLine(area Rect, v protocol.SessionView, focused bool, bar tcell.Style) bool {

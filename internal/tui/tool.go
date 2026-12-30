@@ -17,17 +17,9 @@ func (a *App) openTool(id string) {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	i, k := chat.Chat().toolByID(id)
-	title := "tool call"
-	if i >= 0 {
-		call := chat.Chat().blocks[i].tools[k]
-		title = shortTool(call.tool) + " " + shortTools(call.detail)
-	}
-	b := a.toolBuf("neoharness://tool/"+chat.Session+"/"+id, chat, title)
+	b := a.toolBuf("neoharness://tool/"+chat.Session+"/"+id, chat, chat.Chat().ToolTitle(id))
 	if len(r.Hunks) > 0 {
-		s := &Scratch{}
-		a.addDiff(s, r)
-		b.Content = s
+		b.Content = a.diffLines(r)
 	} else {
 		b.SetLines(a.outputLines(r))
 	}
@@ -44,23 +36,20 @@ func (a *App) toolBuf(name string, chat *Buffer, title string) *Buffer {
 	return b
 }
 
-// addDiff adds a result's hunks to a tool buffer. Each row knows its file and
+// diffLines is a result's hunks. Each row knows its file and
 // its line in the new text, for gf.
-func (a *App) addDiff(s *Scratch, r protocol.ToolResult) {
+func (a *App) diffLines(r protocol.ToolResult) *Scratch {
 	th := a.th
 	in := []styled.Span{{Text: " ", Style: th.Fg}}
-	lines := s.lines
-	if len(lines) > 0 {
-		lines = append(lines, styled.Line{})
-	}
-	lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: r.File, Style: th.Fg}}, Item: r.File})
+	lines := []styled.Line{{Prefix: in, Spans: []styled.Span{{Text: r.File, Style: th.Fg}}, Item: r.File}}
+	var changes []int
 	for _, h := range r.Hunks {
 		at := max(h.NewStart, 1)
 		head := fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)
 		if h.NewStart == 0 && h.OldStart == 0 && h.OldLines > 0 {
 			head = "@@ line not known @@"
 		}
-		s.changes = append(s.changes, len(lines))
+		changes = append(changes, len(lines))
 		lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: head, Style: th.Fg3}}, Item: r.File, Src: at})
 		for _, l := range h.Lines {
 			st := th.Fg2
@@ -76,7 +65,7 @@ func (a *App) addDiff(s *Scratch, r protocol.ToolResult) {
 			}
 		}
 	}
-	s.lines = lines
+	return NewScratch(lines, changes)
 }
 
 func (a *App) outputLines(r protocol.ToolResult) []styled.Line {

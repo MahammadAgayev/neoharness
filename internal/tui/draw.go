@@ -111,7 +111,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	a.drawStatus(w, r.Y+r.H-1, focused)
 	g := a.layout(w, focused)
 	lines, below := a.placeView(w, a.textWidth(w), g.h)
-	if len(lines) == 0 && w.Buf.Chat() != nil && w.Buf.Chat().loading() {
+	if len(lines) == 0 && w.Buf.Chat() != nil && w.Buf.Chat().Loading() {
 		a.put(r.X, g.top, r.X+r.W, "reading history…", a.th.Fg3)
 	}
 	a.drawText(w, focused, lines, g, below)
@@ -130,7 +130,7 @@ func (a *App) loadHistory(w *Window) {
 	b := w.Buf
 	if b.Kind == KindChat {
 		if w.linesBuf != b {
-			b.Chat().history.failed = false
+			b.Chat().RetryHistory()
 		}
 		a.fetchHistory(b)
 	} else if b.Kind == KindTool && b.Workspace == a.workspace && strings.HasPrefix(b.Name, subagentPrefix) {
@@ -871,18 +871,6 @@ func (a *App) setTitle() {
 		a.title = t
 		a.s.SetTitle(t)
 	}
-}
-
-// elapsed is a time in whole minutes, so it changes once a minute and no
-// seconds tick at the edge of the eye.
-func elapsed(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return "now"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	}
-	return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
 }
 
 // ago is a board row's time: one unit, at most three columns, so the

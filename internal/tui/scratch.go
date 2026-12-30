@@ -17,6 +17,11 @@ type Scratch struct {
 	wraps bool
 }
 
+// NewScratch is lines with the rows where a change starts, for ]c and [c.
+func NewScratch(lines []styled.Line, changes []int) *Scratch {
+	return &Scratch{lines: lines, changes: changes}
+}
+
 func (s *Scratch) SetLines(lines []styled.Line) { s.lines = lines }
 
 func (s *Scratch) Lines(w int, _ *styled.Theme, _ int) []styled.Line {
@@ -38,10 +43,10 @@ func (s *Scratch) changeRows() []int { return s.changes }
 // its widgets.
 type Plugin struct {
 	Scratch
-	// ui is what ui.buffer gave; nil for a view.
-	ui *protocol.UIBuffer
-	// view is the widget's command.
-	view string
+	// UI is what ui.buffer gave; nil for a view.
+	UI *protocol.UIBuffer
+	// View is the widget's command.
+	View string
 }
 
 // rowOf is the row where line i starts when the lines wrap at w.

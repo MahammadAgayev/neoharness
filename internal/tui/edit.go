@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"math"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
@@ -11,15 +10,6 @@ import (
 )
 
 var noPos = pos{-1, 0}
-
-// promptText is an editor on a prompt's text, the cursor at its end. All of
-// it shows as source.
-func promptText(text string) *Editor {
-	e := newEditor("", text)
-	e.shown, e.shownTo = 0, math.MaxInt
-	e.toEnd()
-	return e
-}
 
 func (e *Editor) toEnd() { e.Line = len(e.Src) - 1; e.Off = len(e.Src[e.Line]) }
 

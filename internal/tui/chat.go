@@ -73,21 +73,6 @@ type block struct {
 	cache  []styled.Line
 }
 
-// Prompt is the editable region at the end of a chat buffer.
-type Prompt struct {
-	*Editor
-	// Images are the pictures :image put in, by the number of their token;
-	// sent is the last message that went with images, so taking it back
-	// brings them back.
-	Images map[int][]byte
-	sent   sentImages
-}
-
-type sentImages struct {
-	text   string
-	images map[int][]byte
-}
-
 // Chat is a transcript, a list of blocks, and the prompt under it.
 type Chat struct {
 	// flat shows the blocks as they came, with no turns: a subagent's work.
@@ -216,17 +201,14 @@ func (b *Chat) appendStream(out []styled.Line, c *chatLayout, w int, th *styled.
 	return out
 }
 
-// redraw drops what the chat drew: the colors or the layout changed.
-func (b *Chat) redraw(turns bool) {
+// Redraw drops what the chat drew: the colors or the layout changed.
+func (b *Chat) Redraw(turns bool) {
 	b.turns = turns
 	for _, bl := range b.blocks {
 		bl.cache = nil
 	}
 	b.changedBlock(0)
 }
-
-// loading says the older part of the transcript is on its way.
-func (b *Chat) loading() bool { return b.history.request != nil }
 
 // SetStream shows the reply the session writes now; "" drops it.
 func (b *Chat) SetStream(text string) {
@@ -235,6 +217,54 @@ func (b *Chat) SetStream(text string) {
 		b.dirty = true
 		b.grew++
 	}
+}
+
+// Blocks is how many blocks the transcript has.
+func (b *Chat) Blocks() int { return len(b.blocks) }
+
+// Source is the text of a block as it was written, "" for one with none.
+func (b *Chat) Source(i int) string {
+	if i < 0 || i >= len(b.blocks) {
+		return ""
+	}
+	return b.blocks[i].text
+}
+
+// FromSession says a block is a message of another session.
+func (b *Chat) FromSession(i int) bool {
+	return i >= 0 && i < len(b.blocks) && b.blocks[i].peerMessage()
+}
+
+// Width is the width the chat was last drawn at, 0 for never.
+func (b *Chat) Width() int { return b.linesW }
+
+// Queued is the person's newest message that waits for its turn.
+func (b *Chat) Queued() (protocol.Event, bool) {
+	for _, e := range slices.Backward(b.pending) {
+		if e.From == protocol.User {
+			return e, true
+		}
+	}
+	return protocol.Event{}, false
+}
+
+// LastSaid is the last message to the session, when the person wrote it.
+func (b *Chat) LastSaid() (string, bool) {
+	i := b.lastMessage()
+	if i < 0 || b.blocks[i].from != protocol.User {
+		return "", false
+	}
+	return b.blocks[i].text, true
+}
+
+// ToolTitle names a tool call in a few words.
+func (b *Chat) ToolTitle(id string) string {
+	i, k := b.toolByID(id)
+	if i < 0 {
+		return "tool call"
+	}
+	call := b.blocks[i].tools[k]
+	return shortTool(call.tool) + " " + shortTools(call.detail)
 }
 
 // lastMessage is the block of the last message to the session, from anyone;
@@ -431,6 +461,9 @@ func (b *Chat) last() *block {
 	}
 	return b.blocks[len(b.blocks)-1]
 }
+
+// Stopped ends what animates: a stopped turn sends no turn end.
+func (b *Chat) Stopped() { b.settle(false) }
 
 // settle stops every activity line except, if the session is running, the
 // last one. Used after loading history, which may end mid-turn.
@@ -740,6 +773,14 @@ func changed(added, removed int) string {
 // agentRow is the Item of a subagent's row, before its id: <CR> opens it.
 const agentRow = "\x00agent:"
 
+// queuedRow starts the Item of a queued message's rows, then when it was
+// queued: <CR> on one sends the queue now, x or dd takes it back.
+const queuedRow = "\x00queued"
+
+// toolRow starts the Item of a tool call's row, then the call's ID: <CR> on
+// one opens its diff or output.
+const toolRow = "\x00tool"
+
 // renderAgents is the group's head, its counts, and a row per subagent in
 // fixed columns, so a row that changes moves nothing.
 func (bl *block) renderAgents(w int, th *styled.Theme, spin int) []styled.Line {
@@ -917,6 +958,18 @@ func shortTool(name string) string {
 		}
 	}
 	return name
+}
+
+// elapsed is a time in whole minutes, so it changes once a minute and no
+// seconds tick at the edge of the eye.
+func elapsed(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	}
+	return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
 }
 
 // turnEnd says when a turn ended and, when its start is known, how long it

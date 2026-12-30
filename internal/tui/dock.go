@@ -18,7 +18,7 @@ func (w *Window) displayLines(width int, th *styled.Theme, spin int) []styled.Li
 		return rows
 	}
 	// Two windows can have the same cached transcript and different widgets.
-	return w.dock.appendTo(rows, len(w.Buf.Chat().blocks))
+	return w.dock.appendTo(rows, w.Buf.Chat().Blocks())
 }
 
 func (d *promptDock) appendTo(out []styled.Line, block int) []styled.Line {

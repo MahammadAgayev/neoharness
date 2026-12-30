@@ -1241,10 +1241,8 @@ func TestStoppedTurnStopsSpinning(t *testing.T) {
 	}
 	v.State = protocol.StateIdle
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
-	for _, bl := range h.a.chat("main").Chat().blocks {
-		if bl.live {
-			t.Fatal("a tool block of a stopped turn is still live")
-		}
+	if h.a.chat("main").Live() {
+		t.Fatal("a tool block of a stopped turn is still live")
 	}
 }
 
@@ -3069,7 +3067,7 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 		t.Fatalf("sent = %q, want nothing more with a draft", h.srv.sent)
 	}
 
-	chat.Chat().Prompt.Editor = promptText("")
+	chat.Prompt().Clear()
 	chat.Chat().SetPending(nil)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "fix it"}})
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: "main",
@@ -3080,12 +3078,12 @@ func TestUTakesTheLastMessageBack(t *testing.T) {
 	}
 	// The server says it is taken back: it leaves the transcript.
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventTakeBack, Text: "fix it"}})
-	if chat.Chat().lastMessage() >= 0 && chat.Chat().blocks[chat.Chat().lastMessage()].text == "fix it" {
+	if said, _ := chat.Chat().LastSaid(); said == "fix it" {
 		t.Fatal("the taken-back message still shows")
 	}
 
 	// Answered: nothing to take back.
-	chat.Chat().Prompt.Editor = promptText("")
+	chat.Prompt().Clear()
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: "main",
 		View: &protocol.SessionView{Workspace: "demo", Name: "main", State: protocol.StateIdle}})
 	n := len(h.srv.sent)
@@ -3129,10 +3127,8 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	// spinning, as after any stop.
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: "auth-refactor",
 		View: &protocol.SessionView{Workspace: "demo", Name: "auth-refactor", State: protocol.StateWaiting, Waiting: "paused"}})
-	for _, bl := range h.a.chat("auth-refactor").Chat().blocks {
-		if bl.live {
-			t.Fatalf("%+v still spins", bl)
-		}
+	if h.a.chat("auth-refactor").Live() {
+		t.Fatal("it still spins")
 	}
 	// Paused, it waits but nothing runs, so :stop does not ask the server.
 	h.srv.sent = nil

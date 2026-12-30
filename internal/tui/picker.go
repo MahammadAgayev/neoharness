@@ -278,14 +278,14 @@ func (a *App) pickGrep() {
 			b := a.chat(n)
 			if !reading {
 				a.fetchHistory(b)
-				reading = b.Chat().history.request != nil
+				reading = b.Chat().Loading()
 			}
-			if !b.Chat().history.loaded {
+			if !b.Chat().Loaded() {
 				continue
 			}
 			w := 80
-			if b.Chat().linesW > 0 {
-				w = b.Chat().linesW
+			if last := b.Chat().Width(); last > 0 {
+				w = last
 			}
 			for i, l := range b.Lines(w, a.th, a.spin) {
 				text := l.Text()
