@@ -115,22 +115,23 @@ command behind it, it shows in every TUI of the project.
 `ui.open{ path, line }` opens a local text file in the TUI that called the
 action. `line` is optional and starts at 1.
 
-`ui.page{ name, title, rows }` shows a read-only page in the window of the TUI
-that called. It does not update; a new call with the same `name` takes its
-place. Each row is a list of spans, and can have `enter`, which `<CR>` runs:
+`ui.buffer{ name, title, lines }` shows a read-only buffer in the window of the
+TUI that called, as a `nofile` buffer in Neovim. It does not update; a new call
+with the same `name` takes its place. Each line is a list of spans, and can
+have `enter`, which `<CR>` runs:
 
 ```lua
 nh.action{ name = "spend", command = "spend", run = function()
   local cost = nh.call("project.cost")
-  local rows = {}
+  local lines = {}
   for _, s in ipairs(cost.sessions) do
-    rows[#rows + 1] = { s.name .. "  ", { text = ("$%.2f"):format(s.cost), hl = "Fg3" }, enter = { cmd = "b " .. s.name } }
+    lines[#lines + 1] = { s.name .. "  ", { text = ("$%.2f"):format(s.cost), hl = "Fg3" }, enter = { cmd = "b " .. s.name } }
   end
-  nh.ui.page{ name = "spend", title = "spend", rows = rows }
+  nh.ui.buffer{ name = "spend", title = "spend", lines = lines }
 end }
 ```
 
-`enter` is `{ cmd = "..." }`, an ex command, or `{ notify = "..." }`. A row with
+`enter` is `{ cmd = "..." }`, an ex command, or `{ notify = "..." }`. A line with
 `state = "waiting"` fills in the `glyph` field of its spans. `ui.width(text)`
 gives the cells of a text, to line up columns, and `time(text)` the seconds of
 a time in an action's result. A `command` can have two words, to add to a

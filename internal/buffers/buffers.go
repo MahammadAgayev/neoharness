@@ -1,7 +1,7 @@
-// Package pages holds the pages that are part of neoharness, in Go. A page is
-// data in, rows out: the server offers it as an action, and a TUI draws it as
-// it draws a plugin's ui.page, with no code for what it is about.
-package pages
+// Package buffers holds the buffers that are part of neoharness, in Go. One is
+// data in, lines out: the server offers it as an action, and a TUI draws it as
+// it draws a plugin's ui.buffer, with no code for what it is about.
+package buffers
 
 import (
 	"os"
@@ -12,22 +12,22 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
-// Page is a page that an ex command opens.
-type Page struct {
+// Buffer is a read-only buffer that an ex command opens.
+type Buffer struct {
 	// Name is its action, Command its ex command, of one word or two.
 	Name, Command, Title string
-	// Draw makes the page for the project it opens from.
-	Draw func(src Source, project string, now time.Time) (protocol.UIPage, error)
+	// Draw makes its lines for the project it opens from.
+	Draw func(src Source, project string, now time.Time) (protocol.UIBuffer, error)
 }
 
-// Source is what the pages read; the server is one.
+// Source is what the buffers read; the server is one.
 type Source interface {
 	Workspaces() []protocol.WorkspaceView
 	Sessions(workspace string) ([]protocol.SessionView, error)
 }
 
-// All are the pages. The server offers each of them.
-var All = []Page{
+// All are the buffers. The server offers each of them.
+var All = []Buffer{
 	{Name: "sessions.all", Command: "sessions all", Title: "every project and its sessions", Draw: projects},
 }
 

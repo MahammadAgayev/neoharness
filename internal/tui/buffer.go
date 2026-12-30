@@ -119,8 +119,8 @@ type sentImages struct {
 // Buffer is a named, append-mostly list of blocks.
 type Buffer struct {
 	pluginView, pluginTitle string
-	// page is what a plugin drew with ui.page.
-	page      *protocol.UIPage
+	// ui is what a plugin drew with ui.buffer.
+	ui        *protocol.UIBuffer
 	Name      string
 	Kind      BufKind
 	Workspace string

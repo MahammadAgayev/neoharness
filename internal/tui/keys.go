@@ -866,7 +866,7 @@ func (a *App) enter() {
 			a.showSession(l.Item)
 		}
 	default:
-		if a.enterPage(l) || a.openWidget(a.cur) {
+		if a.enterUILine(l) || a.openWidget(a.cur) {
 			return
 		}
 		if id, ok := strings.CutPrefix(l.Item, toolRow); ok {

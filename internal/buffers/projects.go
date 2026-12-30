@@ -1,4 +1,4 @@
-package pages
+package buffers
 
 import (
 	"fmt"
@@ -16,10 +16,10 @@ var stateColors = map[protocol.State]string{
 
 // projects is every project, the one used last first, with its sessions, as
 // `neoharness ls` lists them. Resolved sessions are only counted.
-func projects(src Source, here string, now time.Time) (protocol.UIPage, error) {
-	page := protocol.UIPage{Name: "sessions-all", Title: "every session"}
+func projects(src Source, here string, now time.Time) (protocol.UIBuffer, error) {
+	buf := protocol.UIBuffer{Name: "sessions-all", Title: "every session"}
 	add := func(state protocol.State, spans ...protocol.WidgetSpan) {
-		page.Rows = append(page.Rows, protocol.UIPageRow{Spans: spans, State: state})
+		buf.Lines = append(buf.Lines, protocol.UILine{Spans: spans, State: state})
 	}
 	home, _ := os.UserHomeDir()
 	ws := slices.Clone(src.Workspaces())
@@ -27,7 +27,7 @@ func projects(src Source, here string, now time.Time) (protocol.UIPage, error) {
 	for i, w := range ws {
 		sessions, err := src.Sessions(w.Name)
 		if err != nil {
-			return page, err
+			return buf, err
 		}
 		if i > 0 {
 			add("")
@@ -59,5 +59,5 @@ func projects(src Source, here string, now time.Time) (protocol.UIPage, error) {
 			add("", protocol.WidgetSpan{Text: fmt.Sprintf("  %d resolved", resolved), HL: "Fg3"})
 		}
 	}
-	return page, nil
+	return buf, nil
 }

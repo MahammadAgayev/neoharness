@@ -10,7 +10,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/pages"
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
@@ -50,7 +50,7 @@ func listSessions(out io.Writer, ws []protocol.WorkspaceView, sessions map[strin
 		if i > 0 {
 			fmt.Fprintln(out)
 		}
-		fmt.Fprintf(out, "%s  %s\n", w.Shown(), pages.ShortDir(w.Pin, home))
+		fmt.Fprintf(out, "%s  %s\n", w.Shown(), buffers.ShortDir(w.Pin, home))
 		tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 		resolved := 0
 		for _, v := range sessions[w.Name] {
@@ -58,7 +58,7 @@ func listSessions(out io.Writer, ws []protocol.WorkspaceView, sessions map[strin
 				resolved++
 				continue
 			}
-			row := "  " + v.Name + "\t" + string(v.State) + "\t" + pages.Ago(now.Sub(v.UpdatedAt))
+			row := "  " + v.Name + "\t" + string(v.State) + "\t" + buffers.Ago(now.Sub(v.UpdatedAt))
 			if why := waitingFor(v); why != "" {
 				row += "\t" + why
 			}

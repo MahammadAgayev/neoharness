@@ -410,20 +410,20 @@ func TestADocumentShowsItsSourceWhenTheRendererFails(t *testing.T) {
 	}
 }
 
-// A page is a plugin's: the TUI knows its rows, not what they are about.
-func TestAPluginDrawsAPageAndItsRowsOpen(t *testing.T) {
+// The TUI knows the lines of a plugin's buffer, not what they are about.
+func TestAPluginOpensABufferAndItsLinesOpen(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	page := &protocol.UIPage{Name: "spend", Title: "what it cost", Rows: []protocol.UIPageRow{
+	buf := &protocol.UIBuffer{Name: "spend", Title: "what it cost", Lines: []protocol.UILine{
 		{Spans: []protocol.WidgetSpan{{Text: "api-tests  $12.50", HL: "Fg", Bold: true}}, Enter: &protocol.UIEffect{Cmd: "b api-tests"}},
 		{Spans: []protocol.WidgetSpan{{Text: "   "}, {Text: "   %s deploy", Field: "glyph", HL: "Wait"}}, State: protocol.StateWaiting},
 		{Spans: []protocol.WidgetSpan{{Text: strings.Repeat("long ", 40)}}, Enter: &protocol.UIEffect{Notice: "the long row"}},
 	}}
 	p := h.usePlugins(protocol.PluginUI{Commands: map[string]string{"spend": "spend", "sessions all": "all"}},
 		func(serverapi.Call) protocol.UIReply {
-			return protocol.UIReply{Effects: []protocol.UIEffect{{Page: page}}}
+			return protocol.UIReply{Effects: []protocol.UIEffect{{Buffer: buf}}}
 		})
-	shown := func() bool { return h.a.cur.Buf.page != nil }
+	shown := func() bool { return h.a.cur.Buf.ui != nil }
 	h.press("<Esc>", ":spend", "<CR>")
 	h.waitPlugin(shown)
 	p.call(t)
@@ -431,7 +431,7 @@ func TestAPluginDrawsAPageAndItsRowsOpen(t *testing.T) {
 	h.see("       ◆ deploy") // the margin and the row's own spaces
 	h.press("j", "<CR>")     // a row with nothing to open
 	if !shown() {
-		t.Fatalf("<CR> on a plain row left the page for %q", h.a.cur.Buf.Name)
+		t.Fatalf("<CR> on a plain row left the buffer for %q", h.a.cur.Buf.Name)
 	}
 	h.press("j", "j", "<CR>") // the second line of the row that wraps
 	if h.a.notice != "the long row" {

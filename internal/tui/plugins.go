@@ -253,8 +253,8 @@ func (a *App) runEffect(e protocol.UIEffect) {
 		a.notify(e.Notice, a.th.Fg3)
 	case e.Cmd != "":
 		a.exec(e.Cmd)
-	case e.Page != nil:
-		a.openPage(e.Page)
+	case e.Buffer != nil:
+		a.openUIBuffer(e.Buffer)
 	case e.Action == "ui.open":
 		path, _ := e.Args["path"].(string)
 		line, _ := e.Args["line"].(float64)
@@ -494,23 +494,23 @@ func (a *App) openPluginView(command, session string) {
 	a.cur.Follow = false
 }
 
-// openPage shows a plugin's page in the window. The rows are styled as they
+// openUIBuffer shows a plugin's buffer in the window. The rows are styled as they
 // draw, so a change of colors shows.
-func (a *App) openPage(page *protocol.UIPage) {
-	name := "neoharness://page/" + page.Name
+func (a *App) openUIBuffer(buf *protocol.UIBuffer) {
+	name := "neoharness://buffer/" + buf.Name
 	b := a.bufs[name]
 	if b == nil {
 		b = newBuffer(name, KindPlugin)
 		a.bufs[name] = b
 	}
-	b.page = page
+	b.ui = buf
 	a.cur.show(b)
 	a.cur.Follow = false
 }
 
-func (a *App) pageRows(page *protocol.UIPage, width int, focused bool) []Line {
+func (a *App) uiBufferLines(buf *protocol.UIBuffer, width int, focused bool) []Line {
 	var stack widgetStack
-	for i, row := range page.Rows {
+	for i, row := range buf.Lines {
 		line := a.widgetLine(row.Spans, protocol.SessionView{State: row.State}, focused)
 		line.Prefix = []Span{{" ", a.th.Fg}}
 		line.Item = strconv.Itoa(i)
@@ -522,14 +522,14 @@ func (a *App) pageRows(page *protocol.UIPage, width int, focused bool) []Line {
 	return stack.lines(width)
 }
 
-// enterPage runs what a plugin's page has for <CR> on a row.
-func (a *App) enterPage(l Line) bool {
-	page := a.cur.Buf.page
-	if page == nil {
+// enterUILine runs what a plugin's buffer has for <CR> on a line.
+func (a *App) enterUILine(l Line) bool {
+	buf := a.cur.Buf.ui
+	if buf == nil {
 		return false
 	}
-	if i, err := strconv.Atoi(l.Item); err == nil && page.Rows[i].Enter != nil {
-		a.runEffect(*page.Rows[i].Enter)
+	if i, err := strconv.Atoi(l.Item); err == nil && buf.Lines[i].Enter != nil {
+		a.runEffect(*buf.Lines[i].Enter)
 	}
 	return true
 }
@@ -539,8 +539,8 @@ func (a *App) renderPluginView(w *Window, focused bool) {
 	if b.Kind != KindPlugin {
 		return
 	}
-	if b.page != nil {
-		if rows := a.pageRows(b.page, a.textWidth(w), focused); !reflect.DeepEqual(rows, b.lines) {
+	if b.ui != nil {
+		if rows := a.uiBufferLines(b.ui, a.textWidth(w), focused); !reflect.DeepEqual(rows, b.lines) {
 			b.SetLines(rows)
 		}
 		return

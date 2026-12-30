@@ -37,7 +37,7 @@ func (e *Engine) api() {
 	run["use"], run["plugins.clear"] = e.plugins.use, e.plugins.clear
 	run["ui.widget"] = e.luaWidget
 	run["ui.open"] = e.luaOpen
-	run["ui.page"], run["ui.width"], run["time"] = e.luaPage, luaWidth, luaTime
+	run["ui.buffer"], run["ui.width"], run["time"] = e.luaBuffer, luaWidth, luaTime
 	run["ui.pick"], run["ui.input"] = e.luaAskPerson(false), e.luaAskPerson(true)
 	run["ui.notify"], run["cmd"] = e.luaNotify, e.luaCmd
 	run["exec"] = e.luaExec

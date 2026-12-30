@@ -26,7 +26,7 @@ local function open(session, all)
   return { cmd = "b " .. session }
 end
 
-local function page(all)
+local function lines(all)
   local cost = assert(nh.call("project.cost", { all = all }))
   local names = {}
   for _, p in ipairs(nh.call("project.list")) do names[p.name] = p.label end
@@ -110,8 +110,8 @@ local function page(all)
 end
 
 nh.action{ name = "cost", command = "cost", title = "what this project cost", run = function()
-  nh.ui.page{ name = "cost", title = "cost", rows = page(false) }
+  nh.ui.buffer{ name = "cost", title = "cost", lines = lines(false) }
 end }
 nh.action{ name = "cost.all", command = "cost all", title = "what every project cost", run = function()
-  nh.ui.page{ name = "cost", title = "cost of every project", rows = page(true) }
+  nh.ui.buffer{ name = "cost", title = "cost of every project", lines = lines(true) }
 end }

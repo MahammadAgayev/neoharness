@@ -631,8 +631,8 @@ func bufTitle(b *Buffer) string {
 	case KindFile:
 		return b.Edit.Name
 	case KindPlugin:
-		if b.page != nil {
-			return b.page.Title
+		if b.ui != nil {
+			return b.ui.Title
 		}
 		return b.Session + " " + b.pluginTitle
 	case KindTool:

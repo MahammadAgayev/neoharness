@@ -1,4 +1,4 @@
-package pages
+package buffers
 
 import (
 	"os"
@@ -24,7 +24,7 @@ func (f fakeSource) Workspaces() []protocol.WorkspaceView {
 
 func TestProjectsListsEveryProjectAndItsSessions(t *testing.T) {
 	now := time.Now()
-	page, err := projects(fakeSource{"-work-api": {
+	buf, err := projects(fakeSource{"-work-api": {
 		{Name: "builder", State: protocol.StateWaiting, UpdatedAt: now.Add(-5 * time.Minute)},
 		{Name: "fix", State: protocol.StateIdle, UpdatedAt: now.Add(-49 * time.Hour)},
 		{Name: "old", State: protocol.StateResolved},
@@ -33,7 +33,7 @@ func TestProjectsListsEveryProjectAndItsSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	var text strings.Builder
-	for _, row := range page.Rows {
+	for _, row := range buf.Lines {
 		for _, s := range row.Spans {
 			text.WriteString(s.Text)
 		}
@@ -42,12 +42,12 @@ func TestProjectsListsEveryProjectAndItsSessions(t *testing.T) {
 	// The one used last is first; the others stay in the order they were made.
 	want := "work/api  " + filepath.Join("~", "work", "api") + "\n  %s builder  5m\n  %s fix      2d\n  1 resolved\n\nzoo  /zoo\n\nant  /ant\n"
 	if text.String() != want {
-		t.Errorf("page:\n%s\nwant:\n%s", text.String(), want)
+		t.Errorf("lines:\n%s\nwant:\n%s", text.String(), want)
 	}
-	if first := page.Rows[0].Spans[0]; !first.Bold {
+	if first := buf.Lines[0].Spans[0]; !first.Bold {
 		t.Error("the open project should stand out")
 	}
-	if row := page.Rows[1]; row.State != protocol.StateWaiting || row.Spans[0].Field != "glyph" || row.Spans[0].HL != "Wait" {
+	if row := buf.Lines[1]; row.State != protocol.StateWaiting || row.Spans[0].Field != "glyph" || row.Spans[0].HL != "Wait" {
 		t.Errorf("a waiting session's row = %+v", row)
 	}
 }

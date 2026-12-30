@@ -18,7 +18,7 @@ var Names = []string{
 	"state.get", "state.set", "after", "every",
 	"session.ask", "session.list", "session.view", "session.events", "session.open", "session.send", "session.stop", "session.resolve", "session.reopen",
 	"ui.widget",
-	"ui.pick", "ui.input", "ui.open", "ui.page", "ui.width", "time",
+	"ui.pick", "ui.input", "ui.open", "ui.buffer", "ui.width", "time",
 	"prompt", "tool",
 	"journal", "turn.context",
 }

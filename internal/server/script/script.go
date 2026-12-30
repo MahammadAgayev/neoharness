@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/luaapi"
-	"github.com/MahammadAgayev/neoharness/internal/pages"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -109,7 +109,7 @@ func Prepare(h Server, log *slog.Logger, configDir string, srcs ...Source) (*Eng
 	e.views, e.stale = make(map[sessionKey]protocol.SessionView), make(map[sessionKey]bool)
 	e.reported = make(map[string]bool)
 	e.ui = protocol.PluginUI{Commands: map[string]string{}, Views: map[string]string{}}
-	for _, p := range pages.All {
+	for _, p := range buffers.All {
 		e.ui.Commands[p.Command] = p.Name
 	}
 	e.rec = &luaapi.Recorder{Loading: true}

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/pages"
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -198,13 +198,13 @@ func builtins(h Server) map[string]builtin {
 		{protocol.Action{Name: "permission.always", Title: "allow it always", Args: on}, answer(protocol.Always)},
 		{protocol.Action{Name: "permission.deny", Title: "deny it, with a reason if given", Args: with(on, "reason", "string?")}, answer(protocol.Deny)},
 	}
-	for _, p := range pages.All {
+	for _, p := range buffers.All {
 		list = append(list, builtin{protocol.Action{Name: p.Name, Title: p.Title}, func(c Ctx, _ map[string]any) (any, error) {
 			if !c.UI {
 				return nil, fmt.Errorf("%s needs a key or a command in a TUI", p.Name)
 			}
-			page, err := p.Draw(h, c.Project, time.Now())
-			return protocol.UIReply{Effects: []protocol.UIEffect{{Page: &page}}}, err
+			buf, err := p.Draw(h, c.Project, time.Now())
+			return protocol.UIReply{Effects: []protocol.UIEffect{{Buffer: &buf}}}, err
 		}})
 	}
 	out := map[string]builtin{}

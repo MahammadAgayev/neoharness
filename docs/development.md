@@ -56,7 +56,7 @@ to this repository. The built-in Lua plugins live in `plugins/`.
 | `internal/actionargs` | parse and check arguments to actions |
 | `internal/signals` | turn session updates into named events for Lua and `neoharness events` |
 | `internal/serverapi` | the local API client and the request paths it shares with the server |
-| `internal/pages` | the pages that are part of neoharness, such as `:sessions all`: they turn views into rows, and know no TUI and no server. Add one to `pages.All` and it has its command |
+| `internal/buffers` | the read-only buffers that are part of neoharness, such as `:sessions all`: they turn views into lines, and know no TUI and no server. Add one to `buffers.All` and it has its command |
 | `internal/linediff` | line diff for file conflict views and tool output |
 | `internal/luaapi` | the `neoharness` Lua table and conversion of Lua values to Go and TUI configuration data |
 | `internal/render` | runs an optional renderer in its own Lua state; `internal/tui/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships as a Neovim plugin |
@@ -89,7 +89,7 @@ Import rules, checked in `cmd/neoharness/architecture_test.go`:
   An adapter can use the agent interface, `agentproc`, `procgroup`, `linediff`,
   and `oneline`.
 - `protocol`, `actionargs`, `linediff`, and `fileio` are leaves. `entities`,
-  `serverapi`, `options`, `signals` and `pages` import only `protocol` from this repository.
+  `serverapi`, `options`, `signals` and `buffers` import only `protocol` from this repository.
   `store` can also import `entities`.
 
 Keep Claude-specific code in `internal/server/agent/claude`. The server and the TUI see
