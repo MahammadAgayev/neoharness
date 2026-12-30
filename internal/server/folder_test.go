@@ -3,6 +3,7 @@ package server
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
@@ -32,8 +33,12 @@ func TestOpenFolderIsOneProjectPerFolder(t *testing.T) {
 	root := t.TempDir()
 	api, other := mkdir(t, root, "a", "My_API"), mkdir(t, root, "b", "My_API")
 	name := openFolder(t, h, api)
-	if name != "my-api" {
-		t.Errorf("name = %q, want my-api", name)
+	real, err := filepath.EvalSymlinks(api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != folderID(real) || !strings.HasSuffix(name, "-a-My-API") {
+		t.Errorf("name = %q, want the path of %s", name, real)
 	}
 	if again := openFolder(t, h, api); again != name {
 		t.Errorf("the same folder opened %q, then %q", name, again)
@@ -45,8 +50,8 @@ func TestOpenFolderIsOneProjectPerFolder(t *testing.T) {
 	if got := openFolder(t, h, link); got != name {
 		t.Errorf("a symlink opened %q, want %q", got, name)
 	}
-	if got := openFolder(t, h, other); got != "my-api-2" {
-		t.Errorf("another folder of that name opened %q, want my-api-2", got)
+	if got := openFolder(t, h, other); got == name || !strings.HasSuffix(got, "-b-My-API") {
+		t.Errorf("another folder of that name opened %q, want its own path", got)
 	}
 	vs, _ := h.Sessions(name)
 	if len(vs) != 1 || vs[0].Name != firstSession {
@@ -93,13 +98,16 @@ func TestOpenFolderOfTwoTakesTheOneUsedLast(t *testing.T) {
 
 func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
 	h := newServer(t, &fake{})
-	dir := mkdir(t, t.TempDir(), "api")
-	// Its data is still on disk, though the server does not load it.
-	if err := os.MkdirAll(store.Dir("api"), 0o755); err != nil {
+	dir, err := filepath.EvalSymlinks(mkdir(t, t.TempDir(), "api"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := openFolder(t, h, dir); got != "api-2" {
-		t.Errorf("opened %q, want api-2", got)
+	// Its data is still on disk, though the server does not load it.
+	if err := os.MkdirAll(store.Dir(folderID(dir)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := openFolder(t, h, dir), folderID(dir)+"-2"; got != want {
+		t.Errorf("opened %q, want %s", got, want)
 	}
 }
 
@@ -108,17 +116,50 @@ func TestOpenFolderSkipsADeletedWorkspacesName(t *testing.T) {
 func TestTheConfigNamesTheFirstSession(t *testing.T) {
 	h := newServer(t, &fake{})
 	root := t.TempDir()
-	was := openFolder(t, h, mkdir(t, root, "was"))
+	openFolder(t, h, mkdir(t, root, "was"))
 	cfg := h.cfg
 	cfg.FirstSession = "chat"
 	h.SetSettings(cfg)
-	for name, want := range map[string]string{openFolder(t, h, mkdir(t, root, "now")): "chat", was: firstSession} {
-		if got := openFolder(t, h, filepath.Join(root, name)); got != name {
-			t.Fatalf("%s opened %q", name, got)
-		}
+	mkdir(t, root, "now")
+	for folder, want := range map[string]string{"now": "chat", "was": firstSession} {
+		name := openFolder(t, h, filepath.Join(root, folder))
 		if vs, _ := h.Sessions(name); len(vs) != 1 || vs[0].Name != want {
 			t.Errorf("%s has sessions %+v, want %s", name, vs, want)
 		}
+	}
+}
+
+func TestFolderIDIsThePathAsClaudeCodeWritesIt(t *testing.T) {
+	for dir, want := range map[string]string{
+		"/src/EcoSteaMobile":      "-src-EcoSteaMobile",
+		"/src/my_api.v2":          "-src-my-api-v2",
+		`C:\src\api`:              "C--src-api",
+		strings.Repeat("/a", 200): strings.Repeat("-a", maxID/2),
+	} {
+		if got := folderID(dir); got != want {
+			t.Errorf("folderID(%q) = %q, want %q", dir, got, want)
+		}
+	}
+}
+
+// Two paths can have one id: the second gets a number, and both keep their
+// names when the server starts again.
+func TestTwoPathsOfOneIDAreTwoProjects(t *testing.T) {
+	h := newServer(t, &fake{})
+	root := t.TempDir()
+	dirs := []string{mkdir(t, root, "b-c"), mkdir(t, root, "b", "c")}
+	one, two := openFolder(t, h, dirs[0]), openFolder(t, h, dirs[1])
+	if two != one+"-2" {
+		t.Fatalf("opened %q and %q, want a number on the second", one, two)
+	}
+	h.Close()
+	h, err := New(h.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	if a, b := openFolder(t, h, dirs[0]), openFolder(t, h, dirs[1]); a != one || b != two {
+		t.Errorf("after a restart opened %q and %q, want %q and %q", a, b, one, two)
 	}
 }
 
@@ -152,5 +193,40 @@ func TestLabelsTellFoldersOfOneNameApart(t *testing.T) {
 	}
 	if heard != "work/api" {
 		t.Errorf("the first heard the label %q, want work/api", heard)
+	}
+}
+
+// A project from before names were paths moves to its path's name at the
+// next start, with its sessions, transcript and token.
+func TestAnOldProjectMovesToItsPathsName(t *testing.T) {
+	h := newServer(t, &fake{})
+	dir := mkdir(t, t.TempDir(), "My_API")
+	if err := h.CreateWorkspace("my-api", dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Send("my-api", protocol.User, firstSession, "go"); err != nil {
+		t.Fatal(err)
+	}
+	stateIs(t, h, "my-api", firstSession, protocol.StateIdle)
+	before, _ := store.Events("my-api", firstSession, 0)
+	h.Close()
+	h, err := New(h.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	name := folderID(dir)
+	after, _ := store.Events(name, firstSession, 0)
+	if len(before) == 0 || len(after) != len(before) {
+		t.Errorf("%d events before, %d after", len(before), len(after))
+	}
+	if _, err := os.Stat(store.Dir("my-api")); !os.IsNotExist(err) {
+		t.Errorf("the old folder is still there: %v", err)
+	}
+	if ps, _ := store.List(); len(ps) != 1 || ps[0].Name != name {
+		t.Errorf("on disk = %+v, want %s", ps, name)
+	}
+	if v := view(t, h, name, firstSession); v.Workspace != name {
+		t.Errorf("the session is of %q", v.Workspace)
 	}
 }

@@ -116,7 +116,7 @@ action. `line` is optional and starts at 1.
 
 `prompt{ text }` adds text to new work prompts.
 In this text, `{{data_dir}}`, `{{workspace}}` and `{{name}}` expand to the
-project's data folder, project name and session name.
+project's data folder, the name of its folder and the session name.
 Plugin callback contexts include `ctx.data_dir`, the absolute project data
 folder. A callback with no project gets an empty string.
 
@@ -382,7 +382,8 @@ The built-in actions: `project.list`, `session.list`, `session.view`,
 `session.send`, `session.stop`, `session.resolve`, `session.reopen`,
 `permission.allow`, `permission.always`, `permission.deny`. The `ui.*` actions run in
 the TUI. An action that leaves out `project` or `session` takes the one it
-runs from. The `session.*` actions also have direct Lua methods, for
+runs from. `project` is the id, such as `-Users-you-work-api`, or the name on
+screen, `work/api`; `ctx.project` is the id. The `session.*` actions also have direct Lua methods, for
 example `neoharness.session.view{}`.
 
 The server limits each span of Lua work to 5 seconds. A wait in `exec` or

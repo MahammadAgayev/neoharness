@@ -44,10 +44,20 @@ func openDemo(t *testing.T, c *serverapi.Client) string {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := c.OpenFolder(dir); err != nil || v.Name != "demo" {
+	if v, err := c.OpenFolder(dir); err != nil || v.Label != "demo" {
 		t.Fatalf("open = %+v, %v", v, err)
 	}
 	return dir
+}
+
+// demo is the name of the one project, made from its folder's path.
+func demo(t *testing.T, c *serverapi.Client) string {
+	t.Helper()
+	ws, err := c.Workspaces()
+	if err != nil || len(ws) != 1 {
+		t.Fatalf("workspaces = %+v, %v", ws, err)
+	}
+	return ws[0].Name
 }
 
 // TestClientServerRoundTrip drives the API the way the TUI does: over a real
@@ -79,13 +89,13 @@ func TestClientServerRoundTrip(t *testing.T) {
 	}
 
 	dir := openDemo(t, c)
-	if v, err := c.OpenFolder(dir); err != nil || v.Name != "demo" {
+	if v, err := c.OpenFolder(dir); err != nil || v.Label != "demo" {
 		t.Fatalf("the same folder again = %+v, %v", v, err)
 	}
-	if err := c.OpenSession("demo", "api-tests", ""); err != nil {
+	if err := c.OpenSession(demo(t, c), "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Send("demo", "api-tests", "hello"); err != nil {
+	if err := c.Send(demo(t, c), "api-tests", "hello"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -99,7 +109,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 		}
 	}
 
-	if err := c.Send("demo", "api-tests", "see [image 1]", []byte("\x89PNG\r\n\x1a\n")); err != nil {
+	if err := c.Send(demo(t, c), "api-tests", "see [image 1]", []byte("\x89PNG\r\n\x1a\n")); err != nil {
 		t.Fatal(err)
 	}
 	for got := false; !got; {
@@ -112,18 +122,18 @@ func TestClientServerRoundTrip(t *testing.T) {
 	}
 
 	ps, err := c.Workspaces()
-	if err != nil || len(ps) != 1 || ps[0].Name != "demo" {
+	if err != nil || len(ps) != 1 || ps[0].Label != "demo" {
 		t.Fatalf("workspaces = %+v, %v", ps, err)
 	}
-	vs, err := c.Sessions("demo")
+	vs, err := c.Sessions(demo(t, c))
 	if err != nil || len(vs) != 2 || vs[0].Name != "builder" {
 		t.Fatalf("sessions = %+v, %v", vs, err)
 	}
-	evs, err := c.Events("demo", "api-tests", 0)
+	evs, err := c.Events(demo(t, c), "api-tests", 0)
 	if err != nil || len(evs) < 2 {
 		t.Fatalf("events = %+v, %v", evs, err)
 	}
-	if err := c.Send("demo", "api-tests", "edit"); err != nil {
+	if err := c.Send(demo(t, c), "api-tests", "edit"); err != nil {
 		t.Fatal(err)
 	}
 	for got := false; !got; {
@@ -134,16 +144,16 @@ func TestClientServerRoundTrip(t *testing.T) {
 			t.Fatal("no echo for the edit")
 		}
 	}
-	if r, err := c.Tool("demo", "api-tests", "tu1"); err != nil || r.Output != "edited" || r.File != "a.md" {
+	if r, err := c.Tool(demo(t, c), "api-tests", "tu1"); err != nil || r.Output != "edited" || r.File != "a.md" {
 		t.Fatalf("tool result = %+v, %v", r, err)
 	}
-	if err := c.Resolve("demo", "api-tests"); err != nil {
+	if err := c.Resolve(demo(t, c), "api-tests"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Reopen("demo", "api-tests"); err != nil {
+	if err := c.Reopen(demo(t, c), "api-tests"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.SendNow("demo", "api-tests", "now"); err != nil {
+	if err := c.SendNow(demo(t, c), "api-tests", "now"); err != nil {
 		t.Fatal(err)
 	}
 	for got := false; !got; {
@@ -247,7 +257,7 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if ws, err := c.Waits(); err != nil || len(ws) != 0 {
 		t.Fatalf("waits = %+v, %v", ws, err)
 	}
-	if err := c.Send("demo", "builder", "crash"); err != nil {
+	if err := c.Send(demo(t, c), "builder", "crash"); err != nil {
 		t.Fatal(err)
 	}
 	timeout := time.After(3 * time.Second)
@@ -265,7 +275,7 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if ws, _ := c.Waits(); len(ws) != 1 || ws[0].ID != w.ID || ws[0].Kind != protocol.WaitFailed {
 		t.Fatalf("waits = %+v", ws)
 	}
-	if err := c.Dismiss("demo", "builder", w.ID); err != nil {
+	if err := c.Dismiss(demo(t, c), "builder", w.ID); err != nil {
 		t.Fatal(err)
 	}
 	if ws, _ := c.Waits(); len(ws) != 0 {
@@ -300,7 +310,7 @@ func newAPI(t *testing.T) (*server.Server, *serverapi.Client) {
 func TestWhatIsNotThereIsNotFound(t *testing.T) {
 	_, c := newAPI(t)
 	openDemo(t, c)
-	p := "demo"
+	p := demo(t, c)
 	for name, err := range map[string]error{
 		"workspace": c.Stop("nope", "x"),
 		"session":   c.Stop(p, "nope"),

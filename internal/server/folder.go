@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
@@ -42,7 +43,7 @@ func (h *Server) OpenFolder(dir string) (protocol.WorkspaceView, error) {
 		}
 	}
 	if ws == nil {
-		if ws, err = h.create(h.freeName(filepath.Base(dir)), dir); err != nil {
+		if ws, err = h.create(h.freeName(dir), dir); err != nil {
 			return protocol.WorkspaceView{}, err
 		}
 		// A folder of the same name changes the others' labels.
@@ -71,17 +72,23 @@ func realFolder(dir string) (string, error) {
 	return filepath.EvalSymlinks(abs)
 }
 
-var notName = regexp.MustCompile(`[^a-z0-9]+`)
+var notID = regexp.MustCompile(`[^A-Za-z0-9]`)
 
-// freeName makes a workspace name from a folder's that no workspace has, a
-// deleted one included: its data is still on disk. Callers hold h.mu.
-func (h *Server) freeName(base string) string {
-	base = strings.Trim(notName.ReplaceAllString(strings.ToLower(base), "-"), "-")
-	// A name holds 40 characters; the rest is for the number.
-	base = strings.Trim(base[:min(len(base), 36)], "-")
-	if base == "" {
-		base = "project"
-	}
+// maxID leaves room for a number in a file name, which holds 255 bytes.
+const maxID = 200
+
+// folderID is a folder's path as a file name, by the rule of Claude Code's
+// ~/.claude/projects: /src/my.api is -src-my-api.
+func folderID(dir string) string {
+	id := notID.ReplaceAllString(dir, "-")
+	return id[:min(len(id), maxID)]
+}
+
+// freeName is the workspace name of a folder. Two paths can have the same
+// id, as /a/b-c and /a/b/c do, so a taken one gets a number; one whose data
+// is still on disk is taken too. Callers hold h.mu.
+func (h *Server) freeName(dir string) string {
+	base := folderID(dir)
 	for i := 1; ; i++ {
 		name := base
 		if i > 1 {
@@ -93,6 +100,22 @@ func (h *Server) freeName(base string) string {
 		}
 	}
 }
+
+// adoptID moves a workspace from before names were paths to its path's name.
+// One that cannot move keeps its name, and the next start tries again.
+// Callers hold h.mu.
+func (h *Server) adoptID(p entities.Workspace) entities.Workspace {
+	if p.Pin == "" {
+		return p
+	}
+	if rest, ok := strings.CutPrefix(p.Name, folderID(p.Pin)); ok && numbered.MatchString(rest) {
+		return p
+	}
+	p, _ = store.Rename(p, h.freeName(p.Pin))
+	return p
+}
+
+var numbered = regexp.MustCompile(`^(-[0-9]+)?$`)
 
 // label is what a person sees for a workspace: its folder's name, with as
 // many parents as tell it from the others. Callers hold h.mu.

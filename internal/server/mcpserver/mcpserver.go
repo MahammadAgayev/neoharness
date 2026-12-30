@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -98,7 +99,7 @@ func newServer(h *server.Server, id server.Identity, prompt agent.PermissionProm
 			if err != nil {
 				return nil, nil, err
 			}
-			return text(fmt.Sprintf("You are the session %s in workspace %s, running in %s.", v.Name, v.Workspace, v.Location)), nil, nil
+			return text(fmt.Sprintf("You are the session %s in workspace %s, running in %s.", v.Name, filepath.Base(v.Location.Dir), v.Location)), nil, nil
 		})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "workspace_status", Description: "Every session in the workspace: state, last progress report, last update."},

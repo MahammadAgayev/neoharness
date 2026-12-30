@@ -1,10 +1,14 @@
 // Package entities owns workspace and session state and its rules.
 package entities
 
-import "time"
+import (
+	"path/filepath"
+	"time"
+)
 
 // Workspace is a workspace: a name and an optional local folder it is pinned to.
 type Workspace struct {
+	// Name is its id: the pinned path as a file name, such as -src-api.
 	Name      string    `json:"name"`
 	Pin       string    `json:"pin,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -15,4 +19,13 @@ type Workspace struct {
 	AutoCompact string `json:"autoCompact,omitempty"`
 	// TextWidth is the :setlocal textwidth here; empty is the config's.
 	TextWidth string `json:"textWidth,omitempty"`
+}
+
+// Folder is the last part of the pinned path: a short name that stays the
+// same whatever other workspaces there are.
+func (w Workspace) Folder() string {
+	if w.Pin == "" {
+		return w.Name
+	}
+	return filepath.Base(w.Pin)
 }

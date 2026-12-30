@@ -183,7 +183,7 @@ func New(cfg Config) (*Server, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, p := range ps {
-		if _, err := h.load(p); err != nil {
+		if _, err := h.load(h.adoptID(p)); err != nil {
 			return nil, err
 		}
 	}

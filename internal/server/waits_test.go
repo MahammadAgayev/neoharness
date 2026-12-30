@@ -111,25 +111,26 @@ func TestFailuresWaitAcrossARestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	demo := onlyProject(t, h2)
 	t.Cleanup(h2.Close)
 	ws := h2.Waits()
 	if len(ws) != 1 || ws[0].Kind != protocol.WaitFailed || ws[0].Session != "flaky" || !strings.Contains(ws[0].Text, "crashed on purpose") {
 		t.Fatalf("waits after the restart = %+v", ws)
 	}
-	if err := h2.Dismiss("demo", "flaky", ws[0].ID); err != nil {
+	if err := h2.Dismiss(demo, "flaky", ws[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if ws := h2.Waits(); len(ws) != 0 {
 		t.Fatalf("after dismissing the failure = %+v", ws)
 	}
-	if err := h2.Dismiss("demo", firstSession, "n-nothing"); err == nil {
+	if err := h2.Dismiss(demo, firstSession, "n-nothing"); err == nil {
 		t.Fatal("dismissed a wait that does not exist")
 	}
 
 	// A failure also leaves when the session runs again and ends well.
-	_ = h2.Send("demo", protocol.User, "flaky", "crash again")
+	_ = h2.Send(demo, protocol.User, "flaky", "crash again")
 	eventually(t, "the second failure", func() bool { return len(h2.Waits()) == 1 })
-	_ = h2.Send("demo", protocol.User, "flaky", "now work")
+	_ = h2.Send(demo, protocol.User, "flaky", "now work")
 	eventually(t, "the failure to clear", func() bool { return len(h2.Waits()) == 0 })
 }
 
