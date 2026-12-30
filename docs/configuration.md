@@ -98,6 +98,7 @@ A span is a string or a table:
 |---|---|
 | `text`, `hl` | the text and its highlight group |
 | `hl_nc` | the group in a pane without focus |
+| `bold` | `true` for bold |
 | `field` | a value the TUI fills in as it draws, for `%s` in `text`: `glyph`, `state`, `elapsed` or `wake`. An empty one drops the span |
 | `rank` | on the right of `statusline`, the lowest positive rank goes first when space runs out |
 
@@ -114,9 +115,32 @@ command behind it, it shows in every TUI of the project.
 `ui.open{ path, line }` opens a local text file in the TUI that called the
 action. `line` is optional and starts at 1.
 
+`ui.page{ name, title, rows }` shows a read-only page in the window of the TUI
+that called. It does not update; a new call with the same `name` takes its
+place. Each row is a list of spans, and can have `enter`, which `<CR>` runs:
+
+```lua
+nh.action{ name = "spend", command = "spend", run = function()
+  local cost = nh.call("project.cost")
+  local rows = {}
+  for _, s in ipairs(cost.sessions) do
+    rows[#rows + 1] = { s.name .. "  ", { text = ("$%.2f"):format(s.cost), hl = "Fg3" }, enter = { cmd = "b " .. s.name } }
+  end
+  nh.ui.page{ name = "spend", title = "spend", rows = rows }
+end }
+```
+
+`enter` is `{ cmd = "..." }`, an ex command, or `{ notify = "..." }`. A row with
+`state = "waiting"` fills in the `glyph` field of its spans. `ui.width(text)`
+gives the cells of a text, to line up columns, and `time(text)` the seconds of
+a time in an action's result. A `command` can have two words, to add to a
+command that exists. [`cost.lua`](../plugins/cost.lua) (`:cost`) is made this way;
+`neoharness.use("cost", false)` turns it off. `:sessions all` is part of
+neoharness and always there.
+
 `prompt{ text }` adds text to new work prompts.
 In this text, `{{data_dir}}`, `{{workspace}}` and `{{name}}` expand to the
-project's data folder, project name and session name.
+project's data folder, the name of its folder and the session name.
 Plugin callback contexts include `ctx.data_dir`, the absolute project data
 folder. A callback with no project gets an empty string.
 
@@ -202,7 +226,6 @@ The actions that run in the TUI:
 | Action | Default |
 |---|---|
 | `ui.sessions` | `<leader>s` |
-| `ui.sessions_all` | |
 | `ui.pick_session` | `<leader>ps` |
 | `ui.grep` | `<leader>pg` |
 | `ui.waits` | `<leader>pq` |
@@ -377,12 +400,13 @@ neoharness events --json | jq ...    # for status bars and pipelines
 | `neoharness.json.encode(v)`, `.decode(s)` | return `nil, err` on bad input |
 | `neoharness.log([level, ]text)` | writes at `debug`, `info`, `warn` or `error`; if no level is given, uses `info` |
 
-The built-in actions: `project.list`, `session.list`, `session.view`,
+The built-in actions: `project.list`, `project.cost` (`all = true` for every project), `session.list`, `session.view`,
 `session.events`, `session.open`,
 `session.send`, `session.stop`, `session.resolve`, `session.reopen`,
 `permission.allow`, `permission.always`, `permission.deny`. The `ui.*` actions run in
 the TUI. An action that leaves out `project` or `session` takes the one it
-runs from. The `session.*` actions also have direct Lua methods, for
+runs from. `project` is the id, such as `-Users-you-work-api`, or the name on
+screen, `work/api`; `ctx.project` is the id. The `session.*` actions also have direct Lua methods, for
 example `neoharness.session.view{}`.
 
 The server limits each span of Lua work to 5 seconds. A wait in `exec` or

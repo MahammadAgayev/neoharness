@@ -46,6 +46,7 @@ require("neoharness.agents").setup({
 neoharness.use("statusline", { full = true })  -- the branch, model and context % too; without full, the name and state
 neoharness.use("recap")                        -- where the work stands when you come back, :recap
 neoharness.use("progress", { every = false })  -- :progress asks for an estimate; every = 30 also asks each 30 s of a turn, which costs tokens
+neoharness.use("cost")                         -- :cost, :cost all
 
 local bind = neoharness.bind
 local hl = neoharness.hl

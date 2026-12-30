@@ -4,8 +4,13 @@
 
 `neoharness` opens the project of the folder you run it in: the root of its
 git checkout, or the folder itself without git. Each git worktree is its own
-project. The project's workspace is the one pinned to that folder; the first
-time, neoharness makes it, named after the folder, with one session, `builder`.
+project. The first time, neoharness makes the project, with one session,
+`builder`.
+
+You see a project by its folder's name. When two folders have the same name,
+the parent tells them apart, as in `work/api` and `private/api`. On disk, a
+project is its full path, by the rule of Claude Code's `~/.claude/projects`:
+`-Users-you-work-api`. A folder you move or rename opens as a new project.
 
 It starts with one window, on the session that moved last. `<leader>s` opens
 the sessions list beside it, and `:open <name>` another session in its place.

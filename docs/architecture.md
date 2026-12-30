@@ -23,6 +23,11 @@ init.lua + plugins/*.lua -> server -> rows, keys, commands, colors -> every TUI
 TUI key or command       -> an action in the server               -> new rows
 ```
 
+A page is rows that an action in the server gives, and the TUI only draws them:
+it has no code for what a page is about. `:cost` is a Lua plugin that calls
+`ui.page`. `:sessions all` is part of neoharness, so it is Go, in
+`internal/pages`, and no config turns it off.
+
 A plugin's widgets render when its session or its state changes
 (`internal/server/script/widgets.go`). The rows go to every TUI in the session's view,
 and Go wraps, clips and draws them (`internal/tui/widget.go`). Folds belong to a
@@ -279,7 +284,7 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/server.sock                                          local API socket (0600)
 ~/.neoharness/server.log                                           server log
 ~/.neoharness/server.lock                                          held while a server runs, so a home has one server
-~/.neoharness/workspaces/<workspace>/workspace.json                name, folder, :setlocal options
+~/.neoharness/workspaces/<workspace>/workspace.json                folder, :setlocal options
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/session.json  state, queue, conversation (0600: it holds the MCP token)
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/events.jsonl  transcript, append-only
 ~/.neoharness/workspaces/<workspace>/sessions/<name>/images/       images the person sent, named by content
@@ -289,8 +294,16 @@ turn's 4-hour limit stops while a permission waits.
 ~/.neoharness/workspaces/<workspace>/journal.jsonl                 the journal: what happened to its sessions
 ```
 
-`GET /cost?workspace=<name>` adds up what a workspace cost; with no name,
-every workspace. The totals per session count every turn. The days, the
+`<workspace>` is the project's id: its folder's path, with `-` for each
+character that is not a letter or a digit, cut at 200. Two paths can give one
+id, as `/a/b-c` and `/a/b/c` do; the second gets `-2`. So the server finds a
+project by the folder in `workspace.json`, not by the id. At start it renames
+a project that has a name from before ids were paths. `label` in a
+`WorkspaceView` is the short name for people, and it can change when another
+project opens; code keeps the id.
+
+The action `project.cost` adds up what a workspace cost; with `all`, every
+workspace. The totals per session count every turn. The days, the
 models and the turns that cost the most come from the cost log, which
 began later, so they start at its first line (`since`).
 

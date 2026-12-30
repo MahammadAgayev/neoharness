@@ -30,7 +30,8 @@ const (
 
 // PluginUI is what the loaded plugins add to every TUI.
 type PluginUI struct {
-	// Commands are ex commands and the action each runs; Views are ex
+	// Commands are ex commands, of one word or two, and the action
+	// each runs; Views are ex
 	// commands that open a widget as a buffer, and its title.
 	Commands   map[string]string         `json:"commands,omitempty"`
 	Views      map[string]string         `json:"views,omitempty"`
@@ -106,6 +107,7 @@ type WidgetSpan struct {
 	// Field is a value the TUI knows as it draws: glyph, state, elapsed or
 	// wake. It takes the place of %s in Text; an empty one drops the span.
 	Field string `json:"field,omitempty"`
+	Bold  bool   `json:"bold,omitempty"`
 	// Rank says which spans on the right go first in a narrow pane.
 	Rank int `json:"rank,omitempty"`
 }
@@ -118,12 +120,29 @@ type UIReply struct {
 	Result  any        `json:"result,omitempty"`
 }
 
-// UIEffect is one of: a notice, an ex command, or a ui action.
+// UIEffect is one of: a notice, an ex command, a page, or a ui action.
 type UIEffect struct {
 	Notice string         `json:"notice,omitempty"`
 	Cmd    string         `json:"cmd,omitempty"`
+	Page   *UIPage        `json:"page,omitempty"`
 	Action string         `json:"action,omitempty"`
 	Args   map[string]any `json:"args,omitempty"`
+}
+
+// UIPage is a read-only page of a plugin, as it was when it opened. A page of
+// the same Name takes its place; Title is what its status line says.
+type UIPage struct {
+	Name  string      `json:"name"`
+	Title string      `json:"title"`
+	Rows  []UIPageRow `json:"rows"`
+}
+
+// UIPageRow is a row of a page. State is what a span with the field glyph
+// shows, and Enter what <CR> on the row does.
+type UIPageRow struct {
+	Spans []WidgetSpan `json:"spans,omitempty"`
+	State State        `json:"state,omitempty"`
+	Enter *UIEffect    `json:"enter,omitempty"`
 }
 
 // UIOptionNames are the Lua options a running TUI can change.

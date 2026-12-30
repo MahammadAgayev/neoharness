@@ -37,6 +37,7 @@ func (e *Engine) api() {
 	run["use"], run["plugins.clear"] = e.plugins.use, e.plugins.clear
 	run["ui.widget"] = e.luaWidget
 	run["ui.open"] = e.luaOpen
+	run["ui.page"], run["ui.width"], run["time"] = e.luaPage, luaWidth, luaTime
 	run["ui.pick"], run["ui.input"] = e.luaAskPerson(false), e.luaAskPerson(true)
 	run["ui.notify"], run["cmd"] = e.luaNotify, e.luaCmd
 	run["exec"] = e.luaExec
@@ -61,7 +62,9 @@ func (e *Engine) luaAction(l *lua.LState) int {
 		Title: lua.LVAsString(t.RawGetString("title")), Where: "server", Lua: true}, plugin: e.pluginName()}
 	a.Plugin = a.plugin
 	if a.plugin != "" {
-		if command := optionString(t, "command"); validCommand(command) {
+		command := optionString(t, "command")
+		first, second, two := strings.Cut(command, " ")
+		if validCommand(first) && (!two || validCommand(second)) {
 			e.ui.Commands[command] = a.Name
 		}
 	}

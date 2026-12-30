@@ -87,6 +87,17 @@ func pinned(t *testing.T, h *Server, name string) {
 	}
 }
 
+// onlyProject is the name of the one workspace: a server that starts again
+// renames a test's "demo" to its path's name.
+func onlyProject(t *testing.T, h *Server) string {
+	t.Helper()
+	ws := h.Workspaces()
+	if len(ws) != 1 {
+		t.Fatalf("%d workspaces, want one", len(ws))
+	}
+	return ws[0].Name
+}
+
 func view(t *testing.T, h *Server, p, name string) protocol.SessionView {
 	t.Helper()
 	vs, err := h.Sessions(p)
@@ -481,11 +492,12 @@ func TestRestartReportsTheLostTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	evs, _ := h2.Events("demo", firstSession, 1)
+	demo := onlyProject(t, h2)
+	evs, _ := h2.Events(demo, firstSession, 1)
 	if len(evs) != 1 || evs[0].Kind != protocol.EventError || !strings.Contains(evs[0].Text, "lost") {
 		t.Fatalf("last event = %+v", evs)
 	}
-	if v := view(t, h2, "demo", firstSession); v.State != protocol.StateIdle {
+	if v := view(t, h2, demo, firstSession); v.State != protocol.StateIdle {
 		t.Fatalf("state after restart = %s", v.State)
 	}
 	close(block)
@@ -1316,14 +1328,15 @@ func TestSavedContextUsesTheConfiguredWindowBeforeTheNextTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	demo := onlyProject(t, h)
 	t.Cleanup(h.Close)
-	if got := view(t, h, "demo", firstSession); got.Context != 360000 || got.ContextWindow != 400000 {
+	if got := view(t, h, demo, firstSession); got.Context != 360000 || got.ContextWindow != 400000 {
 		t.Fatalf("restored context = %d/%d, want 360000/400000", got.Context, got.ContextWindow)
 	}
-	if err := h.Send("demo", protocol.User, firstSession, "second"); err != nil {
+	if err := h.Send(demo, protocol.User, firstSession, "second"); err != nil {
 		t.Fatal(err)
 	}
-	stateIs(t, h, "demo", firstSession, protocol.StateIdle)
+	stateIs(t, h, demo, firstSession, protocol.StateIdle)
 	reqs := f.requests()
 	if len(reqs) != 3 || !strings.Contains(reqs[1].Prompt, "Reply with only the summary") {
 		t.Fatalf("want the 90%% budget to trigger compaction before the next message; got %d turns", len(reqs))
@@ -1641,8 +1654,9 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	demo := onlyProject(t, h2)
 	t.Cleanup(h2.Close)
-	_ = h2.Send("demo", protocol.User, "api", "again")
+	_ = h2.Send(demo, protocol.User, "api", "again")
 	eventually(t, "the turn after the restart", func() bool { return len(f.requests()) == 2 })
 	first, second := f.requests()[0], f.requests()[1]
 	if !second.Resume || second.Conversation != first.Conversation {
@@ -1656,7 +1670,10 @@ func TestARestartedSessionGetsTheCurrentPrompt(t *testing.T) {
 func TestTurnContextRunsOutsideTheServerLockAndSkipsCompaction(t *testing.T) {
 	f := &fake{}
 	h := newServer(t, f)
-	pinned(t, h, "demo")
+	// The prompt has the folder's name, not the id.
+	if err := h.CreateWorkspace("demo", mkdir(t, t.TempDir(), "shop")); err != nil {
+		t.Fatal(err)
+	}
 	h.SetPluginPrompts([]string{"files: {{data_dir}} ({{workspace}}/{{name}})"})
 	h.SetTurnContext(func(_ context.Context, target protocol.PluginTarget) []string {
 		current := h.PluginContext(target)
@@ -1671,7 +1688,7 @@ func TestTurnContextRunsOutsideTheServerLockAndSkipsCompaction(t *testing.T) {
 	if !strings.HasPrefix(req.Prompt, "context for "+firstSession+"\n\n---\n\nhello") {
 		t.Fatalf("prompt: %q", req.Prompt)
 	}
-	if !strings.Contains(req.SystemPrompt, "files: "+store.Dir("demo")+" (demo/"+firstSession+")") {
+	if !strings.Contains(req.SystemPrompt, "files: "+store.Dir("demo")+" (shop/"+firstSession+")") {
 		t.Fatalf("system prompt did not fill the data folder and session name: %q", req.SystemPrompt)
 	}
 	if err := h.Send("demo", protocol.User, firstSession, "/compact"); err != nil {
@@ -2056,7 +2073,8 @@ func TestARecapStaysWithTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	if v := view(t, h2, "demo", firstSession); string(v.Plugins["recap"]["text"]) != `"Cache added; tests pass."` {
+	demo := onlyProject(t, h2)
+	if v := view(t, h2, demo, firstSession); string(v.Plugins["recap"]["text"]) != `"Cache added; tests pass."` {
 		t.Fatalf("recap after restart = %v", v.Plugins)
 	}
 }
@@ -2228,8 +2246,9 @@ func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 		}
 		stateIs(t, h, "demo", c[0], protocol.StateIdle)
 	}
+	project := "demo"
 	read := func(h *Server, n int) []string {
-		es, err := h.Journal("demo", n)
+		es, err := h.Journal(project, n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2252,12 +2271,14 @@ func TestTheJournalTellsWhatSessionsDid(t *testing.T) {
 	if n := len(f.requests()); n != 2 {
 		t.Fatalf("%d turns, want the two asked for", n)
 	}
+	pin := h.workspaces[project].p.Pin
 	h.Close()
 	h2, err := New(h.cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer h2.Close()
+	project = entities.Workspace{Pin: pin}.ID()
 	if got := read(h2, 100); !slices.Equal(got, all) {
 		t.Fatalf("after a restart = %q\nwant %q", got, all)
 	}

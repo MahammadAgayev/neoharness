@@ -65,7 +65,7 @@ func (a *App) fetchMentionSessions() {
 			for _, v := range views {
 				sessions = append(sessions, sessionMention{
 					workspace: ws.Name,
-					label:     ws.Name + "/" + v.Name,
+					label:     ws.Shown() + "/" + v.Name,
 					reply:     flatten(v.Reply),
 				})
 			}

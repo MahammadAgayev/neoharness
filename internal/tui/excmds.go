@@ -108,13 +108,7 @@ func exCmds() []exCmd {
 		}},
 		{Names: []string{"qa"}, Abbrev: []string{"qall", "quitall"}, Bang: true, Run: func(a *App, c exCall) { a.quitAll(c.Bang) }},
 		{Names: []string{"only"}, Abbrev: []string{"on"}, Run: func(a *App, c exCall) { a.only() }},
-		{Names: []string{"sessions"}, Run: func(a *App, c exCall) {
-			if c.arg(0) == "all" {
-				a.showAllSessions()
-			} else if a.needProject() {
-				a.showList()
-			}
-		}},
+		{Names: []string{"sessions"}, Project: true, Run: func(a *App, _ exCall) { a.showList() }},
 		{Names: []string{"setlocal"}, Project: true, Run: func(a *App, c exCall) { a.setLocal(c.Args) }},
 		{Names: []string{"open"}, Project: true, Run: (*App).openCmd},
 		{Names: []string{"resolve"}, Project: true, Run: func(a *App, c exCall) {
@@ -145,7 +139,6 @@ func exCmds() []exCmd {
 			a.cur.show(a.messagesBuf)
 			a.cur.Follow = true
 		}},
-		{Names: []string{"cost"}, Run: func(a *App, c exCall) { a.showCost(c.arg(0) == "all") }},
 		{Names: []string{"do"}, Run: func(a *App, c exCall) { a.doCmd(c.Args) }},
 		{Names: []string{"image"}, Run: func(a *App, c exCall) {
 			a.attachImage(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(c.Line), c.Name)))
@@ -210,6 +203,13 @@ func (a *App) exec(line string) {
 	fields := strings.Fields(line)
 	if len(fields) == 0 {
 		return
+	}
+	// A plugin can add to a command, as sessions all does.
+	if len(fields) > 1 {
+		if action, ok := a.plugins.Commands[fields[0]+" "+fields[1]]; ok {
+			a.pluginCommand(action, fields[1:])
+			return
+		}
 	}
 	action, isAction := a.plugins.Commands[fields[0]]
 	if _, isView := a.plugins.Views[fields[0]]; isAction || isView {

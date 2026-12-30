@@ -107,9 +107,10 @@ func TestNewEntriesComeAfterTheOldOnesAfterARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h.Close()
-	_ = h.Send("demo", protocol.User, firstSession, "go on")
-	stateIs(t, h, "demo", firstSession, protocol.StateIdle)
-	if es, _ := store.Journal("demo"); len(es) < 2 || es[0].Seq != 300 || es[1].Seq != 301 {
+	demo := onlyProject(t, h)
+	_ = h.Send(demo, protocol.User, firstSession, "go on")
+	stateIs(t, h, demo, firstSession, protocol.StateIdle)
+	if es, _ := store.Journal(demo); len(es) < 2 || es[0].Seq != 300 || es[1].Seq != 301 {
 		t.Fatalf("new entries must come after the old ones: %+v", es)
 	}
 }
@@ -131,7 +132,7 @@ func TestAPermissionDoesNotOutliveTheServer(t *testing.T) {
 		}
 		defer h.Close()
 		closed := 0
-		for _, e := range h.workspaces["demo"].journal {
+		for _, e := range h.workspaces[onlyProject(t, h)].journal {
 			if e.Kind == protocol.JournalDecided && e.ID == "p1" {
 				closed++
 			}
@@ -172,19 +173,20 @@ func TestSessionStateComesBackFromTheJournalAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer h2.Close()
-	if v := view(t, h2, "demo", "loop"); v.State != protocol.StateWaiting || v.Waiting != "paused" || v.Queued != 1 {
+	demo := onlyProject(t, h2)
+	if v := view(t, h2, demo, "loop"); v.State != protocol.StateWaiting || v.Waiting != "paused" || v.Queued != 1 {
 		t.Fatalf("loop = %s %q, %d queued; want paused with 1", v.State, v.Waiting, v.Queued)
 	}
-	if v := view(t, h2, "demo", "fails"); v.State != protocol.StateFailed {
+	if v := view(t, h2, demo, "fails"); v.State != protocol.StateFailed {
 		t.Fatalf("fails = %s, want failed", v.State)
 	}
 	// The pause still holds what others send, until the person writes.
-	_ = h2.Send("demo", firstSession, "loop", "ping")
-	if v := view(t, h2, "demo", "loop"); v.State != protocol.StateWaiting || v.Queued != 2 {
+	_ = h2.Send(demo, firstSession, "loop", "ping")
+	if v := view(t, h2, demo, "loop"); v.State != protocol.StateWaiting || v.Queued != 2 {
 		t.Fatalf("loop after another ping = %s, %d queued", v.State, v.Queued)
 	}
-	_ = h2.Send("demo", protocol.User, "loop", "go on")
-	stateIs(t, h2, "demo", "loop", protocol.StateIdle)
+	_ = h2.Send(demo, protocol.User, "loop", "go on")
+	stateIs(t, h2, demo, "loop", protocol.StateIdle)
 }
 
 // TestAReopenedSessionDoesNotShowItsOldFailure: resolving a session closes

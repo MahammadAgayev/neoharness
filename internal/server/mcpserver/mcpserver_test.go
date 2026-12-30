@@ -65,9 +65,19 @@ func setup(t *testing.T) (*server.Server, *httptest.Server) {
 	return h, srv
 }
 
+// demo is the name of the one project, made from its folder's path.
+func demo(t *testing.T) string {
+	t.Helper()
+	ws, err := store.List()
+	if err != nil || len(ws) != 1 {
+		t.Fatalf("workspaces = %+v, %v", ws, err)
+	}
+	return ws[0].Name
+}
+
 func token(t *testing.T, name string) string {
 	t.Helper()
-	ths, _ := store.Sessions("demo")
+	ths, _ := store.Sessions(demo(t))
 	for _, th := range ths {
 		if th.Name == name {
 			return th.Token
@@ -139,11 +149,11 @@ func TestRecapToolComesFromTheSelectedLuaPlugin(t *testing.T) {
 	if message, failed := call(t, s, "recap", map[string]any{"text": "Everything passed."}); failed || message != "Recap kept." {
 		t.Fatalf("recap tool returned %q, failed = %v", message, failed)
 	}
-	view, err := h.Whoami("demo", "builder")
+	view, err := h.Whoami(demo(t), "builder")
 	if err != nil || string(view.Plugins["recap"]["text"]) != `"Everything passed."` {
 		t.Fatalf("recap state was not saved: %+v %v", view.Plugins, err)
 	}
-	if err := h.OpenSession("demo", protocol.User, "api", ""); err != nil {
+	if err := h.OpenSession(demo(t), protocol.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	session := makeClient(`neoharness.use("recap")`, "api")
@@ -169,7 +179,7 @@ func TestUnknownTokenIsRejected(t *testing.T) {
 // question tool.
 func TestNoSessionGetsAnAskTool(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenSession("demo", protocol.User, "api-tests", ""); err != nil {
+	if err := h.OpenSession(demo(t), protocol.User, "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, who := range []string{"builder", "api-tests"} {
@@ -181,7 +191,7 @@ func TestNoSessionGetsAnAskTool(t *testing.T) {
 
 func TestSessionsSeeAndMessageEachOther(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenSession("demo", protocol.User, "api-tests", ""); err != nil {
+	if err := h.OpenSession(demo(t), protocol.User, "api-tests", ""); err != nil {
 		t.Fatal(err)
 	}
 	first, th := connect(t, srv, token(t, "builder")), connect(t, srv, token(t, "api-tests"))
@@ -209,11 +219,11 @@ func TestEverySessionReadsTheJournal(t *testing.T) {
 	if out, _ := call(t, first, "read_journal", nil); out != "No activity yet." {
 		t.Fatalf("an empty journal = %q", out)
 	}
-	if err := h.OpenSession("demo", protocol.User, "api", ""); err != nil {
+	if err := h.OpenSession(demo(t), protocol.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 25 {
-		if err := h.PluginJournal(protocol.PluginTarget{Project: "demo", Session: "api"}, fmt.Sprintf("done: step\n%d", i)); err != nil {
+		if err := h.PluginJournal(protocol.PluginTarget{Project: demo(t), Session: "api"}, fmt.Sprintf("done: step\n%d", i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -236,9 +246,9 @@ func TestPermissionPromptRoundTrip(t *testing.T) {
 	go func() {
 		deadline := time.Now().Add(3 * time.Second)
 		for time.Now().Before(deadline) {
-			vs, _ := h.Sessions("demo")
+			vs, _ := h.Sessions(demo(t))
 			if vs[0].Permission != nil {
-				_ = h.Answer("demo", "builder", vs[0].Permission.ID, protocol.Allow, "")
+				_ = h.Answer(demo(t), "builder", vs[0].Permission.ID, protocol.Allow, "")
 				return
 			}
 			time.Sleep(5 * time.Millisecond)
@@ -270,7 +280,7 @@ func TestHarnessToolsNeverAsk(t *testing.T) {
 	if !strings.Contains(out, `"behavior":"allow"`) {
 		t.Fatalf("the server's own tools must be allowed without asking: %s", out)
 	}
-	if vs, _ := h.Sessions("demo"); vs[0].Permission != nil {
+	if vs, _ := h.Sessions(demo(t)); vs[0].Permission != nil {
 		t.Fatal("no permission request should be left pending")
 	}
 }
@@ -279,7 +289,7 @@ func TestHarnessToolsNeverAsk(t *testing.T) {
 // writes progress lines.
 func TestNoSessionReportsProgress(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenSession("demo", protocol.User, "api", ""); err != nil {
+	if err := h.OpenSession(demo(t), protocol.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []string{"builder", "api"} {
@@ -291,10 +301,10 @@ func TestNoSessionReportsProgress(t *testing.T) {
 
 func TestReadSessionNeedsATail(t *testing.T) {
 	h, srv := setup(t)
-	if err := h.OpenSession("demo", protocol.User, "api", ""); err != nil {
+	if err := h.OpenSession(demo(t), protocol.User, "api", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Send("demo", protocol.User, "builder", "plan the token fix"); err != nil {
+	if err := h.Send(demo(t), protocol.User, "builder", "plan the token fix"); err != nil {
 		t.Fatal(err)
 	}
 	th := connect(t, srv, token(t, "api"))

@@ -409,3 +409,50 @@ func TestADocumentShowsItsSourceWhenTheRendererFails(t *testing.T) {
 		t.Fatalf("no renderer gave:\n%s", got)
 	}
 }
+
+// A page is a plugin's: the TUI knows its rows, not what they are about.
+func TestAPluginDrawsAPageAndItsRowsOpen(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	page := &protocol.UIPage{Name: "spend", Title: "what it cost", Rows: []protocol.UIPageRow{
+		{Spans: []protocol.WidgetSpan{{Text: "api-tests  $12.50", HL: "Fg", Bold: true}}, Enter: &protocol.UIEffect{Cmd: "b api-tests"}},
+		{Spans: []protocol.WidgetSpan{{Text: "   "}, {Text: "   %s deploy", Field: "glyph", HL: "Wait"}}, State: protocol.StateWaiting},
+		{Spans: []protocol.WidgetSpan{{Text: strings.Repeat("long ", 40)}}, Enter: &protocol.UIEffect{Notice: "the long row"}},
+	}}
+	p := h.usePlugins(protocol.PluginUI{Commands: map[string]string{"spend": "spend", "sessions all": "all"}},
+		func(serverapi.Call) protocol.UIReply {
+			return protocol.UIReply{Effects: []protocol.UIEffect{{Page: page}}}
+		})
+	shown := func() bool { return h.a.cur.Buf.page != nil }
+	h.press("<Esc>", ":spend", "<CR>")
+	h.waitPlugin(shown)
+	p.call(t)
+	h.see("what it cost")
+	h.see("       ◆ deploy") // the margin and the row's own spaces
+	h.press("j", "<CR>")     // a row with nothing to open
+	if !shown() {
+		t.Fatalf("<CR> on a plain row left the page for %q", h.a.cur.Buf.Name)
+	}
+	h.press("j", "j", "<CR>") // the second line of the row that wraps
+	if h.a.notice != "the long row" {
+		t.Errorf("notice = %q", h.a.notice)
+	}
+	h.press("g", "g", "<CR>")
+	if h.a.cur.Buf.Session != "api-tests" {
+		t.Fatalf("<CR> opened %q, want api-tests", h.a.cur.Buf.Name)
+	}
+	// A plugin can add a word to a command of the TUI, which keeps its own.
+	h.press(":sessions all", "<CR>")
+	h.waitPlugin(shown)
+	if c := p.call(t); c.Name != "all" {
+		t.Errorf(":sessions all ran %q", c.Name)
+	}
+	h.press(":sessions", "<CR>")
+	if h.a.cur.Buf.Kind != KindSessions {
+		t.Errorf(":sessions opened %q", h.a.cur.Buf.Name)
+	}
+	h.press(":sessions al<Tab>")
+	if got := string(h.a.cmd.text); got != "sessions all" {
+		t.Errorf("<Tab> gave %q", got)
+	}
+}

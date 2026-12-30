@@ -596,7 +596,7 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	// The workspace shows only for a pane of another one; the command line
 	// names this one.
 	if b.Workspace != "" && b.Workspace != a.workspace {
-		x = put(x, b.Workspace+" · ", th.Run)
+		x = put(x, a.label(b.Workspace)+" · ", th.Run)
 	}
 	name, nameSt := bufTitle(b), th.Fg2
 	if e := b.Edit; e != nil && e.Dirty {
@@ -624,20 +624,16 @@ func bufTitle(b *Buffer) string {
 		return b.Session
 	case KindSessions:
 		return "sessions"
-	case KindAllSessions:
-		return "every session"
 	case KindMessages:
 		return "messages"
 	case KindHelp:
 		return "help"
-	case KindCost:
-		if b.Workspace == "" {
-			return "cost of every project"
-		}
-		return "cost"
 	case KindFile:
 		return b.Edit.Name
 	case KindPlugin:
+		if b.page != nil {
+			return b.page.Title
+		}
 		return b.Session + " " + b.pluginTitle
 	case KindTool:
 		return b.Title
@@ -825,7 +821,7 @@ func (a *App) drawGlobal(W, H int) {
 		right = append(right, Span{show + "  ", th.Fg3})
 	}
 	if a.workspace != "" {
-		right = append(right, Span{a.workspace, th.Fg2})
+		right = append(right, Span{a.label(a.workspace), th.Fg2})
 	}
 	running := 0
 	for _, v := range a.sessions {
@@ -869,7 +865,7 @@ func (a *App) drawGlobal(W, H int) {
 // setTitle names the project in the terminal's tab, and marks it while
 // something in it waits for the person, so another tab shows it too.
 func (a *App) setTitle() {
-	t := a.workspace
+	t := a.label(a.workspace)
 	if len(a.waits) > 0 {
 		t = "◆ " + t
 	}

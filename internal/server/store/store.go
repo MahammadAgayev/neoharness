@@ -151,10 +151,12 @@ func eventsFile(workspace, session string) string {
 	return filepath.Join(SessionDir(workspace, session), "events.jsonl")
 }
 
+var workspaceNameRE = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
 // Create writes a new workspace. It fails if one of that name exists.
 func Create(p entities.Workspace) error {
-	if err := protocol.ValidName(p.Name); err != nil {
-		return err
+	if !workspaceNameRE.MatchString(p.Name) {
+		return fmt.Errorf("workspace name %q must be letters, digits and dashes", p.Name)
 	}
 	if _, err := os.Stat(workspaceFile(p.Name)); err == nil {
 		return fmt.Errorf("workspace %q already exists", p.Name)
@@ -168,6 +170,16 @@ func Create(p entities.Workspace) error {
 // Save writes an existing workspace.
 func Save(p entities.Workspace) error {
 	return writeJSON(workspaceFile(p.Name), p, 0o644)
+}
+
+// Rename moves a workspace's data to a new name. The folder's name is the
+// one that counts, so a crash after the move leaves nothing half done.
+func Rename(p entities.Workspace, name string) (entities.Workspace, error) {
+	if err := os.Rename(Dir(p.Name), Dir(name)); err != nil {
+		return p, err
+	}
+	p.Name = name
+	return p, Save(p)
 }
 
 // List returns every workspace, oldest first. A damaged workspace is skipped so
@@ -189,6 +201,7 @@ func List() ([]entities.Workspace, error) {
 		if err := readJSON(workspaceFile(e.Name()), &p); err != nil {
 			continue
 		}
+		p.Name = e.Name()
 		out = append(out, p)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })

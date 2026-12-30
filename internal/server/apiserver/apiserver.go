@@ -111,10 +111,6 @@ func Handler(h *server.Server, info serverapi.Info, stop func(), acts Actions) h
 		c, err := h.Completions(r.PathValue("p"), r.PathValue("s"), r.URL.Query().Get("q"))
 		reply(w, c, err)
 	})
-	handle(serverapi.RouteCost, func(w http.ResponseWriter, r *http.Request) {
-		sp, err := h.Cost(r.URL.Query().Get("workspace"))
-		reply(w, sp, err)
-	})
 	handle(serverapi.RouteChoices, func(w http.ResponseWriter, r *http.Request) {
 		c, err := h.Choices(r.PathValue("p"), r.PathValue("s"))
 		reply(w, c, err)

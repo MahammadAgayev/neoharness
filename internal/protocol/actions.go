@@ -18,7 +18,6 @@ type Action struct {
 // to this one list.
 var UIActions = []Action{
 	{Name: "ui.sessions", Title: "the sessions pane", Where: "tui"},
-	{Name: "ui.sessions_all", Title: "every project and its sessions", Where: "tui"},
 	{Name: "ui.pick_session", Title: "pick an open session", Where: "tui"},
 	{Name: "ui.waits", Title: "what waits for you", Where: "tui"},
 	{Name: "ui.grep", Title: "search every transcript", Where: "tui"},

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -196,4 +197,28 @@ func TestAnotherProjectsTurnHoldsTheRestart(t *testing.T) {
 	if n := h.a.running(); n != 2 {
 		t.Errorf("running = %d, want the turn here and the other project's: they share the server", n)
 	}
+}
+
+// The first start of a server with path names renames the projects under an
+// open TUI: it stays in its project, with the draft.
+func TestAnOpenProjectFollowsItsNewName(t *testing.T) {
+	f := projectFake(time.Now())
+	h := startProject(t, f, "/src/demo")
+	h.press("i", "my draft")
+	f.sessions["-src-demo"] = f.sessions["demo"]
+	delete(f.sessions, "demo")
+	f.workspaces = slices.Clone(f.workspaces)
+	f.workspaces[0].Name, f.workspaces[0].Label = "-src-demo", "demo"
+	h.a.resync()
+	h.a.draw()
+	if h.a.workspace != "-src-demo" || h.a.cur.Buf != h.a.chat("fix") {
+		t.Fatalf("in %q on %s", h.a.workspace, h.a.cur.Buf.Name)
+	}
+	h.see("my draft")
+	if s := h.screen(); strings.Contains(s, "-src-demo") {
+		t.Errorf("the screen shows the id:\n%s", s)
+	}
+	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "-src-demo", Session: "fix", Event: &protocol.Event{Kind: protocol.EventText, Text: "still here"}})
+	h.a.draw()
+	h.see("still here")
 }

@@ -172,7 +172,7 @@ func (e *Engine) renderWidget(w luaWidget, k sessionKey, view protocol.SessionVi
 	return rows, right, err
 }
 
-// widgetRow reads a row: strings and { text, hl, hl_nc, field, rank } tables.
+// widgetRow reads a row: strings and { text, hl, hl_nc, bold, field, rank } tables.
 func widgetRow(value lua.LValue) []protocol.WidgetSpan {
 	row, ok := value.(*lua.LTable)
 	if !ok {
@@ -185,7 +185,7 @@ func widgetRow(value lua.LValue) []protocol.WidgetSpan {
 		case lua.LString:
 			span.Text = string(v)
 		case *lua.LTable:
-			span = protocol.WidgetSpan{Text: optionString(v, "text"), HL: optionString(v, "hl"), HLNC: optionString(v, "hl_nc"), Field: optionString(v, "field")}
+			span = protocol.WidgetSpan{Text: optionString(v, "text"), HL: optionString(v, "hl"), HLNC: optionString(v, "hl_nc"), Field: optionString(v, "field"), Bold: lua.LVAsBool(v.RawGetString("bold"))}
 			if n, ok := v.RawGetString("rank").(lua.LNumber); ok {
 				span.Rank = int(n)
 			}

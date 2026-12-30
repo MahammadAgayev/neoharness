@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -121,26 +122,32 @@ func cmdEvents(asJSON bool) error {
 	if err != nil {
 		return err
 	}
+	labels := map[string]string{}
 	for _, w := range ws {
+		labels[w.Name] = w.Shown()
 		if vs, err := c.Sessions(w.Name); err == nil {
 			tr.Seed(w.Name, vs)
 		}
 	}
 	for u := range ch {
+		if u.Summary != nil {
+			labels[u.Workspace] = u.Summary.Shown()
+		}
 		for _, s := range tr.Next(u) {
-			printSignal(os.Stdout, s, asJSON)
+			printSignal(os.Stdout, s, cmp.Or(labels[s.Project], s.Project), asJSON)
 		}
 	}
 	return nil
 }
 
-func printSignal(out io.Writer, s signals.Signal, asJSON bool) {
+// printSignal writes a signal; project is the name to show for its project.
+func printSignal(out io.Writer, s signals.Signal, project string, asJSON bool) {
 	if asJSON {
 		b, _ := json.Marshal(s)
 		fmt.Fprintln(out, string(b))
 		return
 	}
-	line := s.Name + "  " + s.Project
+	line := s.Name + "  " + project
 	if s.Session != "" {
 		line += "/" + s.Session
 	}

@@ -140,12 +140,6 @@ func (c *Client) StopServer() error {
 	return c.do(RouteStopServer.Method, RouteStopServer.Path(), nil, nil)
 }
 
-// Cost is what a workspace cost, or every workspace for "".
-func (c *Client) Cost(workspace string) (protocol.CostReport, error) {
-	var out protocol.CostReport
-	return out, c.do(RouteCost.Method, RouteCost.Path()+"?workspace="+url.QueryEscape(workspace), nil, &out)
-}
-
 func (c *Client) Reload() error {
 	return c.do(RouteReload.Method, RouteReload.Path(), nil, nil)
 }

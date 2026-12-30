@@ -179,7 +179,7 @@ func TestSharedDataDependencies(t *testing.T) {
 			}
 		}
 	}
-	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/serverapi", "internal/options", "internal/signals"} {
+	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/serverapi", "internal/options", "internal/signals", "internal/pages"} {
 		for _, imp := range imports(t, pkg) {
 			if !strings.HasPrefix(imp, repo+"/") || imp == repo+"/internal/protocol" {
 				continue

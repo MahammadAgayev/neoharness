@@ -499,7 +499,9 @@ func (a *App) openProject() {
 // resync reloads everything after a (re)connect, keeping windows on the
 // buffers they showed.
 func (a *App) resync() {
+	old := a.workspaces
 	a.loadWorkspaces()
+	a.followRename(old)
 	a.loadWaits()
 	if a.workspace == "" {
 		return
@@ -524,6 +526,46 @@ func (a *App) resync() {
 		a.setChatView(a.chat(v.Name), v)
 	}
 	a.renderSessions()
+}
+
+// followRename keeps the open project when a new server gave it another
+// name, as its first start with path names does. The windows and drafts stay.
+func (a *App) followRename(old []protocol.WorkspaceView) {
+	named := func(p protocol.WorkspaceView) bool { return p.Name == a.workspace }
+	was := slices.IndexFunc(old, named)
+	if was < 0 || slices.ContainsFunc(a.workspaces, named) {
+		return
+	}
+	now := slices.IndexFunc(a.workspaces, func(p protocol.WorkspaceView) bool {
+		return p.Pin == old[was].Pin && p.CreatedAt.Equal(old[was].CreatedAt)
+	})
+	if now < 0 {
+		return
+	}
+	from, to := a.workspace, a.workspaces[now].Name
+	a.workspace = to
+	bufs := map[string]*Buffer{}
+	for name, b := range a.bufs {
+		if rest, ok := strings.CutPrefix(name, chatName(from, "")); ok {
+			name = chatName(to, rest)
+			b.Name = name
+		}
+		if b.Workspace == from {
+			b.Workspace = to
+		}
+		bufs[name] = b
+	}
+	a.bufs = bufs
+}
+
+// label is the name to show for a workspace.
+func (a *App) label(workspace string) string {
+	for _, p := range a.workspaces {
+		if p.Name == workspace {
+			return p.Shown()
+		}
+	}
+	return workspace
 }
 
 func (a *App) apply(u protocol.Update) {
@@ -650,7 +692,7 @@ func (a *App) setLocal(args []string) {
 	case len(shown) > 0:
 		a.notify(strings.Join(shown, "  "), a.th.Fg)
 	case len(set) > 0:
-		a.notify(a.workspace+": "+strings.Join(set, " "), a.th.Done)
+		a.notify(a.label(a.workspace)+": "+strings.Join(set, " "), a.th.Done)
 	}
 }
 

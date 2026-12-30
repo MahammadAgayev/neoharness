@@ -3,8 +3,10 @@ package tui
 import (
 	"encoding/json"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -234,41 +236,48 @@ func (a *App) receivePluginReply(ev evPluginReply) {
 		return
 	}
 	for _, e := range ev.reply.Effects {
-		switch {
-		case e.Notice != "":
-			a.notify(e.Notice, a.th.Fg3)
-		case e.Cmd != "":
-			a.exec(e.Cmd)
-		case e.Action == "ui.open":
-			path, _ := e.Args["path"].(string)
-			line, _ := e.Args["line"].(float64)
-			a.openFile(path, int(line))
-		case e.Action == "config.highlight":
-			group, _ := e.Args["group"].(string)
-			style, _ := e.Args["style"].(map[string]any)
-			if err := a.setHighlight(group, style); err != nil {
-				a.notify(err.Error(), a.th.Wait)
-			} else {
-				a.refreshConfig()
-			}
-		case e.Action == "config.options":
-			for _, name := range protocol.UIOptionNames {
-				if value, ok := e.Args[name]; ok {
-					a.plugins.liveOptions[name] = value
-				}
-			}
-			a.refreshConfig()
-		default:
-			if fn, ok := a.uiAction(e.Action, e.Args); ok {
-				fn()
-			}
-		}
+		a.runEffect(e)
 	}
 	if text, ok := ev.reply.Result.(string); ok && text != "" {
 		a.notify(text, a.th.Fg3)
 	} else if !ok && ev.reply.Result != nil {
 		b, _ := json.Marshal(ev.reply.Result)
 		a.notify(string(b), a.th.Fg3)
+	}
+}
+
+// runEffect does what a plugin asked of this TUI.
+func (a *App) runEffect(e protocol.UIEffect) {
+	switch {
+	case e.Notice != "":
+		a.notify(e.Notice, a.th.Fg3)
+	case e.Cmd != "":
+		a.exec(e.Cmd)
+	case e.Page != nil:
+		a.openPage(e.Page)
+	case e.Action == "ui.open":
+		path, _ := e.Args["path"].(string)
+		line, _ := e.Args["line"].(float64)
+		a.openFile(path, int(line))
+	case e.Action == "config.highlight":
+		group, _ := e.Args["group"].(string)
+		style, _ := e.Args["style"].(map[string]any)
+		if err := a.setHighlight(group, style); err != nil {
+			a.notify(err.Error(), a.th.Wait)
+		} else {
+			a.refreshConfig()
+		}
+	case e.Action == "config.options":
+		for _, name := range protocol.UIOptionNames {
+			if value, ok := e.Args[name]; ok {
+				a.plugins.liveOptions[name] = value
+			}
+		}
+		a.refreshConfig()
+	default:
+		if fn, ok := a.uiAction(e.Action, e.Args); ok {
+			fn()
+		}
 	}
 }
 
@@ -353,6 +362,9 @@ func (a *App) widgetLine(row []protocol.WidgetSpan, v protocol.SessionView, focu
 		st := a.th.Fg2
 		if style := a.highlight(group); style != nil {
 			st = *style
+		}
+		if span.Bold {
+			st = st.Bold(true)
 		}
 		line.Spans = append(line.Spans, Span{text, st})
 		line.Ranks = append(line.Ranks, span.Rank)
@@ -482,9 +494,55 @@ func (a *App) openPluginView(command, session string) {
 	a.cur.Follow = false
 }
 
+// openPage shows a plugin's page in the window. The rows are styled as they
+// draw, so a change of colors shows.
+func (a *App) openPage(page *protocol.UIPage) {
+	name := "neoharness://page/" + page.Name
+	b := a.bufs[name]
+	if b == nil {
+		b = newBuffer(name, KindPlugin)
+		a.bufs[name] = b
+	}
+	b.page = page
+	a.cur.show(b)
+	a.cur.Follow = false
+}
+
+func (a *App) pageRows(page *protocol.UIPage, width int, focused bool) []Line {
+	var stack widgetStack
+	for i, row := range page.Rows {
+		line := a.widgetLine(row.Spans, protocol.SessionView{State: row.State}, focused)
+		line.Prefix = []Span{{" ", a.th.Fg}}
+		line.Item = strconv.Itoa(i)
+		// Wrapping drops spaces, which line up the columns of a row that fits.
+		block := textBlock{rows: []Line{line}}
+		block.wrap = block.measure(widgetSize{math.MaxInt, 1}).w > width
+		stack.children = append(stack.children, block)
+	}
+	return stack.lines(width)
+}
+
+// enterPage runs what a plugin's page has for <CR> on a row.
+func (a *App) enterPage(l Line) bool {
+	page := a.cur.Buf.page
+	if page == nil {
+		return false
+	}
+	if i, err := strconv.Atoi(l.Item); err == nil && page.Rows[i].Enter != nil {
+		a.runEffect(*page.Rows[i].Enter)
+	}
+	return true
+}
+
 func (a *App) renderPluginView(w *Window, focused bool) {
 	b := w.Buf
 	if b.Kind != KindPlugin {
+		return
+	}
+	if b.page != nil {
+		if rows := a.pageRows(b.page, a.textWidth(w), focused); !reflect.DeepEqual(rows, b.lines) {
+			b.SetLines(rows)
+		}
 		return
 	}
 	v := a.sessions[b.Session]

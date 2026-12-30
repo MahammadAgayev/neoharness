@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/pages"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
 // Server is what the built-in actions and signals need of the server.
 type Server interface {
 	Workspaces() []protocol.WorkspaceView
+	Cost(workspace string) (protocol.CostReport, error)
 	Sessions(workspace string) ([]protocol.SessionView, error)
 	OpenSession(workspace, by, name, brief string) error
 	Send(workspace, from, to, text string, images ...[]byte) error
@@ -61,8 +63,15 @@ func str(args map[string]any, k string) string {
 
 // where is the project and session an action is about: its arguments, or
 // else where it runs from.
-func where(c Ctx, args map[string]any) (string, string, error) {
+func where(h Server, c Ctx, args map[string]any) (string, string, error) {
 	p, s := str(args, "project"), str(args, "session")
+	// A person names a project by its label.
+	for _, w := range h.Workspaces() {
+		if p != "" && p == w.Label {
+			p = w.Name
+			break
+		}
+	}
 	if p == "" {
 		p = c.Project
 	}
@@ -91,7 +100,7 @@ func builtins(h Server) map[string]builtin {
 	// session runs fn on the session an action is about.
 	session := func(fn func(p, s string, args map[string]any) (any, error)) func(Ctx, map[string]any) (any, error) {
 		return func(c Ctx, args map[string]any) (any, error) {
-			p, s, err := where(c, args)
+			p, s, err := where(h, c, args)
 			if err == nil && s == "" {
 				err = fmt.Errorf("no session: give session=<name>")
 			}
@@ -131,8 +140,18 @@ func builtins(h Server) map[string]builtin {
 		{protocol.Action{Name: "project.list", Title: "every project"}, func(Ctx, map[string]any) (any, error) {
 			return h.Workspaces(), nil
 		}},
+		{protocol.Action{Name: "project.cost", Title: "what a project cost, or every project", Args: with(in, "all", "boolean?")}, func(c Ctx, args map[string]any) (any, error) {
+			if all, _ := args["all"].(bool); all {
+				return h.Cost("")
+			}
+			p, _, err := where(h, c, args)
+			if err != nil {
+				return nil, err
+			}
+			return h.Cost(p)
+		}},
 		{protocol.Action{Name: "session.list", Title: "a project's sessions", Args: in}, func(c Ctx, args map[string]any) (any, error) {
-			p, _, err := where(c, args)
+			p, _, err := where(h, c, args)
 			if err != nil {
 				return nil, err
 			}
@@ -155,7 +174,7 @@ func builtins(h Server) map[string]builtin {
 			})},
 		{protocol.Action{Name: "session.open", Title: "open a session, on a brief if given", Args: with(in, "name", "string", "brief", "string?")},
 			func(c Ctx, args map[string]any) (any, error) {
-				p, _, err := where(c, args)
+				p, _, err := where(h, c, args)
 				if err != nil {
 					return nil, err
 				}
@@ -178,6 +197,15 @@ func builtins(h Server) map[string]builtin {
 		{protocol.Action{Name: "permission.allow", Title: "allow what a session asks", Args: on}, answer(protocol.Allow)},
 		{protocol.Action{Name: "permission.always", Title: "allow it always", Args: on}, answer(protocol.Always)},
 		{protocol.Action{Name: "permission.deny", Title: "deny it, with a reason if given", Args: with(on, "reason", "string?")}, answer(protocol.Deny)},
+	}
+	for _, p := range pages.All {
+		list = append(list, builtin{protocol.Action{Name: p.Name, Title: p.Title}, func(c Ctx, _ map[string]any) (any, error) {
+			if !c.UI {
+				return nil, fmt.Errorf("%s needs a key or a command in a TUI", p.Name)
+			}
+			page, err := p.Draw(h, c.Project, time.Now())
+			return protocol.UIReply{Effects: []protocol.UIEffect{{Page: &page}}}, err
+		}})
 	}
 	out := map[string]builtin{}
 	for _, b := range list {

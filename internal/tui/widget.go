@@ -62,7 +62,7 @@ func (b textBlock) layout(area Rect) renderNode {
 				lines = []Line{row}
 			}
 			for i := range lines {
-				lines[i].widget = row.widget
+				lines[i].widget, lines[i].Item = row.widget, row.Item
 			}
 			rows = append(rows, lines...)
 		}

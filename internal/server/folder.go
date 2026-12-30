@@ -5,11 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
 )
 
@@ -41,8 +40,12 @@ func (h *Server) OpenFolder(dir string) (protocol.WorkspaceView, error) {
 		}
 	}
 	if ws == nil {
-		if ws, err = h.create(h.freeName(filepath.Base(dir)), dir); err != nil {
+		if ws, err = h.create(h.freeName(entities.Workspace{Pin: dir}.ID()), dir); err != nil {
 			return protocol.WorkspaceView{}, err
+		}
+		// A folder of the same name changes the others' labels.
+		for _, w := range h.workspaces {
+			h.publishWorkspace(w)
 		}
 	}
 	if len(ws.sessions) == 0 {
@@ -66,26 +69,16 @@ func realFolder(dir string) (string, error) {
 	return filepath.EvalSymlinks(abs)
 }
 
-var notName = regexp.MustCompile(`[^a-z0-9]+`)
-
-// freeName makes a workspace name from a folder's that no workspace has, a
-// deleted one included: its data is still on disk. Callers hold h.mu.
-func (h *Server) freeName(base string) string {
-	base = strings.Trim(notName.ReplaceAllString(strings.ToLower(base), "-"), "-")
-	// A name holds 40 characters; the rest is for the number.
-	base = strings.Trim(base[:min(len(base), 36)], "-")
-	if base == "" {
-		base = "project"
-	}
-	for i := 1; ; i++ {
-		name := base
-		if i > 1 {
-			name = fmt.Sprintf("%s-%d", base, i)
-		}
+// freeName is id, or id with a number: two paths can have the same one, as
+// /a/b-c and /a/b/c do. One whose data is still on disk is taken too. Callers
+// hold h.mu.
+func (h *Server) freeName(id string) string {
+	for i, name := 2, id; ; i++ {
 		_, taken := h.workspaces[name]
 		if _, err := os.Stat(store.Dir(name)); err != nil && !taken {
 			return name
 		}
+		name = fmt.Sprintf("%s-%d", id, i)
 	}
 }
 
