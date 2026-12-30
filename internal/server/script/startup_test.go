@@ -51,11 +51,11 @@ func TestInitLuaTurnsBuiltInPluginsOff(t *testing.T) {
 	for _, c := range []struct {
 		init, want, wantErr string
 	}{
-		{"", "progress recap", ""},
-		{`neoharness.use("recap", false)`, "progress", ""},
+		{"", "cost cost all progress recap sessions all", ""},
+		{`neoharness.use("recap", false)`, "cost cost all progress sessions all", ""},
 		{`neoharness.plugins.clear()`, "", ""},
 		{`neoharness.plugins.clear(); neoharness.use("recap")`, "recap", ""},
-		{`neoharness.use("todo")`, "progress recap", "no todo.lua, and no built-in plugin of that name"},
+		{`neoharness.use("todo")`, "cost cost all progress recap sessions all", "no todo.lua, and no built-in plugin of that name"},
 	} {
 		e, err := New(newFake(), testLogger(t), "", Source{DefaultsName, luaapi.Defaults}, Source{"init.lua", c.init})
 		t.Cleanup(e.Close)

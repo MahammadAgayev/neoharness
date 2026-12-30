@@ -47,7 +47,7 @@ func TestBindRunsActionsHereAndInTheServer(t *testing.T) {
 local nh = require("neoharness")
 nh.action{ name = "hello", where = "tui", args = { who = "string" },
   run = function(ctx, args) return "hi " .. args.who .. " in " .. ctx.project end }
-nh.bind("gS", "ui.sessions_all")
+nh.bind("gS", "ui.sessions")
 nh.bind("gH", "hello", { args = { who = "you" } })
 `, func(c serverapi.Call) protocol.UIReply {
 		return protocol.UIReply{Result: "hi " + c.Args["who"].(string) + " in " + c.Project}
@@ -63,7 +63,7 @@ nh.bind("gH", "hello", { args = { who = "you" } })
 		t.Fatalf("gH gave %q", h.a.notice)
 	}
 	h.press("g", "S")
-	if h.a.cur.Buf.Kind != KindAllSessions {
+	if h.a.cur.Buf.Kind != KindSessions {
 		t.Fatalf("gS opened %v", h.a.cur.Buf.Kind)
 	}
 	h.press(":do ui.notify text=done", "<CR>")
@@ -151,12 +151,12 @@ func TestTheTUIRunsExactlyTheListedUIActions(t *testing.T) {
 func TestAKeyAfterABindToALuaFunctionSeesWhatItDid(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.useConfig(`neoharness.bind("gz", function() neoharness.cmd("sessions all") end)`, func(serverapi.Call) protocol.UIReply {
+	h.useConfig(`neoharness.bind("gz", function() neoharness.cmd("messages") end)`, func(serverapi.Call) protocol.UIReply {
 		time.Sleep(50 * time.Millisecond)
-		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "sessions all"}}}
+		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "messages"}}}
 	})
 	h.press("g", "z")
-	if h.a.cur.Buf.Kind != KindAllSessions {
+	if h.a.cur.Buf.Kind != KindMessages {
 		t.Fatalf("the server answered in time, so gz should have run its command before the next key; window shows %v", h.a.cur.Buf.Kind)
 	}
 }
@@ -166,16 +166,16 @@ func TestABindToASlowLuaFunctionLetsTheNextKeyGo(t *testing.T) {
 	h.openDemo()
 	h.useConfig(`neoharness.bind("gz", function() end)`, func(serverapi.Call) protocol.UIReply {
 		time.Sleep(600 * time.Millisecond)
-		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "sessions all"}}}
+		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "messages"}}}
 	})
 	start := time.Now()
 	h.press("g", "z")
 	if took := time.Since(start); took < 150*time.Millisecond || took > 500*time.Millisecond {
 		t.Fatalf("a key should wait about %v for the server, then go on; it took %v", bindWait, took)
 	}
-	if h.a.cur.Buf.Kind == KindAllSessions {
+	if h.a.cur.Buf.Kind == KindMessages {
 		t.Fatal("the reply was not there yet")
 	}
 	h.press("j")
-	h.waitPlugin(func() bool { return h.a.cur.Buf.Kind == KindAllSessions })
+	h.waitPlugin(func() bool { return h.a.cur.Buf.Kind == KindMessages })
 }

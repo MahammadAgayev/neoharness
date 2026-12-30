@@ -98,6 +98,7 @@ A span is a string or a table:
 |---|---|
 | `text`, `hl` | the text and its highlight group |
 | `hl_nc` | the group in a pane without focus |
+| `bold` | `true` for bold |
 | `field` | a value the TUI fills in as it draws, for `%s` in `text`: `glyph`, `state`, `elapsed` or `wake`. An empty one drops the span |
 | `rank` | on the right of `statusline`, the lowest positive rank goes first when space runs out |
 
@@ -113,6 +114,29 @@ ex command in that TUI. `ui.notify(text)` works anywhere: with no key or
 command behind it, it shows in every TUI of the project.
 `ui.open{ path, line }` opens a local text file in the TUI that called the
 action. `line` is optional and starts at 1.
+
+`ui.page{ name, title, rows }` shows a read-only page in the window of the TUI
+that called. It does not update; a new call with the same `name` takes its
+place. Each row is a list of spans, and can have `enter`, which `<CR>` runs:
+
+```lua
+nh.action{ name = "spend", command = "spend", run = function()
+  local cost = nh.call("project.cost")
+  local rows = {}
+  for _, s in ipairs(cost.sessions) do
+    rows[#rows + 1] = { s.name .. "  ", { text = ("$%.2f"):format(s.cost), hl = "Fg3" }, enter = { cmd = "b " .. s.name } }
+  end
+  nh.ui.page{ name = "spend", title = "spend", rows = rows }
+end }
+```
+
+`enter` is `{ cmd = "..." }`, an ex command, or `{ notify = "..." }`. A row with
+`state = "waiting"` fills in the `glyph` field of its spans. `ui.width(text)`
+gives the cells of a text, to line up columns, and `time(text)` the seconds of
+a time in an action's result. A `command` can have two words, to add to a
+command that exists. [`cost.lua`](../plugins/cost.lua) (`:cost`) and
+[`projects.lua`](../plugins/projects.lua) (`:sessions all`) are made this way;
+`neoharness.use("cost", false)` turns one off.
 
 `prompt{ text }` adds text to new work prompts.
 In this text, `{{data_dir}}`, `{{workspace}}` and `{{name}}` expand to the
@@ -202,7 +226,6 @@ The actions that run in the TUI:
 | Action | Default |
 |---|---|
 | `ui.sessions` | `<leader>s` |
-| `ui.sessions_all` | |
 | `ui.pick_session` | `<leader>ps` |
 | `ui.grep` | `<leader>pg` |
 | `ui.waits` | `<leader>pq` |
@@ -377,7 +400,7 @@ neoharness events --json | jq ...    # for status bars and pipelines
 | `neoharness.json.encode(v)`, `.decode(s)` | return `nil, err` on bad input |
 | `neoharness.log([level, ]text)` | writes at `debug`, `info`, `warn` or `error`; if no level is given, uses `info` |
 
-The built-in actions: `project.list`, `session.list`, `session.view`,
+The built-in actions: `project.list`, `project.cost` (`all = true` for every project), `session.list`, `session.view`,
 `session.events`, `session.open`,
 `session.send`, `session.stop`, `session.resolve`, `session.reopen`,
 `permission.allow`, `permission.always`, `permission.deny`. The `ui.*` actions run in

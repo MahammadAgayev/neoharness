@@ -13,6 +13,7 @@ import (
 // Server is what the built-in actions and signals need of the server.
 type Server interface {
 	Workspaces() []protocol.WorkspaceView
+	Cost(workspace string) (protocol.CostReport, error)
 	Sessions(workspace string) ([]protocol.SessionView, error)
 	OpenSession(workspace, by, name, brief string) error
 	Send(workspace, from, to, text string, images ...[]byte) error
@@ -146,6 +147,16 @@ func builtins(h Server) map[string]builtin {
 	list := []builtin{
 		{protocol.Action{Name: "project.list", Title: "every project"}, func(Ctx, map[string]any) (any, error) {
 			return h.Workspaces(), nil
+		}},
+		{protocol.Action{Name: "project.cost", Title: "what a project cost, or every project", Args: with(in, "all", "boolean?")}, func(c Ctx, args map[string]any) (any, error) {
+			if all, _ := args["all"].(bool); all {
+				return h.Cost("")
+			}
+			p, _, err := where(h, c, args)
+			if err != nil {
+				return nil, err
+			}
+			return h.Cost(p)
 		}},
 		{protocol.Action{Name: "session.list", Title: "a project's sessions", Args: in}, func(c Ctx, args map[string]any) (any, error) {
 			p, _, err := where(h, c, args)

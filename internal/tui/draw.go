@@ -624,20 +624,16 @@ func bufTitle(b *Buffer) string {
 		return b.Session
 	case KindSessions:
 		return "sessions"
-	case KindAllSessions:
-		return "every session"
 	case KindMessages:
 		return "messages"
 	case KindHelp:
 		return "help"
-	case KindCost:
-		if b.Workspace == "" {
-			return "cost of every project"
-		}
-		return "cost"
 	case KindFile:
 		return b.Edit.Name
 	case KindPlugin:
+		if b.page != nil {
+			return b.page.Title
+		}
 		return b.Session + " " + b.pluginTitle
 	case KindTool:
 		return b.Title

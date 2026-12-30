@@ -24,7 +24,6 @@ type doer interface {
 func uiActions() map[string]func(a *App, args map[string]any) {
 	return map[string]func(a *App, args map[string]any){
 		"ui.sessions":     inProject((*App).showList),
-		"ui.sessions_all": func(a *App, _ map[string]any) { a.showAllSessions() },
 		"ui.pick_session": inProject((*App).pickSessions),
 		"ui.waits":        func(a *App, _ map[string]any) { a.openWaits() },
 		"ui.grep":         inProject((*App).pickGrep),

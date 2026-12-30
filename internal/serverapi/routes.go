@@ -48,7 +48,6 @@ var (
 	RouteEvents      = Route{"GET", "/workspaces/{p}/sessions/{s}/events"}
 	RouteTool        = Route{"GET", "/workspaces/{p}/sessions/{s}/tools/{id}"}
 	RouteCompletions = Route{"GET", "/workspaces/{p}/sessions/{s}/completions"}
-	RouteCost        = Route{"GET", "/cost"}
 	RouteChoices     = Route{"GET", "/workspaces/{p}/sessions/{s}/choices"}
 	RouteSend        = Route{"POST", "/workspaces/{p}/sessions/{s}/messages"}
 	RouteStop        = Route{"POST", "/workspaces/{p}/sessions/{s}/stop"}
@@ -67,7 +66,7 @@ var (
 var Routes = []Route{
 	RouteActions, RoutePlugins, RouteReload, RouteDo, RouteInfo, RouteStopServer, RouteWorkspaces, RouteOpenFolder,
 	RouteSetLocal, RouteSessions, RouteOpenSession, RouteEvents, RouteTool,
-	RouteCompletions, RouteCost, RouteChoices, RouteSend, RouteStop, RouteTakeBack,
+	RouteCompletions, RouteChoices, RouteSend, RouteStop, RouteTakeBack,
 	RouteUnqueue, RouteResolve, RouteDelete, RouteReopen, RouteAnswer, RouteWaits,
 	RouteDismiss, RouteUpdates,
 }

@@ -180,7 +180,7 @@ func (a *App) complete(forward bool) {
 			pool = exNames()
 			for _, commands := range []map[string]string{a.plugins.Commands, a.plugins.Views} {
 				for name := range commands {
-					if !slices.Contains(pool, name) {
+					if !strings.Contains(name, " ") && !slices.Contains(pool, name) {
 						pool = append(pool, name)
 					}
 				}
@@ -212,6 +212,11 @@ func (a *App) complete(forward bool) {
 				}
 			default:
 				pool = a.listOrder()
+			}
+			for name := range a.plugins.Commands {
+				if second, ok := strings.CutPrefix(name, fields[0]+" "); ok && argIdx == 1 {
+					pool = append(pool, second)
+				}
 			}
 		}
 		for _, p := range pool {
@@ -500,7 +505,7 @@ func (a *App) helpBuf() *Buffer {
 		row("neoharness.call / on", "run an action; on session.state, session.waiting, turn.done (in the server)"),
 		row("neoharness.turn.context(fn)", "add text before the next agent message; fn(ctx) returns text or nil"),
 		row("neoharness.ui.pick{}", "the picker over a list: title, items; neoharness.notify says text"),
-		row("ui.*", "sessions sessions_all pick_session waits grep yank notify: actions in the TUI"),
+		row("ui.*", "sessions pick_session waits grep yank notify: actions in the TUI"),
 		row("neoharness.hl", "a color: Fg Fg2 Fg3 Accent Wait Alert Run Done Peer Code …; ctermfg for 256 colors"),
 		row("neoharness.cmd", "run a command"),
 		row("require(\"neoharness\").setup", "server settings; agent = names an agent of require(\"neoharness.agents\").setup"),

@@ -854,10 +854,6 @@ func (a *App) enter() {
 		return
 	}
 	switch a.cur.Buf.Kind {
-	case KindCost:
-		if strings.HasPrefix(l.Item, costRow) {
-			a.openCostRow(l.Item)
-		}
 	case KindGit, KindReview:
 		a.openPathAt()
 	case KindSessions:
@@ -870,7 +866,7 @@ func (a *App) enter() {
 			a.showSession(l.Item)
 		}
 	default:
-		if a.openWidget(a.cur) {
+		if a.enterPage(l) || a.openWidget(a.cur) {
 			return
 		}
 		if id, ok := strings.CutPrefix(l.Item, toolRow); ok {

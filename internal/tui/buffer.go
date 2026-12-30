@@ -30,13 +30,9 @@ const (
 	// KindDiff is the disk copy of a file beside its unsaved edits in
 	// diff mode.
 	KindDiff
-	// KindCost is what the project, or every project, cost.
-	KindCost
 	KindPlugin
 	// KindTool is what tool calls did, read-only: a diff or an output.
 	KindTool
-	// KindAllSessions is every project and its sessions, read-only.
-	KindAllSessions
 	// KindGit is :stage, the project's work tree with its diffs inline.
 	KindGit
 	// KindReview is :diff, one chunk at a time.
@@ -123,10 +119,12 @@ type sentImages struct {
 // Buffer is a named, append-mostly list of blocks.
 type Buffer struct {
 	pluginView, pluginTitle string
-	Name                    string
-	Kind                    BufKind
-	Workspace               string
-	Session                 string
+	// page is what a plugin drew with ui.page.
+	page      *protocol.UIPage
+	Name      string
+	Kind      BufKind
+	Workspace string
+	Session   string
 	// Title names a KindTool buffer; changes are the rows where its
 	// changes start, for ]c and [c.
 	Title   string

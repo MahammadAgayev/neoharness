@@ -23,6 +23,10 @@ init.lua + plugins/*.lua -> server -> rows, keys, commands, colors -> every TUI
 TUI key or command       -> an action in the server               -> new rows
 ```
 
+A page, such as `:cost` or `:sessions all`, is a plugin: its action reads other
+actions and gives rows to `ui.page`, and the TUI only draws them. The TUI has no
+code for what a page is about.
+
 A plugin's widgets render when its session or its state changes
 (`internal/server/script/widgets.go`). The rows go to every TUI in the session's view,
 and Go wraps, clips and draws them (`internal/tui/widget.go`). Folds belong to a
@@ -297,8 +301,8 @@ a project that has a name from before ids were paths. `label` in a
 `WorkspaceView` is the short name for people, and it can change when another
 project opens; code keeps the id.
 
-`GET /cost?workspace=<name>` adds up what a workspace cost; with no name,
-every workspace. The totals per session count every turn. The days, the
+The action `project.cost` adds up what a workspace cost; with `all`, every
+workspace. The totals per session count every turn. The days, the
 models and the turns that cost the most come from the cost log, which
 began later, so they start at its first line (`since`).
 
