@@ -4,6 +4,8 @@ import (
 	"slices"
 	"time"
 	"unicode"
+
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // menuRows is how many completions show at once.
@@ -66,7 +68,7 @@ func (a *App) fetchMentionSessions() {
 				sessions = append(sessions, sessionMention{
 					workspace: ws.Name,
 					label:     ws.Shown() + "/" + v.Name,
-					reply:     flatten(v.Reply),
+					reply:     styled.Flatten(v.Reply),
 				})
 			}
 		}
@@ -82,7 +84,7 @@ func (a *App) mentionItems(word string) []pickItem {
 	if c.Many && word != c.Query && !a.compBusy[b.Name] {
 		a.fetchCompletions(b, word)
 	}
-	sessionGlyph := Span{"#", a.th.Accent}
+	sessionGlyph := styled.Span{Text: "#", Style: a.th.Accent}
 	var local, remote []pickItem
 	for _, name := range c.Sessions {
 		local = append(local, pickItem{glyph: sessionGlyph, label: name})
@@ -130,7 +132,7 @@ func (a *App) updateMenu() {
 		c := a.comps[a.cur.Buf.Name]
 		var items []pickItem
 		for _, s := range c.Commands {
-			items = append(items, pickItem{glyph: Span{"/", a.th.Fg3}, label: s, note: flatten(c.CommandHelp[s])})
+			items = append(items, pickItem{glyph: styled.Span{Text: "/", Style: a.th.Fg3}, label: s, note: styled.Flatten(c.CommandHelp[s])})
 		}
 		m.items = fuzzy(items, word)
 	case m.sigil == '@':

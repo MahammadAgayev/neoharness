@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 func TestLiveChatMatchesAFreshLayoutAtBothWidths(t *testing.T) {
@@ -16,7 +17,7 @@ func TestLiveChatMatchesAFreshLayoutAtBothWidths(t *testing.T) {
 		t.Run(fmt.Sprintf("turns=%t", turns), func(t *testing.T) {
 			cached, fresh := newChat("demo", "main"), newChat("demo", "main")
 			cached.Chat().turns, fresh.Chat().turns = turns, turns
-			th := newTheme(256)
+			th := styled.NewTheme(256)
 			compare := func() {
 				t.Helper()
 				for _, width := range []int{84, 42, 84} {
@@ -80,8 +81,8 @@ func TestChronologicalChatFoldsSessionMessagesBelowTheLastTool(t *testing.T) {
 	} {
 		b.Chat().AddEvent(e)
 	}
-	th := newTheme(256)
-	visible := func() []Line { return b.Lines(80, th, 0) }
+	th := styled.NewTheme(256)
+	visible := func() []styled.Line { return b.Lines(80, th, 0) }
 	nonempty := func() []string {
 		return slices.DeleteFunc(texts(visible()), func(s string) bool { return s == "" })
 	}
@@ -104,7 +105,7 @@ func TestChronologicalChatFoldsLiveMessagesAfterTheStreamWithoutTools(t *testing
 	b := newChat("demo", "main")
 	b.Chat().SetWorking(true)
 	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "ops", Text: "a peer message"})
-	th := newTheme(256)
+	th := styled.NewTheme(256)
 	b.Lines(80, th, 0)
 	b.Chat().SetStream("live reply")
 	got := slices.DeleteFunc(texts(b.Lines(80, th, 0)), func(s string) bool { return s == "" })
@@ -173,16 +174,16 @@ func TestTurnLayoutKeepsTheLiveFooterUnderTheStream(t *testing.T) {
 	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "Read", ID: "read"})
 	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventTool, Tool: "Grep", Detail: "tool calls\nin tui/buffer.go", ID: "grep"})
 	b.Chat().SetStream("streaming reply")
-	th := newTheme(256)
+	th := styled.NewTheme(256)
 	lines := b.Lines(80, th, 0)
 	reply := slices.Index(texts(lines), "streaming reply")
-	footer := slices.IndexFunc(lines, func(l Line) bool {
+	footer := slices.IndexFunc(lines, func(l styled.Line) bool {
 		return strings.Contains(l.Text(), "2 tool calls")
 	})
 	if reply < 0 || footer <= reply {
 		t.Fatalf("live footer should follow streamed text: %q", texts(lines))
 	}
-	if got := lines[footer].Prefix[0]; got != (Span{"  " + spinner[0] + " ", th.Accent}) {
+	if got := lines[footer].Prefix[0]; got != (styled.Span{Text: "  " + styled.Spinner[0] + " ", Style: th.Accent}) {
 		t.Fatalf("want an Iris spinner before the tool count, got %v", got)
 	}
 	if got := lines[footer].Text(); got != "2 tool calls · Grep tool calls in tui/buffer.go" {

@@ -1,5 +1,7 @@
 package tui
 
+import "github.com/MahammadAgayev/neoharness/internal/styled"
+
 // BufKind is what a buffer shows. Every view in the TUI is a buffer; the
 // kind decides how it is filled and what <CR> does on a line.
 type BufKind int
@@ -40,7 +42,7 @@ type Buffer struct {
 // Review, a Help, or a Scratch of lines that something else made.
 type Content interface {
 	// Lines is the content at width w; spin is the frame of what animates.
-	Lines(w int, th *Theme, spin int) []Line
+	Lines(w int, th *styled.Theme, spin int) []styled.Line
 	// Live says something in it animates.
 	Live() bool
 	// Toggle opens or closes the fold at a block; false when none is there.
@@ -52,7 +54,7 @@ func newBuffer(name string, kind BufKind, c Content) *Buffer {
 }
 
 // SetLines makes the buffer hold these lines.
-func (b *Buffer) SetLines(lines []Line) { b.Content = &Scratch{lines: lines} }
+func (b *Buffer) SetLines(lines []styled.Line) { b.Content = &Scratch{lines: lines} }
 
 // Chat is the buffer's transcript, nil when it holds something else.
 func (b *Buffer) Chat() *Chat { c, _ := b.Content.(*Chat); return c }

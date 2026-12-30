@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 	"github.com/MahammadAgayev/neoharness/internal/tui/internal/fileio"
 	"github.com/MahammadAgayev/neoharness/internal/tui/internal/md"
 )
@@ -47,16 +48,16 @@ type Editor struct {
 	reg *register
 
 	rev        int
-	cache      []Line
+	cache      []styled.Line
 	cacheW     int
 	cacheR     int
 	cacheShown [2]int
 	// deco are the rendered rows of each line at decoW; nil without a
 	// renderer, and the source shows.
-	deco  [][]Line
+	deco  [][]styled.Line
 	decoW int
 	decoR int
-	view  docView
+	view  styled.DocView
 }
 
 type snapshot struct {
@@ -471,24 +472,24 @@ func (e *Editor) find(re *regexp.Regexp, d int) (pos, bool) {
 // Lines shows the source soft-wrapped to w cells: rendered, or raw with
 // headings in their colors. Headings are marked for
 // the outline rail. The path is shown above the file.
-func (e *Editor) Lines(w int, th *Theme, _ int) []Line {
-	margin := []Span{{"  ", th.Fg}}
+func (e *Editor) Lines(w int, th *styled.Theme, _ int) []styled.Line {
+	margin := []styled.Span{{Text: "  ", Style: th.Fg}}
 	if e.cacheW == w && e.cacheR == e.rev && e.cacheShown == [2]int{e.shown, e.shownTo} {
 		return e.cache
 	}
-	avail := max(w-width(spansText(margin)), 4)
+	avail := max(w-styled.Width(styled.SpansText(margin)), 4)
 	if e.diff != nil {
 		if e.diff.w > 0 {
-			avail = max(min(avail, e.diff.w-width(spansText(margin))), 4)
+			avail = max(min(avail, e.diff.w-styled.Width(styled.SpansText(margin))), 4)
 		}
 		out := e.renderDiff(avail, th, margin)
 		e.cache, e.cacheW, e.cacheR, e.cacheShown = out, w, e.rev, [2]int{e.shown, e.shownTo}
 		return out
 	}
 	if !e.plain && (e.decoW != w || e.decoR != e.rev) {
-		e.deco, e.decoW, e.decoR = e.view.draw(e.Src, w, th), w, e.rev
+		e.deco, e.decoW, e.decoR = e.view.Draw(e.Src, w, th), w, e.rev
 	}
-	out := []Line{{}, {Prefix: margin, Spans: []Span{{e.meta(), th.Fg3}}}, {}}
+	out := []styled.Line{{}, {Prefix: margin, Spans: []styled.Span{{Text: e.meta(), Style: th.Fg3}}}, {}}
 	var code md.Fence
 	for i, l := range e.Src {
 		st, head := th.Fg, 0
@@ -498,7 +499,7 @@ func (e *Editor) Lines(w int, th *Theme, _ int) []Line {
 			st = th.Fg3
 		case !e.plain && !isCode:
 			if head = md.HeadingLevel(s); head > 0 {
-				st = headingStyle(th, head)
+				st = styled.HeadingStyle(th, head)
 			}
 		}
 		if e.deco != nil && !e.isRaw(i) {
@@ -514,9 +515,9 @@ func (e *Editor) Lines(w int, th *Theme, _ int) []Line {
 			if j+1 < len(starts) {
 				end = starts[j+1]
 			}
-			ln := Line{Prefix: margin, Src: i + 1, Off: at}
+			ln := styled.Line{Prefix: margin, Src: i + 1, Off: at}
 			if end > at {
-				ln.Spans = []Span{{strings.ReplaceAll(string(l[at:end]), "\t", " "), st}}
+				ln.Spans = []styled.Span{{Text: strings.ReplaceAll(string(l[at:end]), "\t", " "), Style: st}}
 			}
 			if j == 0 {
 				ln.Head, ln.Msg = head, head > 0
@@ -540,7 +541,7 @@ func (e *Editor) changeRows() []int {
 
 // meta is the line about the file above its text.
 func (e *Editor) meta() string {
-	if err := e.view.err; err != nil {
+	if err := e.view.Err; err != nil {
 		why, _, _ := strings.Cut(err.Error(), "\n")
 		return e.title() + " · shown as source: " + why
 	}
@@ -587,7 +588,7 @@ func runeCells(r rune) int {
 	if r == '\t' {
 		return 1
 	}
-	return max(width(string(r)), 1)
+	return max(styled.Width(string(r)), 1)
 }
 
 // --- the editor in a window ---
@@ -597,7 +598,7 @@ func runeCells(r rune) int {
 // to the source in order; a link's (url) never shows. The space at a wrap and a
 // table's padding are not in the source: they match only across signs. A
 // table's │ is the source's |.
-func renderedOff(lines []Line, row, col int, src []rune) int {
+func renderedOff(lines []styled.Line, row, col int, src []rune) int {
 	first := row
 	for first > 0 && lines[first-1].Src == lines[row].Src {
 		first--
@@ -615,7 +616,7 @@ func renderedOff(lines []Line, row, col int, src []rune) int {
 		}
 		t := []rune(l.Text())
 		if k == row {
-			v = len(text) + runeAt(t, max(col-l.prefixWidth(), 0))
+			v = len(text) + styled.RuneAt(t, max(col-l.PrefixWidth(), 0))
 		}
 		text = append(text, t...)
 		added = append(added, make([]bool, len(t))...)

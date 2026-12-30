@@ -1,4 +1,4 @@
-package tui
+package styled
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 // renderJSON shows a text that is one JSON object or array as indented
 // "key: value" lines, in the order it came. A string with line breaks gets
 // its own lines. It reports false when the text is not JSON.
-func renderJSON(text string, w int, th *Theme, prefix []Span) ([]Line, bool) {
+func RenderJSON(text string, w int, th *Theme, prefix []Span) ([]Line, bool) {
 	t := strings.TrimSpace(text)
 	if t == "" || t[0] != '{' && t[0] != '[' || !json.Valid([]byte(t)) {
 		return nil, false
@@ -18,7 +18,7 @@ func renderJSON(text string, w int, th *Theme, prefix []Span) ([]Line, bool) {
 	dec.UseNumber()
 	var out []Line
 	indent := func(depth int) []Span {
-		return append(clone(prefix), Span{strings.Repeat("  ", depth), th.Fg})
+		return append(CloneSpans(prefix), Span{strings.Repeat("  ", depth), th.Fg})
 	}
 	var value func(key []Span, depth int)
 	value = func(key []Span, depth int) {
@@ -51,15 +51,15 @@ func renderJSON(text string, w int, th *Theme, prefix []Span) ([]Line, bool) {
 					// into the prefix.
 					body := strings.TrimLeft(l, " ")
 					in := append(indent(depth+1), Span{l[:len(l)-len(body)], th.Fg})
-					out = append(out, wrap([]Span{{body, th.Fg}}, w, in, in)...)
+					out = append(out, Wrap([]Span{{body, th.Fg}}, w, in, in)...)
 				}
 				return
 			}
-			out = append(out, wrap(append(clone(key), Span{" " + v, th.Fg}), w, indent(depth), indent(depth+1))...)
+			out = append(out, Wrap(append(CloneSpans(key), Span{" " + v, th.Fg}), w, indent(depth), indent(depth+1))...)
 		default:
 			var b bytes.Buffer
 			_ = json.NewEncoder(&b).Encode(v)
-			out = append(out, wrap(append(clone(key), Span{" " + strings.TrimSpace(b.String()), th.Accent}), w, indent(depth), indent(depth+1))...)
+			out = append(out, Wrap(append(CloneSpans(key), Span{" " + strings.TrimSpace(b.String()), th.Accent}), w, indent(depth), indent(depth+1))...)
 		}
 	}
 	value(nil, 0)

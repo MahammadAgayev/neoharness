@@ -1,4 +1,4 @@
-package tui
+package styled
 
 import (
 	"regexp"
@@ -36,7 +36,7 @@ type Line struct {
 	// Item is what <CR> on this line opens: a workspace or session name.
 	Item string
 	// widget is the plugin widget a row belongs to, kept when it wraps.
-	widget *protocol.Widget
+	Widget *protocol.Widget
 	// Ranks are set only on statusline spans that may be dropped to fit.
 	Ranks []int
 	// Tint draws the line on the cursor line's color: a board row that has
@@ -53,19 +53,19 @@ func (l Line) Text() string {
 	return b.String()
 }
 
-func (l Line) prefixWidth() int {
+func (l Line) PrefixWidth() int {
 	w := 0
 	for _, s := range l.Prefix {
-		w += width(s.Text)
+		w += Width(s.Text)
 	}
 	return w
 }
 
-func width(s string) int { return uniseg.StringWidth(s) }
+func Width(s string) int { return uniseg.StringWidth(s) }
 
 // runeAt is the index in rs of the first rune of the character at screen
 // column col. A wide character covers two columns.
-func runeAt(rs []rune, col int) int {
+func RuneAt(rs []rune, col int) int {
 	g := uniseg.NewGraphemes(string(rs))
 	i, c := 0, 0
 	for g.Next() {
@@ -78,11 +78,11 @@ func runeAt(rs []rune, col int) int {
 }
 
 // truncate cuts s to at most n cells, marking the cut with an ellipsis.
-func truncate(s string, n int) string {
+func Truncate(s string, n int) string {
 	if n <= 0 {
 		return ""
 	}
-	if width(s) <= n {
+	if Width(s) <= n {
 		return s
 	}
 	var b strings.Builder
@@ -99,19 +99,19 @@ func truncate(s string, n int) string {
 	return b.String() + "…"
 }
 
-func flatten(s string) string { return strings.Join(strings.Fields(s), " ") }
+func Flatten(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // plainTheme renders text whose styles are thrown away.
 var plainTheme = &Theme{NoColor: true}
 
 // plain is markdown as one line of text, without its marks: a toast or a
 // list row has no room for styles.
-func plain(s string) string {
+func Plain(s string) string {
 	var parts []string
-	for _, l := range renderMarkdown(s, 1<<16, plainTheme, nil) {
-		parts = append(parts, spansText(l.Prefix)+l.Text())
+	for _, l := range RenderMarkdown(s, 1<<16, plainTheme, nil) {
+		parts = append(parts, SpansText(l.Prefix)+l.Text())
 	}
-	return flatten(strings.Join(parts, " "))
+	return Flatten(strings.Join(parts, " "))
 }
 
 // token is a word, a run of spaces, or a line break. A word keeps its
@@ -127,7 +127,7 @@ type token struct {
 func (t token) width() int {
 	n := 0
 	for _, p := range t.pieces {
-		n += width(p.Text)
+		n += Width(p.Text)
 	}
 	return n
 }
@@ -181,14 +181,14 @@ func tokenize(spans []Span) []token {
 
 // wrap word-wraps spans to width. first prefixes the first line, rest every
 // following line; both count against the width.
-func wrap(spans []Span, w int, first, rest []Span) []Line {
+func Wrap(spans []Span, w int, first, rest []Span) []Line {
 	if w < 8 {
 		w = 8
 	}
 	pw := func(p []Span) int {
 		n := 0
 		for _, s := range p {
-			n += width(s.Text)
+			n += Width(s.Text)
 		}
 		return n
 	}
@@ -209,7 +209,7 @@ func wrap(spans []Span, w int, first, rest []Span) []Line {
 		} else {
 			cur.Spans = append(cur.Spans, Span{text, st})
 		}
-		curW += width(text)
+		curW += Width(text)
 	}
 	for _, t := range tokenize(spans) {
 		switch {
@@ -223,7 +223,7 @@ func wrap(spans []Span, w int, first, rest []Span) []Line {
 			tw := t.width()
 			sw := 0
 			if hasPending {
-				sw = width(pendingSpace.Text)
+				sw = Width(pendingSpace.Text)
 			}
 			if len(cur.Spans) > 0 && curW+sw+tw > w {
 				newline()
@@ -242,7 +242,7 @@ func wrap(spans []Span, w int, first, rest []Span) []Line {
 			// A word longer than a whole line is split where it overflows.
 			for _, p := range t.pieces {
 				text := p.Text
-				for text != "" && width(text) > w-curW {
+				for text != "" && Width(text) > w-curW {
 					head, tail := splitAt(text, w-curW)
 					if head == "" {
 						if len(cur.Spans) > 0 {
@@ -292,7 +292,7 @@ func firstGrapheme(s string) (string, string) {
 // . * [ ] ^ $ keep their meaning, ( ) | + ? { } are plain text unless after
 // a backslash, and \< \> are word edges. fold ignores case. A pattern that
 // does not compile matches as plain text.
-func vimPattern(q string, fold bool) *regexp.Regexp {
+func VimPattern(q string, fold bool) *regexp.Regexp {
 	var b strings.Builder
 	if fold {
 		b.WriteString("(?i)")

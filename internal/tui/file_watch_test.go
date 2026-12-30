@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 func TestAVisibleFileReloadsAtTheSameSourcePosition(t *testing.T) {
@@ -61,7 +63,7 @@ func TestMarkdownPathInChatOpensAtItsLine(t *testing.T) {
 			h.openDemo()
 			w := h.a.cur
 			// Drawn already, so the long path does not wrap.
-			drawn := []Line{{Spans: []Span{{filepath.Join(dir, "notes.md") + ":3", h.a.th.Fg}}}}
+			drawn := []styled.Line{{Spans: []styled.Span{{Text: filepath.Join(dir, "notes.md") + ":3", Style: h.a.th.Fg}}}}
 			w.Buf.Content = &Chat{Prompt: w.Buf.Prompt(), history: chatHistory{loaded: true}, blocks: []*block{{kind: bText, cache: drawn, cacheW: h.a.textWidth(w)}}}
 			w.Top, w.Cur, w.Col, w.Follow = 0, 0, 2, false
 			h.press(key)

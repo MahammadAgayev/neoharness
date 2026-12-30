@@ -1,4 +1,4 @@
-package tui
+package styled
 
 import (
 	"fmt"
@@ -23,7 +23,7 @@ var codeStyle = styles.Get("rose-pine-moon")
 
 // renderMarkdown turns markdown into wrapped lines. prefix is drawn before
 // every line (a message's gutter bar).
-func renderMarkdown(src string, w int, th *Theme, prefix []Span) []Line {
+func RenderMarkdown(src string, w int, th *Theme, prefix []Span) []Line {
 	source := []byte(src)
 	doc := parser.Parser().Parse(text.NewReader(source))
 	r := &mdRenderer{src: source, th: th, w: w}
@@ -65,7 +65,7 @@ func (r *mdRenderer) alertStyle(kind string) tcell.Style {
 // headingStyle shows a heading's level by its ink and, in a document, its
 // rule. A hue would make it quieter than the text under it, and the hues
 // mean states.
-func headingStyle(th *Theme, level int) tcell.Style {
+func HeadingStyle(th *Theme, level int) tcell.Style {
 	if level <= 2 {
 		return th.Bold
 	}
@@ -100,9 +100,9 @@ func (r *mdRenderer) block(n ast.Node, first, rest []Span) {
 			spans = trimSpans(spans, r.strip)
 			r.strip = ""
 		}
-		r.out = append(r.out, wrap(spans, r.w, first, rest)...)
+		r.out = append(r.out, Wrap(spans, r.w, first, rest)...)
 	case *ast.Heading:
-		r.out = append(r.out, wrap(r.inline(n, headingStyle(r.th, n.Level)), r.w, first, rest)...)
+		r.out = append(r.out, Wrap(r.inline(n, HeadingStyle(r.th, n.Level)), r.w, first, rest)...)
 	case *ast.FencedCodeBlock:
 		lang := string(n.Language(r.src))
 		r.code(r.lines(n), lang, first, rest)
@@ -113,11 +113,11 @@ func (r *mdRenderer) block(n ast.Node, first, rest []Span) {
 		if kind := r.alert(n); kind != "" {
 			st := r.alertStyle(kind)
 			bar = []Span{{"▎ ", st}}
-			r.out = append(r.out, Line{Prefix: append(clone(first), bar...), Spans: []Span{{alerts[kind], st.Bold(true)}}})
+			r.out = append(r.out, Line{Prefix: append(CloneSpans(first), bar...), Spans: []Span{{alerts[kind], st.Bold(true)}}})
 			first = rest
 			r.strip = "[!" + kind + "]"
 		}
-		r.blocks(n, append(clone(first), bar...), append(clone(rest), bar...))
+		r.blocks(n, append(CloneSpans(first), bar...), append(CloneSpans(rest), bar...))
 	case *ast.List:
 		i := n.Start
 		if i == 0 {
@@ -134,7 +134,7 @@ func (r *mdRenderer) block(n ast.Node, first, rest []Span) {
 				bullet = fmt.Sprintf("%*d. ", numW, i)
 				i++
 			}
-			indent := strings.Repeat(" ", width(bullet))
+			indent := strings.Repeat(" ", Width(bullet))
 			if item != n.FirstChild() {
 				first = rest
 				if !n.IsTight {
@@ -142,11 +142,11 @@ func (r *mdRenderer) block(n ast.Node, first, rest []Span) {
 				}
 			}
 			r.blocks(item,
-				append(clone(first), Span{bullet, r.th.Fg2}),
-				append(clone(rest), Span{indent, r.th.Fg}))
+				append(CloneSpans(first), Span{bullet, r.th.Fg2}),
+				append(CloneSpans(rest), Span{indent, r.th.Fg}))
 		}
 	case *ast.ThematicBreak:
-		rule := min(r.w-width(spansText(first)), 40)
+		rule := min(r.w-Width(SpansText(first)), 40)
 		r.out = append(r.out, Line{Prefix: first, Spans: []Span{{strings.Repeat("─", max(rule, 1)), r.th.Fg3}}})
 	case *east.Table:
 		r.table(n, first, rest)
@@ -186,11 +186,11 @@ func (r *mdRenderer) table(n ast.Node, first, rest []Span) {
 	for _, cells := range rows {
 		for i, c := range cells {
 			if i < len(widths) {
-				widths[i] = max(widths[i], width(spansText(c)))
+				widths[i] = max(widths[i], Width(SpansText(c)))
 			}
 		}
 	}
-	fitColumns(widths, r.w-width(spansText(first)))
+	fitColumns(widths, r.w-Width(SpansText(first)))
 	r.wrappedRows(rows, widths, aligns, first, rest)
 }
 
@@ -231,7 +231,7 @@ func (r *mdRenderer) tableRow(cells [][]Span, widths []int, aligns []east.Alignm
 	height := 1
 	for i, w := range widths {
 		if i < len(cells) {
-			cols[i] = wrap(cells[i], w, nil, nil)
+			cols[i] = Wrap(cells[i], w, nil, nil)
 		}
 		height = max(height, len(cols[i]))
 	}
@@ -246,7 +246,7 @@ func (r *mdRenderer) tableRow(cells [][]Span, widths []int, aligns []east.Alignm
 			if k < len(cols[i]) {
 				c = cols[i][k].Spans
 			}
-			gap := Span{strings.Repeat(" ", max(w-width(spansText(c)), 0)), r.th.Fg}
+			gap := Span{strings.Repeat(" ", max(w-Width(SpansText(c)), 0)), r.th.Fg}
 			switch {
 			case aligns[i] == east.AlignRight:
 				spans = append(append(spans, gap), c...)
@@ -286,7 +286,7 @@ func (r *mdRenderer) lines(n ast.Node) []string {
 // at the window edge.
 func (r *mdRenderer) code(lines []string, lang string, first, rest []Span) {
 	for _, spans := range highlight(lines, lang, r.th) {
-		r.out = append(r.out, Line{Prefix: append(clone(first), Span{"  ", r.th.Fg}), Spans: spans})
+		r.out = append(r.out, Line{Prefix: append(CloneSpans(first), Span{"  ", r.th.Fg}), Spans: spans})
 		first = rest
 	}
 }
@@ -368,7 +368,7 @@ func (r *mdRenderer) inline(n ast.Node, base tcell.Style) []Span {
 			case *east.Strikethrough:
 				walk(c, st.StrikeThrough(true))
 			case *ast.Link:
-				walk(c, linkStyle(r.th, string(c.Destination)))
+				walk(c, LinkStyle(r.th, string(c.Destination)))
 			case *east.TaskCheckBox:
 				if c.IsChecked {
 					out = append(out, Span{"☑ ", r.th.Done})
@@ -376,10 +376,10 @@ func (r *mdRenderer) inline(n ast.Node, base tcell.Style) []Span {
 					out = append(out, Span{"☐ ", r.th.Fg3})
 				}
 			case *ast.AutoLink:
-				out = append(out, Span{string(c.URL(r.src)), linkStyle(r.th, string(c.URL(r.src)))})
+				out = append(out, Span{string(c.URL(r.src)), LinkStyle(r.th, string(c.URL(r.src)))})
 			case *ast.Image:
 				out = append(out, Span{"image ", r.th.Fg3})
-				walk(c, linkStyle(r.th, string(c.Destination)))
+				walk(c, LinkStyle(r.th, string(c.Destination)))
 			case *ast.RawHTML:
 				segs := c.Segments
 				for i := 0; i < segs.Len(); i++ {
@@ -418,7 +418,7 @@ var lineBreak = regexp.MustCompile(`(?i)^<br\s*/?>$`)
 
 // linkStyle is the style of a link's text. It carries the URL, so the
 // terminal opens it on a click and gx finds it.
-func linkStyle(th *Theme, url string) tcell.Style {
+func LinkStyle(th *Theme, url string) tcell.Style {
 	return th.Link().Url(url)
 }
 
@@ -431,7 +431,7 @@ func (r *mdRenderer) alert(n *ast.Blockquote) string {
 	if _, ok := p.(*ast.Paragraph); !ok {
 		return ""
 	}
-	t := spansText(r.inline(p, r.th.Fg))
+	t := SpansText(r.inline(p, r.th.Fg))
 	for kind := range alerts {
 		if strings.HasPrefix(t, "[!"+kind+"]") {
 			return kind
@@ -462,9 +462,9 @@ func trimSpans(spans []Span, prefix string) []Span {
 	return out
 }
 
-func clone(s []Span) []Span { return append([]Span(nil), s...) }
+func CloneSpans(s []Span) []Span { return append([]Span(nil), s...) }
 
-func spansText(s []Span) string {
+func SpansText(s []Span) string {
 	var b strings.Builder
 	for _, sp := range s {
 		b.WriteString(sp.Text)

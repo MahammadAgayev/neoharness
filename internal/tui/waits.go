@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // The waits list is Vim's quickfix list for the person's attention: the
@@ -36,7 +37,7 @@ func (a *App) setWaits(ws []protocol.Wait) {
 		a.waits = append(a.waits, w)
 		if !slices.ContainsFunc(old, func(o protocol.Wait) bool { return waitKey(o) == waitKey(w) }) {
 			_, ink := waitGlyph(a.th, w.Kind)
-			a.logMessage(w.Session+": "+string(w.Kind)+" · "+flatten(w.Text), ink)
+			a.logMessage(w.Session+": "+string(w.Kind)+" · "+styled.Flatten(w.Text), ink)
 		}
 	}
 	a.followWaits()
@@ -79,7 +80,7 @@ func (a *App) jumpWait(i int) {
 	a.leavePrompt(a.cur)
 	a.cur.Follow = true
 	// As Vim says it after :cn.
-	a.notify(fmt.Sprintf("(%d of %d) %s · %s", i+1, len(a.waits), w.Kind, flatten(w.Text)), a.th.Fg3)
+	a.notify(fmt.Sprintf("(%d of %d) %s · %s", i+1, len(a.waits), w.Kind, styled.Flatten(w.Text)), a.th.Fg3)
 }
 
 // dismissWait drops a failure from the list; a permission is answered.
@@ -99,11 +100,11 @@ func (a *App) dismissWait(key string) {
 }
 
 // waitGlyph is a wait's glyph and the ink of its kind.
-func waitGlyph(th *Theme, k protocol.WaitKind) (Span, tcell.Style) {
+func waitGlyph(th *styled.Theme, k protocol.WaitKind) (styled.Span, tcell.Style) {
 	if k == protocol.WaitFailed {
-		return Span{"✗ ", th.Alert}, th.Alert
+		return styled.Span{Text: "✗ ", Style: th.Alert}, th.Alert
 	}
-	return Span{"◆ ", th.Wait}, th.Wait
+	return styled.Span{Text: "◆ ", Style: th.Wait}, th.Wait
 }
 
 // openWaits opens the waits list as a picker. It follows the server while it
@@ -126,7 +127,7 @@ func (a *App) waitItems() []pickItem {
 		items = append(items, pickItem{
 			glyph:  glyph,
 			label:  w.Session,
-			detail: ago(a.now().Sub(w.Since)) + "  " + string(w.Kind) + " · " + flatten(w.Text),
+			detail: ago(a.now().Sub(w.Since)) + "  " + string(w.Kind) + " · " + styled.Flatten(w.Text),
 			wait:   key,
 			run: func() {
 				if i := a.waitIndex(key); i >= 0 {

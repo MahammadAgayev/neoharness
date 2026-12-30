@@ -24,6 +24,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/options"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // Client is the part of serverapi the TUI uses. An interface so tests can drive
@@ -97,7 +98,7 @@ type App struct {
 	plugins pluginSet
 	s       *canvas
 	c       Client
-	th      *Theme
+	th      *styled.Theme
 	// openURL runs the system opener on a URL; tests replace it.
 	openURL func(command ...string) error
 	// runTTY runs a program on the terminal and waits; tests replace it.
@@ -128,7 +129,7 @@ type App struct {
 	messagesBuf *Buffer
 	// diffWins are the windows beside a file in diff mode.
 	diffWins map[*Editor]*Window
-	messages []Line
+	messages []styled.Line
 
 	mode  mode
 	binds map[string]func(int)
@@ -310,7 +311,7 @@ func newApp(s tcell.Screen, c Client) *App {
 	a := &App{
 		s:           newCanvas(s),
 		c:           c,
-		th:          newTheme(s.Colors()),
+		th:          styled.NewTheme(s.Colors()),
 		openURL:     func(command ...string) error { return exec.Command(command[0], command[1:]...).Start() },
 		runTTY:      runTTY,
 		bufs:        map[string]*Buffer{},
@@ -330,7 +331,7 @@ func newApp(s tcell.Screen, c Client) *App {
 		go func() { a.s.PostEventWait(read()) }()
 	}
 	a.messagesBuf = newBuffer("neoharness://messages", KindMessages, nil)
-	a.messagesBuf.SetLines([]Line{{Prefix: []Span{{" ", a.th.Fg}}, Spans: []Span{{"no messages yet", a.th.Fg3}}}})
+	a.messagesBuf.SetLines([]styled.Line{{Prefix: []styled.Span{{Text: " ", Style: a.th.Fg}}, Spans: []styled.Span{{Text: "no messages yet", Style: a.th.Fg3}}}})
 	a.bufs[a.messagesBuf.Name] = a.messagesBuf
 	a.cmd = &cmdline{}
 	a.builtin = a.normalBindings()
@@ -949,14 +950,14 @@ func refTarget(s string, m []int, refs map[string]string) string {
 // style, which carries it.
 func (a *App) linkAt(w *Window) string {
 	l := a.line(w)
-	col := w.Col - l.prefixWidth()
-	var under Span
+	col := w.Col - l.PrefixWidth()
+	var under styled.Span
 	for _, sp := range l.Spans {
-		if col < width(sp.Text) {
+		if col < styled.Width(sp.Text) {
 			under = sp
 			break
 		}
-		col -= width(sp.Text)
+		col -= styled.Width(sp.Text)
 	}
 	src := l.Text()
 	b := w.Buf
@@ -990,7 +991,7 @@ func (a *App) linkAt(w *Window) string {
 		if m[3] != "" {
 			m[1], m[2] = m[3], m[3]
 		}
-		if linkStyle(a.th, m[2]) == under.Style {
+		if styled.LinkStyle(a.th, m[2]) == under.Style {
 			return m[2]
 		}
 		urls, labels = append(urls, m[2]), append(labels, m[1])
@@ -1063,7 +1064,7 @@ func (a *App) renderSessions() {
 	names := a.listOrder()
 	nameW := 0
 	for _, n := range names {
-		nameW = max(nameW, width(n))
+		nameW = max(nameW, styled.Width(n))
 	}
 	shown := map[string]bool{}
 	if a.root != nil {
@@ -1079,7 +1080,7 @@ func (a *App) renderSessions() {
 	if w := a.boardWin(); w != nil {
 		boardW = a.textWidth(w)
 	}
-	rows := func(n string) []Line {
+	rows := func(n string) []styled.Line {
 		v := a.sessions[n]
 		nameSt, info := th.Fg2, ""
 		if shown[n] {
@@ -1090,15 +1091,15 @@ func (a *App) renderSessions() {
 		}
 		info = wakeLabel(v)
 		if v.State == protocol.StateBackground {
-			info = viewLabel(v)
+			info = styled.ViewLabel(v)
 		}
 		if v.Queued > 0 {
 			info = strings.TrimSpace(fmt.Sprintf("+%d queued  %s", v.Queued, info))
 		}
-		spans := []Span{
-			{a.glyph(v.State) + " ", th.state(v.State)},
-			{pad(n, nameW+2), nameSt},
-			{info, th.Fg3},
+		spans := []styled.Span{
+			{Text: a.glyph(v.State) + " ", Style: th.State(v.State)},
+			{Text: pad(n, nameW+2), Style: nameSt},
+			{Text: info, Style: th.Fg3},
 		}
 		if !v.Since.IsZero() {
 			// One column of the row's width is its prefix, one stays blank
@@ -1106,37 +1107,37 @@ func (a *App) renderSessions() {
 			t := ago(now.Sub(v.Since))
 			used := 0
 			for _, s := range spans {
-				used += width(s.Text)
+				used += styled.Width(s.Text)
 			}
-			spans = append(spans, Span{strings.Repeat(" ", max(boardW-1-used-width(t), 1)) + t, th.Fg3})
+			spans = append(spans, styled.Span{Text: strings.Repeat(" ", max(boardW-1-used-styled.Width(t), 1)) + t, Style: th.Fg3})
 		}
-		out := []Line{{
-			Prefix: []Span{{" ", th.Fg}},
+		out := []styled.Line{{
+			Prefix: []styled.Span{{Text: " ", Style: th.Fg}},
 			Spans:  spans,
 			Item:   n,
 			Tint:   tint(n),
 		}}
 		// What a waiting session needs, to read without opening it.
-		var need []Span
+		var need []styled.Span
 		if v.State == protocol.StateWaiting {
 			switch {
 			case v.Permission != nil:
-				need = []Span{{"permission · " + v.Permission.Tool, th.Wait}, {"  " + flatten(v.Permission.Detail), th.Fg}}
+				need = []styled.Span{{Text: "permission · " + v.Permission.Tool, Style: th.Wait}, {Text: "  " + styled.Flatten(v.Permission.Detail), Style: th.Fg}}
 			case v.Waiting == "paused":
-				need = []Span{{"paused", th.Wait}, {"  write to continue", th.Fg3}}
+				need = []styled.Span{{Text: "paused", Style: th.Wait}, {Text: "  write to continue", Style: th.Fg3}}
 			}
 		}
 		if need != nil {
-			out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: need, Item: n, Tint: tint(n)})
+			out = append(out, styled.Line{Prefix: []styled.Span{{Text: "   ", Style: th.Fg}}, Spans: need, Item: n, Tint: tint(n)})
 		}
 		for _, w := range widgetsAt("session_row", v) {
 			if row := a.widgetLine(w.Rows[0], v, true); len(row.Spans) != 0 {
-				out = append(out, Line{Prefix: []Span{{"   ", th.Fg}}, Spans: row.Spans, Item: n, Tint: tint(n)})
+				out = append(out, styled.Line{Prefix: []styled.Span{{Text: "   ", Style: th.Fg}}, Spans: row.Spans, Item: n, Tint: tint(n)})
 			}
 		}
 		return out
 	}
-	row := func(n string) Line { return rows(n)[0] }
+	row := func(n string) styled.Line { return rows(n)[0] }
 	// A row changes group only when the person is not on the board or the
 	// command line; then it settles with a tint.
 	hold := a.mode == modeCommand || a.cur != nil && a.cur.Buf.Kind == KindSessions
@@ -1159,15 +1160,15 @@ func (a *App) renderSessions() {
 		}
 		groups[group(a.boardAt[n])] = append(groups[group(a.boardAt[n])], n)
 	}
-	var lines []Line
+	var lines []styled.Line
 	for _, s := range []protocol.State{protocol.StateWaiting, protocol.StateFailed, protocol.StateRunning, protocol.StateBackground, protocol.StateIdle} {
 		if len(groups[s]) == 0 {
 			continue
 		}
 		if len(lines) > 0 {
-			lines = append(lines, Line{})
+			lines = append(lines, styled.Line{})
 		}
-		lines = append(lines, Line{Prefix: []Span{{" ", th.Fg}}, Spans: []Span{{fmt.Sprintf("%s · %d", stateLabel(s), len(groups[s])), th.Fg3}}})
+		lines = append(lines, styled.Line{Prefix: []styled.Span{{Text: " ", Style: th.Fg}}, Spans: []styled.Span{{Text: fmt.Sprintf("%s · %d", styled.StateLabel(s), len(groups[s])), Style: th.Fg3}}})
 		for _, n := range groups[s] {
 			lines = append(lines, rows(n)...)
 		}
@@ -1178,11 +1179,11 @@ func (a *App) renderSessions() {
 			fold = "▾"
 		}
 		if len(lines) > 0 {
-			lines = append(lines, Line{})
+			lines = append(lines, styled.Line{})
 		}
-		lines = append(lines, Line{
-			Prefix: []Span{{" ", th.Fg}},
-			Spans:  []Span{{fmt.Sprintf("%s %d resolved", fold, len(done)), th.Fg3}},
+		lines = append(lines, styled.Line{
+			Prefix: []styled.Span{{Text: " ", Style: th.Fg}},
+			Spans:  []styled.Span{{Text: fmt.Sprintf("%s %d resolved", fold, len(done)), Style: th.Fg3}},
 			Item:   resolvedRow,
 		})
 		if a.showResolved {
@@ -1192,7 +1193,7 @@ func (a *App) renderSessions() {
 		}
 	}
 	if len(lines) == 0 {
-		lines = []Line{{Prefix: []Span{{" ", th.Fg}}, Spans: []Span{{"no sessions yet", th.Fg3}}}}
+		lines = []styled.Line{{Prefix: []styled.Span{{Text: " ", Style: th.Fg}}, Spans: []styled.Span{{Text: "no sessions yet", Style: th.Fg3}}}}
 	}
 	a.sessionsBuf.SetLines(lines)
 }
@@ -1225,7 +1226,7 @@ func (a *App) hover() {
 		a.notify(n+": no reply yet", a.th.Fg3)
 		return
 	}
-	a.notify(n+": "+flatten(v.Reply), a.th.Fg2)
+	a.notify(n+": "+styled.Flatten(v.Reply), a.th.Fg2)
 }
 
 // listOrder is the sessions in display order: open ones by age, resolved last.
@@ -1250,15 +1251,15 @@ func (a *App) notify(text string, st tcell.Style) {
 
 // logMessage adds a line to :messages without showing it on the bottom line.
 func (a *App) logMessage(text string, st tcell.Style) {
-	a.messages = append(a.messages, Line{
-		Prefix: []Span{{" " + time.Now().Format("15:04:05") + "  ", a.th.Fg3}},
-		Spans:  []Span{{text, st}},
+	a.messages = append(a.messages, styled.Line{
+		Prefix: []styled.Span{{Text: " " + time.Now().Format("15:04:05") + "  ", Style: a.th.Fg3}},
+		Spans:  []styled.Span{{Text: text, Style: st}},
 	})
 	a.messagesBuf.SetLines(a.messages)
 }
 
 func pad(s string, n int) string {
-	if w := width(s); w < n {
+	if w := styled.Width(s); w < n {
 		return s + strings.Repeat(" ", n-w)
 	}
 	return s

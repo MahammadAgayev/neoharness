@@ -1,4 +1,4 @@
-package tui
+package styled
 
 import (
 	"slices"
@@ -11,18 +11,18 @@ import (
 
 // docView draws a file with a plugin's renderer. Each source line keeps its
 // own rows so the cursor can still point to the source.
-type docView struct {
+type DocView struct {
 	rows map[*render.Line][]Line
 	w    int
 	th   *Theme
 	// err is why the renderer failed on this text.
-	err error
+	Err error
 }
 
 // draw returns the rows of each source line, at most w cells wide, or nil
 // when the source itself should show.
-func (v *docView) draw(src [][]rune, w int, th *Theme) [][]Line {
-	v.err = nil
+func (v *DocView) Draw(src [][]rune, w int, th *Theme) [][]Line {
+	v.Err = nil
 	if th.Markdown == nil {
 		return nil
 	}
@@ -33,7 +33,7 @@ func (v *docView) draw(src [][]rune, w int, th *Theme) [][]Line {
 	}
 	marks, err := th.Markdown.Marks(lines, w-2)
 	if err != nil {
-		v.err = err
+		v.Err = err
 		return nil
 	}
 	if v.w != w || v.th != th {
@@ -47,7 +47,7 @@ func (v *docView) draw(src [][]rune, w int, th *Theme) [][]Line {
 				end++
 			}
 			for k, spans := range highlight(lines[i:end], *lang, th) {
-				rows[i+k] = []Line{{Prefix: append(clone(margin), viewSpans(marks[i].Marks[0].Lead, th)...), Spans: spans}}
+				rows[i+k] = []Line{{Prefix: append(CloneSpans(margin), viewSpans(marks[i].Marks[0].Lead, th)...), Spans: spans}}
 			}
 			i = end - 1
 			continue
@@ -84,7 +84,7 @@ func markedRows(line string, marks []render.Mark, w int, th *Theme, margin []Spa
 			return out
 		}
 		if m.Lead != nil {
-			first, rest = append(clone(margin), viewSpans(m.Lead, th)...), append(clone(margin), viewSpans(m.Rest, th)...)
+			first, rest = append(CloneSpans(margin), viewSpans(m.Lead, th)...), append(CloneSpans(margin), viewSpans(m.Rest, th)...)
 		}
 		head = max(head, m.Head)
 		cuts = append(cuts, m.Col, m.Stop)
@@ -112,7 +112,7 @@ func markedRows(line string, marks []render.Mark, w int, th *Theme, margin []Spa
 			spans = append(spans, Span{strings.ReplaceAll(line[at:cuts[i+1]], "\t", "    "), st})
 		}
 	}
-	out = wrap(spans, w, first, rest)
+	out = Wrap(spans, w, first, rest)
 	if head > 0 {
 		out[0].Msg, out[0].Head = true, head
 	}
@@ -153,7 +153,7 @@ func viewStyle(th *Theme, st tcell.Style, group, url string) tcell.Style {
 	case "Label":
 		return th.Fg3.Italic(true)
 	case "Link":
-		return linkStyle(th, url)
+		return LinkStyle(th, url)
 	case "Code":
 		return th.Code
 	case "Fg2":

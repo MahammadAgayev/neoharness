@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // Review is :diff: what changed in the folder since a base, one chunk at a
@@ -193,45 +194,45 @@ func (v *Review) path(f gitFile) string {
 }
 
 // draw makes the lines of the chunk; first is the line of its first change.
-func (v *Review) draw(th *Theme) (first int) {
+func (v *Review) draw(th *styled.Theme) (first int) {
 	v.wraps = true
-	in := Span{" ", th.Fg}
+	in := styled.Span{Text: " ", Style: th.Fg}
 	if len(v.chunks) == 0 {
-		v.lines = []Line{{Prefix: []Span{in}, Spans: []Span{{"nothing to review", th.Fg}, {"  " + v.since, th.Fg3}}}}
+		v.lines = []styled.Line{{Prefix: []styled.Span{in}, Spans: []styled.Span{{Text: "nothing to review", Style: th.Fg}, {Text: "  " + v.since, Style: th.Fg3}}}}
 		return 0
 	}
 	c := v.chunks[v.at]
 	f := v.files[c.file]
 	path := v.path(f)
-	head := []Span{{path, th.Fg}, {fmt.Sprintf("  %d of %d", v.at+1, len(v.chunks)), th.Fg2}}
+	head := []styled.Span{{Text: path, Style: th.Fg}, {Text: fmt.Sprintf("  %d of %d", v.at+1, len(v.chunks)), Style: th.Fg2}}
 	switch {
 	case f.Status == 'A' || f.Status == '?':
-		head = append(head, Span{"  new file", th.Fg3})
+		head = append(head, styled.Span{Text: "  new file", Style: th.Fg3})
 	case f.Status == 'D':
-		head = append(head, Span{"  deleted", th.Fg3})
+		head = append(head, styled.Span{Text: "  deleted", Style: th.Fg3})
 	case f.isConflict():
-		head = append(head, Span{"  conflict", th.Wait})
+		head = append(head, styled.Span{Text: "  conflict", Style: th.Wait})
 	}
-	head = append(head, Span{"  " + v.since, th.Fg3})
-	lines := []Line{{Prefix: []Span{in}, Spans: head, Item: path, Src: v.start(v.at)}, {}}
+	head = append(head, styled.Span{Text: "  " + v.since, Style: th.Fg3})
+	lines := []styled.Line{{Prefix: []styled.Span{in}, Spans: head, Item: path, Src: v.start(v.at)}, {}}
 	if c.hunk < 0 {
 		why := "no text to show"
 		if f.Binary {
 			why = "binary"
 		}
-		lines = append(lines, Line{Prefix: []Span{in}, Spans: []Span{{why, th.Fg3}}, Item: path, Src: 1})
+		lines = append(lines, styled.Line{Prefix: []styled.Span{in}, Spans: []styled.Span{{Text: why, Style: th.Fg3}}, Item: path, Src: 1})
 	} else {
 		h := f.Hunks[c.hunk]
 		gut := gutterWidth(f)
 		// What git says the chunk is in, as a function's name.
 		if p := strings.SplitN(h.Header, "@@", 3); len(p) == 3 && strings.TrimSpace(p[2]) != "" && !f.isConflict() {
-			lines = append(lines, Line{Prefix: []Span{in, {strings.Repeat(" ", gut+2), th.Fg}}, Spans: []Span{{strings.TrimSpace(untab(p[2])), th.Fg3}}, Item: path, Src: max(h.NewStart, 1)})
+			lines = append(lines, styled.Line{Prefix: []styled.Span{in, {Text: strings.Repeat(" ", gut+2), Style: th.Fg}}, Spans: []styled.Span{{Text: strings.TrimSpace(untab(p[2])), Style: th.Fg3}}, Item: path, Src: max(h.NewStart, 1)})
 		}
 		for i, l := range hunkLines(th, f, h, gut) {
 			if first == 0 && h.Lines[i][0] != ' ' {
 				first = len(lines)
 			}
-			l.Prefix, l.Item = append([]Span{in}, l.Prefix...), path
+			l.Prefix, l.Item = append([]styled.Span{in}, l.Prefix...), path
 			lines = append(lines, l)
 		}
 	}
@@ -353,7 +354,7 @@ func lineRef(path string, from, to int) string {
 }
 
 // openChunkFile is <CR> and gf in :diff: the file at the line, in your editor.
-func (a *App) openChunkFile(l Line) {
+func (a *App) openChunkFile(l styled.Line) {
 	if l.Item == "" {
 		a.notify("no file on this line", a.th.Fg3)
 		return

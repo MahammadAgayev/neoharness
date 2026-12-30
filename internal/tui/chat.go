@@ -15,6 +15,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/oneline"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 type blockKind int
@@ -69,7 +70,7 @@ type block struct {
 	// brief is an agent's message long enough to fold, as of the last render.
 	brief  bool
 	cacheW int
-	cache  []Line
+	cache  []styled.Line
 }
 
 // Prompt is the editable region at the end of a chat buffer.
@@ -115,7 +116,7 @@ type Chat struct {
 	// finished text event replaces it.
 	stream  string
 	turns   bool
-	lines   []Line
+	lines   []styled.Line
 	linesW  int
 	dirty   bool
 	layouts [2]chatLayout
@@ -130,12 +131,12 @@ func newChat(workspace, session string) *Buffer {
 func chatName(workspace, session string) string { return "neoharness://" + workspace + "/" + session }
 
 // Lines is the transcript at width w.
-func (b *Chat) Lines(w int, th *Theme, spin int) []Line {
+func (b *Chat) Lines(w int, th *styled.Theme, spin int) []styled.Line {
 	live := b.Live()
 	if !b.dirty && !live && b.linesW == w {
 		return b.lines
 	}
-	var out []Line
+	var out []styled.Line
 	var hasFooter bool
 	var layout *chatLayout
 	if !b.flat {
@@ -155,19 +156,19 @@ func (b *Chat) Lines(w int, th *Theme, spin int) []Line {
 		if b.turns {
 			ink = th.Accent
 		}
-		out = append(out, Line{Block: len(b.blocks)}, Line{Block: len(b.blocks),
-			Prefix: []Span{{"  " + spinner[spin%len(spinner)] + " ", ink}},
-			Spans:  []Span{{"working", th.Fg2}}})
+		out = append(out, styled.Line{Block: len(b.blocks)}, styled.Line{Block: len(b.blocks),
+			Prefix: []styled.Span{{Text: "  " + styled.Spinner[spin%len(styled.Spinner)] + " ", Style: ink}},
+			Spans:  []styled.Span{{Text: "working", Style: th.Fg2}}})
 	}
 	for _, e := range b.pending {
-		bar := []Span{{"▎ ", th.Fg3}}
+		bar := []styled.Span{{Text: "▎ ", Style: th.Fg3}}
 		label := "queued"
 		if e.From != protocol.User {
 			label = "queued from " + e.From
 		}
-		rows := []Line{{}, {Prefix: bar, Spans: []Span{{label, th.Fg3.Italic(true)}}}}
+		rows := []styled.Line{{}, {Prefix: bar, Spans: []styled.Span{{Text: label, Style: th.Fg3.Italic(true)}}}}
 		for _, l := range strings.Split(e.Text, "\n") {
-			rows = append(rows, wrap([]Span{{l, th.Fg3}}, w, bar, bar)...)
+			rows = append(rows, styled.Wrap([]styled.Span{{Text: l, Style: th.Fg3}}, w, bar, bar)...)
 		}
 		for i, l := range rows {
 			l.Block = len(b.blocks)
@@ -185,10 +186,10 @@ func (b *Chat) Lines(w int, th *Theme, spin int) []Line {
 	return out
 }
 
-func (b *Chat) appendBlock(out []Line, i, w int, th *Theme, spin int) []Line {
+func (b *Chat) appendBlock(out []styled.Line, i, w int, th *styled.Theme, spin int) []styled.Line {
 	bl := b.blocks[i]
 	if i > 0 && !b.joins(i) {
-		out = append(out, Line{Block: i})
+		out = append(out, styled.Line{Block: i})
 	}
 	for _, l := range bl.render(w, th, spin) {
 		l.Block = i
@@ -197,7 +198,7 @@ func (b *Chat) appendBlock(out []Line, i, w int, th *Theme, spin int) []Line {
 	return out
 }
 
-func (b *Chat) appendStream(out []Line, c *chatLayout, w int, th *Theme, spin int) []Line {
+func (b *Chat) appendStream(out []styled.Line, c *chatLayout, w int, th *styled.Theme, spin int) []styled.Line {
 	if c.stream != b.stream {
 		c.stream, c.streamRows = b.stream, nil
 		if b.stream != "" {
@@ -207,7 +208,7 @@ func (b *Chat) appendStream(out []Line, c *chatLayout, w int, th *Theme, spin in
 	if b.stream == "" {
 		return out
 	}
-	out = append(out, Line{Block: len(b.blocks)})
+	out = append(out, styled.Line{Block: len(b.blocks)})
 	for _, l := range c.streamRows {
 		l.Block = len(b.blocks)
 		out = append(out, l)
@@ -565,7 +566,7 @@ func (b *Chat) AddEvent(e protocol.Event) {
 	}
 }
 
-func (bl *block) render(w int, th *Theme, spin int) []Line {
+func (bl *block) render(w int, th *styled.Theme, spin int) []styled.Line {
 	// A group with a running subagent pulses, so it renders each frame.
 	if !bl.animated() && bl.cache != nil && bl.cacheW == w {
 		return bl.cache
@@ -578,24 +579,24 @@ func (bl *block) render(w int, th *Theme, spin int) []Line {
 	return lines
 }
 
-func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
-	pad := []Span{{"  ", th.Fg}}
+func (bl *block) renderFresh(w int, th *styled.Theme, spin int) []styled.Line {
+	pad := []styled.Span{{Text: "  ", Style: th.Fg}}
 	switch bl.kind {
 	case bMessage:
 		if bl.from == protocol.User {
 			// What you typed shows as you typed it: a * is a *.
-			bar := []Span{{th.promptMarker(), th.Accent}}
-			var lines []Line
+			bar := []styled.Span{{Text: th.Marker(), Style: th.Accent}}
+			var lines []styled.Line
 			for _, l := range strings.Split(bl.text, "\n") {
 				// wrap drops the spaces a line starts with, so they go in front.
 				in := bar
 				l = untab(l)
 				if n := len(l) - len(strings.TrimLeft(l, " ")); n > 0 && n < len(l) {
-					in, l = append(slices.Clone(bar), Span{strings.Repeat(" ", min(n, w/2)), th.Fg}), l[n:]
+					in, l = append(slices.Clone(bar), styled.Span{Text: strings.Repeat(" ", min(n, w/2)), Style: th.Fg}), l[n:]
 				}
-				rows := wrap([]Span{{l, th.Fg}}, w, in, in)
+				rows := styled.Wrap([]styled.Span{{Text: l, Style: th.Fg}}, w, in, in)
 				if len(rows) == 0 {
-					rows = []Line{{Prefix: bar}}
+					rows = []styled.Line{{Prefix: bar}}
 				}
 				lines = append(lines, rows...)
 			}
@@ -603,64 +604,64 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 		}
 		return bl.renderPeer(w, th, true)
 	case bText:
-		if lines, ok := renderJSON(bl.text, w, th, pad); ok {
+		if lines, ok := styled.RenderJSON(bl.text, w, th, pad); ok {
 			return lines
 		}
-		return renderMarkdown(bl.text, w, th, pad)
+		return styled.RenderMarkdown(bl.text, w, th, pad)
 	case bTools:
 		return bl.renderTools(w, th, spin)
 	case bAgents:
 		return bl.renderAgents(w, th, spin)
 	case bError:
-		return wrap([]Span{{bl.text, th.Alert}}, w, []Span{{"  ✗ ", th.Alert}}, []Span{{"    ", th.Alert}})
+		return styled.Wrap([]styled.Span{{Text: bl.text, Style: th.Alert}}, w, []styled.Span{{Text: "  ✗ ", Style: th.Alert}}, []styled.Span{{Text: "    ", Style: th.Alert}})
 	case bPermission:
 		if bl.text2 == "" {
-			return wrap([]Span{{shortTool(bl.from), th.Fg2}, {"  " + bl.text, th.Fg}}, w,
-				[]Span{{"  ◆ ", th.Wait}}, []Span{{"    ", th.Fg}})
+			return styled.Wrap([]styled.Span{{Text: shortTool(bl.from), Style: th.Fg2}, {Text: "  " + bl.text, Style: th.Fg}}, w,
+				[]styled.Span{{Text: "  ◆ ", Style: th.Wait}}, []styled.Span{{Text: "    ", Style: th.Fg}})
 		}
 		st := th.Fg3
 		if strings.HasPrefix(bl.text2, string(protocol.Deny)) {
 			st = th.Alert
 		}
 		tool, tail := shortTool(bl.from), "  · "+bl.text2
-		spans := []Span{{tool, th.Fg3}}
+		spans := []styled.Span{{Text: tool, Style: th.Fg3}}
 		if bl.text != "" {
-			spans = append(spans, Span{"  " + truncate(bl.text, w-4-width(tool)-2-width(tail)), th.Fg3})
+			spans = append(spans, styled.Span{Text: "  " + styled.Truncate(bl.text, w-4-styled.Width(tool)-2-styled.Width(tail)), Style: th.Fg3})
 		}
-		spans = append(spans, Span{tail, st})
-		return []Line{{Prefix: []Span{{"    ", th.Fg3}}, Spans: spans}}
+		spans = append(spans, styled.Span{Text: tail, Style: st})
+		return []styled.Line{{Prefix: []styled.Span{{Text: "    ", Style: th.Fg3}}, Spans: spans}}
 	case bAnswer:
 		st := th.Done
 		if strings.HasPrefix(bl.text, string(protocol.Deny)) {
 			st = th.Alert
 		}
-		return wrap([]Span{{bl.text, st}}, w, []Span{{"    ↳ ", th.Fg3}}, []Span{{"      ", th.Fg}})
+		return styled.Wrap([]styled.Span{{Text: bl.text, Style: st}}, w, []styled.Span{{Text: "    ↳ ", Style: th.Fg3}}, []styled.Span{{Text: "      ", Style: th.Fg}})
 	case bTurnEnd:
-		return []Line{{Prefix: pad, Spans: []Span{{bl.text, th.Fg3}}}}
+		return []styled.Line{{Prefix: pad, Spans: []styled.Span{{Text: bl.text, Style: th.Fg3}}}}
 	case bNote:
-		return wrap([]Span{{bl.text, th.Fg3.Italic(true)}}, w, []Span{{"  — ", th.Fg3}}, []Span{{"    ", th.Fg}})
+		return styled.Wrap([]styled.Span{{Text: bl.text, Style: th.Fg3.Italic(true)}}, w, []styled.Span{{Text: "  — ", Style: th.Fg3}}, []styled.Span{{Text: "    ", Style: th.Fg}})
 	case bShell:
 		return bl.renderShell(w, th, spin)
 	}
 	return nil
 }
 
-func (bl *block) renderPeer(w int, th *Theme, fold bool) []Line {
-	bar := []Span{{"▎ ", th.Peer}}
-	label := Line{Prefix: bar, Spans: []Span{{"from " + bl.from, th.Peer.Italic(true)}}}
-	body := renderMarkdown(bl.text, w, th, bar)
+func (bl *block) renderPeer(w int, th *styled.Theme, fold bool) []styled.Line {
+	bar := []styled.Span{{Text: "▎ ", Style: th.Peer}}
+	label := styled.Line{Prefix: bar, Spans: []styled.Span{{Text: "from " + bl.from, Style: th.Peer.Italic(true)}}}
+	body := styled.RenderMarkdown(bl.text, w, th, bar)
 	if fold {
 		// A long brief would push the session's own work below the fold.
 		bl.brief = len(body) > briefRows
 		if bl.brief {
 			if !bl.open {
-				label.Spans = append(label.Spans, Span{" · brief ▸", th.Fg3})
-				return []Line{label}
+				label.Spans = append(label.Spans, styled.Span{Text: " · brief ▸", Style: th.Fg3})
+				return []styled.Line{label}
 			}
-			label.Spans = append(label.Spans, Span{" · brief ▾", th.Fg3})
+			label.Spans = append(label.Spans, styled.Span{Text: " · brief ▾", Style: th.Fg3})
 		}
 	}
-	return append([]Line{label}, body...)
+	return append([]styled.Line{label}, body...)
 }
 
 // shellLines is how many lines of a `!` command's output show before za.
@@ -668,12 +669,12 @@ const shellLines = 10
 
 var ansi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
 
-func (bl *block) renderShell(w int, th *Theme, spin int) []Line {
-	mark := Span{"  ! ", th.Peer}
+func (bl *block) renderShell(w int, th *styled.Theme, spin int) []styled.Line {
+	mark := styled.Span{Text: "  ! ", Style: th.Peer}
 	if bl.live {
-		mark = Span{"  " + spinner[spin%len(spinner)] + " ", th.Run}
+		mark = styled.Span{Text: "  " + styled.Spinner[spin%len(styled.Spinner)] + " ", Style: th.Run}
 	}
-	lines := wrap([]Span{{bl.text, th.Fg2}}, w, []Span{mark}, []Span{{"    ", th.Fg}})
+	lines := styled.Wrap([]styled.Span{{Text: bl.text, Style: th.Fg2}}, w, []styled.Span{mark}, []styled.Span{{Text: "    ", Style: th.Fg}})
 	out := strings.Split(strings.TrimRight(bl.text2, "\n"), "\n")
 	if bl.text2 == "" {
 		out = nil
@@ -683,20 +684,20 @@ func (bl *block) renderShell(w int, th *Theme, spin int) []Line {
 		hidden = len(out) - shellLines
 		out = out[:shellLines]
 	}
-	pad := []Span{{"    ", th.Fg}}
+	pad := []styled.Span{{Text: "    ", Style: th.Fg}}
 	for _, l := range out {
 		l = ansi.ReplaceAllString(l, "")
 		if i := strings.LastIndexByte(l, '\r'); i >= 0 {
 			l = l[i+1:]
 		}
 		l = strings.ReplaceAll(l, "\t", "    ")
-		lines = append(lines, wrap([]Span{{l, th.Fg3}}, w, pad, pad)...)
+		lines = append(lines, styled.Wrap([]styled.Span{{Text: l, Style: th.Fg3}}, w, pad, pad)...)
 	}
 	if hidden > 0 {
-		lines = append(lines, Line{Prefix: pad, Spans: []Span{{fmt.Sprintf("… %d more lines · za", hidden), th.Fg3.Italic(true)}}})
+		lines = append(lines, styled.Line{Prefix: pad, Spans: []styled.Span{{Text: fmt.Sprintf("… %d more lines · za", hidden), Style: th.Fg3.Italic(true)}}})
 	}
 	if bl.exit != 0 && !bl.live {
-		lines = append(lines, Line{Prefix: pad, Spans: []Span{{"exit " + strconv.Itoa(bl.exit), th.Alert}}})
+		lines = append(lines, styled.Line{Prefix: pad, Spans: []styled.Span{{Text: "exit " + strconv.Itoa(bl.exit), Style: th.Alert}}})
 	}
 	return lines
 }
@@ -741,7 +742,7 @@ const agentRow = "\x00agent:"
 
 // renderAgents is the group's head, its counts, and a row per subagent in
 // fixed columns, so a row that changes moves nothing.
-func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
+func (bl *block) renderAgents(w int, th *styled.Theme, spin int) []styled.Line {
 	running, done, failed, ended := 0, 0, 0, 0
 	for _, r := range bl.subs {
 		switch st := r.s.State; {
@@ -759,30 +760,30 @@ func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
 	if len(bl.subs) == 1 {
 		count = "1 subagent"
 	}
-	head := []Span{{count, th.Fg3}}
+	head := []styled.Span{{Text: count, Style: th.Fg3}}
 	if running > 0 {
-		head = append(head, Span{fmt.Sprintf(" · %d running", running), th.Fg3})
+		head = append(head, styled.Span{Text: fmt.Sprintf(" · %d running", running), Style: th.Fg3})
 	}
 	if done > 0 {
-		head = append(head, Span{fmt.Sprintf(" · %d done", done), th.Fg3})
+		head = append(head, styled.Span{Text: fmt.Sprintf(" · %d done", done), Style: th.Fg3})
 	}
 	if failed > 0 {
-		head = append(head, Span{fmt.Sprintf(" · %d failed", failed), th.Alert})
+		head = append(head, styled.Span{Text: fmt.Sprintf(" · %d failed", failed), Style: th.Alert})
 	}
 	if ended > 0 {
-		head = append(head, Span{fmt.Sprintf(" · %d ended", ended), th.Fg3})
+		head = append(head, styled.Span{Text: fmt.Sprintf(" · %d ended", ended), Style: th.Fg3})
 	}
 	fold := "  ▸ "
 	if bl.open {
 		fold = "  ▾ "
 	}
-	lines := []Line{{Prefix: []Span{{fold, th.Fg3}}, Spans: head}}
+	lines := []styled.Line{{Prefix: []styled.Span{{Text: fold, Style: th.Fg3}}, Spans: head}}
 	if !bl.open {
 		return lines
 	}
 	nameW := 0
 	for _, r := range bl.subs {
-		nameW = max(nameW, width(r.s.Name))
+		nameW = max(nameW, styled.Width(r.s.Name))
 	}
 	nameW = min(nameW, max(w/3, 12))
 	for _, r := range bl.subs {
@@ -818,20 +819,20 @@ func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
 				tail += " · " + elapsed(d)
 			}
 		}
-		nm := truncate(s.Name, nameW)
-		nm += strings.Repeat(" ", nameW-width(nm))
+		nm := styled.Truncate(s.Name, nameW)
+		nm += strings.Repeat(" ", nameW-styled.Width(nm))
 		// The middle stops short of a wide window, so the count stays near.
-		midW := min(max(w-8-nameW-4-width(tail), 4), 56)
-		md := truncate(mid, midW)
-		md += strings.Repeat(" ", midW-width(md))
-		lines = append(lines, Line{Prefix: []Span{{"      " + glyph + " ", gst}}, Spans: []Span{
-			{nm, name}, {"  " + md + "  ", mst}, {tail, th.Fg3},
+		midW := min(max(w-8-nameW-4-styled.Width(tail), 4), 56)
+		md := styled.Truncate(mid, midW)
+		md += strings.Repeat(" ", midW-styled.Width(md))
+		lines = append(lines, styled.Line{Prefix: []styled.Span{{Text: "      " + glyph + " ", Style: gst}}, Spans: []styled.Span{
+			{Text: nm, Style: name}, {Text: "  " + md + "  ", Style: mst}, {Text: tail, Style: th.Fg3},
 		}, Item: agentRow + r.id})
 	}
 	return lines
 }
 
-func (bl *block) renderTools(w int, th *Theme, spin int) []Line {
+func (bl *block) renderTools(w int, th *styled.Theme, spin int) []styled.Line {
 	n := len(bl.tools)
 	last := bl.tools[n-1]
 	count := fmt.Sprintf("%d tool calls", n)
@@ -845,35 +846,35 @@ func (bl *block) renderTools(w int, th *Theme, spin int) []Line {
 		}
 		added, removed = added+t.added, removed+t.removed
 	}
-	var mark []Span
+	var mark []styled.Span
 	if c := changed(added, removed); c != "" {
-		mark = []Span{{" · " + c, th.Fg3}}
+		mark = []styled.Span{{Text: " · " + c, Style: th.Fg3}}
 	}
 	if failed > 0 {
-		mark = append(mark, Span{fmt.Sprintf(" · %d failed", failed), th.Alert})
+		mark = append(mark, styled.Span{Text: fmt.Sprintf(" · %d failed", failed), Style: th.Alert})
 	}
-	var head Line
+	var head styled.Line
 	switch {
 	case bl.live:
 		tool, tail := shortTool(last.tool), "  · "+count
-		head = Line{Prefix: []Span{{"  " + spinner[spin%len(spinner)] + " ", th.Run}}, Spans: []Span{
-			{tool, th.Fg2},
-			{"  " + truncate(shortTools(last.detail), w-4-width(tool)-2-width(tail)), th.Fg3},
-			{tail, th.Fg3},
+		head = styled.Line{Prefix: []styled.Span{{Text: "  " + styled.Spinner[spin%len(styled.Spinner)] + " ", Style: th.Run}}, Spans: []styled.Span{
+			{Text: tool, Style: th.Fg2},
+			{Text: "  " + styled.Truncate(shortTools(last.detail), w-4-styled.Width(tool)-2-styled.Width(tail)), Style: th.Fg3},
+			{Text: tail, Style: th.Fg3},
 		}}
 	case bl.open:
-		head = Line{Prefix: []Span{{"  ▾ ", th.Fg3}}, Spans: append([]Span{{count, th.Fg3}}, mark...)}
+		head = styled.Line{Prefix: []styled.Span{{Text: "  ▾ ", Style: th.Fg3}}, Spans: append([]styled.Span{{Text: count, Style: th.Fg3}}, mark...)}
 	default:
-		head = Line{Prefix: []Span{{"  ▸ ", th.Fg3}}, Spans: append([]Span{{count, th.Fg3}}, mark...)}
+		head = styled.Line{Prefix: []styled.Span{{Text: "  ▸ ", Style: th.Fg3}}, Spans: append([]styled.Span{{Text: count, Style: th.Fg3}}, mark...)}
 	}
-	lines := []Line{head}
+	lines := []styled.Line{head}
 	if bl.open {
 		for _, t := range bl.tools {
 			detail := th.Fg3
 			if t.failed != "" {
 				// A curly line in alert says which call failed, as a
 				// spell checker marks a word; plain where the terminal has no curl.
-				detail = detail.Underline(tcell.UnderlineStyleCurly, fgOf(th.Alert))
+				detail = detail.Underline(tcell.UnderlineStyleCurly, styled.Foreground(th.Alert))
 			}
 			tail := changed(t.added, t.removed)
 			switch {
@@ -886,15 +887,15 @@ func (bl *block) renderTools(w int, th *Theme, spin int) []Line {
 			if tail != "" {
 				tail = "  " + tail
 			}
-			lines = append(lines, Line{Prefix: []Span{{"      ", th.Fg}}, Spans: []Span{
-				{shortTool(t.tool), th.Fg2},
-				{"  " + truncate(shortTools(t.detail), max(w-24-width(tail), 10)), detail},
-				{tail, th.Fg3},
+			lines = append(lines, styled.Line{Prefix: []styled.Span{{Text: "      ", Style: th.Fg}}, Spans: []styled.Span{
+				{Text: shortTool(t.tool), Style: th.Fg2},
+				{Text: "  " + styled.Truncate(shortTools(t.detail), max(w-24-styled.Width(tail), 10)), Style: detail},
+				{Text: tail, Style: th.Fg3},
 			}, Item: toolRow + t.id})
 			if t.failed != "" {
 				// The reason wraps, at most three rows: it says why.
-				why := truncate(strings.Join(strings.Fields(t.failed), " "), 3*max(w-12, 10))
-				lines = append(lines, wrap([]Span{{why, th.Alert}}, w, []Span{{"        ✗ ", th.Alert}}, []Span{{"          ", th.Alert}})...)
+				why := styled.Truncate(strings.Join(strings.Fields(t.failed), " "), 3*max(w-12, 10))
+				lines = append(lines, styled.Wrap([]styled.Span{{Text: why, Style: th.Alert}}, w, []styled.Span{{Text: "        ✗ ", Style: th.Alert}}, []styled.Span{{Text: "          ", Style: th.Alert}})...)
 			}
 		}
 	}

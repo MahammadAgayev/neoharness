@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/linediff"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // diffMode shows a file that changed on disk beside its unsaved edits.
@@ -36,7 +37,7 @@ type hunk struct{ mFrom, mTo, tFrom, tTo int }
 // so the rows of the two windows stay side by side. The newer version's
 // rows go to its buffer. A filler row has Off -1 and the Src of the source
 // line above it, 0 on top.
-func (e *Editor) renderDiff(avail int, th *Theme, margin []Span) []Line {
+func (e *Editor) renderDiff(avail int, th *styled.Theme, margin []styled.Span) []styled.Line {
 	d := e.diff
 	mine := make([]string, len(e.Src))
 	for i, l := range e.Src {
@@ -44,12 +45,12 @@ func (e *Editor) renderDiff(avail int, th *Theme, margin []Span) []Line {
 	}
 	ops := linediff.Lines(mine, d.theirs)
 	d.hunks, d.starts = nil, nil
-	fill := Span{strings.Repeat("╱", avail), th.Separator}
-	out := []Line{{}, {Prefix: margin, Spans: []Span{{e.meta(), th.Fg3}}}, {}}
+	fill := styled.Span{Text: strings.Repeat("╱", avail), Style: th.Separator}
+	out := []styled.Line{{}, {Prefix: margin, Spans: []styled.Span{{Text: e.meta(), Style: th.Fg3}}}, {}}
 	label := "on disk · read-only"
-	theirs := []Line{{}, {Prefix: margin, Spans: []Span{{label, th.Fg3}}}, {}}
-	rows := func(s string, src, at int, st Span) []Line {
-		var ls []Line
+	theirs := []styled.Line{{}, {Prefix: margin, Spans: []styled.Span{{Text: label, Style: th.Fg3}}}, {}}
+	rows := func(s string, src, at int, st styled.Span) []styled.Line {
+		var ls []styled.Line
 		r := []rune(strings.ReplaceAll(s, "\t", " "))
 		starts := wrapRunes(r, avail)
 		for j, from := range starts {
@@ -57,9 +58,9 @@ func (e *Editor) renderDiff(avail int, th *Theme, margin []Span) []Line {
 			if j+1 < len(starts) {
 				end = starts[j+1]
 			}
-			l := Line{Prefix: margin, Src: src, Off: at + from}
+			l := styled.Line{Prefix: margin, Src: src, Off: at + from}
 			if end > from {
-				l.Spans = []Span{{string(r[from:end]), st.Style}}
+				l.Spans = []styled.Span{{Text: string(r[from:end]), Style: st.Style}}
 			}
 			ls = append(ls, l)
 		}
@@ -67,11 +68,11 @@ func (e *Editor) renderDiff(avail int, th *Theme, margin []Span) []Line {
 	}
 	last := -1
 	pair := func(mi, ti int, changed bool) {
-		mst, tst := Span{Style: th.Fg}, Span{Style: th.Fg2}
+		mst, tst := styled.Span{Style: th.Fg}, styled.Span{Style: th.Fg2}
 		if changed {
-			mst, tst = Span{Style: th.Wait}, Span{Style: th.Run}
+			mst, tst = styled.Span{Style: th.Wait}, styled.Span{Style: th.Run}
 		}
-		var m, t []Line
+		var m, t []styled.Line
 		if mi >= 0 {
 			m = rows(mine[mi], mi+1, 0, mst)
 			last = mi
@@ -80,10 +81,10 @@ func (e *Editor) renderDiff(avail int, th *Theme, margin []Span) []Line {
 			t = rows(d.theirs[ti], 0, 0, tst)
 		}
 		for len(m) < max(len(t), 1) {
-			m = append(m, Line{Prefix: margin, Src: last + 1, Off: -1, Spans: []Span{fill}})
+			m = append(m, styled.Line{Prefix: margin, Src: last + 1, Off: -1, Spans: []styled.Span{fill}})
 		}
 		for len(t) < len(m) {
-			t = append(t, Line{Prefix: margin, Spans: []Span{fill}})
+			t = append(t, styled.Line{Prefix: margin, Spans: []styled.Span{fill}})
 		}
 		for k := range t {
 			t[k].Src, t[k].Off = m[k].Src, m[k].Off

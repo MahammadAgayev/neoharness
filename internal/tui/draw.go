@@ -11,6 +11,7 @@ import (
 	"github.com/rivo/uniseg"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // scrollOff keeps this many lines visible around the cursor.
@@ -142,7 +143,7 @@ type winRows struct {
 	top, h      int // the text: its first row and its height
 	promptTop   int
 	cardBottom  int
-	prompt      []Line
+	prompt      []styled.Line
 	promptCur   int // the row of the Normal cursor in prompt, or -1
 	promptFirst int // the prompt row prompt[0] shows
 }
@@ -176,7 +177,7 @@ func (a *App) layout(w *Window, focused bool) winRows {
 // placeView wraps the text to tw cells and puts the view of h rows where the
 // cursor, Follow and a change of width say. It returns the rows, and whether
 // lines came below the view while you read above.
-func (a *App) placeView(w *Window, tw, h int) (lines []Line, below bool) {
+func (a *App) placeView(w *Window, tw, h int) (lines []styled.Line, below bool) {
 	b := w.Buf
 	lines = w.displayLines(tw, a.th, a.spin)
 	n := len(lines)
@@ -236,7 +237,7 @@ func (a *App) placeView(w *Window, tw, h int) (lines []Line, below bool) {
 }
 
 // drawText draws the rows of the view, the rail and the Normal cursor.
-func (a *App) drawText(w *Window, focused bool, lines []Line, g winRows, below bool) {
+func (a *App) drawText(w *Window, focused bool, lines []styled.Line, g winRows, below bool) {
 	r, b := w.rect, w.Buf
 	right, n, rail := r.X+r.W, len(lines), railWidth(w)
 	editing := b.Edit() != nil && focused && a.mode == modeInsert
@@ -266,7 +267,7 @@ func (a *App) drawText(w *Window, focused bool, lines []Line, g winRows, below b
 		if inSel {
 			p.sel = func(col int) bool { return a.selected(w, li, col, l) }
 		}
-		x, cut := a.drawRow(c, r.X+rail, y, append(clone(l.Prefix), spans...), p)
+		x, cut := a.drawRow(c, r.X+rail, y, append(styled.CloneSpans(l.Prefix), spans...), p)
 		if bg != nil {
 			a.fill(x, y, right, a.th.CursorLine)
 		} else if inSel && w.vmode == 'V' {
@@ -276,7 +277,7 @@ func (a *App) drawText(w *Window, focused bool, lines []Line, g winRows, below b
 		if cut {
 			st := a.th.Fg3
 			if bg != nil {
-				st = overlay(st, *bg)
+				st = styled.Overlay(st, *bg)
 			}
 			a.put(right-1, y, right, "…", st)
 		}
@@ -284,7 +285,7 @@ func (a *App) drawText(w *Window, focused bool, lines []Line, g winRows, below b
 			a.cursorX, a.cursorY = r.X+rail+min(w.Col, r.W-rail-1), y
 			// The caret of the prompt: you type here.
 			if editing {
-				a.put(r.X+rail, y, right, "›", overlay(a.th.Accent, a.th.CursorLine))
+				a.put(r.X+rail, y, right, "›", styled.Overlay(a.th.Accent, a.th.CursorLine))
 			}
 		}
 	}
@@ -321,16 +322,16 @@ func (a *App) drawPrompt(w *Window, focused bool, g winRows) {
 		}
 		a.fill(r.X, y, right, bg)
 		for k := range l.Prefix {
-			l.Prefix[k].Style = overlay(l.Prefix[k].Style, bg)
+			l.Prefix[k].Style = styled.Overlay(l.Prefix[k].Style, bg)
 		}
 		for k := range l.Spans {
-			l.Spans[k].Style = overlay(l.Spans[k].Style, bg)
+			l.Spans[k].Style = styled.Overlay(l.Spans[k].Style, bg)
 		}
 		p := rowPaint{curCol: -1}
 		if row := g.promptFirst + i; selecting && row >= min(w.vLine, w.Cur) && row <= max(w.vLine, w.Cur) {
 			p.sel = func(col int) bool { return a.selected(w, row, col, l) }
 		}
-		a.drawRow(viewport{a.s, Rect{r.X, y, r.W, 1}}, r.X, y, append(clone(l.Prefix), l.Spans...), p)
+		a.drawRow(viewport{a.s, Rect{r.X, y, r.W, 1}}, r.X, y, append(styled.CloneSpans(l.Prefix), l.Spans...), p)
 	}
 }
 
@@ -344,7 +345,7 @@ type rowPaint struct {
 
 // drawRow draws spans from x, a grapheme at a time, until the viewport's
 // right edge. It returns where it ended and whether the row did not fit.
-func (a *App) drawRow(c viewport, x, y int, spans []Span, p rowPaint) (int, bool) {
+func (a *App) drawRow(c viewport, x, y int, spans []styled.Span, p rowPaint) (int, bool) {
 	right := c.bounds.X + c.bounds.W
 	col, cut := 0, false
 	for _, sp := range spans {
@@ -360,10 +361,10 @@ func (a *App) drawRow(c viewport, x, y int, spans []Span, p rowPaint) (int, bool
 			}
 			st := sp.Style
 			if p.bg != nil {
-				st = overlay(st, *p.bg)
+				st = styled.Overlay(st, *p.bg)
 			}
 			if p.sel != nil && p.sel(col) {
-				st = overlay(st, a.th.Selection)
+				st = styled.Overlay(st, a.th.Selection)
 			}
 			for _, m := range p.matches {
 				switch {
@@ -371,7 +372,7 @@ func (a *App) drawRow(c viewport, x, y int, spans []Span, p rowPaint) (int, bool
 				case m[0] == p.curCol:
 					st = a.th.CurSearch
 				default:
-					st = overlay(st, a.th.Search)
+					st = styled.Overlay(st, a.th.Search)
 				}
 			}
 			c.grapheme(x, y, gw, g.Runes(), st)
@@ -393,7 +394,7 @@ func railWidth(w *Window) int {
 
 // drawRail draws the outline of a document in its gutter: a dash per heading,
 // longer for higher levels, the cursor's section heavier and brighter.
-func (a *App) drawRail(w *Window, lines []Line, top, h int) {
+func (a *App) drawRail(w *Window, lines []styled.Line, top, h int) {
 	var heads []int
 	cur := 0
 	for i, l := range lines {
@@ -430,9 +431,9 @@ func (a *App) drawMenu(w *Window, top, bottom int) {
 	}
 	bw := 0
 	for _, it := range m.items {
-		bw = max(bw, width(it.glyph.Text+it.label))
+		bw = max(bw, styled.Width(it.glyph.Text+it.label))
 		if it.note != "" {
-			bw = max(bw, width(it.glyph.Text+it.label)+2+min(width(it.note), 40))
+			bw = max(bw, styled.Width(it.glyph.Text+it.label)+2+min(styled.Width(it.note), 40))
 		}
 	}
 	bw = min(bw+4, r.W-4, 72)
@@ -449,21 +450,21 @@ func (a *App) drawMenu(w *Window, top, bottom int) {
 		glyphSt, st := it.glyph.Style, th.Fg2
 		if start+i == m.sel {
 			a.fill(x0+1, y, x0+bw-1, th.CursorLine)
-			glyphSt, st = overlay(glyphSt, th.CursorLine), overlay(th.Fg.Bold(true), th.CursorLine)
+			glyphSt, st = styled.Overlay(glyphSt, th.CursorLine), styled.Overlay(th.Fg.Bold(true), th.CursorLine)
 		}
 		x := a.put(x0+2, y, x0+bw-2, it.glyph.Text, glyphSt)
-		x = a.put(x, y, x0+bw-2, truncate(it.label, x0+bw-2-x), st)
+		x = a.put(x, y, x0+bw-2, styled.Truncate(it.label, x0+bw-2-x), st)
 		if it.note != "" && x+3 < x0+bw-2 {
 			note := th.Fg3
 			if start+i == m.sel {
-				note = overlay(note, th.CursorLine)
+				note = styled.Overlay(note, th.CursorLine)
 			}
-			a.put(x+2, y, x0+bw-2, truncate(it.note, x0+bw-2-x-2), note)
+			a.put(x+2, y, x0+bw-2, styled.Truncate(it.note, x0+bw-2-x-2), note)
 		}
 	}
 }
 
-func (a *App) selected(w *Window, li, col int, l Line) bool {
+func (a *App) selected(w *Window, li, col int, l styled.Line) bool {
 	if w.vmode == 'V' {
 		return true
 	}
@@ -485,15 +486,15 @@ func (a *App) selected(w *Window, li, col int, l Line) bool {
 
 // matchCols is where the search being typed matches row li of w, as
 // columns from the start of the row, its prefix included.
-func (a *App) matchCols(w *Window, li int, l Line) [][2]int {
+func (a *App) matchCols(w *Window, li int, l styled.Line) [][2]int {
 	if a.mode != modeCommand || a.inc == nil || a.inc.w != w || a.inc.re == nil {
 		return nil
 	}
-	text, pw := l.Text(), l.prefixWidth()
+	text, pw := l.Text(), l.PrefixWidth()
 	var cols [][2]int
 	for _, m := range a.inc.re.FindAllStringIndex(text, -1) {
 		if m[1] > m[0] {
-			cols = append(cols, [2]int{pw + width(text[:m[0]]), pw + width(text[:m[1]])})
+			cols = append(cols, [2]int{pw + styled.Width(text[:m[0]]), pw + styled.Width(text[:m[1]])})
 		}
 	}
 	return cols
@@ -501,7 +502,7 @@ func (a *App) matchCols(w *Window, li int, l Line) [][2]int {
 
 // sameText is the row of lines that shows the text row i of old showed:
 // the same block, as far into it.
-func sameText(old, lines []Line, i int) int {
+func sameText(old, lines []styled.Line, i int) int {
 	if i < 0 || i >= len(old) {
 		return i
 	}
@@ -513,7 +514,7 @@ func sameText(old, lines []Line, i int) int {
 	for to+1 < len(old) && old[to+1].Block == blk {
 		to++
 	}
-	first := slices.IndexFunc(lines, func(l Line) bool { return l.Block == blk })
+	first := slices.IndexFunc(lines, func(l styled.Line) bool { return l.Block == blk })
 	if first < 0 {
 		return i
 	}
@@ -527,7 +528,7 @@ func sameText(old, lines []Line, i int) int {
 // promptLines renders the prompt and places the cursor in it. It returns
 // the row of the Normal cursor, -1 when there is none, and the prompt row
 // the first line shows, as long prompts scroll.
-func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
+func (a *App) promptLines(w *Window, focused bool) ([]styled.Line, int, int) {
 	p := w.Buf.Prompt()
 	writing := focused && a.mode == modeInsert
 	bottom := w.rect.Y + w.rect.H - 1 - promptGap
@@ -535,7 +536,7 @@ func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
 	rows := a.promptRows(w, a.textWidth(w))
 	if p.empty() {
 		// An empty prompt says who you write to.
-		rows[0].Spans = []Span{{"write to " + w.Buf.Session, a.th.Fg3}}
+		rows[0].Spans = []styled.Span{{Text: "write to " + w.Buf.Session, Style: a.th.Fg3}}
 	}
 	// The cursor's row: where you type, or the Normal cursor in the prompt.
 	row, col := -1, 0
@@ -555,7 +556,7 @@ func (a *App) promptLines(w *Window, focused bool) ([]Line, int, int) {
 	if writing {
 		mark = a.th.Accent
 	}
-	lines[0].Prefix = []Span{{a.th.promptMarker(), mark}}
+	lines[0].Prefix = []styled.Span{{Text: a.th.Marker(), Style: mark}}
 	if row < 0 {
 		return lines, -1, hidden
 	}
@@ -581,7 +582,7 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 		bar = th.StatusLine
 	}
 	a.fill(r.X, y, right, bar)
-	put := func(x int, text string, st tcell.Style) int { return a.put(x, y, right, text, overlay(st, bar)) }
+	put := func(x int, text string, st tcell.Style) int { return a.put(x, y, right, text, styled.Overlay(st, bar)) }
 	v := a.sessions[b.Session]
 	if b.Kind == KindChat && a.pluginStatusLine(Rect{r.X + 1, y, r.W - 2, 1}, v, focused, bar) {
 		return
@@ -611,13 +612,13 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	if b.Kind != KindChat {
 		return
 	}
-	glyphSt := th.state(v.State)
+	glyphSt := th.State(v.State)
 	// What needs the person keeps its color in every pane.
 	if !focused && v.State != protocol.StateWaiting && v.State != protocol.StateFailed {
 		glyphSt = dim
 	}
 	x = put(x, a.glyph(v.State)+" ", glyphSt)
-	put(x, viewLabel(v), color(th.Fg2))
+	put(x, styled.ViewLabel(v), color(th.Fg2))
 }
 
 func bufTitle(b *Buffer) string {
@@ -645,7 +646,7 @@ func bufTitle(b *Buffer) string {
 // drawFloats draws the permission and paused cards over a chat window.
 // card is the box a waiting chat shows above its prompt: its title and
 // rows, and its width. No title, no card.
-func (a *App) card(w *Window) (title string, body [][]Span, bw int) {
+func (a *App) card(w *Window) (title string, body [][]styled.Span, bw int) {
 	v, ok := a.sessions[w.Buf.Session]
 	if w.Buf.Kind != KindChat || !ok {
 		return
@@ -661,31 +662,31 @@ func (a *App) card(w *Window) (title string, body [][]Span, bw int) {
 	switch {
 	case v.Permission != nil:
 		title = "permission"
-		body = [][]Span{{{v.Permission.Tool, th.Fg2}}}
+		body = [][]styled.Span{{{Text: v.Permission.Tool, Style: th.Fg2}}}
 		if from := v.Permission.From; from != "" {
-			body[0] = append(body[0], Span{" · from " + truncate(from, bw-width(v.Permission.Tool)-10), th.Fg3})
+			body[0] = append(body[0], styled.Span{Text: " · from " + styled.Truncate(from, bw-styled.Width(v.Permission.Tool)-10), Style: th.Fg3})
 		}
-		var rows [][]Span
+		var rows [][]styled.Span
 		for _, l := range strings.Split(v.Permission.Detail, "\n") {
-			for _, r := range wrap([]Span{{l, th.Fg}}, bw-2, nil, nil) {
+			for _, r := range styled.Wrap([]styled.Span{{Text: l, Style: th.Fg}}, bw-2, nil, nil) {
 				rows = append(rows, r.Spans)
 			}
 		}
 		if len(rows) > commandRows {
 			rows = rows[:commandRows]
-			rows[commandRows-1] = append(clone(rows[commandRows-1]), Span{" …", th.Fg3})
+			rows[commandRows-1] = append(styled.CloneSpans(rows[commandRows-1]), styled.Span{Text: " …", Style: th.Fg3})
 		}
 		body = append(body, rows...)
 		// What "always" would allow is part of the decision, not a key hint.
 		hint := "<Space>a allow · x deny"
 		if sc := v.Permission.Scope; sc != "" {
-			body = append(body, []Span{{"always: " + truncate(sc, bw-10), th.Fg3}})
+			body = append(body, []styled.Span{{Text: "always: " + styled.Truncate(sc, bw-10), Style: th.Fg3}})
 			hint = "<Space>a allow · A always · x deny"
 		}
-		body = append(body, []Span{{truncate(hint, bw-2), th.Fg3}})
+		body = append(body, []styled.Span{{Text: styled.Truncate(hint, bw-2), Style: th.Fg3}})
 	case v.Waiting == "paused":
 		title = "paused"
-		body = [][]Span{{{"paused", th.Fg2}}, {{"write to continue", th.Fg3}}}
+		body = [][]styled.Span{{{Text: "paused", Style: th.Fg2}}, {{Text: "write to continue", Style: th.Fg3}}}
 	}
 	return title, body, bw
 }
@@ -727,7 +728,7 @@ func (a *App) drawPicker(W, H int) {
 	bw := min(W-8, 84)
 	labelW, details := 0, false
 	for _, it := range p.items {
-		labelW = max(labelW, width(it.label))
+		labelW = max(labelW, styled.Width(it.label))
 		details = details || it.detail != ""
 	}
 	// Without details, as in an outline, the label has the whole row.
@@ -746,10 +747,10 @@ func (a *App) drawPicker(W, H int) {
 	area := Rect{x0, y0, bw, bh}
 	node := renderNode{bounds: area, paint: func(c viewport) { paintPicker(c, area, p, a.th, labelW) }}
 	node.draw(viewport{a.s, Rect{W: W, H: H}})
-	a.cursorX, a.cursorY = min(x0+4+width(string(p.text[:p.cur])), x0+bw-2), y0+1
+	a.cursorX, a.cursorY = min(x0+4+styled.Width(string(p.text[:p.cur])), x0+bw-2), y0+1
 }
 
-func paintPicker(c viewport, area Rect, p *picker, th *Theme, labelW int) {
+func paintPicker(c viewport, area Rect, p *picker, th *styled.Theme, labelW int) {
 	x0, y0, bw, bh := area.X, area.Y, area.W, area.H
 	c.box(area, p.title, th.Accent, th.Base)
 	inner := x0 + bw - 2
@@ -757,7 +758,7 @@ func paintPicker(c viewport, area Rect, p *picker, th *Theme, labelW int) {
 	qx := body.text(x0+2, y0+1, "› ", th.Accent)
 	body.text(qx, y0+1, string(p.text), th.Fg)
 	count := fmt.Sprintf("%d", len(p.items))
-	body.text(inner-width(count), y0+1, count, th.Fg3)
+	body.text(inner-styled.Width(count), y0+1, count, th.Fg3)
 	c.fill(Rect{x0 + 1, y0 + 2, bw - 2, 1}, '─', th.Separator)
 	rows := bh - 4
 	start := max(p.sel-rows+1, 0)
@@ -767,7 +768,7 @@ func paintPicker(c viewport, area Rect, p *picker, th *Theme, labelW int) {
 		selected := i == p.sel
 		sel := func(st tcell.Style) tcell.Style {
 			if selected {
-				return overlay(st, th.CursorLine)
+				return styled.Overlay(st, th.CursorLine)
 			}
 			return st
 		}
@@ -782,8 +783,8 @@ func paintPicker(c viewport, area Rect, p *picker, th *Theme, labelW int) {
 			glyphSt, labelSt = th.Fg3, th.Fg3
 		}
 		x := body.text(x0+2, y, it.glyph.Text+" ", sel(glyphSt))
-		dx := body.text(x, y, pad(truncate(it.label, labelW), labelW+2), sel(labelSt))
-		body.text(dx, y, truncate(flatten(it.detail), inner-dx), sel(th.Fg3))
+		dx := body.text(x, y, pad(styled.Truncate(it.label, labelW), labelW+2), sel(labelSt))
+		body.text(dx, y, styled.Truncate(styled.Flatten(it.detail), inner-dx), sel(th.Fg3))
 		y++
 	}
 	if len(p.items) == 0 {
@@ -797,28 +798,28 @@ func (a *App) drawGlobal(W, H int) {
 	if a.mode == modeCommand {
 		x := a.put(0, y, W, string(a.cmd.prefix), th.Accent)
 		a.put(x, y, W, string(a.cmd.text), th.Fg)
-		a.cursorX, a.cursorY = x+width(string(a.cmd.text[:a.cmd.cur])), y
+		a.cursorX, a.cursorY = x+styled.Width(string(a.cmd.text[:a.cmd.cur])), y
 		if c := a.cmd; c.comp != nil {
 			hint := strings.Join(c.comp, "  ")
-			a.put(max(W-width(hint)-1, x+len(c.text)+4), y, W, truncate(hint, W/2), th.Fg3)
+			a.put(max(W-styled.Width(hint)-1, x+len(c.text)+4), y, W, styled.Truncate(hint, W/2), th.Fg3)
 		}
 		return
 	}
 	// Right side: keys typed so far, as Vim's showcmd, then the project and
 	// what waits and runs in it.
-	var right []Span
+	var right []styled.Span
 	if a.recordInto != 0 {
-		right = append(right, Span{"recording @" + string(a.recordInto) + "  ", th.Fg3})
+		right = append(right, styled.Span{Text: "recording @" + string(a.recordInto) + "  ", Style: th.Fg3})
 	}
 	show := typedKeys(strings.Join(a.pending, ""), a.count)
 	if a.waiting != nil {
 		show = a.waitKeys
 	}
 	if show != "" {
-		right = append(right, Span{show + "  ", th.Fg3})
+		right = append(right, styled.Span{Text: show + "  ", Style: th.Fg3})
 	}
 	if a.workspace != "" {
-		right = append(right, Span{a.label(a.workspace), th.Fg2})
+		right = append(right, styled.Span{Text: a.label(a.workspace), Style: th.Fg2})
 	}
 	running := 0
 	for _, v := range a.sessions {
@@ -827,14 +828,14 @@ func (a *App) drawGlobal(W, H int) {
 		}
 	}
 	if n := len(a.waits); n > 0 {
-		right = append(right, Span{fmt.Sprintf("  ◆ %d waiting", n), th.Wait})
+		right = append(right, styled.Span{Text: fmt.Sprintf("  ◆ %d waiting", n), Style: th.Wait})
 	}
 	if running > 0 {
-		right = append(right, Span{fmt.Sprintf("  ● %d running", running), th.Run})
+		right = append(right, styled.Span{Text: fmt.Sprintf("  ● %d running", running), Style: th.Run})
 	}
 	rx := W - margin
 	for _, sp := range right {
-		rx -= width(sp.Text)
+		rx -= styled.Width(sp.Text)
 	}
 	for x, i := rx, 0; i < len(right); i++ {
 		x = a.put(x, y, W, right[i].Text, right[i].Style)
@@ -856,7 +857,7 @@ func (a *App) drawGlobal(W, H int) {
 		}
 		x = a.put(x, y, W, label, th.Fg3) + 2
 	}
-	a.put(x, y, rx-1, truncate(a.notice, rx-x-2), a.noticeSt)
+	a.put(x, y, rx-1, styled.Truncate(a.notice, rx-x-2), a.noticeSt)
 }
 
 // setTitle names the project in the terminal's tab, and marks it while

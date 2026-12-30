@@ -1,9 +1,11 @@
 package tui
 
+import "github.com/MahammadAgayev/neoharness/internal/styled"
+
 // turnLines renders tools after the reply without changing the transcript.
 // A footer keeps the first tool block's ID, so the usual fold and tool
 // navigation still work.
-func (b *Chat) turnLines(c *chatLayout, w int, th *Theme, spin int) ([]Line, bool) {
+func (b *Chat) turnLines(c *chatLayout, w int, th *styled.Theme, spin int) ([]styled.Line, bool) {
 	out := c.lines[:c.rows]
 	stable := true
 	first := -1
@@ -12,15 +14,15 @@ func (b *Chat) turnLines(c *chatLayout, w int, th *Theme, spin int) ([]Line, boo
 		fold := block{tools: tools, open: b.blocks[first].open}
 		rows := fold.renderTools(w, th, spin)
 		if running {
-			rows[0].Prefix = []Span{{"  " + spinner[spin%len(spinner)] + " ", th.Accent}}
+			rows[0].Prefix = []styled.Span{{Text: "  " + styled.Spinner[spin%len(styled.Spinner)] + " ", Style: th.Accent}}
 			last := tools[len(tools)-1]
-			preview := flatten(shortTool(last.tool) + " " + shortTools(last.detail))
-			status = truncate(preview, w-rows[0].prefixWidth()-width(rows[0].Text())-width(" · "))
+			preview := styled.Flatten(shortTool(last.tool) + " " + shortTools(last.detail))
+			status = styled.Truncate(preview, w-rows[0].PrefixWidth()-styled.Width(rows[0].Text())-styled.Width(" · "))
 		}
 		if status != "" {
-			rows[0].Spans = append(rows[0].Spans, Span{" · " + status, th.Fg3})
+			rows[0].Spans = append(rows[0].Spans, styled.Span{Text: " · " + status, Style: th.Fg3})
 		}
-		out = append(out, Line{Block: first})
+		out = append(out, styled.Line{Block: first})
 		for _, row := range rows {
 			row.Block = first
 			out = append(out, row)

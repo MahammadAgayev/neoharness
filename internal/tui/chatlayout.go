@@ -1,14 +1,18 @@
 package tui
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/MahammadAgayev/neoharness/internal/styled"
+)
 
 // A chat may be shown in two splits of different widths. Each keeps the
 // rows before the first changing block, and reuses the space for its tail.
 type chatLayout struct {
 	width, blocks, rows int
-	lines               []Line
+	lines               []styled.Line
 	stream              string
-	streamRows          []Line
+	streamRows          []styled.Line
 }
 
 func (b *Chat) chatLayout(w int) *chatLayout {
@@ -36,7 +40,7 @@ func (b *Chat) resetChatLayout() {
 	b.dirty = true
 }
 
-func (b *Chat) chronologicalLines(c *chatLayout, w int, th *Theme, spin int) []Line {
+func (b *Chat) chronologicalLines(c *chatLayout, w int, th *styled.Theme, spin int) []styled.Line {
 	out := c.lines[:c.rows]
 	for start := c.blocks; start < len(b.blocks); {
 		turn := b.chronologicalTurn(start)
@@ -114,7 +118,7 @@ func (b *Chat) chronologicalTurn(start int) chatTurn {
 
 const peerFoldRow = "peer-fold"
 
-func (b *Chat) appendPeerFold(out []Line, turn chatTurn, w int, th *Theme) []Line {
+func (b *Chat) appendPeerFold(out []styled.Line, turn chatTurn, w int, th *styled.Theme) []styled.Line {
 	glyph := "  ▸ "
 	label := "1 session message"
 	if turn.peers > 1 {
@@ -124,8 +128,8 @@ func (b *Chat) appendPeerFold(out []Line, turn chatTurn, w int, th *Theme) []Lin
 	if open {
 		glyph = "  ▾ "
 	}
-	out = append(out, Line{Block: turn.firstPeer, Item: peerFoldRow, Msg: true,
-		Prefix: []Span{{glyph, th.Fg3}}, Spans: []Span{{label, th.Fg3}}})
+	out = append(out, styled.Line{Block: turn.firstPeer, Item: peerFoldRow, Msg: true,
+		Prefix: []styled.Span{{Text: glyph, Style: th.Fg3}}, Spans: []styled.Span{{Text: label, Style: th.Fg3}}})
 	if !open {
 		return out
 	}

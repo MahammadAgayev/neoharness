@@ -11,6 +11,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // timeoutLen is how long a partial key sequence waits, like Neovim's
@@ -192,7 +193,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<PageDown>": func(int) { a.move(w(), w().textH) },
 		"<C-b>":      func(int) { a.move(w(), -w().textH) },
 		"<PageUp>":   func(int) { a.move(w(), -w().textH) },
-		"^":          func(int) { w().Col = a.line(w()).prefixWidth() },
+		"^":          func(int) { w().Col = a.line(w()).PrefixWidth() },
 		"zt":         func(int) { w().Top = w().Cur },
 		"zz":         func(int) { center(w()) },
 		"zb":         func(int) { w().Top = max(w().Cur-w().textH+1, 0) },
@@ -401,12 +402,12 @@ func typedKeys(keys string, n int) string {
 
 // --- motions ---
 
-func (a *App) line(w *Window) Line {
+func (a *App) line(w *Window) styled.Line {
 	lines := a.rows(w)
 	if w.Cur >= 0 && w.Cur < len(lines) {
 		return lines[w.Cur]
 	}
-	return Line{}
+	return styled.Line{}
 }
 
 func (a *App) textWidth(w *Window) int {
@@ -425,7 +426,7 @@ func (a *App) textWidth(w *Window) int {
 func (a *App) lineCount(w *Window) int { return len(a.rows(w)) }
 
 // rows are the rows the cursor moves over: the prompt's while it is there.
-func (a *App) rows(w *Window) []Line {
+func (a *App) rows(w *Window) []styled.Line {
 	if w.inPrompt {
 		a.fitPrompt(w)
 		return a.promptRows(w, a.textWidth(w))
@@ -486,14 +487,14 @@ func (a *App) goEnd(w *Window, n int) {
 
 func (a *App) clampCol(w *Window) {
 	l := a.line(w)
-	lw := l.prefixWidth() + width(l.Text())
+	lw := l.PrefixWidth() + styled.Width(l.Text())
 	w.Col = max(min(w.Col, lw-1), 0)
 	// The cursor sits on the first column of a wide character.
-	rs := []rune(strings.Repeat(" ", l.prefixWidth()) + l.Text())
-	w.Col = width(string(rs[:runeAt(rs, w.Col)]))
+	rs := []rune(strings.Repeat(" ", l.PrefixWidth()) + l.Text())
+	w.Col = styled.Width(string(rs[:styled.RuneAt(rs, w.Col)]))
 	// In a file and in the prompt the margin is not text.
 	if w.Buf.Edit() != nil || w.inPrompt {
-		w.Col = max(w.Col, l.prefixWidth())
+		w.Col = max(w.Col, l.PrefixWidth())
 	}
 }
 
@@ -554,7 +555,7 @@ func (a *App) mark(m string, r rune) {
 	if m == "`" {
 		w.Col = p[1]
 	} else {
-		w.Col = a.line(w).prefixWidth()
+		w.Col = a.line(w).PrefixWidth()
 	}
 	a.clampCol(w)
 }
@@ -633,7 +634,7 @@ func (a *App) outline() {
 			}
 		}
 		items = append(items, pickItem{
-			glyph: Span{"─", a.th.Fg3},
+			glyph: styled.Span{Text: "─", Style: a.th.Fg3},
 			label: label,
 			run:   func() { a.moveTo(w, i); w.Follow = false; center(w) },
 		})
@@ -930,7 +931,7 @@ func (a *App) send() {
 	p.Editor, p.Images = promptText(""), nil
 	a.closeWidgets(a.cur)
 	if a.cur.inPrompt {
-		a.cur.Cur, a.cur.Col = 0, width(a.th.promptMarker())
+		a.cur.Cur, a.cur.Col = 0, styled.Width(a.th.Marker())
 	}
 	a.cur.Follow = true
 	if len(terminal.Args) > 0 {

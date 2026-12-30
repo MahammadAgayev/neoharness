@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 func subEvent(id, name, state, doing, summary string, tools int) protocol.Event {
@@ -116,7 +117,7 @@ func TestBackgroundSubagentsAreNamed(t *testing.T) {
 		subs []string
 		want string
 	}{{2, []string{"a", "b"}, "2 subagents"}, {1, []string{"a"}, "1 subagent"}, {3, []string{"a"}, "3 in background"}, {2, nil, "2 in background"}} {
-		if got := viewLabel(protocol.SessionView{State: protocol.StateBackground, Background: c.bg, Subagents: c.subs}); got != c.want {
+		if got := styled.ViewLabel(protocol.SessionView{State: protocol.StateBackground, Background: c.bg, Subagents: c.subs}); got != c.want {
 			t.Errorf("%d in background, subagents %v: %q, want %q", c.bg, c.subs, got, c.want)
 		}
 	}

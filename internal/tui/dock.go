@@ -1,7 +1,9 @@
 package tui
 
+import "github.com/MahammadAgayev/neoharness/internal/styled"
+
 type promptDock struct {
-	rows []Line
+	rows []styled.Line
 }
 
 func (a *App) syncPromptDock(w *Window, focused bool) {
@@ -10,7 +12,7 @@ func (a *App) syncPromptDock(w *Window, focused bool) {
 	}
 }
 
-func (w *Window) displayLines(width int, th *Theme, spin int) []Line {
+func (w *Window) displayLines(width int, th *styled.Theme, spin int) []styled.Line {
 	rows := w.Buf.Lines(width, th, spin)
 	if len(w.dock.rows) == 0 {
 		return rows
@@ -19,10 +21,10 @@ func (w *Window) displayLines(width int, th *Theme, spin int) []Line {
 	return w.dock.appendTo(rows, len(w.Buf.Chat().blocks))
 }
 
-func (d *promptDock) appendTo(out []Line, block int) []Line {
-	rows := make([]Line, 0, len(out)+1+len(d.rows))
+func (d *promptDock) appendTo(out []styled.Line, block int) []styled.Line {
+	rows := make([]styled.Line, 0, len(out)+1+len(d.rows))
 	rows = append(rows, out...)
-	rows = append(rows, Line{Block: block})
+	rows = append(rows, styled.Line{Block: block})
 	for _, line := range d.rows {
 		line.Block, line.Dock = block, true
 		rows = append(rows, line)

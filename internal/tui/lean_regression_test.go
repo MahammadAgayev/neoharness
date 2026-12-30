@@ -1,6 +1,10 @@
 package tui
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/MahammadAgayev/neoharness/internal/styled"
+)
 
 func TestYankInAnEmptyChat(t *testing.T) {
 	for _, keys := range []string{"yy", "yiw", "yip", "yj", "vy", "viw", "<leader>y"} {
@@ -19,7 +23,7 @@ func TestYankKeepsTrailingBlanksInACharacterSelection(t *testing.T) {
 	w := h.a.cur
 	for _, kind := range []BufKind{KindTool, KindSessions} {
 		w.Buf.Kind = kind
-		w.Buf.SetLines([]Line{{Spans: []Span{{"ab   ", h.a.th.Fg}}}})
+		w.Buf.SetLines([]styled.Line{{Spans: []styled.Span{{Text: "ab   ", Style: h.a.th.Fg}}}})
 		w.Top, w.Cur, w.Col, w.Follow = 0, 0, 3, false
 		h.press("vy")
 		if got := h.a.reg.text; got != " " {

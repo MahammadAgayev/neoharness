@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 	"github.com/MahammadAgayev/neoharness/internal/tui/internal/fileio"
 )
 
@@ -71,7 +72,7 @@ func nameByte(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
 
 // openMarkdownAt checks the tool's file metadata first, then a path under
 // the cursor in the row's text.
-func (a *App) openMarkdownAt(l Line) bool {
+func (a *App) openMarkdownAt(l styled.Line) bool {
 	w := a.cur
 	if w.Buf.Kind != KindTool && w.Buf.Kind != KindChat {
 		return false
@@ -81,10 +82,10 @@ func (a *App) openMarkdownAt(l Line) bool {
 		return true
 	}
 	text := l.Text()
-	col := w.Col - l.prefixWidth()
+	col := w.Col - l.PrefixWidth()
 	for _, loc := range markdownPath.FindAllStringIndex(text, -1) {
 		start, end := loc[0], loc[1]
-		if col < width(text[:start]) || col >= width(text[:end]) ||
+		if col < styled.Width(text[:start]) || col >= styled.Width(text[:end]) ||
 			start > 0 && text[start-1] == ':' || end < len(text) && (nameByte(text[end]) || text[end] == '/') {
 			continue
 		}

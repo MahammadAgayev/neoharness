@@ -10,6 +10,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/options"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // cmdline is the bottom line in Command-line mode, for `:` commands and `/`
@@ -78,7 +79,7 @@ func (a *App) incSearch() {
 		d = -1
 	}
 	if a.seek(q, d, false) {
-		s.re = vimPattern(q, strings.ToLower(q) == q)
+		s.re = styled.VimPattern(q, strings.ToLower(q) == q)
 	}
 }
 
@@ -291,7 +292,7 @@ func (a *App) findNext(d int) {
 // match it is, or that there is none.
 func (a *App) seek(q string, d int, report bool) bool {
 	w := a.cur
-	re := vimPattern(q, strings.ToLower(q) == q)
+	re := styled.VimPattern(q, strings.ToLower(q) == q)
 	if e := w.Buf.Edit(); e != nil {
 		a.fromWindow(w)
 		p, ok := e.find(re, d)
@@ -336,7 +337,7 @@ func (a *App) seek(q string, d int, report bool) bool {
 					a.searchCount(re, rows, i, j, d > 0 && i <= w.Cur || d < 0 && i >= w.Cur)
 				}
 				a.moveTo(w, i)
-				w.Col = lines[i].prefixWidth() + width(text[:j])
+				w.Col = lines[i].PrefixWidth() + styled.Width(text[:j])
 				w.Follow = false
 				return true
 			}
@@ -396,7 +397,7 @@ func (a *App) helpBuf() *Buffer {
 	row := func(k, d string) helpLine { return helpLine{key: k, what: d} }
 	lines := []helpLine{
 		{},
-		{l: Line{Prefix: []Span{{"  ", th.Fg}}, Spans: []Span{{"neoharness", th.Accent.Bold(true)}, {"  keys", th.Fg2}}}},
+		{l: styled.Line{Prefix: []styled.Span{{Text: "  ", Style: th.Fg}}, Spans: []styled.Span{{Text: "neoharness", Style: th.Accent.Bold(true)}, {Text: "  keys", Style: th.Fg2}}}},
 		{},
 		sec("write"),
 		row("i a o", "write to the session in this window"),

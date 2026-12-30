@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 func (h *neoharness) board() *Window {
@@ -38,7 +39,7 @@ func TestNeedsYouRowsArePinnedOnTopWithWhatTheyNeed(t *testing.T) {
 		t.Fatalf("the waiting session should be on top, with what it needs under it; rows %d %d %d %d:\n%s", head, row, detail, running, h.screen())
 	}
 	h.see(`permission · Bash  psql -c "alter table"`)
-	if h.fgAt("permission · Bash") != fgOf(h.a.th.Wait) || h.fgAt("psql -c") != fgOf(h.a.th.Fg) {
+	if h.fgAt("permission · Bash") != styled.Foreground(h.a.th.Wait) || h.fgAt("psql -c") != styled.Foreground(h.a.th.Fg) {
 		t.Fatal("the label is in wait, the command in fg, to be read")
 	}
 }
@@ -51,7 +52,7 @@ func TestAFailedSessionShowsFailedNotIdle(t *testing.T) {
 	if head < 0 || row != head+1 || row > h.rowOf("running · 1") {
 		t.Fatalf("a failed session should be on top, in its own group:\n%s", h.screen())
 	}
-	if h.fgAt("✗ api-tests") != fgOf(h.a.th.Alert) {
+	if h.fgAt("✗ api-tests") != styled.Foreground(h.a.th.Alert) {
 		t.Fatal("failed is in alert")
 	}
 	if strings.Contains(h.screen(), "idle · 2") {
@@ -59,7 +60,7 @@ func TestAFailedSessionShowsFailedNotIdle(t *testing.T) {
 	}
 	h.press(":b api-tests", "<CR>", "<C-w>w")
 	h.see("✗ failed")
-	if h.fgAt("✗ failed") != fgOf(h.a.th.Alert) {
+	if h.fgAt("✗ failed") != styled.Foreground(h.a.th.Alert) {
 		t.Fatal("a failure keeps its color in a winbar without focus")
 	}
 }
@@ -138,7 +139,7 @@ func TestBoardRowsShowTheirTimeOnTheRight(t *testing.T) {
 			t.Fatalf("%s should end with %q one column before the edge, got %q:\n%s", name, want, got, h.screen())
 		}
 	}
-	if h.fgAt("6d") != fgOf(h.a.th.Fg3) {
+	if h.fgAt("6d") != styled.Foreground(h.a.th.Fg3) {
 		t.Fatal("a row's time is in fg-3")
 	}
 	// The time of an idle row changes on its own, so the screen wakes for it.
@@ -171,13 +172,13 @@ func TestThePermissionCardIsAWaitBarWithTheFullCommand(t *testing.T) {
 	}
 	cells, sw, _ := h.s.GetContents()
 	x := w.rect.X
-	if fg, _, _ := cells[tool*sw+x].Style.Decompose(); fg != fgOf(h.a.th.Wait) {
+	if fg, _, _ := cells[tool*sw+x].Style.Decompose(); fg != styled.Foreground(h.a.th.Wait) {
 		t.Fatal("the bar is in wait ink")
 	}
 	if _, _, attr := cells[tool*sw+x+2].Style.Decompose(); attr&tcell.AttrBold != 0 {
 		t.Fatal("the tool is not bold: bold is for names with focus")
 	}
-	if fg, _, _ := cells[tool*sw+x+2].Style.Decompose(); fg != fgOf(h.a.th.Fg2) {
+	if fg, _, _ := cells[tool*sw+x+2].Style.Decompose(); fg != styled.Foreground(h.a.th.Fg2) {
 		t.Fatal("the tool is in fg-2")
 	}
 	in := func(y int) string { return strings.TrimSpace(string([]rune(h.line(y))[x : x+w.rect.W])) }
@@ -188,7 +189,7 @@ func TestThePermissionCardIsAWaitBarWithTheFullCommand(t *testing.T) {
 			hint = y
 			continue
 		}
-		if fg, _, _ := cells[y*sw+x+2].Style.Decompose(); fg != fgOf(h.a.th.Fg) {
+		if fg, _, _ := cells[y*sw+x+2].Style.Decompose(); fg != styled.Foreground(h.a.th.Fg) {
 			t.Fatalf("row %d of the command is not in fg", y)
 		}
 		cmd += strings.TrimPrefix(in(y), "┃")
@@ -196,7 +197,7 @@ func TestThePermissionCardIsAWaitBarWithTheFullCommand(t *testing.T) {
 	if hint == 0 {
 		t.Fatalf("the card ends with a hint of the keys:\n%s", h.screen())
 	}
-	if fg, _, _ := cells[hint*sw+x+2].Style.Decompose(); fg != fgOf(h.a.th.Fg3) {
+	if fg, _, _ := cells[hint*sw+x+2].Style.Decompose(); fg != styled.Foreground(h.a.th.Fg3) {
 		t.Fatal("the hint is muted")
 	}
 	if strings.ReplaceAll(cmd, " ", "") != strings.ReplaceAll(long, " ", "") {
@@ -207,7 +208,7 @@ func TestThePermissionCardIsAWaitBarWithTheFullCommand(t *testing.T) {
 func TestAPendingPermissionLineShowsItsCommandInFg(t *testing.T) {
 	b := newChat("demo", "api")
 	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventPermission, Tool: "Bash", Detail: "curl -X POST"})
-	th := newTheme(256)
+	th := styled.NewTheme(256)
 	for _, l := range b.Lines(80, th, 0) {
 		for _, s := range l.Spans {
 			if strings.Contains(s.Text, "curl") && s.Style != th.Fg {
@@ -223,7 +224,7 @@ func TestALongMessageFromASessionFoldsToOneRow(t *testing.T) {
 	brief := "Write health.go.\n\n- add GET /healthz\n- return 200 with the build\n- test it with go test\n\nTell me when gofmt and go vet pass."
 	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "main", Text: brief})
 	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventMessage, From: "main", Text: "and keep it short"})
-	th := newTheme(256)
+	th := styled.NewTheme(256)
 	text := func() string {
 		var out []string
 		for _, l := range b.Lines(80, th, 0) {
@@ -281,7 +282,7 @@ func TestAnAnsweredPermissionHasNoGlyphSinceArtifactsUseTheDiamond(t *testing.T)
 	b := newChat("demo", "api")
 	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventPermission, Tool: "Bash", Detail: "go test ./..."})
 	b.Chat().AddEvent(protocol.Event{Kind: protocol.EventAnswer, Text: "allow"})
-	for _, l := range b.Lines(80, newTheme(256), 0) {
+	for _, l := range b.Lines(80, styled.NewTheme(256), 0) {
 		if !strings.Contains(l.Text(), "go test") {
 			continue
 		}

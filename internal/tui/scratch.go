@@ -4,25 +4,26 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // Scratch is read-only lines that something else made, as a buffer with no
 // file in Neovim.
 type Scratch struct {
-	lines []Line
+	lines []styled.Line
 	// changes are the rows where a change starts, for ]c and [c.
 	changes []int
 	// wraps breaks the lines at the window's width, as code.
 	wraps bool
 }
 
-func (s *Scratch) SetLines(lines []Line) { s.lines = lines }
+func (s *Scratch) SetLines(lines []styled.Line) { s.lines = lines }
 
-func (s *Scratch) Lines(w int, _ *Theme, _ int) []Line {
+func (s *Scratch) Lines(w int, _ *styled.Theme, _ int) []styled.Line {
 	if !s.wraps {
 		return s.lines
 	}
-	var out []Line
+	var out []styled.Line
 	for _, l := range s.lines {
 		out = append(out, wrapCode(l, w)...)
 	}
@@ -54,17 +55,17 @@ func (s *Scratch) rowOf(i, w int) int {
 
 // wrapCode breaks a line of code at the window's width and keeps its spaces,
 // so a change at its end shows too.
-func wrapCode(l Line, w int) []Line {
-	pre := l.prefixWidth()
+func wrapCode(l styled.Line, w int) []styled.Line {
+	pre := l.PrefixWidth()
 	// The second row starts under the code, after the + or the -.
-	rest := []Span{{Text: strings.Repeat(" ", pre+1)}}
+	rest := []styled.Span{{Text: strings.Repeat(" ", pre+1)}}
 	room := max(w-pre, 8)
-	out := []Line{l}
+	out := []styled.Line{l}
 	out[0].Spans = nil
 	used := 0
 	for _, s := range l.Spans {
 		for _, r := range s.Text {
-			rw := width(string(r))
+			rw := styled.Width(string(r))
 			if used+rw > room {
 				next := l
 				next.Prefix, next.Spans = rest, nil
@@ -74,7 +75,7 @@ func wrapCode(l Line, w int) []Line {
 			if k := len(cur.Spans) - 1; k >= 0 && cur.Spans[k].Style == s.Style {
 				cur.Spans[k].Text += string(r)
 			} else {
-				cur.Spans = append(cur.Spans, Span{string(r), s.Style})
+				cur.Spans = append(cur.Spans, styled.Span{Text: string(r), Style: s.Style})
 			}
 			used += rw
 		}

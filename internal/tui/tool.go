@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // openTool shows what one tool call of the chat in the window did: its
@@ -47,12 +48,12 @@ func (a *App) toolBuf(name string, chat *Buffer, title string) *Buffer {
 // its line in the new text, for gf.
 func (a *App) addDiff(s *Scratch, r protocol.ToolResult) {
 	th := a.th
-	in := []Span{{" ", th.Fg}}
+	in := []styled.Span{{Text: " ", Style: th.Fg}}
 	lines := s.lines
 	if len(lines) > 0 {
-		lines = append(lines, Line{})
+		lines = append(lines, styled.Line{})
 	}
-	lines = append(lines, Line{Prefix: in, Spans: []Span{{r.File, th.Fg}}, Item: r.File})
+	lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: r.File, Style: th.Fg}}, Item: r.File})
 	for _, h := range r.Hunks {
 		at := max(h.NewStart, 1)
 		head := fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)
@@ -60,7 +61,7 @@ func (a *App) addDiff(s *Scratch, r protocol.ToolResult) {
 			head = "@@ line not known @@"
 		}
 		s.changes = append(s.changes, len(lines))
-		lines = append(lines, Line{Prefix: in, Spans: []Span{{head, th.Fg3}}, Item: r.File, Src: at})
+		lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: head, Style: th.Fg3}}, Item: r.File, Src: at})
 		for _, l := range h.Lines {
 			st := th.Fg2
 			switch {
@@ -69,7 +70,7 @@ func (a *App) addDiff(s *Scratch, r protocol.ToolResult) {
 			case strings.HasPrefix(l, "-"):
 				st = th.DiffDelete
 			}
-			lines = append(lines, Line{Prefix: in, Spans: []Span{{strings.ReplaceAll(l, "\t", "    "), st}}, Item: r.File, Src: at})
+			lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: strings.ReplaceAll(l, "\t", "    "), Style: st}}, Item: r.File, Src: at})
 			if !strings.HasPrefix(l, "-") {
 				at++
 			}
@@ -78,19 +79,19 @@ func (a *App) addDiff(s *Scratch, r protocol.ToolResult) {
 	s.lines = lines
 }
 
-func (a *App) outputLines(r protocol.ToolResult) []Line {
+func (a *App) outputLines(r protocol.ToolResult) []styled.Line {
 	th := a.th
-	in := []Span{{" ", th.Fg}}
-	var lines []Line
+	in := []styled.Span{{Text: " ", Style: th.Fg}}
+	var lines []styled.Line
 	if r.Cut > 0 {
-		lines = append(lines, Line{Prefix: in, Spans: []Span{{fmt.Sprintf("%d KB cut from the middle", (r.Cut+1023)/1024), th.Fg3.Italic(true)}}}, Line{})
+		lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: fmt.Sprintf("%d KB cut from the middle", (r.Cut+1023)/1024), Style: th.Fg3.Italic(true)}}}, styled.Line{})
 	}
 	if r.Output == "" {
-		return append(lines, Line{Prefix: in, Spans: []Span{{"no output", th.Fg3}}})
+		return append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: "no output", Style: th.Fg3}}})
 	}
 	for _, l := range strings.Split(strings.TrimRight(r.Output, "\n"), "\n") {
 		l = strings.ReplaceAll(ansi.ReplaceAllString(l, ""), "\t", "    ")
-		lines = append(lines, Line{Prefix: in, Spans: []Span{{l, th.Fg2}}})
+		lines = append(lines, styled.Line{Prefix: in, Spans: []styled.Span{{Text: l, Style: th.Fg2}}})
 	}
 	return lines
 }

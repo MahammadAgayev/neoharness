@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/MahammadAgayev/neoharness/internal/linediff"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // The sections of the diff buffer, in the order they show.
@@ -159,18 +160,18 @@ func foldKey(sec int, path string) string { return strconv.Itoa(sec) + "\x00" + 
 
 // draw lays the status out: the branch, then each section that has
 // files, each file with its diff if open.
-func (g *Stage) draw(th *Theme) {
-	in := []Span{{" ", th.Fg}}
+func (g *Stage) draw(th *styled.Theme) {
+	in := []styled.Span{{Text: " ", Style: th.Fg}}
 	none := gitRow{sec: -1, file: -1, hunk: -1, line: -1}
-	var lines []Line
+	var lines []styled.Line
 	var rows []gitRow
 	g.changes = nil
-	add := func(l Line, r gitRow) {
-		l.Prefix = append(append([]Span{}, in...), l.Prefix...)
+	add := func(l styled.Line, r gitRow) {
+		l.Prefix = append(append([]styled.Span{}, in...), l.Prefix...)
 		lines, rows = append(lines, l), append(rows, r)
 	}
 	if g.err != "" {
-		add(Line{Spans: []Span{{g.err, th.Alert}}}, none)
+		add(styled.Line{Spans: []styled.Span{{Text: g.err, Style: th.Alert}}}, none)
 		g.lines = lines
 		g.rows = rows
 		return
@@ -179,7 +180,7 @@ func (g *Stage) draw(th *Theme) {
 	if head == "" || head == "(detached)" {
 		head = "detached"
 	}
-	add(Line{Spans: []Span{{"head ", th.Fg3}, {head, th.Fg}}}, none)
+	add(styled.Line{Spans: []styled.Span{{Text: "head ", Style: th.Fg3}, {Text: head, Style: th.Fg}}}, none)
 	empty := true
 	for sec := range secNames {
 		fs := g.section(sec)
@@ -187,25 +188,25 @@ func (g *Stage) draw(th *Theme) {
 			continue
 		}
 		empty = false
-		add(Line{}, none)
-		add(Line{Spans: []Span{{fmt.Sprintf("%s (%d)", secNames[sec], len(fs)), th.Fg2}}}, gitRow{sec: sec, file: -1, hunk: -1, line: -1})
+		add(styled.Line{}, none)
+		add(styled.Line{Spans: []styled.Span{{Text: fmt.Sprintf("%s (%d)", secNames[sec], len(fs)), Style: th.Fg2}}}, gitRow{sec: sec, file: -1, hunk: -1, line: -1})
 		for fi, f := range fs {
 			fr := gitRow{sec: sec, file: fi, hunk: -1, line: -1}
 			g.changes = append(g.changes, len(lines))
-			spans := []Span{{string(f.Status) + " ", th.Fg3}, {f.Path, th.Fg}}
+			spans := []styled.Span{{Text: string(f.Status) + " ", Style: th.Fg3}, {Text: f.Path, Style: th.Fg}}
 			if f.Added > 0 {
-				spans = append(spans, Span{fmt.Sprintf("  +%d", f.Added), th.DiffAdd})
+				spans = append(spans, styled.Span{Text: fmt.Sprintf("  +%d", f.Added), Style: th.DiffAdd})
 			}
 			if f.Removed > 0 {
-				spans = append(spans, Span{fmt.Sprintf("  −%d", f.Removed), th.Fg3})
+				spans = append(spans, styled.Span{Text: fmt.Sprintf("  −%d", f.Removed), Style: th.Fg3})
 			}
 			if f.Binary {
-				spans = append(spans, Span{"  binary", th.Fg3})
+				spans = append(spans, styled.Span{Text: "  binary", Style: th.Fg3})
 			}
 			if f.isConflict() {
-				spans = append(spans, Span{"  conflict", th.Wait})
+				spans = append(spans, styled.Span{Text: "  conflict", Style: th.Wait})
 			}
-			add(Line{Spans: spans, Item: f.Path, Src: firstLine(f)}, fr)
+			add(styled.Line{Spans: spans, Item: f.Path, Src: firstLine(f)}, fr)
 			if !g.open[foldKey(sec, f.Path)] {
 				continue
 			}
@@ -214,7 +215,7 @@ func (g *Stage) draw(th *Theme) {
 				if hi > 0 {
 					g.changes = append(g.changes, len(lines))
 				}
-				add(Line{Prefix: []Span{{strings.Repeat(" ", gut+1), th.Fg}}, Spans: []Span{{h.Header, th.Fg3}}, Item: f.Path, Src: max(h.NewStart, 1)},
+				add(styled.Line{Prefix: []styled.Span{{Text: strings.Repeat(" ", gut+1), Style: th.Fg}}, Spans: []styled.Span{{Text: h.Header, Style: th.Fg3}}, Item: f.Path, Src: max(h.NewStart, 1)},
 					gitRow{sec: sec, file: fi, hunk: hi, line: -1})
 				for li, l := range hunkLines(th, f, h, gut) {
 					add(l, gitRow{sec: sec, file: fi, hunk: hi, line: li})
@@ -223,8 +224,8 @@ func (g *Stage) draw(th *Theme) {
 		}
 	}
 	if empty {
-		add(Line{}, none)
-		add(Line{Spans: []Span{{"nothing changed", th.Fg3}}}, none)
+		add(styled.Line{}, none)
+		add(styled.Line{Spans: []styled.Span{{Text: "nothing changed", Style: th.Fg3}}}, none)
 	}
 	g.lines = lines
 	g.rows = rows
@@ -251,12 +252,12 @@ func gutterWidth(f gitFile) int {
 // new text (in the old one for a removed line), then the line. A removed
 // line followed by the added line that replaced it marks only the words
 // that differ.
-func hunkLines(th *Theme, f gitFile, h gitHunk, gut int) []Line {
-	out := make([]Line, len(h.Lines))
+func hunkLines(th *styled.Theme, f gitFile, h gitHunk, gut int) []styled.Line {
+	out := make([]styled.Line, len(h.Lines))
 	oldN, newN := h.OldStart, h.NewStart
 	if f.isConflict() {
 		for i, l := range h.Lines {
-			out[i] = Line{Prefix: []Span{{strings.Repeat(" ", gut+1), th.Fg}}, Spans: []Span{{untab(l), th.Fg2}}, Item: f.Path}
+			out[i] = styled.Line{Prefix: []styled.Span{{Text: strings.Repeat(" ", gut+1), Style: th.Fg}}, Spans: []styled.Span{{Text: untab(l), Style: th.Fg2}}, Item: f.Path}
 		}
 		return out
 	}
@@ -281,7 +282,7 @@ func hunkLines(th *Theme, f gitFile, h gitHunk, gut int) []Line {
 		if num > 0 {
 			g = fmt.Sprintf("%*d ", gut, num)
 		}
-		out[i] = Line{Prefix: []Span{{g, th.Fg3}}, Spans: []Span{{untab(l), st}}, Item: f.Path, Src: max(src, 1)}
+		out[i] = styled.Line{Prefix: []styled.Span{{Text: g, Style: th.Fg3}}, Spans: []styled.Span{{Text: untab(l), Style: st}}, Item: f.Path, Src: max(src, 1)}
 	}
 	// A run of removed lines then added ones: the i-th of each is a pair.
 	for i := 0; i < len(h.Lines); {
@@ -299,8 +300,8 @@ func hunkLines(th *Theme, f gitFile, h gitHunk, gut int) []Line {
 		}
 		for k := 0; k < min(p-d, i-p); k++ {
 			if o, n, ok := wordDiff(th, untab(h.Lines[d+k][1:]), untab(h.Lines[p+k][1:])); ok {
-				out[d+k].Spans = append([]Span{{"-", th.DiffDelete}}, o...)
-				out[p+k].Spans = append([]Span{{"+", th.DiffAdd}}, n...)
+				out[d+k].Spans = append([]styled.Span{{Text: "-", Style: th.DiffDelete}}, o...)
+				out[p+k].Spans = append([]styled.Span{{Text: "+", Style: th.DiffAdd}}, n...)
 			}
 		}
 	}
@@ -312,7 +313,7 @@ func untab(s string) string { return strings.ReplaceAll(s, "\t", "    ") }
 // wordDiff marks the words that differ between a removed line and the line
 // that replaced it: struck through in the old one, DiffText in the new.
 // Lines with too little in common are not marked: every word would be.
-func wordDiff(th *Theme, old, new string) (o, n []Span, ok bool) {
+func wordDiff(th *styled.Theme, old, new string) (o, n []styled.Span, ok bool) {
 	ow, nw := words(old), words(new)
 	ops := linediff.Lines(ow, nw)
 	same := 0
@@ -324,22 +325,22 @@ func wordDiff(th *Theme, old, new string) (o, n []Span, ok bool) {
 	if same*2 < len(strings.TrimSpace(old)) && same*2 < len(strings.TrimSpace(new)) {
 		return nil, nil, false
 	}
-	push := func(spans []Span, text string, st Span) []Span {
+	push := func(spans []styled.Span, text string, st styled.Span) []styled.Span {
 		if k := len(spans) - 1; k >= 0 && spans[k].Style == st.Style {
 			spans[k].Text += text
 			return spans
 		}
-		return append(spans, Span{text, st.Style})
+		return append(spans, styled.Span{Text: text, Style: st.Style})
 	}
 	for _, op := range ops {
 		switch op.Kind {
 		case ' ':
-			o = push(o, op.Text, Span{Style: th.DiffDelete})
-			n = push(n, op.Text, Span{Style: th.DiffAdd})
+			o = push(o, op.Text, styled.Span{Style: th.DiffDelete})
+			n = push(n, op.Text, styled.Span{Style: th.DiffAdd})
 		case '-':
-			o = push(o, op.Text, Span{Style: th.DiffDelete.StrikeThrough(true)})
+			o = push(o, op.Text, styled.Span{Style: th.DiffDelete.StrikeThrough(true)})
 		case '+':
-			n = push(n, op.Text, Span{Style: th.DiffText})
+			n = push(n, op.Text, styled.Span{Style: th.DiffText})
 		}
 	}
 	return o, n, true

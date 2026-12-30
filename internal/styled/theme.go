@@ -1,4 +1,4 @@
-package tui
+package styled
 
 import (
 	"fmt"
@@ -76,7 +76,7 @@ type Theme struct {
 }
 
 // newTheme takes the terminal's color count, tcell's Screen.Colors.
-func newTheme(colors int) *Theme {
+func NewTheme(colors int) *Theme {
 	base := tcell.StyleDefault
 	if _, ok := os.LookupEnv("NO_COLOR"); ok {
 		return &Theme{
@@ -124,17 +124,17 @@ func newTheme(colors int) *Theme {
 
 // Link uses a dotted underline that stays quieter than the text.
 func (t *Theme) Link() tcell.Style {
-	return t.Run.Underline(tcell.UnderlineStyleDotted, fgOf(t.Run))
+	return t.Run.Underline(tcell.UnderlineStyleDotted, Foreground(t.Run))
 }
 
-func fgOf(st tcell.Style) tcell.Color {
+func Foreground(st tcell.Style) tcell.Color {
 	fg, _, _ := st.Decompose()
 	return fg
 }
 
 // overlay applies a background (cursor line, selection) on top of a style
 // without losing its foreground.
-func overlay(st, bg tcell.Style) tcell.Style {
+func Overlay(st, bg tcell.Style) tcell.Style {
 	_, b, attrs := bg.Decompose()
 	if attrs&tcell.AttrReverse != 0 {
 		return st.Reverse(true)
@@ -143,7 +143,7 @@ func overlay(st, bg tcell.Style) tcell.Style {
 }
 
 // stateGlyph is the one-character state marker used everywhere.
-func stateGlyph(s protocol.State) string {
+func StateGlyph(s protocol.State) string {
 	switch s {
 	case protocol.StateFailed:
 		return "✗"
@@ -159,7 +159,7 @@ func stateGlyph(s protocol.State) string {
 	return "○"
 }
 
-func (t *Theme) state(s protocol.State) tcell.Style {
+func (t *Theme) State(s protocol.State) tcell.Style {
 	switch s {
 	case protocol.StateFailed:
 		return t.Alert
@@ -173,7 +173,7 @@ func (t *Theme) state(s protocol.State) tcell.Style {
 	return t.Fg3
 }
 
-func stateLabel(s protocol.State) string {
+func StateLabel(s protocol.State) string {
 	switch s {
 	case protocol.StateWaiting:
 		return "waiting"
@@ -185,7 +185,7 @@ func stateLabel(s protocol.State) string {
 
 // viewLabel is a session's state in words; background work says how much
 // runs.
-func viewLabel(v protocol.SessionView) string {
+func ViewLabel(v protocol.SessionView) string {
 	if v.State == protocol.StateBackground && v.Background > 0 {
 		switch {
 		case len(v.Subagents) == 1 && v.Background == 1:
@@ -195,7 +195,16 @@ func viewLabel(v protocol.SessionView) string {
 		}
 		return fmt.Sprintf("%d in background", v.Background)
 	}
-	return stateLabel(v.State)
+	return StateLabel(v.State)
 }
 
-var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+var Spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+const promptMark = "▎ "
+
+func (th *Theme) Marker() string {
+	if th.PromptMarker != "" {
+		return th.PromptMarker
+	}
+	return promptMark
+}

@@ -8,11 +8,12 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // pickItem is one row of a picker.
 type pickItem struct {
-	glyph  Span
+	glyph  styled.Span
 	label  string
 	detail string
 	value  string // a Lua picker's result ID, or text inserted by completion
@@ -204,7 +205,7 @@ func (a *App) goSession(workspace, session string) {
 func (a *App) sessionItem(v protocol.SessionView) pickItem {
 	name := v.Name
 	return pickItem{
-		glyph:   Span{stateGlyph(v.State), a.th.state(v.State)},
+		glyph:   styled.Span{Text: styled.StateGlyph(v.State), Style: a.th.State(v.State)},
 		detail:  a.sessionDetail(v),
 		run:     func() { a.showSession(name) },
 		split:   func(vert bool) { a.splitSession(name, vert) },
@@ -213,7 +214,7 @@ func (a *App) sessionItem(v protocol.SessionView) pickItem {
 }
 
 func (a *App) sessionDetail(v protocol.SessionView) string {
-	detail := viewLabel(v)
+	detail := styled.ViewLabel(v)
 	switch {
 	case v.Permission != nil:
 		detail += " · permission · " + v.Permission.Tool
@@ -247,14 +248,14 @@ func (a *App) pickBuffers() {
 		items = a.sessionItems()
 		if a.sessionsBuf != nil {
 			b := a.sessionsBuf
-			items = append(items, pickItem{glyph: Span{"≡", a.th.Fg3}, label: "sessions", detail: b.Name, run: func() { a.showBuf(a.cur, b) },
+			items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: "sessions", detail: b.Name, run: func() { a.showBuf(a.cur, b) },
 				split: func(vert bool) { a.splitCur(vert, b) }})
 		}
 	}
 	for _, b := range []*Buffer{a.messagesBuf, a.helpBuf()} {
 		b := b
 		label := strings.TrimPrefix(b.Name, "neoharness://")
-		items = append(items, pickItem{glyph: Span{"≡", a.th.Fg3}, label: label, detail: b.Name, run: func() { a.showBuf(a.cur, b) },
+		items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: label, detail: b.Name, run: func() { a.showBuf(a.cur, b) },
 			split: func(vert bool) { a.splitCur(vert, b) }})
 	}
 	a.openPicker("buffers", func(q string) []pickItem { return fuzzy(items, q) })
@@ -306,7 +307,7 @@ func (a *App) pickGrep() {
 				name, line := n, i
 				v := a.sessions[n]
 				items = append(items, pickItem{
-					glyph:  Span{stateGlyph(v.State), a.th.state(v.State)},
+					glyph:  styled.Span{Text: styled.StateGlyph(v.State), Style: a.th.State(v.State)},
 					label:  n,
 					detail: detail,
 					row:    line,

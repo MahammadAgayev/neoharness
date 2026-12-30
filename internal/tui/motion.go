@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/rivo/uniseg"
+
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // stretch is a stretch of text: from from up to to, or the whole lines of both.
@@ -109,9 +111,9 @@ func matchBracket(l []rune, i int) (int, bool) {
 func (a *App) along(m string, n int) {
 	w := a.cur
 	l := a.line(w)
-	rs := []rune(strings.Repeat(" ", l.prefixWidth()) + l.Text())
-	if j, _, ok := dest(rs, runeAt(rs, w.Col), m, max(n, 1)); ok {
-		w.Col = width(string(rs[:min(j, len(rs))]))
+	rs := []rune(strings.Repeat(" ", l.PrefixWidth()) + l.Text())
+	if j, _, ok := dest(rs, styled.RuneAt(rs, w.Col), m, max(n, 1)); ok {
+		w.Col = styled.Width(string(rs[:min(j, len(rs))]))
 		a.clampCol(w)
 	}
 }
@@ -370,7 +372,7 @@ func (a *App) cellPos(w *Window, row, col int) pos {
 	if row < 0 || row >= len(rows) {
 		return pos{}
 	}
-	return pos{row, runeAt([]rune(rows[row].Text()), max(col-rows[row].prefixWidth(), 0))}
+	return pos{row, styled.RuneAt([]rune(rows[row].Text()), max(col-rows[row].PrefixWidth(), 0))}
 }
 
 // selectObject grows the selection to a text object of the cursor's row.
@@ -387,9 +389,9 @@ func (a *App) selectObject(ia string, r rune) {
 	if !ok || s.from == s.to || !strings.ContainsRune("w", r) && r > 127 {
 		return
 	}
-	pre, l := a.line(w).prefixWidth(), row.Src[0]
-	w.vLine, w.vCol = w.Cur, pre+width(string(l[:s.from.off]))
-	w.Col = pre + width(string(l[:s.to.off])) - 1
+	pre, l := a.line(w).PrefixWidth(), row.Src[0]
+	w.vLine, w.vCol = w.Cur, pre+styled.Width(string(l[:s.from.off]))
+	w.Col = pre + styled.Width(string(l[:s.to.off])) - 1
 	w.vmode = 'v'
 }
 
@@ -422,7 +424,7 @@ func (a *App) yankBlock(w *Window) {
 	c1, c2 := min(w.vCol, w.Col), max(w.vCol, w.Col)
 	var parts []string
 	for i := l1; i <= l2 && i < len(rows); i++ {
-		pre := rows[i].prefixWidth()
+		pre := rows[i].PrefixWidth()
 		parts = append(parts, cellSlice(rows[i].Text(), max(c1-pre, 0), max(c2-pre+1, 0)))
 	}
 	a.reg = register{text: strings.Join(parts, "\n")}
@@ -434,7 +436,7 @@ func cellSlice(s string, from, to int) string {
 	var b strings.Builder
 	c := 0
 	for _, r := range s {
-		rw := width(string(r))
+		rw := styled.Width(string(r))
 		if c >= from && c+rw <= to {
 			b.WriteRune(r)
 		}

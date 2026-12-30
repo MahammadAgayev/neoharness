@@ -59,8 +59,9 @@ to this repository. The built-in Lua plugins live in `internal/plugins/lua/`.
 | `internal/plugins` | the Lua engine: runs `init.lua` and the plugins, the built-in ones in `lua/` too, and `:sessions all`. It asks the server through its own `Server` interface |
 | `internal/linediff` | line diff for file conflict views and tool output |
 | `internal/luaapi` | the `neoharness` Lua table and conversion of Lua values to Go and TUI configuration data |
-| `internal/render` | runs an optional renderer in its own Lua state; `internal/tui/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships as a Neovim plugin |
+| `internal/render` | runs an optional renderer in its own Lua state; `internal/styled/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships as a Neovim plugin |
 | `internal/oneline` | one line of a text: its first line, or all of it cut to a length |
+| `internal/styled` | text with colors for a terminal: spans, lines, the theme, and Markdown and JSON drawn as lines |
 | `internal/server` | runs turns and coordinates state changes, persistence, and updates |
 | `internal/server/entities` | workspace and session state, and rules for resolving, reopening, and accepting messages |
 | `internal/server/store` | disk storage of workspaces, sessions and transcripts |
