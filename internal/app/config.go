@@ -28,7 +28,7 @@ type mapOp struct {
 // reloadConfig is :reload. The server loads Lua first; its update then
 // reloads every TUI, this one too.
 func (a *App) reloadConfig() {
-	if client, ok := a.c.(interface{ Reload() error }); ok {
+	if client, ok := a.srv.Client.(interface{ Reload() error }); ok {
 		go func() { a.s.Post(evReload{client.Reload()}) }()
 		return
 	}

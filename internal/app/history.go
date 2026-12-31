@@ -23,7 +23,7 @@ func (a *App) fetchHistory(b *buffers.Buffer) {
 	if read == nil {
 		return
 	}
-	c, workspace, session := a.c, b.Workspace, b.Session
+	c, workspace, session := a.srv.Client, b.Workspace, b.Session
 	a.readHistory(func() evHistory {
 		events, err := c.Events(workspace, session, historyTail)
 		return evHistory{buf: b, read: read, events: events, err: err}
@@ -33,7 +33,7 @@ func (a *App) fetchHistory(b *buffers.Buffer) {
 func (a *App) setHistory(e evHistory) bool {
 	b := e.buf
 	c := b.Chat()
-	if b.Workspace != a.workspace || a.bufs[b.Name] != b || !c.EndHistory(e.read, e.events, e.err, a.sessions[b.Session].State == protocol.StateRunning) {
+	if b.Workspace != a.srv.workspace || a.bufs[b.Name] != b || !c.EndHistory(e.read, e.events, e.err, a.srv.sessions[b.Session].State == protocol.StateRunning) {
 		return false
 	}
 	if e.err != nil {

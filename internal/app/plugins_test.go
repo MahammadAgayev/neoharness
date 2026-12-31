@@ -36,7 +36,7 @@ func (h *neoharness) useConfig(src string, reply func(serverapi.Call) protocol.U
 		reply = func(serverapi.Call) protocol.UIReply { return protocol.UIReply{} }
 	}
 	p := &pluginServer{h.srv, make(chan serverapi.Call, 16), reply}
-	h.a.c = p
+	h.a.srv.Client = p
 	h.a.useInit(src)
 	return p
 }
@@ -63,7 +63,7 @@ func (h *neoharness) usePlugins(ui protocol.PluginUI, reply func(serverapi.Call)
 		reply = func(serverapi.Call) protocol.UIReply { return protocol.UIReply{} }
 	}
 	p := &pluginServer{h.srv, make(chan serverapi.Call, 16), reply}
-	h.a.c = p
+	h.a.srv.Client = p
 	// The plugins' binds come after those of defaults.lua.
 	all := lua.ReadUI("init.lua", "")
 	all.Binds = append(all.Binds, ui.Binds...)

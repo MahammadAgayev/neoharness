@@ -186,8 +186,8 @@ func (a *App) finishPicker(accept bool) {
 
 func (a *App) sessionItems() []pickItem {
 	var items []pickItem
-	for _, n := range a.listOrder() {
-		v, ok := a.sessions[n]
+	for _, n := range a.srv.listOrder() {
+		v, ok := a.srv.sessions[n]
 		// A resolved session only fills the list; :reopen brings it back.
 		if !ok || v.State == protocol.StateResolved {
 			continue
@@ -201,7 +201,7 @@ func (a *App) sessionItems() []pickItem {
 
 // goSession shows a session of the project.
 func (a *App) goSession(workspace, session string) {
-	if workspace == a.workspace {
+	if workspace == a.srv.workspace {
 		a.showSession(session)
 	}
 }
@@ -238,7 +238,7 @@ func (a *App) sessionDetail(v protocol.SessionView) string {
 
 // pickSessions picks an open session of the project.
 func (a *App) pickSessions() {
-	if a.workspace == "" {
+	if a.srv.workspace == "" {
 		a.notify(noProject, a.th.Fg3)
 		return
 	}
@@ -248,7 +248,7 @@ func (a *App) pickSessions() {
 
 func (a *App) pickBuffers() {
 	var items []pickItem
-	if a.workspace != "" {
+	if a.srv.workspace != "" {
 		items = a.sessionItems()
 		if a.sessionsBuf != nil {
 			b := a.sessionsBuf
@@ -267,7 +267,7 @@ func (a *App) pickBuffers() {
 
 // pickGrep searches every transcript in the workspace as the query is typed.
 func (a *App) pickGrep() {
-	if a.workspace == "" {
+	if a.srv.workspace == "" {
 		a.notify(noProject, a.th.Fg3)
 		return
 	}
@@ -278,7 +278,7 @@ func (a *App) pickGrep() {
 		fold := strings.ToLower(q) == q
 		var items []pickItem
 		reading := false
-		for _, n := range a.listOrder() {
+		for _, n := range a.srv.listOrder() {
 			b := a.chat(n)
 			if !reading {
 				a.fetchHistory(b)
@@ -309,7 +309,7 @@ func (a *App) pickGrep() {
 					detail = "…" + strings.TrimSpace(text[max(cut, 0):])
 				}
 				name, line := n, i
-				v := a.sessions[n]
+				v := a.srv.sessions[n]
 				items = append(items, pickItem{
 					glyph:  styled.Span{Text: styled.StateGlyph(v.State), Style: a.th.State(v.State)},
 					label:  n,

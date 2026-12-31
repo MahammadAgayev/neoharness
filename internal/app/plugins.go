@@ -40,7 +40,7 @@ const bindWait = 200 * time.Millisecond
 // loadPlugins reads what the server's config adds. A TUI that has the same
 // already keeps it, unless force says the server loaded it again.
 func (a *App) loadPlugins(force bool) {
-	ui, err := a.c.Plugins()
+	ui, err := a.srv.Plugins()
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
@@ -166,7 +166,7 @@ func (a *App) runPluginAction(name, session string, args map[string]any, say boo
 	if say {
 		a.notify(runningNotice(name), a.th.Fg3)
 	}
-	a.callPlugin(serverapi.Call{Name: name, Args: args, Project: a.workspace, Session: session}, wait)
+	a.callPlugin(serverapi.Call{Name: name, Args: args, Project: a.srv.workspace, Session: session}, wait)
 }
 
 func runningNotice(name string) string { return "running " + name + "…" }
@@ -174,7 +174,7 @@ func runningNotice(name string) string { return "running " + name + "…" }
 // callPlugin calls an action in the server. The reply comes as an event;
 // with a wait, it is taken at once when it is there in time.
 func (a *App) callPlugin(call serverapi.Call, wait time.Duration) {
-	d, ok := a.c.(doer)
+	d, ok := a.srv.Client.(doer)
 	if !ok {
 		a.notify("this server runs no actions", a.th.Alert)
 		return
@@ -219,7 +219,7 @@ func (a *App) receivePluginReply(ev evPluginReply) {
 	if a.notice == runningNotice(ev.call.Name) {
 		a.notice, a.dirty = "", true
 	}
-	here := ev.call.Project == a.workspace
+	here := ev.call.Project == a.srv.workspace
 	if p := ev.reply.Prompt; p != nil {
 		defer a.openPluginPrompt(ev.call, *p, here, ev.immediate)
 	}
@@ -396,7 +396,7 @@ func (a *App) widgetBlock(rows [][]protocol.WidgetSpan, v protocol.SessionView, 
 // dockRows are the widgets above a chat's prompt. A fold is open or closed
 // in this window only.
 func (a *App) dockRows(w *Window, focused bool) []styled.Line {
-	v := a.sessions[w.Buf.Session]
+	v := a.srv.sessions[w.Buf.Session]
 	stack := widgetStack{gap: 1}
 	for _, widget := range widgetsAt("above_prompt", v) {
 		rows, sign := widget.Rows, "▾ "
@@ -440,7 +440,7 @@ func (a *App) openWidget(w *Window) bool {
 }
 
 func (a *App) toggleWidgets(plugin string) {
-	for _, widget := range widgetsAt("above_prompt", a.sessions[a.cur.Buf.Session]) {
+	for _, widget := range widgetsAt("above_prompt", a.srv.sessions[a.cur.Buf.Session]) {
 		if widget.Fold && widget.Plugin == plugin {
 			a.cur.toggleWidget(a.cur.Buf.Session, widget)
 			return
@@ -452,7 +452,7 @@ func (a *App) toggleWidgets(plugin string) {
 // closeWidgets closes the widgets above a chat's prompt that can close. They
 // go at once; the server hears of it after.
 func (a *App) closeWidgets(w *Window) bool {
-	v, ok := a.sessions[w.Buf.Session]
+	v, ok := a.srv.sessions[w.Buf.Session]
 	if !ok || w.Buf.Kind != buffers.KindChat {
 		return false
 	}
@@ -466,22 +466,22 @@ func (a *App) closeWidgets(w *Window) bool {
 		}
 	}
 	v.Widgets = slices.DeleteFunc(slices.Clone(v.Widgets), closes)
-	a.sessions[v.Name] = v
+	a.srv.sessions[v.Name] = v
 	return true
 }
 
 func (a *App) openPluginView(command, session string) {
 	if session == "" {
-		session = a.lastSession()
+		session = a.srv.lastSession()
 	}
 	if !a.knownSession(session) {
 		return
 	}
-	name := "neoharness://" + a.workspace + "/plugin/" + command + "/" + session
+	name := "neoharness://" + a.srv.workspace + "/plugin/" + command + "/" + session
 	b := a.bufs[name]
 	if b == nil {
 		b = buffers.New(name, buffers.KindPlugin, &buffers.Plugin{View: command})
-		b.Workspace, b.Session = a.workspace, session
+		b.Workspace, b.Session = a.srv.workspace, session
 		b.Title = session + " " + a.plugins.Views[command]
 		a.bufs[name] = b
 	}
@@ -541,7 +541,7 @@ func (a *App) renderPluginView(w *Window, focused bool) {
 		p.SetLines(a.uiBufferLines(p.UI, a.textWidth(w), focused))
 		return
 	}
-	v := a.sessions[w.Buf.Session]
+	v := a.srv.sessions[w.Buf.Session]
 	var stack widgetStack
 	for _, widget := range widgetsAt("view:"+p.View, v) {
 		stack.children = append(stack.children, a.widgetBlock(widget.Rows, v, focused))

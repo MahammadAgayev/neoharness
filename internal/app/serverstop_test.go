@@ -44,7 +44,7 @@ func listenUntilGone(t *testing.T, stopped bool) (restarts int32, screen string)
 	g := &goneServer{fakeClient: newFake(), stopped: stopped}
 	a := newApp(tui.New(s), g)
 	var n atomic.Int32
-	a.server.Start = func() error { n.Add(1); return errors.New("no server") }
+	a.srv.proc.Start = func() error { n.Add(1); return errors.New("no server") }
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.listen(ctx)

@@ -6,35 +6,27 @@ import "fmt"
 // the server still runs the old one: it restarts on the new one as soon as no
 // turn runs, so an update cuts no turn.
 func (a *App) checkVersion() {
-	a.newer = ""
-	if a.server.Version == nil || a.server.Restart == nil {
+	a.srv.newer = ""
+	if a.srv.proc.Version == nil || a.srv.proc.Restart == nil {
 		return
 	}
-	info, err := a.c.Info()
-	disk := a.server.Version()
+	info, err := a.srv.Info()
+	disk := a.srv.proc.Version()
 	if err != nil || info.Version == "" || disk == "" || info.Version == disk {
 		return
 	}
-	a.newer = disk
-	if a.running() > 0 {
+	a.srv.newer = disk
+	if a.srv.running() > 0 {
 		a.notify("this neoharness is newer than the server; it restarts when the turns end", a.th.Fg3)
 	}
 	a.restartWhenIdle()
 }
 
-func (a *App) running() int {
-	n := 0
-	for _, w := range a.workspaces {
-		n += w.Live
-	}
-	return n
-}
-
 func (a *App) restartWhenIdle() {
-	if a.newer == "" || a.running() > 0 {
+	if a.srv.newer == "" || a.srv.running() > 0 {
 		return
 	}
-	a.newer = ""
+	a.srv.newer = ""
 	a.restartServer("the server restarts on this neoharness")
 }
 
@@ -43,7 +35,7 @@ func (a *App) restartWhenIdle() {
 func (a *App) restartServer(why string) {
 	a.notify(why, a.th.Fg3)
 	go func() {
-		if err := a.server.Restart(); err != nil {
+		if err := a.srv.proc.Restart(); err != nil {
 			a.s.Post(evError{"the server did not restart: " + err.Error()})
 		}
 	}()
@@ -51,11 +43,11 @@ func (a *App) restartServer(why string) {
 
 // askRestartServer restarts the server, after a yes when turns run: they stop.
 func (a *App) askRestartServer() {
-	if a.server.Restart == nil {
+	if a.srv.proc.Restart == nil {
 		a.notify("this neoharness cannot restart the server", a.th.Alert)
 		return
 	}
-	n := a.running()
+	n := a.srv.running()
 	if n == 0 {
 		a.restartServer("restarting the server")
 		return

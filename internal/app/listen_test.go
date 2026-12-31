@@ -23,7 +23,7 @@ func TestABusyScreenLosesNoUpdate(t *testing.T) {
 	for range n {
 		ch <- protocol.Update{Kind: protocol.UpdateNotice}
 	}
-	h.a.c = streaming{h.srv, ch}
+	h.a.srv.Client = streaming{h.srv, ch}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go h.a.listen(ctx)

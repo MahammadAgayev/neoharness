@@ -113,12 +113,12 @@ func exCmds() []exCmd {
 		{Names: []string{"setlocal"}, Project: true, Run: func(a *App, c exCall) { a.setLocal(c.Args) }},
 		{Names: []string{"open"}, Project: true, Run: (*App).openCmd},
 		{Names: []string{"resolve"}, Project: true, Run: func(a *App, c exCall) {
-			if err := a.c.Resolve(a.workspace, a.target(c)); err != nil {
+			if err := a.srv.Resolve(a.srv.workspace, a.target(c)); err != nil {
 				a.notify(err.Error(), a.th.Alert)
 			}
 		}},
 		{Names: []string{"reopen"}, Project: true, Run: func(a *App, c exCall) {
-			if err := a.c.Reopen(a.workspace, a.target(c)); err != nil {
+			if err := a.srv.Reopen(a.srv.workspace, a.target(c)); err != nil {
 				a.notify(err.Error(), a.th.Alert)
 			}
 		}},
@@ -192,7 +192,7 @@ func exNames() []string {
 
 // needProject says whether a project is open, and says so when not.
 func (a *App) needProject() bool {
-	if a.workspace == "" {
+	if a.srv.workspace == "" {
 		a.notify(noProject, a.th.Fg3)
 		return false
 	}
@@ -246,7 +246,7 @@ func (a *App) pluginCommand(action string, fields []string) {
 		return
 	}
 	if session == "" {
-		session = a.lastSession()
+		session = a.srv.lastSession()
 	}
 	var types map[string]string
 	if len(words) != 0 {
@@ -268,15 +268,14 @@ func (a *App) openCmd(c exCall) {
 		return
 	}
 	brief := strings.Join(c.Args[1:], " ")
-	if err := a.c.OpenSession(a.workspace, name, brief); err != nil {
+	if err := a.srv.OpenSession(a.srv.workspace, name, brief); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
 	// The view arrives over the update stream; make the session known now
 	// so it can be shown at once.
-	if _, ok := a.sessions[name]; !ok {
-		a.sessions[name] = protocol.SessionView{Name: name, State: protocol.StateIdle}
-		a.order = append(a.order, name)
+	if _, ok := a.srv.sessions[name]; !ok {
+		a.srv.setSession(protocol.SessionView{Name: name, State: protocol.StateIdle})
 		a.renderSessions()
 	}
 	if a.leaveList() || a.pane == nil {

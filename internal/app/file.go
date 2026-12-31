@@ -22,11 +22,8 @@ func (a *App) filePath(path string) (string, error) {
 	}
 	if !filepath.IsAbs(path) {
 		dir := a.dir
-		for _, w := range a.workspaces {
-			if w.Name == a.workspace && w.Pin != "" {
-				dir = w.Pin
-				break
-			}
+		if p, _ := a.srv.project(); p.Pin != "" {
+			dir = p.Pin
 		}
 		path = filepath.Join(dir, path)
 	}
@@ -111,7 +108,7 @@ func (a *App) openFile(path string, line int) {
 			return
 		}
 		b = buffers.New(path, buffers.KindFile, e)
-		b.Workspace = a.workspace
+		b.Workspace = a.srv.workspace
 		a.bufs[path] = b
 	}
 	if line > 0 {

@@ -53,7 +53,7 @@ func TestChatHistoryLoadsOnDemandAndMergesLiveEvents(t *testing.T) {
 	h := start(t)
 	defer h.s.Fini()
 	f := projectFake(time.Now())
-	h.a.c, h.srv = f, f
+	h.a.srv.Client, h.srv = f, f
 	var requests []func() evHistory
 	h.a.readHistory = func(read func() evHistory) { requests = append(requests, read) }
 	h.a.openProject()
@@ -90,7 +90,7 @@ func TestChatHistoryLoadsOnDemandAndMergesLiveEvents(t *testing.T) {
 func TestChatHistoryRetriesAfterReopeningAndDropsAnOldPreview(t *testing.T) {
 	h := start(t)
 	defer h.s.Fini()
-	h.a.c = projectFake(time.Now())
+	h.a.srv.Client = projectFake(time.Now())
 	var requests []func() evHistory
 	h.a.readHistory = func(read func() evHistory) { requests = append(requests, read) }
 	h.a.openProject()
@@ -122,7 +122,7 @@ func TestTranscriptSearchShowsAnUnopenedChatWhenItsHistoryArrives(t *testing.T) 
 	defer h.s.Fini()
 	f := projectFake(time.Now())
 	f.events["main"] = []protocol.Event{{Kind: protocol.EventText, Text: "a unique transcript result"}}
-	h.a.c = f
+	h.a.srv.Client = f
 	var requests []func() evHistory
 	h.a.readHistory = func(read func() evHistory) { requests = append(requests, read) }
 	h.a.openProject()
@@ -157,12 +157,12 @@ func TestProjectOpensOnTheReconnectWhenItFailedFirst(t *testing.T) {
 	ws := f.workspaces
 	f.workspaces = nil // OpenFolder fails
 	h := startProject(t, f, "/src/demo")
-	if h.a.workspace != "" {
+	if h.a.srv.workspace != "" {
 		t.Fatal("nothing should be open")
 	}
 	f.workspaces = ws
 	h.a.handle(evResync{})
-	if h.a.workspace != "demo" {
+	if h.a.srv.workspace != "demo" {
 		t.Error("the project should open on the reconnect")
 	}
 }
@@ -195,7 +195,7 @@ func TestAnotherProjectChangesNothingOnScreen(t *testing.T) {
 func TestAnotherProjectsTurnHoldsTheRestart(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
 	h.a.apply(protocol.Update{Kind: protocol.UpdateWorkspace, Workspace: "ops", Summary: &protocol.WorkspaceView{Name: "ops", Live: 1}})
-	if n := h.a.running(); n != 2 {
+	if n := h.a.srv.running(); n != 2 {
 		t.Errorf("running = %d, want the turn here and the other project's: they share the server", n)
 	}
 }
@@ -212,8 +212,8 @@ func TestAnOpenProjectFollowsItsNewName(t *testing.T) {
 	f.workspaces[0].Name, f.workspaces[0].Label = "-src-demo", "demo"
 	h.a.resync()
 	h.a.draw()
-	if h.a.workspace != "-src-demo" || h.a.cur.Buf != h.a.chat("fix") {
-		t.Fatalf("in %q on %s", h.a.workspace, h.a.cur.Buf.Name)
+	if h.a.srv.workspace != "-src-demo" || h.a.cur.Buf != h.a.chat("fix") {
+		t.Fatalf("in %q on %s", h.a.srv.workspace, h.a.cur.Buf.Name)
 	}
 	h.see("my draft")
 	if s := h.screen(); strings.Contains(s, "-src-demo") {

@@ -20,7 +20,7 @@ func (a *App) pickModel(b *buffers.Buffer) {
 	a.openPicker("loading models", func(string) []pickItem { return nil })
 	p := a.picker
 	go func() {
-		c, err := a.c.Choices(b.Workspace, b.Session)
+		c, err := a.srv.Choices(b.Workspace, b.Session)
 		a.s.Post(evModelChoices{p, b, c, err})
 	}()
 }
@@ -52,7 +52,7 @@ func (a *App) showModelChoices(ev evModelChoices) {
 			detail = ""
 		}
 		items = append(items, pickItem{label: m.Name, detail: detail, run: func() {
-			if err := a.c.Send(ev.buf.Workspace, ev.buf.Session, "/model "+m.Name); err != nil {
+			if err := a.srv.Send(ev.buf.Workspace, ev.buf.Session, "/model "+m.Name); err != nil {
 				a.notify(err.Error(), a.th.Alert)
 			}
 		}})

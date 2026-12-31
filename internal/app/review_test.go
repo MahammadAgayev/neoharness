@@ -155,11 +155,11 @@ func TestGaGoesToAnOpenSession(t *testing.T) {
 	dir := repo(t)
 	edit(t, dir, map[int]string{3: "one"})
 	h := startReview(t, dir)
-	v := h.a.sessions["main"]
+	v := h.a.srv.sessions["main"]
 	v.State = protocol.StateResolved
-	h.a.sessions["main"] = v
+	h.a.srv.sessions["main"] = v
 	h.press("ga")
-	if s := h.a.cur.Buf.Session; s == "main" || h.a.sessions[s].State == protocol.StateResolved || h.a.mode != modeInsert {
+	if s := h.a.cur.Buf.Session; s == "main" || h.a.srv.sessions[s].State == protocol.StateResolved || h.a.mode != modeInsert {
 		t.Fatalf("ga went to %q, mode %v", s, h.a.mode)
 	}
 }

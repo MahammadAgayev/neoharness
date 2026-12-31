@@ -79,7 +79,7 @@ func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 func TestTheCommandLineIsTheLastRowAndNamesTheWorkspaceOnce(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["main"]
+	v := h.a.srv.sessions["main"]
 	v.Model, v.Context, v.ContextWindow = "claude-opus-5", 100, 1000
 	v.Widgets = fullStatus(v)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
@@ -161,7 +161,7 @@ func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Esc>")
-	v := h.a.sessions["main"]
+	v := h.a.srv.sessions["main"]
 	v.Widgets = []protocol.Widget{recapWidget("Cache added; review next."), todoWidget}
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
@@ -213,7 +213,7 @@ func bgOf(st tcell.Style) tcell.Color {
 func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["main"]
+	v := h.a.srv.sessions["main"]
 	v.Branch, v.Model, v.Context, v.ContextWindow = "trunk", "claude-opus-5", 100, 1000
 	v.Widgets = fullStatus(v)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})

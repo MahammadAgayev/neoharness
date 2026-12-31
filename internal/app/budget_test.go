@@ -103,7 +103,7 @@ func TestAKeyDrawsAtOnceEvenInsideTheBudget(t *testing.T) {
 func TestAnIdleWorkspaceSchedulesOnlyTheBoardsTimes(t *testing.T) {
 	c := startClocked(t)
 	c.h.openDemo()
-	v := c.h.a.sessions["auth-refactor"]
+	v := c.h.a.srv.sessions["auth-refactor"]
 	v.State = protocol.StateIdle
 	c.h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	b := c.h.a.chat("auth-refactor")
@@ -130,7 +130,7 @@ func TestAnIdleWorkspaceSchedulesOnlyTheBoardsTimes(t *testing.T) {
 func TestTheRunningGlyphPulsesSlowlyAndTimesTickByTheMinute(t *testing.T) {
 	c := startClocked(t)
 	c.h.openDemo()
-	v := c.h.a.sessions["auth-refactor"]
+	v := c.h.a.srv.sessions["auth-refactor"]
 	v.Since = c.now
 	c.h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	c.h.a.step(evUpdate{})

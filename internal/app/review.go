@@ -97,10 +97,10 @@ func (a *App) askAboutChunk() {
 		a.mode, w.vmode = modeNormal, 0
 	}
 	to := v.Session
-	if s, ok := a.sessions[to]; !ok || s.State == protocol.StateResolved {
-		to = a.lastSession()
+	if s, ok := a.srv.sessions[to]; !ok || s.State == protocol.StateResolved {
+		to = a.srv.lastSession()
 	}
-	if s, ok := a.sessions[to]; !ok || s.State == protocol.StateResolved {
+	if s, ok := a.srv.sessions[to]; !ok || s.State == protocol.StateResolved {
 		a.notify("no open session", a.th.Alert)
 		return
 	}

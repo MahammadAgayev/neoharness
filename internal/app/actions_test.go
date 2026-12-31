@@ -28,7 +28,7 @@ func (d *actionServer) Do(c serverapi.Call) (json.RawMessage, error) {
 func TestDoRunsAServerActionFromHere(t *testing.T) {
 	h := start(t)
 	d := &actionServer{fakeClient: h.srv}
-	h.a.c = d
+	h.a.srv.Client = d
 	h.press(":do review pr=42", "<CR>")
 	if len(d.calls) != 1 {
 		t.Fatalf("calls %+v", d.calls)
@@ -96,7 +96,7 @@ func TestUIPickPicksAndCallsBack(t *testing.T) {
 func TestBindToAServerActionWithNoDotRunsIt(t *testing.T) {
 	h := start(t)
 	d := &actionServer{fakeClient: h.srv}
-	h.a.c = d
+	h.a.srv.Client = d
 	h.a.useInit(`
 local nh = require("neoharness")
 nh.action{ name = "review", args = { pr = "number" }, run = function() end }

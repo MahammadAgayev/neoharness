@@ -135,7 +135,7 @@ func (a *App) loadHistory(w *Window) {
 			b.Chat().RetryHistory()
 		}
 		a.fetchHistory(b)
-	} else if b.Kind == buffers.KindTool && b.Workspace == a.workspace && strings.HasPrefix(b.Name, subagentPrefix) {
+	} else if b.Kind == buffers.KindTool && b.Workspace == a.srv.workspace && strings.HasPrefix(b.Name, subagentPrefix) {
 		a.fetchHistory(a.chat(b.Session))
 	}
 }
@@ -586,7 +586,7 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	}
 	a.fill(r.X, y, right, bar)
 	put := func(x int, text string, st tcell.Style) int { return a.put(x, y, right, text, styled.Overlay(st, bar)) }
-	v := a.sessions[b.Session]
+	v := a.srv.sessions[b.Session]
 	if b.Kind == buffers.KindChat && a.pluginStatusLine(styled.Rect{X: r.X + 1, Y: y, W: r.W - 2, H: 1}, v, focused, bar) {
 		return
 	}
@@ -601,8 +601,8 @@ func (a *App) drawStatus(w *Window, y int, focused bool) {
 	x := r.X + 1
 	// The workspace shows only for a pane of another one; the command line
 	// names this one.
-	if b.Workspace != "" && b.Workspace != a.workspace {
-		x = put(x, a.label(b.Workspace)+" · ", th.Run)
+	if b.Workspace != "" && b.Workspace != a.srv.workspace {
+		x = put(x, a.srv.label(b.Workspace)+" · ", th.Run)
 	}
 	name, nameSt := bufTitle(b), th.Fg2
 	if e := b.Edit(); e != nil && e.Dirty {
@@ -650,7 +650,7 @@ func bufTitle(b *buffers.Buffer) string {
 // card is the box a waiting chat shows above its prompt: its title and
 // rows, and its width. No title, no card.
 func (a *App) card(w *Window) (title string, body [][]styled.Span, bw int) {
-	v, ok := a.sessions[w.Buf.Session]
+	v, ok := a.srv.sessions[w.Buf.Session]
 	if w.Buf.Kind != buffers.KindChat || !ok {
 		return
 	}
@@ -822,16 +822,16 @@ func (a *App) drawGlobal(W, H int) {
 	if show != "" {
 		right = append(right, styled.Span{Text: show + "  ", Style: th.Fg3})
 	}
-	if a.workspace != "" {
-		right = append(right, styled.Span{Text: a.label(a.workspace), Style: th.Fg2})
+	if a.srv.workspace != "" {
+		right = append(right, styled.Span{Text: a.srv.label(a.srv.workspace), Style: th.Fg2})
 	}
 	running := 0
-	for _, v := range a.sessions {
+	for _, v := range a.srv.sessions {
 		if v.State == protocol.StateRunning {
 			running++
 		}
 	}
-	if n := len(a.waits); n > 0 {
+	if n := len(a.srv.waits); n > 0 {
 		right = append(right, styled.Span{Text: fmt.Sprintf("  ◆ %d waiting", n), Style: th.Wait})
 	}
 	if running > 0 {
@@ -846,7 +846,7 @@ func (a *App) drawGlobal(W, H int) {
 	}
 
 	x := margin + 1
-	if a.offline {
+	if a.srv.offline {
 		x = a.put(x, y, W, "● offline  ", th.Alert)
 	}
 	// Other modes show themselves: the colored caret in Insert, the
@@ -867,8 +867,8 @@ func (a *App) drawGlobal(W, H int) {
 // setTitle names the project in the terminal's tab, and marks it while
 // something in it waits for the person, so another tab shows it too.
 func (a *App) setTitle() {
-	t := a.label(a.workspace)
-	if len(a.waits) > 0 {
+	t := a.srv.label(a.srv.workspace)
+	if len(a.srv.waits) > 0 {
 		t = "◆ " + t
 	}
 	if t != a.title {

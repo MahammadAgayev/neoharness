@@ -85,7 +85,7 @@ func (a *App) insert(k rune) {
 			a.notify("this buffer is read-only; i writes in a session", a.th.Fg3)
 			return
 		}
-		if v := a.sessions[w.Buf.Session]; v.State == protocol.StateResolved {
+		if v := a.srv.sessions[w.Buf.Session]; v.State == protocol.StateResolved {
 			a.notify(v.Name+" is resolved · :reopen to write to it", a.th.Fg3)
 			return
 		}

@@ -30,37 +30,6 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/tui"
 )
 
-// Client is the part of serverapi the TUI uses. An interface so tests can drive
-// the UI without a server.
-type Client interface {
-	Workspaces() ([]protocol.WorkspaceView, error)
-	OpenFolder(dir string) (protocol.WorkspaceView, error)
-	SetLocal(name, option, agent string) error
-	Plugins() (protocol.PluginUI, error)
-	Sessions(workspace string) ([]protocol.SessionView, error)
-	OpenSession(workspace, name, brief string) error
-	Events(workspace, session string, tail int) ([]protocol.Event, error)
-	Tool(workspace, session, id string) (protocol.ToolResult, error)
-	Choices(workspace, session string) (protocol.Choices, error)
-	Completions(workspace, session, query string) (protocol.Completions, error)
-	Info() (serverapi.Info, error)
-	Send(workspace, session, text string, images ...[]byte) error
-	SendFromTerminal(workspace, session, text string, images ...[]byte) (protocol.TerminalCommand, error)
-	SendNow(workspace, session, text string, images ...[]byte) error
-	Stop(workspace, session string) error
-	TakeBack(workspace, session string) error
-	Unqueue(workspace, session string, at time.Time) error
-	Resolve(workspace, session string) error
-	Delete(workspace, session string) error
-	Reopen(workspace, session string) error
-	Answer(workspace, session, id string, d protocol.Decision, msg string) error
-	Waits() ([]protocol.Wait, error)
-	Dismiss(workspace, session, id string) error
-	Updates(ctx context.Context) (<-chan protocol.Update, error)
-}
-
-var _ Client = (*serverapi.Client)(nil)
-
 type mode int
 
 const (
@@ -148,7 +117,7 @@ type keyState struct {
 type App struct {
 	plugins pluginSet
 	s       *tui.Screen
-	c       Client
+	srv     remote
 	th      *styled.Theme
 	// openURL runs the system opener on a URL; tests replace it.
 	openURL func(command ...string) error
@@ -161,13 +130,7 @@ type App struct {
 	readHistory func(func() evHistory)
 
 	// dir is the project's folder, which Run opens.
-	dir        string
-	workspaces []protocol.WorkspaceView
-	workspace  string
-	sessions   map[string]protocol.SessionView
-	order      []string
-	// stopping are the sessions the person stopped here, until their turn ends.
-	stopping map[string]bool
+	dir string
 
 	sessionsBuf *buffers.Buffer
 	// pane is the window on the right that <leader>s opens. It shows the
@@ -214,9 +177,7 @@ type App struct {
 	// row moves under them. settleUntil is when a moved row's tint goes.
 	boardAt     map[string]protocol.State
 	settleUntil map[string]time.Time
-	// waits is what waits for the person in this project, oldest first
-	// (waits.go). waitAt is the key of the wait ]q went to last.
-	waits  []protocol.Wait
+	// waitAt is the key of the wait ]q went to last (waits.go).
 	waitAt string
 	// title is the terminal's title as set last.
 	title string
@@ -246,7 +207,6 @@ type App struct {
 	inc      *incsearch
 	notice   string
 	noticeSt tcell.Style
-	offline  bool
 
 	cursorX int
 	cursorY int
@@ -262,10 +222,6 @@ type App struct {
 	lastFrame time.Time
 	frames    int
 	pasting   bool
-	server    Server
-	// newer is this binary's version while the server runs another: the server
-	// restarts on it once no turn runs.
-	newer string
 	// reg is the unnamed register: every yank and delete, in any window.
 	// ctrlR is <C-r> in Insert waiting for the register it names.
 	reg buffers.Register
@@ -273,18 +229,6 @@ type App struct {
 	// it cannot.
 	copyLocal func(string) error
 	ctrlR     bool
-}
-
-// Server is what the TUI does to the server process beyond its API.
-type Server struct {
-	// Start starts the server again when it stops answering.
-	Start func() error
-	// Restart stops the server and starts the one of this binary.
-	Restart func() error
-	// Version is the commit of the binary Restart starts; a server of another one
-	// restarts on it. Not this process's own commit: after an update a TUI
-	// still runs the old binary, and would restart the new server without end.
-	Version func() string
 }
 
 // Run opens the project of a folder on a terminal and blocks until the user
@@ -301,7 +245,7 @@ func Run(c Client, srv Server, dir string) error {
 		// The report must not outlive the TUI.
 		defer a.rexOut([]byte("\x1b]7501;state=idle:app=neoharness\x1b\\"))
 	}
-	a.server = srv
+	a.srv.proc = srv
 	a.copyLocal = tui.LocalCopy()
 	a.dir = dir
 	a.starting = true
@@ -319,12 +263,11 @@ func Run(c Client, srv Server, dir string) error {
 func newApp(s *tui.Screen, c Client) *App {
 	a := &App{
 		s:           s,
-		c:           c,
+		srv:         remote{Client: c, sessions: map[string]protocol.SessionView{}},
 		th:          styled.NewTheme(s.Colors()),
 		openURL:     func(command ...string) error { return exec.Command(command[0], command[1:]...).Start() },
 		runTTY:      tui.Run,
 		bufs:        map[string]*buffers.Buffer{},
-		sessions:    map[string]protocol.SessionView{},
 		comps:       map[string]protocol.Completions{},
 		compBusy:    map[string]bool{},
 		menuShut:    noPos,
@@ -396,19 +339,19 @@ func (a *App) handle(ev tcell.Event) {
 		a.apply(ev.u)
 		a.dirty = true
 	case evResync:
-		if a.offline {
+		if a.srv.offline {
 			a.notify("reconnected to the server", a.th.Run)
 		}
-		a.offline = false
-		if a.workspace == "" {
+		a.srv.offline = false
+		if a.srv.workspace == "" {
 			a.openProject()
 		} else {
 			a.resync()
 		}
 		a.checkVersion()
 	case evDisconnect:
-		if !a.offline {
-			a.offline = true
+		if !a.srv.offline {
+			a.srv.offline = true
 			if ev.stopped {
 				a.notify("the server stopped; neoharness server start brings it back", a.th.Alert)
 			} else {
@@ -467,11 +410,11 @@ func (a *App) handle(ev tcell.Event) {
 func (a *App) listen(ctx context.Context) {
 	stopped := false
 	for ctx.Err() == nil {
-		ch, err := a.c.Updates(ctx)
+		ch, err := a.srv.Updates(ctx)
 		if err != nil {
 			a.s.Post(evDisconnect{stopped})
-			if a.server.Start != nil && !stopped {
-				_ = a.server.Start()
+			if a.srv.proc.Start != nil && !stopped {
+				_ = a.srv.proc.Start()
 			}
 			time.Sleep(time.Second)
 			continue
@@ -496,17 +439,17 @@ const noProject = "no project is open · :messages says why"
 // --- state from the server ---
 
 func (a *App) loadWorkspaces() {
-	ps, err := a.c.Workspaces()
+	ps, err := a.srv.Workspaces()
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
-	a.workspaces = ps
+	a.srv.workspaces = ps
 }
 
 // openProject opens the project of a.dir.
 func (a *App) openProject() {
-	v, err := a.c.OpenFolder(a.dir)
+	v, err := a.srv.OpenFolder(a.dir)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
@@ -518,29 +461,26 @@ func (a *App) openProject() {
 // resync reloads everything after a (re)connect, keeping windows on the
 // buffers they showed.
 func (a *App) resync() {
-	old := a.workspaces
+	old := a.srv.workspaces
 	a.loadWorkspaces()
 	a.followRename(old)
 	a.loadWaits()
-	if a.workspace == "" {
+	if a.srv.workspace == "" {
 		return
 	}
-	vs, err := a.c.Sessions(a.workspace)
+	vs, err := a.srv.Sessions(a.srv.workspace)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}
 	a.loadPlugins(false)
-	a.sessions = map[string]protocol.SessionView{}
-	a.order = nil
+	a.srv.setSessions(vs)
 	for _, b := range a.bufs {
 		if b.Kind == buffers.KindChat {
 			b.Chat().DropHistory()
 		}
 	}
 	for _, v := range vs {
-		a.sessions[v.Name] = v
-		a.order = append(a.order, v.Name)
 		a.setChatView(a.chat(v.Name), v)
 	}
 	a.renderSessions()
@@ -549,19 +489,19 @@ func (a *App) resync() {
 // followRename keeps the open project when a new server gave it another
 // name, as its first start with path names does. The windows and drafts stay.
 func (a *App) followRename(old []protocol.WorkspaceView) {
-	named := func(p protocol.WorkspaceView) bool { return p.Name == a.workspace }
+	named := func(p protocol.WorkspaceView) bool { return p.Name == a.srv.workspace }
 	was := slices.IndexFunc(old, named)
-	if was < 0 || slices.ContainsFunc(a.workspaces, named) {
+	if was < 0 || slices.ContainsFunc(a.srv.workspaces, named) {
 		return
 	}
-	now := slices.IndexFunc(a.workspaces, func(p protocol.WorkspaceView) bool {
+	now := slices.IndexFunc(a.srv.workspaces, func(p protocol.WorkspaceView) bool {
 		return p.Pin == old[was].Pin && p.CreatedAt.Equal(old[was].CreatedAt)
 	})
 	if now < 0 {
 		return
 	}
-	from, to := a.workspace, a.workspaces[now].Name
-	a.workspace = to
+	from, to := a.srv.workspace, a.srv.workspaces[now].Name
+	a.srv.workspace = to
 	bufs := map[string]*buffers.Buffer{}
 	for name, b := range a.bufs {
 		if rest, ok := strings.CutPrefix(name, buffers.ChatName(from, "")); ok {
@@ -576,39 +516,24 @@ func (a *App) followRename(old []protocol.WorkspaceView) {
 	a.bufs = bufs
 }
 
-// label is the name to show for a workspace.
-func (a *App) label(workspace string) string {
-	for _, p := range a.workspaces {
-		if p.Name == workspace {
-			return p.Shown()
-		}
-	}
-	return workspace
-}
-
 func (a *App) apply(u protocol.Update) {
 	switch u.Kind {
 	case protocol.UpdateWorkspace:
 		if u.Summary == nil {
 			return
 		}
-		i := slices.IndexFunc(a.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == u.Workspace })
-		if i < 0 {
-			a.workspaces = append(a.workspaces, *u.Summary)
-		} else {
-			a.workspaces[i] = *u.Summary
-		}
+		a.srv.setProject(*u.Summary)
 		a.restartWhenIdle()
 	case protocol.UpdateWaits:
 		a.setWaits(u.Waits)
 	case protocol.UpdateDelta:
 		// The text lands in the buffer now and shows on the next frame, so a
 		// fast stream costs at most the frame budget.
-		if u.Workspace == a.workspace && u.Session != "" {
+		if u.Workspace == a.srv.workspace && u.Session != "" {
 			a.chat(u.Session).Chat().SetStream(u.Text)
 		}
 	case protocol.UpdateSession:
-		if u.View != nil && u.Workspace == a.workspace {
+		if u.View != nil && u.Workspace == a.srv.workspace {
 			a.onView(*u.View)
 		}
 	case protocol.UpdatePlugins:
@@ -617,13 +542,13 @@ func (a *App) apply(u protocol.Update) {
 			a.runStartCommands(u.Plugins.Cmds)
 		}
 	case protocol.UpdateWidgets:
-		if v, ok := a.sessions[u.Session]; ok && u.Workspace == a.workspace {
+		if v, ok := a.srv.sessions[u.Session]; ok && u.Workspace == a.srv.workspace {
 			v.Widgets = u.Widgets
-			a.sessions[u.Session] = v
+			a.srv.sessions[u.Session] = v
 			a.renderSessions()
 		}
 	case protocol.UpdateNotice:
-		if u.Workspace == a.workspace {
+		if u.Workspace == a.srv.workspace {
 			st := a.th.Fg3
 			if u.Alert {
 				st = a.th.Alert
@@ -631,7 +556,7 @@ func (a *App) apply(u protocol.Update) {
 			a.notify(u.Text, st)
 		}
 	case protocol.UpdateEvent:
-		if u.Event == nil || u.Workspace != a.workspace {
+		if u.Event == nil || u.Workspace != a.srv.workspace {
 			return
 		}
 		a.chat(u.Session).Chat().AddLiveEvent(*u.Event)
@@ -646,7 +571,7 @@ func (a *App) apply(u protocol.Update) {
 			a.refreshSubagent(u.Session, u.Event.ID)
 		}
 	case protocol.UpdateDeleted:
-		if u.Workspace == a.workspace {
+		if u.Workspace == a.srv.workspace {
 			a.dropSession(u.Session)
 		}
 	}
@@ -655,11 +580,10 @@ func (a *App) apply(u protocol.Update) {
 // dropSession forgets a deleted session. Windows that showed it show the
 // session that moved last instead.
 func (a *App) dropSession(name string) {
-	if _, ok := a.sessions[name]; !ok {
+	if _, ok := a.srv.sessions[name]; !ok {
 		return
 	}
-	delete(a.sessions, name)
-	a.order = slices.DeleteFunc(a.order, func(n string) bool { return n == name })
+	a.srv.dropSession(name)
 	b := a.chat(name)
 	delete(a.bufs, b.Name)
 	delete(a.comps, b.Name)
@@ -677,11 +601,10 @@ func (a *App) dropSession(name string) {
 // sets an option, name& goes back to the config, and name or name? shows
 // it. No argument shows them all.
 func (a *App) setLocal(args []string) {
-	i := slices.IndexFunc(a.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == a.workspace })
-	if i < 0 {
+	v, ok := a.srv.project()
+	if !ok {
 		return
 	}
-	v := a.workspaces[i]
 	if len(args) == 0 {
 		for _, o := range options.All {
 			args = append(args, o.Name)
@@ -704,7 +627,7 @@ func (a *App) setLocal(args []string) {
 			shown = append(shown, name+"="+val)
 			continue
 		}
-		if err := a.c.SetLocal(a.workspace, name, agentName); err != nil {
+		if err := a.srv.SetLocal(a.srv.workspace, name, agentName); err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
 		}
@@ -714,7 +637,7 @@ func (a *App) setLocal(args []string) {
 	case len(shown) > 0:
 		a.notify(strings.Join(shown, "  "), a.th.Fg)
 	case len(set) > 0:
-		a.notify(a.label(a.workspace)+": "+strings.Join(set, " "), a.th.Done)
+		a.notify(a.srv.label(a.srv.workspace)+": "+strings.Join(set, " "), a.th.Done)
 	}
 }
 
@@ -722,18 +645,14 @@ func (a *App) setLocal(args []string) {
 func (a *App) askDelete(name string) {
 	a.notice, a.noticeSt = "delete "+name+" and its transcript? y/n", a.th.Wait
 	a.confirm = func() {
-		if err := a.c.Delete(a.workspace, name); err != nil {
+		if err := a.srv.Delete(a.srv.workspace, name); err != nil {
 			a.notify(err.Error(), a.th.Alert)
 		}
 	}
 }
 
 func (a *App) onView(v protocol.SessionView) {
-	old, had := a.sessions[v.Name]
-	a.sessions[v.Name] = v
-	if !had {
-		a.order = append(a.order, v.Name)
-	}
+	old, had := a.srv.setSession(v)
 	a.setChatView(a.chat(v.Name), v)
 	// A turn that ended may have reported the session's first command list.
 	if had && old.State == protocol.StateRunning && v.State != protocol.StateRunning {
@@ -760,11 +679,11 @@ func (a *App) setChatView(b *buffers.Buffer, v protocol.SessionView) {
 
 // chat returns the chat buffer of a session in the open workspace, creating it.
 func (a *App) chat(session string) *buffers.Buffer {
-	name := buffers.ChatName(a.workspace, session)
+	name := buffers.ChatName(a.srv.workspace, session)
 	if b, ok := a.bufs[name]; ok {
 		return b
 	}
-	b := buffers.NewChat(a.workspace, session)
+	b := buffers.NewChat(a.srv.workspace, session)
 	b.Chat().Redraw(a.useTurnLayout())
 	a.bufs[name] = b
 	return b
@@ -774,13 +693,13 @@ func (a *App) chat(session string) *buffers.Buffer {
 
 // enterWorkspace opens a project: one window, on the session that moved last.
 func (a *App) enterWorkspace(name string) {
-	if a.workspace != name {
+	if a.srv.workspace != name {
 		a.rexDone, a.rexDoneSession = 0, ""
 		if a.picker != nil && a.picker.plugin != nil {
 			a.closePicker()
 		}
 	}
-	a.workspace = name
+	a.srv.workspace = name
 	a.sessionsBuf = buffers.New("neoharness://"+name+"/:sessions", buffers.KindSessions, &buffers.Scratch{})
 	a.bufs[a.sessionsBuf.Name] = a.sessionsBuf
 	a.resync()
@@ -791,27 +710,9 @@ func (a *App) enterWorkspace(name string) {
 	a.mode = modeNormal
 }
 
-// lastSession is the open session that moved last, or else the last resolved
-// one; empty when the project has none.
-func (a *App) lastSession() string {
-	better := func(v, than protocol.SessionView) bool {
-		if r, s := v.State == protocol.StateResolved, than.State == protocol.StateResolved; r != s {
-			return s
-		}
-		return v.Since.After(than.Since)
-	}
-	last := ""
-	for _, n := range a.order {
-		if last == "" || better(a.sessions[n], a.sessions[last]) {
-			last = n
-		}
-	}
-	return last
-}
-
 // lastBuf is the chat of lastSession, or the list when there is no session.
 func (a *App) lastBuf() *buffers.Buffer {
-	if n := a.lastSession(); n != "" {
+	if n := a.srv.lastSession(); n != "" {
 		return a.chat(n)
 	}
 	return a.sessionsBuf
@@ -827,10 +728,10 @@ func (a *App) windowOf(session string) *Window {
 }
 
 func (a *App) knownSession(name string) bool {
-	if a.workspace == "" {
+	if a.srv.workspace == "" {
 		return false
 	}
-	if _, ok := a.sessions[name]; !ok {
+	if _, ok := a.srv.sessions[name]; !ok {
 		a.notify("no session "+name, a.th.Alert)
 		return false
 	}
@@ -871,7 +772,7 @@ func (a *App) paneOnRight() bool {
 
 // showList opens the sessions list in the pane.
 func (a *App) showList() {
-	if a.workspace == "" {
+	if a.srv.workspace == "" {
 		a.notify(noProject, a.th.Fg3)
 		return
 	}
@@ -1068,7 +969,7 @@ func (a *App) renderSessions() {
 		return
 	}
 	th := a.th
-	names := a.listOrder()
+	names := a.srv.listOrder()
 	nameW := 0
 	for _, n := range names {
 		nameW = max(nameW, styled.Width(n))
@@ -1088,7 +989,7 @@ func (a *App) renderSessions() {
 		boardW = a.textWidth(w)
 	}
 	rows := func(n string) []styled.Line {
-		v := a.sessions[n]
+		v := a.srv.sessions[n]
 		nameSt, info := th.Fg2, ""
 		if shown[n] {
 			nameSt = th.Fg.Bold(true)
@@ -1156,7 +1057,7 @@ func (a *App) renderSessions() {
 	}
 	groups := map[protocol.State][]string{}
 	for _, n := range names {
-		s := a.sessions[n].State
+		s := a.srv.sessions[n].State
 		was, ok := a.boardAt[n]
 		switch {
 		case !ok || group(was) == group(s):
@@ -1225,7 +1126,7 @@ const settle = 1500 * time.Millisecond
 // Vim's K shows what is under the cursor.
 func (a *App) hover() {
 	n := a.line(a.cur).Item
-	v, ok := a.sessions[n]
+	v, ok := a.srv.sessions[n]
 	if a.cur.Buf.Kind != buffers.KindSessions || !ok {
 		return
 	}
@@ -1234,19 +1135,6 @@ func (a *App) hover() {
 		return
 	}
 	a.notify(n+": "+styled.Flatten(v.Reply), a.th.Fg2)
-}
-
-// listOrder is the sessions in display order: open ones by age, resolved last.
-func (a *App) listOrder() []string {
-	var open, done []string
-	for _, n := range a.order {
-		if a.sessions[n].State == protocol.StateResolved {
-			done = append(done, n)
-		} else {
-			open = append(open, n)
-		}
-	}
-	return append(open, done...)
 }
 
 // --- notices ---
@@ -1304,7 +1192,7 @@ func (a *App) cameBack(away time.Duration) {
 	if away >= 2*time.Minute {
 		a.waitAt = ""
 	}
-	if a.plugins.Back && a.workspace != "" {
-		a.callPlugin(serverapi.Call{Kind: "event", Name: "ui.back", Project: a.workspace, Args: map[string]any{"away": away.Seconds()}}, 0)
+	if a.plugins.Back && a.srv.workspace != "" {
+		a.callPlugin(serverapi.Call{Kind: "event", Name: "ui.back", Project: a.srv.workspace, Args: map[string]any{"away": away.Seconds()}}, 0)
 	}
 }

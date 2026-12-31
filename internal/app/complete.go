@@ -41,7 +41,7 @@ type menu struct {
 func (a *App) fetchCompletions(b *buffers.Buffer, query string) {
 	a.compBusy[b.Name] = true
 	go func() {
-		c, err := a.c.Completions(b.Workspace, b.Session, query)
+		c, err := a.srv.Completions(b.Workspace, b.Session, query)
 		a.s.Post(evComplete{b.Name, c, err == nil})
 	}()
 }
@@ -54,14 +54,14 @@ func (a *App) fetchMentionSessions() {
 	a.mentionBusy = true
 	a.mentionRead = now
 	go func() {
-		workspaces, err := a.c.Workspaces()
+		workspaces, err := a.srv.Workspaces()
 		if err != nil {
 			a.s.Post(evMentionSessions{err: err})
 			return
 		}
 		var sessions []sessionMention
 		for _, ws := range workspaces {
-			views, err := a.c.Sessions(ws.Name)
+			views, err := a.srv.Sessions(ws.Name)
 			if err != nil {
 				continue
 			}

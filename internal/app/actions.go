@@ -57,7 +57,7 @@ func uiActions() map[string]func(a *App, args map[string]any) {
 // inProject runs fn only when a project is open.
 func inProject(fn func(*App)) func(*App, map[string]any) {
 	return func(a *App, _ map[string]any) {
-		if a.workspace == "" {
+		if a.srv.workspace == "" {
 			a.notify(noProject, a.th.Fg3)
 			return
 		}
@@ -77,7 +77,7 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 // here is where an action runs from: this project, and the session in the
 // window.
 func (a *App) here() map[string]any {
-	c := map[string]any{"project": a.workspace}
+	c := map[string]any{"project": a.srv.workspace}
 	if a.cur != nil && a.cur.Buf.Kind == buffers.KindChat {
 		c["session"] = a.cur.Buf.Session
 	}
@@ -96,7 +96,7 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 	if strings.HasPrefix(name, "ui.") {
 		return nil, fmt.Errorf("no action %q", name)
 	}
-	d, ok := a.c.(doer)
+	d, ok := a.srv.Client.(doer)
 	if !ok {
 		return nil, errors.New("this server runs no actions")
 	}
@@ -149,7 +149,7 @@ func (a *App) actionArgs(name string) map[string]string {
 }
 
 func (a *App) actionInfo(name string) protocol.Action {
-	if d, ok := a.c.(doer); ok {
+	if d, ok := a.srv.Client.(doer); ok {
 		acts, _ := d.Actions()
 		if i := slices.IndexFunc(acts, func(x protocol.Action) bool { return x.Name == name }); i >= 0 {
 			return acts[i]

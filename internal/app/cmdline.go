@@ -193,8 +193,8 @@ func (a *App) complete(forward bool) {
 				for _, o := range options.All {
 					values := o.Hints
 					if o.Agent {
-						for _, v := range a.workspaces {
-							if v.Name == a.workspace {
+						for _, v := range a.srv.workspaces {
+							if v.Name == a.srv.workspace {
 								values = v.AgentNames
 							}
 						}
@@ -207,13 +207,13 @@ func (a *App) complete(forward bool) {
 			case "diff":
 				pool = a.diffBases()
 			case "resolve", "reopen":
-				for _, n := range a.listOrder() {
-					if (a.sessions[n].State == protocol.StateResolved) == (fields[0] == "reopen") {
+				for _, n := range a.srv.listOrder() {
+					if (a.srv.sessions[n].State == protocol.StateResolved) == (fields[0] == "reopen") {
 						pool = append(pool, n)
 					}
 				}
 			default:
-				pool = a.listOrder()
+				pool = a.srv.listOrder()
 			}
 			for name := range a.plugins.Commands {
 				if second, ok := strings.CutPrefix(name, fields[0]+" "); ok && argIdx == 1 {
@@ -250,8 +250,8 @@ func (a *App) complete(forward bool) {
 // findBuffer resolves a name typed after :b — a session name, a full buffer
 // name, or a unique substring of one.
 func (a *App) findBuffer(name string) *buffers.Buffer {
-	if a.workspace != "" {
-		if _, ok := a.sessions[name]; ok {
+	if a.srv.workspace != "" {
+		if _, ok := a.srv.sessions[name]; ok {
 			return a.chat(name)
 		}
 	}

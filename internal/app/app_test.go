@@ -463,7 +463,7 @@ func TestEventsAppendLiveAndFold(t *testing.T) {
 func TestPermissionCardAndAnswer(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["auth-refactor"]
+	v := h.a.srv.sessions["auth-refactor"]
 	v.State = protocol.StateWaiting
 	v.Waiting = "permission"
 	v.Permission = &protocol.Permission{ID: "p1", Tool: "Bash", Detail: "rm -rf ./tmp/cache"}
@@ -497,7 +497,7 @@ func TestPermissionCardAndAnswer(t *testing.T) {
 func TestPermissionCardShowsTheScopeOfAlways(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["auth-refactor"]
+	v := h.a.srv.sessions["auth-refactor"]
 	v.State = protocol.StateWaiting
 	v.Waiting = "permission"
 	v.Permission = &protocol.Permission{ID: "p1", Tool: "Bash", Detail: "git push origin main", Scope: "git push"}
@@ -570,7 +570,7 @@ func TestOpenTakesABrief(t *testing.T) {
 func TestSessionCommandsCompleteTheSessionsTheyFit(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["api-tests"]
+	v := h.a.srv.sessions["api-tests"]
 	v.State = protocol.StateResolved
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: "api-tests", View: &v})
 	h.press(":reopen ", "<Tab>")
@@ -788,7 +788,7 @@ func TestChatUsesTheFullWidthUnlessTextwidthIsSet(t *testing.T) {
 	if full := w.rect.W - 1 - railWidth(w); h.a.textWidth(w) != full {
 		t.Fatalf("a %d-column chat should use its full width %d, got %d", w.rect.W, full, h.a.textWidth(w))
 	}
-	h.a.workspaces[slices.IndexFunc(h.a.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == "demo" })].TextWidth = 80
+	h.a.srv.workspaces[slices.IndexFunc(h.a.srv.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == "demo" })].TextWidth = 80
 	if h.a.textWidth(w) != 82 {
 		t.Fatalf("textwidth=80 should wrap at 80 columns and the gutter, got %d", h.a.textWidth(w))
 	}
@@ -811,7 +811,7 @@ func TestArtifactUsesTheFullWidthUnlessTextwidthIsSet(t *testing.T) {
 	if n := widest(); n < 200 {
 		t.Fatalf("an artifact should use the full width, its widest row is %d", n)
 	}
-	h.a.workspaces[slices.IndexFunc(h.a.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == "demo" })].TextWidth = 80
+	h.a.srv.workspaces[slices.IndexFunc(h.a.srv.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == "demo" })].TextWidth = 80
 	h.a.draw()
 	if n := widest(); n > 80 {
 		t.Fatalf("textwidth=80 should wrap an artifact at 80 columns, its widest row is %d", n)
@@ -968,7 +968,7 @@ func TestDeleteSessionFromThePicker(t *testing.T) {
 	if h.a.cur.Buf.Session != "main" {
 		t.Fatalf("the window still shows %q", h.a.cur.Buf.Session)
 	}
-	if _, ok := h.a.sessions["auth-refactor"]; ok || slices.Contains(h.a.order, "auth-refactor") {
+	if _, ok := h.a.srv.sessions["auth-refactor"]; ok || slices.Contains(h.a.srv.order, "auth-refactor") {
 		t.Fatal("the session is still listed")
 	}
 	h.see("auth-refactor deleted")
@@ -1020,7 +1020,7 @@ func TestCompletionsReloadWhenTheTurnEnds(t *testing.T) {
 	h.press(":b auth-refactor", "<CR>", "i")
 	h.settle()
 	delete(h.a.comps, h.a.cur.Buf.Name)
-	v := h.a.sessions["auth-refactor"]
+	v := h.a.srv.sessions["auth-refactor"]
 	v.State = protocol.StateIdle
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.settle()
@@ -1032,7 +1032,7 @@ func TestStatusLineShowsUsage(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>", "o")
-	v := h.a.sessions["main"]
+	v := h.a.srv.sessions["main"]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 81000, 1000000, "neoharness-server-tui"
 	v.Widgets = fullStatus(v)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
@@ -1078,7 +1078,7 @@ func (h *neoharness) fgAt(want string) tcell.Color {
 func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["main"]
+	v := h.a.srv.sessions["main"]
 	v.State = protocol.StateRunning
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
@@ -1100,7 +1100,7 @@ func TestChatShowsWorkingUntilSomethingSpins(t *testing.T) {
 func TestStatusColorsAndPromptHeight(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["main"]
+	v := h.a.srv.sessions["main"]
 	v.Model, v.Context, v.ContextWindow, v.Branch = "claude-opus-5[1m]", 100, 1000, "trunk"
 	v.Widgets = fullStatus(v)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
@@ -1133,9 +1133,9 @@ func TestStatusColorsAndPromptHeight(t *testing.T) {
 func TestSetlocalChoosesTheWorkspacesAgents(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	i := slices.IndexFunc(h.a.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == "demo" })
-	h.a.workspaces[i].Agent = "small"
-	h.a.workspaces[i].AgentNames = []string{"big", "small"}
+	i := slices.IndexFunc(h.a.srv.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == "demo" })
+	h.a.srv.workspaces[i].Agent = "small"
+	h.a.srv.workspaces[i].AgentNames = []string{"big", "small"}
 
 	h.press(":setlocal agent=small textwidth&", "<CR>")
 	if want := []string{"demo:agent=small", "demo:textwidth="}; !slices.Equal(h.srv.locals, want) {
@@ -1160,7 +1160,7 @@ func TestSessionsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 	h.openDemo()
 	states := map[string]protocol.State{"api-tests": protocol.StateResolved, "auth-refactor": protocol.StateWaiting}
 	for name, st := range states {
-		v := h.a.sessions[name]
+		v := h.a.srv.sessions[name]
 		v.State = st
 		h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: name, View: &v})
 	}
@@ -1215,7 +1215,7 @@ func TestSessionsPicker(t *testing.T) {
 	}
 
 	// A resolved session is not in the pickers; :reopen <Tab> offers it.
-	v := h.a.sessions["api-tests"]
+	v := h.a.srv.sessions["api-tests"]
 	v.State = protocol.StateResolved
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	for _, keys := range []string{"<Space>ps", "<Space><Space>"} {
@@ -1232,7 +1232,7 @@ func TestSessionsPicker(t *testing.T) {
 func TestStoppedTurnStopsSpinning(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["main"]
+	v := h.a.srv.sessions["main"]
 	v.State = protocol.StateWaiting
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	for _, e := range []protocol.Event{
@@ -2093,7 +2093,7 @@ func TestGxOpensTheLinkUnderTheCursor(t *testing.T) {
 func TestACutRowEndsWithAnEllipsis(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["auth-refactor"]
+	v := h.a.srv.sessions["auth-refactor"]
 	v.State, v.Permission = protocol.StateWaiting, &protocol.Permission{Tool: strings.Repeat("longtool ", 20) + "END"}
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
@@ -2838,7 +2838,7 @@ func TestLineBreaksAndImages(t *testing.T) {
 func TestSessionsListShowsHowLongASessionRuns(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["auth-refactor"]
+	v := h.a.srv.sessions["auth-refactor"]
 	v.State, v.Since = protocol.StateRunning, time.Now().Add(-95*time.Second)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
@@ -3368,7 +3368,7 @@ func TestQuitKeepsAnEditedArtifactOpen(t *testing.T) {
 func TestSessionPickerShowsState(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["api-tests"]
+	v := h.a.srv.sessions["api-tests"]
 	v.State, v.Waiting = protocol.StateWaiting, "Which branch?"
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	details := map[string]string{}
@@ -3389,7 +3389,7 @@ func TestSessionPickerShowsState(t *testing.T) {
 func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	v := h.a.sessions["api-tests"]
+	v := h.a.srv.sessions["api-tests"]
 	v.WakeAt = time.Now().Add(time.Hour)
 	at := v.WakeAt.Format("15:04")
 	v.Widgets = fullStatus(v)

@@ -22,7 +22,7 @@ func (h *neoharness) board() *Window {
 }
 
 func (h *neoharness) setSession(name string, f func(v *protocol.SessionView)) {
-	v := h.a.sessions[name]
+	v := h.a.srv.sessions[name]
 	f(&v)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()

@@ -39,9 +39,9 @@ func TestFileCompletionAndMarkdownFiletype(t *testing.T) {
 	write(t, dir, "my notes.md", "first\nsecond")
 	h := start(t)
 	h.a.dir = dir
-	for i := range h.a.workspaces {
-		if h.a.workspaces[i].Name == h.a.workspace {
-			h.a.workspaces[i].Pin = dir
+	for i := range h.a.srv.workspaces {
+		if h.a.srv.workspaces[i].Name == h.a.srv.workspace {
+			h.a.srv.workspaces[i].Pin = dir
 		}
 	}
 	h.a.useInit(`neoharness.bind("gz", ":help<CR>", { ft = "file" })`)
@@ -62,8 +62,8 @@ func TestMarkdownPathInChatOpensAtItsLine(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			h := start(t)
 			h.openDemo()
-			for i := range h.a.workspaces {
-				h.a.workspaces[i].Pin = dir
+			for i := range h.a.srv.workspaces {
+				h.a.srv.workspaces[i].Pin = dir
 			}
 			w := h.a.cur
 			w.Buf.Content = emptyChat()

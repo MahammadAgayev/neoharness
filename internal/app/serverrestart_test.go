@@ -12,9 +12,9 @@ import (
 func TestANewerBinaryRestartsTheServerOnceTheTurnsEnd(t *testing.T) {
 	h := start(t)
 	var restarts atomic.Int32
-	h.a.server = Server{Restart: func() error { restarts.Add(1); return nil }, Version: func() string { return "new1111" }}
+	h.a.srv.proc = Server{Restart: func() error { restarts.Add(1); return nil }, Version: func() string { return "new1111" }}
 	h.srv.version = "old0000"
-	h.a.workspaces = []protocol.WorkspaceView{{Name: "demo", Live: 1}}
+	h.a.srv.workspaces = []protocol.WorkspaceView{{Name: "demo", Live: 1}}
 	h.a.handle(evResync{})
 	h.a.draw()
 	if !strings.Contains(h.screen(), "restarts when the turns end") {
@@ -46,7 +46,7 @@ func TestANewerBinaryRestartsTheServerOnceTheTurnsEnd(t *testing.T) {
 func TestAnOldTUIRestartsTheServerOnceOnTheBinaryOnDisk(t *testing.T) {
 	h := start(t)
 	var restarts atomic.Int32
-	h.a.server = Server{Restart: func() error { restarts.Add(1); return nil }, Version: func() string { return "new1111" }}
+	h.a.srv.proc = Server{Restart: func() error { restarts.Add(1); return nil }, Version: func() string { return "new1111" }}
 	h.srv.version = "old0000"
 	h.srv.workspaces = []protocol.WorkspaceView{{Name: "demo", Counts: map[protocol.State]int{protocol.StateIdle: 1}}}
 	h.a.handle(evResync{})
@@ -66,8 +66,8 @@ func TestAnOldTUIRestartsTheServerOnceOnTheBinaryOnDisk(t *testing.T) {
 func TestServerRestartAsksWhileTurnsRun(t *testing.T) {
 	h := start(t)
 	var restarts atomic.Int32
-	h.a.server = Server{Restart: func() error { restarts.Add(1); return nil }}
-	h.a.workspaces = []protocol.WorkspaceView{{Name: "demo", Live: 1}}
+	h.a.srv.proc = Server{Restart: func() error { restarts.Add(1); return nil }}
+	h.a.srv.workspaces = []protocol.WorkspaceView{{Name: "demo", Live: 1}}
 	h.press(":server restart", "<CR>")
 	if !strings.Contains(h.screen(), "the running turn stops with the server") {
 		t.Fatalf("screen:\n%s", h.screen())
@@ -87,9 +87,9 @@ func TestServerRestartAsksWhileTurnsRun(t *testing.T) {
 func TestLiveWorkHoldsTheRestart(t *testing.T) {
 	h := start(t)
 	var restarts atomic.Int32
-	h.a.server = Server{Restart: func() error { restarts.Add(1); return nil }, Version: func() string { return "new1111" }}
+	h.a.srv.proc = Server{Restart: func() error { restarts.Add(1); return nil }, Version: func() string { return "new1111" }}
 	h.srv.version = "old0000"
-	h.a.workspaces = []protocol.WorkspaceView{{Name: "demo", Live: 1}}
+	h.a.srv.workspaces = []protocol.WorkspaceView{{Name: "demo", Live: 1}}
 	h.a.handle(evResync{})
 	time.Sleep(50 * time.Millisecond)
 	if restarts.Load() != 0 {

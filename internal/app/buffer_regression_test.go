@@ -18,7 +18,7 @@ func TestASessionNamedAsAnotherBufferHasItsOwnChat(t *testing.T) {
 	if h.a.chat("sessions").Chat() == nil {
 		t.Fatal("the session named sessions has no chat")
 	}
-	h.a.workspace = "buffer"
+	h.a.srv.workspace = "buffer"
 	h.a.openUIBuffer(&protocol.UIBuffer{Name: "spend"})
 	if h.a.chat("spend").Chat() == nil {
 		t.Fatal("a plugin's buffer took the name of a chat")

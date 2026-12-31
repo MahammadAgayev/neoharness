@@ -79,9 +79,9 @@ func (a *App) takeBack(w *Window) bool {
 	said, last := b.Chat().LastSaid()
 	switch {
 	case waits:
-		text, err = queued.Text, a.c.Unqueue(b.Workspace, b.Session, queued.At)
-	case last && a.sessions[b.Session].Allows(protocol.CanTakeBack):
-		text, err = said, a.c.TakeBack(b.Workspace, b.Session)
+		text, err = queued.Text, a.srv.Unqueue(b.Workspace, b.Session, queued.At)
+	case last && a.srv.sessions[b.Session].Allows(protocol.CanTakeBack):
+		text, err = said, a.srv.TakeBack(b.Workspace, b.Session)
 	default:
 		return false
 	}

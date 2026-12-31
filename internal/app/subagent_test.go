@@ -20,7 +20,7 @@ func subEvent(id, name, state, doing, summary string, tools int) protocol.Event 
 }
 
 func setMain(h *neoharness, state protocol.State, running ...string) {
-	v := h.a.sessions["main"]
+	v := h.a.srv.sessions["main"]
 	v.State, v.Subagents = state, running
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
@@ -172,7 +172,7 @@ func TestThePermissionCardNamesTheSubagent(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<C-w>o")
-	v := h.a.sessions["main"]
+	v := h.a.srv.sessions["main"]
 	v.State = protocol.StateWaiting
 	v.Permission = &protocol.Permission{ID: "p1", Tool: "Bash", Detail: "go test ./...", From: "run the tests"}
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})

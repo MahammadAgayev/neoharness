@@ -93,7 +93,7 @@ func (a *App) scheduleNext(now time.Time, live bool) {
 		}
 	}
 	board := a.boardWin() != nil
-	for _, v := range a.sessions {
+	for _, v := range a.srv.sessions {
 		if v.State == protocol.StateRunning {
 			consider(nextPhase(now, pulseEvery))
 		}

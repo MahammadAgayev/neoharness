@@ -400,9 +400,8 @@ func (a *App) textWidth(w *Window) int {
 	// textwidth counts the text, not the 2-column gutter of a chat or the
 	// margin of a file.
 	if w.Buf.Kind == buffers.KindChat || w.Buf.Edit() != nil {
-		i := slices.IndexFunc(a.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == a.workspace })
-		if i >= 0 && a.workspaces[i].TextWidth > 0 {
-			tw = min(tw, a.workspaces[i].TextWidth+2)
+		if p, _ := a.srv.project(); p.TextWidth > 0 {
+			tw = min(tw, p.TextWidth+2)
 		}
 	}
 	return tw
@@ -699,19 +698,14 @@ func (a *App) interrupt() {
 // stopTurn stops a session's running turn. The chat says it was interrupted,
 // so only a failure shows here.
 func (a *App) stopTurn(name string) {
-	if a.workspace == "" || name == "" {
+	if a.srv.workspace == "" || name == "" {
 		return
 	}
-	if !a.sessions[name].Allows(protocol.CanStop) {
+	if !a.srv.sessions[name].Allows(protocol.CanStop) {
 		a.notify(name+" has no turn running", a.th.Fg3)
 		return
 	}
-	if a.stopping == nil {
-		a.stopping = map[string]bool{}
-	}
-	a.stopping[name] = true
-	if err := a.c.Stop(a.workspace, name); err != nil {
-		delete(a.stopping, name)
+	if err := a.srv.stopTurn(name); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 	}
 }
@@ -791,8 +785,8 @@ func (a *App) jumpBack() {
 
 // cycleSession shows the next or previous session in the current window.
 func (a *App) cycleSession(d int) {
-	names := a.listOrder()
-	if len(names) == 0 || a.workspace == "" {
+	names := a.srv.listOrder()
+	if len(names) == 0 || a.srv.workspace == "" {
 		return
 	}
 	i := 0
@@ -845,7 +839,7 @@ func (a *App) enter() {
 			return
 		}
 		if strings.HasPrefix(l.Item, buffers.QueuedRow) {
-			if err := a.c.SendNow(a.cur.Buf.Workspace, a.cur.Buf.Session, ""); err != nil {
+			if err := a.srv.SendNow(a.cur.Buf.Workspace, a.cur.Buf.Session, ""); err != nil {
 				a.notify(err.Error(), a.th.Alert)
 			}
 			return
@@ -882,7 +876,7 @@ func (a *App) send() {
 		a.pickModel(b)
 	} else {
 		var err error
-		terminal, err = a.c.SendFromTerminal(b.Workspace, b.Session, text, images...)
+		terminal, err = a.srv.SendFromTerminal(b.Workspace, b.Session, text, images...)
 		if err != nil {
 			a.notify(err.Error(), a.th.Alert)
 			return
@@ -909,7 +903,7 @@ func (a *App) send() {
 func (a *App) answer(d protocol.Decision, msg string) {
 	name := ""
 	for _, w := range append([]*Window{a.cur}, a.root.windows()...) {
-		if v := a.sessions[w.Buf.Session]; w.Buf.Kind == buffers.KindChat && v.Permission != nil {
+		if v := a.srv.sessions[w.Buf.Session]; w.Buf.Kind == buffers.KindChat && v.Permission != nil {
 			name = w.Buf.Session
 			break
 		}
@@ -918,12 +912,12 @@ func (a *App) answer(d protocol.Decision, msg string) {
 		a.notify("no permission request in this window", a.th.Fg3)
 		return
 	}
-	v := a.sessions[name]
+	v := a.srv.sessions[name]
 	if d == protocol.Always && !v.Allows(protocol.CanAlways) {
 		a.notify("this call takes no always; :allow allows it once", a.th.Fg3)
 		return
 	}
-	if err := a.c.Answer(a.workspace, name, v.Permission.ID, d, msg); err != nil {
+	if err := a.srv.Answer(a.srv.workspace, name, v.Permission.ID, d, msg); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return
 	}

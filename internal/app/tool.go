@@ -13,7 +13,7 @@ import (
 // diff when it changed a file, else its output.
 func (a *App) openTool(id string) {
 	chat := a.cur.Buf
-	r, err := a.c.Tool(chat.Workspace, chat.Session, id)
+	r, err := a.srv.Tool(chat.Workspace, chat.Session, id)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return

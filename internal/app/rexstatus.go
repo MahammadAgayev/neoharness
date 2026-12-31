@@ -23,7 +23,7 @@ func (a *App) rexStatus() string {
 	state, kind, msg := "idle", "", ""
 	permits, fails := 0, 0
 	first := ""
-	for _, w := range a.waits {
+	for _, w := range a.srv.waits {
 		if w.Kind == protocol.WaitPermission {
 			permits++
 		} else {
@@ -34,7 +34,7 @@ func (a *App) rexStatus() string {
 		}
 	}
 	running := 0
-	for _, v := range a.sessions {
+	for _, v := range a.srv.sessions {
 		if v.State == protocol.StateRunning {
 			running++
 		}
@@ -71,7 +71,7 @@ func (a *App) rexCompletion() string {
 	if a.rexDone > 1 {
 		return fmt.Sprintf("%d turns finished · latest: %s", a.rexDone, name)
 	}
-	reply := oneline.First(a.sessions[name].Reply)
+	reply := oneline.First(a.srv.sessions[name].Reply)
 	if reply == "" || strings.EqualFold(strings.TrimSuffix(reply, "."), "done") {
 		return name + " finished"
 	}
