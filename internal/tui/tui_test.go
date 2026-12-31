@@ -186,6 +186,8 @@ func startScreen(t *testing.T, s tcell.SimulationScreen) *neoharness {
 	f := newFake()
 	h := &neoharness{t: t, a: newApp(s, f), s: s, srv: f}
 	h.a.readHistory = func(read func() evHistory) { h.a.setHistory(read()) }
+	// A test must not open the person's browser.
+	h.a.openURL = func(c ...string) error { return fmt.Errorf("the test opened %v", c) }
 	h.a.dir = "/src/demo"
 	h.a.openProject()
 	h.a.draw()
