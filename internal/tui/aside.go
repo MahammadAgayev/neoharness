@@ -32,8 +32,8 @@ func (a *App) asideAt(dir string, command ...string) {
 	// The program may have set its own cursor shape.
 	a.s.styled = false
 	a.s.Sync()
-	// tcell's queue dropped the server's updates it could not hold meanwhile.
-	// Those it held come first, so the server's state is not shown twice.
+	// The server may have ended the stream while the queue was full. What the
+	// queue held comes first, so the server's state is not shown twice.
 	for a.s.HasPendingEvent() {
 		a.take(a.s.PollEvent())
 	}

@@ -459,12 +459,16 @@ func (a *App) handle(ev tcell.Event) {
 // listen streams server updates into the event loop, reconnecting forever. A
 // server that was stopped on purpose is not started again: `server stop` would
 // mean nothing while a TUI is open.
+//
+// It waits when the event queue is full: a dropped update would leave a hole
+// in a chat. The server ends the stream of a TUI that stays behind too long,
+// and the TUI then reads the state again.
 func (a *App) listen(ctx context.Context) {
 	stopped := false
 	for ctx.Err() == nil {
 		ch, err := a.c.Updates(ctx)
 		if err != nil {
-			_ = a.s.PostEvent(evDisconnect{stopped})
+			a.s.PostEventWait(evDisconnect{stopped})
 			if a.server.Start != nil && !stopped {
 				_ = a.server.Start()
 			}
@@ -472,15 +476,15 @@ func (a *App) listen(ctx context.Context) {
 			continue
 		}
 		stopped = false
-		_ = a.s.PostEvent(evResync{})
+		a.s.PostEventWait(evResync{})
 		for u := range ch {
 			if u.Kind == protocol.UpdateStopped {
 				stopped = true
 				continue
 			}
-			_ = a.s.PostEvent(evUpdate{u})
+			a.s.PostEventWait(evUpdate{u})
 		}
-		_ = a.s.PostEvent(evDisconnect{stopped})
+		a.s.PostEventWait(evDisconnect{stopped})
 		time.Sleep(500 * time.Millisecond)
 	}
 }
