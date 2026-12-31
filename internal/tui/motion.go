@@ -7,15 +7,38 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
-// along moves the cursor in its row by a motion.
+// along moves the cursor by a motion, over the text of a file or a prompt, or
+// over the rows of the window.
 func (a *App) along(m string, n int) {
 	w := a.cur
-	l := a.line(w)
-	rs := []rune(strings.Repeat(" ", l.PrefixWidth()) + l.Text())
-	if j, _, ok := buffers.Dest(rs, styled.RuneAt(rs, w.Col), m, max(n, 1)); ok {
-		w.Col = styled.Width(string(rs[:min(j, len(rs))]))
-		a.clampCol(w)
+	// 0 ^ $ stay in the row on screen when a long line wraps.
+	if e := a.editing(w); e != nil && !strings.Contains("0^$", m) {
+		a.fromWindow(w)
+		a.goTo(w, e.Move(m, n))
+		return
 	}
+	rows := a.rows(w)
+	if rows.len() == 0 {
+		return
+	}
+	// A motion reads one row many times.
+	at, row := -1, []rune(nil)
+	t := buffers.Text{N: rows.len(), Line: func(i int) []rune {
+		if i != at {
+			at, row = i, nil
+			if l := rows.at(i); strings.TrimSpace(l.Text()) != "" {
+				row = []rune(strings.Repeat(" ", l.PrefixWidth()) + l.Text())
+			}
+		}
+		return row
+	}}
+	cur := min(w.Cur, t.N-1)
+	p := t.Move(buffers.Pos{Line: cur, Off: styled.RuneAt(t.Line(cur), w.Col)}, m, n)
+	if p.Line != w.Cur {
+		a.moveTo(w, p.Line)
+	}
+	w.Col = styled.Width(string(t.Line(p.Line)[:p.Off]))
+	a.clampCol(w)
 }
 
 // findAgain is the last f F t or T for ; and the other way for ,. It is ""
@@ -35,11 +58,12 @@ func (a *App) findAgain(k string) string {
 // motionKeys are the keys that have the name of another motion.
 var motionKeys = map[string]string{"<Left>": "h", "<Right>": "l", "<Down>": "j", "<Up>": "k"}
 
-// motionBinds are the keys that move the cursor in its row.
+// motionBinds are the keys that move the cursor over text.
 func (a *App) motionBinds(binds map[string]func(int)) {
-	for k, m := range map[string]string{"h": "h", "<Left>": "h", "l": "l", "<Right>": "l", "0": "0", "$": "$", "w": "w", "b": "b", "e": "e", "%": "%"} {
-		binds[k] = func(n int) { a.along(m, n) }
+	for _, m := range []string{"h", "l", "0", "^", "$", "w", "b", "e", "W", "B", "E", "{", "}", "%"} {
+		binds[m] = func(n int) { a.along(m, n) }
 	}
+	binds["<Left>"], binds["<Right>"] = binds["h"], binds["l"]
 	for _, f := range []string{"f", "F", "t", "T"} {
 		binds[f] = func(n int) {
 			a.keys.waiting = func(r rune) {
@@ -58,7 +82,7 @@ func (a *App) changeBinds(binds map[string]func(int)) {
 	for _, op := range []byte("dcy") {
 		binds[string(op)] = func(n int) { a.operator(op, n) }
 	}
-	for _, k := range []string{"D", "p", "P", "u", "<C-r>", "J", "s", "S", "C"} {
+	for _, k := range []string{"X", "D", "p", "P", "u", "<C-r>", "J", "s", "S", "C"} {
 		binds[k] = func(n int) { a.editNormal(k, n) }
 	}
 	binds["x"] = func(n int) {
@@ -191,10 +215,11 @@ func screenText(e *buffers.Editor, a, b buffers.Pos, lines bool) (string, int) {
 	return strings.Join(out, "\n"), len(out)
 }
 
-var shortOps = map[string]string{"x": "dl", "s": "cl", "D": "d$", "C": "c$", "S": "cc"}
+var shortOps = map[string]string{"x": "dl", "s": "cl", "X": "dh", "D": "d$", "C": "c$", "S": "cc"}
 
 // editOp runs a Normal mode change on e's cursor line, n times.
 func (a *App) editOp(e *buffers.Editor, k string, n int) (insert, ok bool) {
+	count := n
 	n = max(n, 1)
 	history := func(done bool, end string) {
 		a.keys.noRepeat = true
@@ -208,8 +233,13 @@ func (a *App) editOp(e *buffers.Editor, k string, n int) (insert, ok bool) {
 	switch k {
 	case "p", "P":
 		e.SaveUndo()
-		for range n {
+		e.Put(k == "p")
+		first := e.Line
+		for range n - 1 {
 			e.Put(k == "p")
+		}
+		if e.Reg.Lines {
+			e.Line = first
 		}
 	case "J":
 		e.SaveUndo()
@@ -221,7 +251,7 @@ func (a *App) editOp(e *buffers.Editor, k string, n int) (insert, ok bool) {
 	case "<C-r>":
 		history(e.RedoChange(), "newest")
 	default:
-		s, ok := e.Target(k[0], k[1:], n)
+		s, ok := e.Target(k[0], k[1:], count)
 		if !ok {
 			return false, false
 		}

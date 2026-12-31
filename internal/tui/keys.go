@@ -198,7 +198,6 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<PageDown>": func(int) { a.move(w(), w().textH) },
 		"<C-b>":      func(int) { a.move(w(), -w().textH) },
 		"<PageUp>":   func(int) { a.move(w(), -w().textH) },
-		"^":          func(int) { w().Col = a.line(w()).PrefixWidth() },
 		"zt":         func(int) { w().Top = w().Cur },
 		"zz":         func(int) { center(w()) },
 		"zb":         func(int) { w().Top = max(w().Cur-w().textH+1, 0) },

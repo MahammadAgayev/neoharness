@@ -193,3 +193,35 @@ func TestCtrlWInThePromptStopsAtTheStartOfItsLine(t *testing.T) {
 		t.Fatalf("<C-w> at the start of a line should take the line break and the word before it, left %q", got)
 	}
 }
+
+func TestMotionsGoOverTheRowsOfAChat(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main",
+		Event: &protocol.Event{Kind: protocol.EventText, Text: "alpha beta\ngamma\n\ndelta a.b end\n"}})
+	h.press("<Esc>", "/alpha", "<CR>")
+	w := h.a.cur
+	top := w.Cur
+	at := func(want int, text string) {
+		t.Helper()
+		if got := string([]rune(h.a.line(w).Text())[w.Col-h.a.line(w).PrefixWidth():]); w.Cur-top != want || got != text {
+			t.Errorf("row %d at %q, want row %d at %q", w.Cur-top, got, want, text)
+		}
+	}
+	h.press("2w")
+	at(1, "gamma")
+	h.press("b")
+	at(0, "beta")
+	h.press("}")
+	if w.Cur-top != 2 {
+		t.Errorf("} went to row %d, want the empty row 2", w.Cur-top)
+	}
+	h.press("w", "W")
+	at(3, "a.b end")
+	h.press("E")
+	at(3, "b end")
+	h.press("yB")
+	if h.a.reg.Text != "a." {
+		t.Errorf("yB took %q", h.a.reg.Text)
+	}
+}

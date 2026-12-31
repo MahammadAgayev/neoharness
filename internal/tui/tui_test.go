@@ -2008,9 +2008,9 @@ func TestFileEditLinesAndYank(t *testing.T) {
 	if got := ed.Text(); got != "# D\n\none\n" {
 		t.Fatalf("V j d = %q", got)
 	}
-	h.press("P")
+	h.press("p")
 	if got := ed.Text(); got != "# D\n\none\ntwo one\nthree\n" {
-		t.Fatalf("P after V d = %q", got)
+		t.Fatalf("p after V d = %q", got)
 	}
 	h.press("gg")
 	if h.a.cur.Cur < buffers.MetaRows {
@@ -2199,10 +2199,14 @@ func TestLinewiseMotions(t *testing.T) {
 	}{
 		{[]string{"dj"}, "# D\n\n\nthree\n"},
 		{[]string{"j", "dk"}, "# D\n\n\nthree\n"},
-		{[]string{"dG"}, "# D\n"},
+		{[]string{"dG"}, "# D\n\n"},
 		{[]string{"j", "dgg"}, "\nthree\n"},
 		{[]string{"cj", "new", "<Esc>"}, "# D\n\nnew\n\nthree\n"},
 		{[]string{"yj", "G", "p"}, "# D\n\none\ntwo\n\nthree\n\none\ntwo"},
+		{[]string{"d}"}, "# D\n\n\nthree\n"},
+		{[]string{"j", "db"}, "# D\n\ntwo\n\nthree\n"},
+		{[]string{"d2w"}, "# D\n\n\nthree\n"},
+		{[]string{"d2G"}, "# D\ntwo\n\nthree\n"},
 	} {
 		h, ed := srcEdit(t, "one\ntwo\n\nthree")
 		h.press(c.keys...)
