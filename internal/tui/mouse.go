@@ -13,6 +13,10 @@ const doubleClick = 400 * time.Millisecond
 // wheelLines is how far one wheel step moves.
 const wheelLines = 3
 
+// dragScrollEvery is how often a selection held past the edge of its window
+// takes one more row.
+const dragScrollEvery = 50 * time.Millisecond
+
 // rowEnd is a column past the end of any row; clampCol brings it back.
 const rowEnd = 1 << 20
 
@@ -26,6 +30,8 @@ type mouseDrag struct {
 	line, col, x, y int
 	// on says the pointer moved, so there is a selection.
 	on bool
+	// timed says a timer runs to scroll.
+	timed bool
 }
 
 // mouse handles a click, a drag or a wheel step. A click focuses the window
@@ -84,12 +90,44 @@ func (a *App) normal() {
 	}
 }
 
+// wheel scrolls a window. What you type or select stays: only Insert in a
+// file ends, as its cursor cannot leave the view.
 func (a *App) wheel(w *Window, d int) {
-	if w == a.cur {
+	if w == a.cur && a.mode == modeInsert && w.Buf.Edit != nil {
 		a.normal()
 	}
-	a.leavePrompt(w)
-	a.move(w, d)
+	a.scroll(w, d)
+	if a.drag != nil && a.drag.on && a.holds(a.drag) {
+		a.extend()
+	}
+}
+
+// scroll moves the view of w by d rows, and its cursor only as far as it
+// must to stay in the view.
+func (a *App) scroll(w *Window, d int) {
+	n, h := len(w.displayLines(a.textWidth(w), a.th, a.spin)), w.textH
+	if h < 1 || n <= h {
+		return
+	}
+	end := n - h
+	w.Top = max(min(w.Top+d, end), 0)
+	lo, hi, off := 0, n-1, min(scrollOff, h/2)
+	if w.Top > 0 {
+		lo = w.Top + off
+	}
+	if w.Top < end {
+		hi = w.Top + h - off - 1
+	}
+	cur := &w.Cur
+	if w.inPrompt {
+		cur = &w.chatCur
+	}
+	*cur = max(min(*cur, hi), lo)
+	// A chat back at its end follows it again.
+	w.Follow = w.Top == end && (w.Buf.Prompt != nil || *cur == n-1)
+	if !w.inPrompt {
+		a.clampCol(w)
+	}
 }
 
 func (a *App) click(w *Window, x, y int, when time.Time) {
@@ -165,8 +203,51 @@ func (a *App) dragTo(x, y int) {
 		a.visual('v')
 	}
 	d.x, d.y = x, y
-	line, col := a.under(d)
-	a.selectTo(d.w, line, col)
+	a.extend()
+	a.timeDrag()
+}
+
+// extend brings the end of the selection to the pointer.
+func (a *App) extend() {
+	line, col := a.under(a.drag)
+	a.selectTo(a.drag.w, line, col)
+}
+
+// past is -1 with the pointer above the text the drag began in, 1 below it,
+// and 0 over it. The prompt scrolls by its own cursor.
+func (d *mouseDrag) past() int {
+	switch row := d.y - d.w.rect.Y - chromeRows; {
+	case d.prompt:
+	case row < 0:
+		return -1
+	case row >= d.w.textH:
+		return 1
+	}
+	return 0
+}
+
+// evDragScroll scrolls for a drag held past the edge of its window: the
+// terminal sends nothing while the pointer is still.
+type evDragScroll struct {
+	tcell.EventTime
+	d *mouseDrag
+}
+
+func (a *App) timeDrag() {
+	if d := a.drag; d.past() != 0 && !d.timed {
+		d.timed = true
+		a.after(dragScrollEvery, &evDragScroll{d: d})
+	}
+}
+
+func (a *App) dragScroll(d *mouseDrag) {
+	d.timed = false
+	if a.drag != d || !a.holds(d) || d.past() == 0 {
+		return
+	}
+	a.scroll(d.w, d.past())
+	a.extend()
+	a.timeDrag()
 }
 
 // selectTo puts the cursor on a row's text: the decoration before it is not

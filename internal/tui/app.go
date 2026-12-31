@@ -368,6 +368,8 @@ func (a *App) handle(ev tcell.Event) {
 		a.key(ev)
 	case *tcell.EventMouse:
 		a.mouse(ev)
+	case *evDragScroll:
+		a.dragScroll(ev.d)
 	case *tcell.EventPaste:
 		a.pasting = ev.Start()
 		if !a.pasting && a.mode == modeInsert && a.cur.Buf.Edit != nil {

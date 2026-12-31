@@ -290,11 +290,11 @@ for Markdown files. Press `<C-o>` to go back to the chat. The
 | on the `:` line, in pickers: `<C-b>` `<C-e>` `<Left>` `<Right>` | to the start, the end, a character back, forward |
 
 The mouse works too: a click focuses a window and puts the cursor there, a
-double click is `<CR>`, and the wheel moves the window under the pointer.
+double click is `<CR>`, and the wheel scrolls the window under the pointer.
 A click on the prompt starts writing at that character. Drag to select text:
 it goes to the system clipboard when you let the button go, as with `y`. A line
 that only the window's width broke is copied as one line. The
-selection stays in its window. Hold Shift (Option in some terminals) to
+selection stays in its window, and scrolls it when you drag past its edge. Hold Shift (Option in some terminals) to
 select with the terminal instead.
 
 ## Commands

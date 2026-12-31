@@ -3252,11 +3252,69 @@ func TestMouseWheelMovesTheWindowUnderIt(t *testing.T) {
 	h.press("<Esc>", "<C-w>", "l")
 	h.press("<C-w>", "h", "G", "k")
 	chat := h.a.cur
-	before := chat.Cur
+	before := chat.Top
 	h.press("<C-w>", "l")
-	h.mouse(chat.rect.X+3, chat.rect.Y+3, tcell.WheelUp)
-	if chat.Cur != before-wheelLines {
-		t.Fatalf("Cur = %d, want %d", chat.Cur, before-wheelLines)
+	list := h.a.cur
+	x, y := chat.rect.X+3, chat.rect.Y+3
+	h.mouse(x, y, tcell.WheelUp)
+	if chat.Top != before-wheelLines || h.a.cur != list {
+		t.Fatalf("Top = %d, want %d at the first step", chat.Top, before-wheelLines)
+	}
+	// Back at the end, the chat follows what comes.
+	h.mouse(x, y, tcell.WheelDown)
+	if chat.Top != before || !chat.Follow {
+		t.Fatalf("Top = %d, want %d; follow %v", chat.Top, before, chat.Follow)
+	}
+	// A draft stays, and you go on writing it.
+	h.press("<C-w>", "h", "i", "a dra")
+	h.mouse(x, y, tcell.WheelUp)
+	h.press("ft")
+	if h.prompt() != "a draft" || chat.Top != before-wheelLines {
+		t.Fatalf("prompt %q, Top = %d, want %d", h.prompt(), chat.Top, before-wheelLines)
+	}
+}
+
+func TestMouseDragPastTheEdgeScrolls(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	for i := 0; i < 80; i++ {
+		h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventText, Text: fmt.Sprintf("row %d.", i)}})
+	}
+	var timer tcell.Event
+	h.a.after = func(_ time.Duration, ev tcell.Event) {
+		if e, ok := ev.(*evDragScroll); ok {
+			timer = e
+		}
+	}
+	h.press("<Esc>")
+	w := h.a.cur
+	x, y := h.at("row 79.")
+	top := w.Top
+	h.mouse(x+6, y, tcell.Button1)
+	h.mouse(x+6, 0, tcell.Button1)
+	for i := 0; i < 5; i++ {
+		ev := timer
+		if timer = nil; ev == nil {
+			t.Fatal("no timer runs past the edge")
+		}
+		h.a.handle(ev)
+		h.a.draw()
+	}
+	if w.Top != top-5 {
+		t.Fatalf("Top = %d, want %d", w.Top, top-5)
+	}
+	first := w.Buf.lines[w.Top].Text() + w.Buf.lines[w.Top+1].Text()
+	h.mouse(x+6, 0, tcell.ButtonNone)
+	got := strings.TrimLeft(string(h.s.GetClipboardData()), "\n")
+	if !strings.HasPrefix(got, first) || !strings.HasSuffix(got, "row 79.") {
+		t.Fatalf("copied %q, want from %q to the last row", got, first)
+	}
+	// The button is up: a timer still under way does nothing.
+	top = w.Top
+	h.a.handle(timer)
+	h.a.draw()
+	if w.Top != top {
+		t.Fatal("the view scrolled after the button went up")
 	}
 }
 
