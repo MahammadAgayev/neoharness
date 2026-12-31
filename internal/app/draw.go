@@ -634,7 +634,6 @@ func bufTitle(b *buffers.Buffer) string {
 	return b.Name
 }
 
-// drawFloats draws the permission and paused cards over a chat window.
 // card is the box a waiting chat shows above its prompt: its title and
 // rows, and its width. No title, no card.
 func (a *App) card(w *editor.Window) (title string, body [][]styled.Span, bw int) {

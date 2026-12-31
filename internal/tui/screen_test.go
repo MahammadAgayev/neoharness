@@ -61,3 +61,28 @@ func TestPostWaitsForTheLoopAndEndsWithTheScreen(t *testing.T) {
 		t.Fatal("Post still waits after the screen closed")
 	}
 }
+
+// A key typed before a timer went off is handled before it, or <C-w>v after a
+// slow moment would lose its <C-w>.
+func TestEventsComeInTheOrderTheyHappened(t *testing.T) {
+	s, sim := simulated(t)
+	defer s.Close()
+	for i := range 100 {
+		sim.InjectKey(tcell.KeyRune, 'v', tcell.ModNone)
+		for len(s.events) == 0 {
+			time.Sleep(10 * time.Microsecond)
+		}
+		s.Post(tcell.NewEventInterrupt(nil))
+		for {
+			ev := s.Poll()
+			if _, resize := ev.(*tcell.EventResize); resize {
+				continue
+			}
+			if _, key := ev.(*tcell.EventKey); !key {
+				t.Fatalf("round %d: %T came before the key", i, ev)
+			}
+			break
+		}
+		s.Poll()
+	}
+}

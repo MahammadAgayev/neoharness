@@ -28,10 +28,11 @@ type Screen struct {
 	next, last []cell
 	cx, cy     int
 	styled     bool
-	// input is what the terminal sends and posted what the program does.
-	// done closes with the screen.
-	input, posted chan tcell.Event
-	done          chan struct{}
+	// events is one queue for what the terminal sends and what the program
+	// posts, so they come in the order they happened. done closes with the
+	// screen.
+	events chan tcell.Event
+	done   chan struct{}
 }
 
 type cell struct {
@@ -45,11 +46,12 @@ func New(s tcell.Screen) *Screen {
 	s.HideCursor()
 	c := &Screen{
 		scr: s, cx: -1, cy: -1,
-		input: make(chan tcell.Event), posted: make(chan tcell.Event, 256), done: make(chan struct{}),
+		events: make(chan tcell.Event, 256), done: make(chan struct{}),
 	}
 	go func() {
-		s.ChannelEvents(c.input, nil)
-		close(c.done)
+		for ev := s.PollEvent(); ev != nil; ev = s.PollEvent() {
+			c.Post(ev)
+		}
 	}()
 	return c
 }
@@ -81,6 +83,7 @@ func Open() (*Screen, error) {
 func (c *Screen) Close() {
 	c.Write([]byte("\x1b[?2027l"))
 	c.scr.Fini()
+	close(c.done)
 }
 
 // Write sends bytes that tcell has no call for to the terminal.
@@ -93,22 +96,22 @@ func (c *Screen) Write(b []byte) {
 // Poll waits for the next event; nil says the screen is closed.
 func (c *Screen) Poll() tcell.Event {
 	select {
-	case ev := <-c.input:
+	case ev := <-c.events:
 		return ev
-	case ev := <-c.posted:
-		return ev
+	case <-c.done:
+		return nil
 	}
 }
 
-// Pending says Poll has an event now.
-func (c *Screen) Pending() bool { return len(c.posted) > 0 || c.scr.HasPendingEvent() }
+// Pending says Poll has an event now, or in a moment.
+func (c *Screen) Pending() bool { return len(c.events) > 0 || c.scr.HasPendingEvent() }
 
 // Post gives ev to the event loop, and waits while its queue is full, so no
 // event is lost. The event loop itself must not call it: nothing would empty
 // the queue.
 func (c *Screen) Post(ev tcell.Event) {
 	select {
-	case c.posted <- ev:
+	case c.events <- ev:
 	case <-c.done:
 	}
 }

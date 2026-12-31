@@ -45,7 +45,7 @@ type Window struct {
 	ChatCur, chatCol int
 	// promptW is the width the prompt's Cur and Col are for.
 	promptW int
-	// promptTop is the screen row of the first prompt row drawn, promptFirst
+	// PromptTop is the screen row of the first prompt row drawn, PromptFirst
 	// which row of the prompt it is, and PromptRows how many show.
 	PromptTop, PromptFirst, PromptRows int
 	// ByMouse says the mouse put the cursor where it is. The view then stays

@@ -107,7 +107,6 @@ func (a *App) toggleFold(w *editor.Window) {
 	}
 }
 
-// escape leaves Visual.
 // interrupt is <C-c>, Vim's interrupt key: in Normal it stops the turn of
 // the agent in the window or on the list's row; in Visual it only leaves
 // Visual. Insert does not reach it, so a <C-c> typed to leave Insert, or

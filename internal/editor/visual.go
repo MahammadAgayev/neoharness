@@ -8,6 +8,7 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
 )
 
+// Escape leaves Visual.
 func (ed *Editor) Escape() {
 	if ed.Mode == ModeVisual {
 		ed.Cur.Vmode = 0
