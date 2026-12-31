@@ -21,13 +21,15 @@ import (
 // The lines show rendered, and the cursor's line raw, as in Obsidian's live
 // preview; in Visual every selected line shows raw.
 type Editor struct {
-	Name       string
-	Src        [][]rune
-	file       *fileSource
-	plain      bool
-	ScreenRows bool
-	Line, Off  int
-	Dirty      bool
+	Name  string
+	Src   [][]rune
+	file  *fileSource
+	plain bool
+	// Screen are the rows Src was read from, for a buffer with no text of
+	// its own; nil when Src is the text.
+	Screen    []styled.Line
+	Line, Off int
+	Dirty     bool
 	// saved is the text as last loaded or saved: undo back to it is clean.
 	saved string
 	// The lines from shown to shownTo show raw.

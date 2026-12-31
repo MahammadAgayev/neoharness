@@ -78,7 +78,7 @@ func wrapCode(l styled.Line, w int) []styled.Line {
 			rw := styled.Width(string(r))
 			if used+rw > room {
 				next := l
-				next.Prefix, next.Spans = rest, nil
+				next.Prefix, next.Spans, next.Wrapped = rest, nil, true
 				out, used, room = append(out, next), 0, max(w-pre-1, 8)
 			}
 			cur := &out[len(out)-1]

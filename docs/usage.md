@@ -289,10 +289,17 @@ for Markdown files. Press `<C-o>` to go back to the chat. The
 | in Insert, on the `:` line, in pickers: `<C-u>` `<C-w>` | delete to the start of the line, a word back |
 | on the `:` line, in pickers: `<C-b>` `<C-e>` `<Left>` `<Right>` | to the start, the end, a character back, forward |
 
-The mouse works too: a click focuses a window and puts the cursor there, a
-double click is `<CR>`, and the wheel moves the window under the pointer.
-A click on the prompt starts writing. Hold Shift (Option in some terminals)
-to select text with the terminal.
+The mouse works too: a click focuses a window and puts the cursor there,
+and the wheel scrolls the window under the pointer. A double click is `<CR>` in
+lists and on rows that open or fold, and selects a word in other text; a triple
+click selects a line. In a picker, a click picks a row and the wheel moves the
+selection.
+A click on the prompt starts writing at that character. Drag to select text:
+any selection you make with the mouse goes to the system clipboard when you let the button go, as with `y`. A line
+that only the window's width broke is copied as one line. The
+selection stays in its window, and scrolls it when you drag past its edge. Hold Shift (Option in some terminals) to
+select with the terminal instead. The copy goes through the terminal (OSC 52),
+and on a local Mac through `pbcopy` too.
 
 ## Commands
 

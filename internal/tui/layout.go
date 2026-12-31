@@ -46,6 +46,12 @@ type Window struct {
 	chatCur, chatCol int
 	// promptW is the width the prompt's Cur and Col are for.
 	promptW int
+	// promptTop is the screen row of the first prompt row drawn, promptFirst
+	// which row of the prompt it is, and promptRows how many show.
+	promptTop, promptFirst, promptRows int
+	// byMouse says the mouse put the cursor where it is. The view then stays
+	// still until a key: a scroll would move the text from under the pointer.
+	byMouse bool
 	// seen is the buffer's grew when the window last showed its end.
 	seen map[*buffers.Buffer]int
 }

@@ -205,6 +205,9 @@ func (a *App) placeView(w *Window, tw, h int) (lines []styled.Line, below bool) 
 		*cur = n - 1
 	}
 	off := min(scrollOff, h/2)
+	if w.byMouse {
+		off = 0
+	}
 	if *cur < w.Top+off {
 		w.Top = max(*cur-off, 0)
 	}
@@ -308,6 +311,7 @@ func (a *App) drawPrompt(w *Window, focused bool, g winRows) {
 	if w.Buf.Prompt() == nil {
 		return
 	}
+	w.promptTop, w.promptFirst, w.promptRows = g.promptTop, g.promptFirst, len(g.prompt)
 	r := w.rect
 	right := r.X + r.W
 	promptBG := a.th.Base
@@ -764,6 +768,7 @@ func paintPicker(c viewport, area Rect, p *picker, th *styled.Theme, labelW int)
 	rows := bh - 4
 	start := max(p.sel-rows+1, 0)
 	y := y0 + 3
+	p.rows, p.first = Rect{x0 + 1, y, bw - 2, rows}, start
 	for i := start; i < len(p.items) && y < y0+3+rows; i++ {
 		it := p.items[i]
 		selected := i == p.sel

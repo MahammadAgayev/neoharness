@@ -63,5 +63,8 @@ func RenderJSON(text string, w int, th *Theme, prefix []Span) ([]Line, bool) {
 		}
 	}
 	value(nil, 0)
+	for i := range out {
+		out[i].Indent = out[i].PrefixWidth() - Width(SpansText(prefix))
+	}
 	return out, true
 }

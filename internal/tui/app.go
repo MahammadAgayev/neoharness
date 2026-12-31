@@ -163,10 +163,13 @@ type App struct {
 	menu     *menu
 	menuShut buffers.Pos // the word whose menu <Esc> closed, or noPos
 	// mouseDown is the left button's state, as the terminal sends a press
-	// and a release; lastClick is the last press, for double clicks.
+	// and a release; lastClick is the last press and clicks how many came on
+	// one cell, for double and triple clicks.
 	mouseDown              bool
+	drag                   *mouseDrag
 	lastClick              time.Time
 	lastClickX, lastClickY int
+	clicks                 int
 	// now is the clock, for tests. lastKey is the last key and blurAt when
 	// the terminal lost focus: how long the person was away.
 	now     func() time.Time
@@ -248,8 +251,11 @@ type App struct {
 	newer string
 	// reg is the unnamed register: every yank and delete, in any window.
 	// ctrlR is <C-r> in Insert waiting for the register it names.
-	reg   buffers.Register
-	ctrlR bool
+	reg buffers.Register
+	// copyLocal copies without the terminal's help; nil in tests and where
+	// it cannot.
+	copyLocal func(string) error
+	ctrlR     bool
 }
 
 // Server is what the TUI does to the server process beyond its API.
@@ -283,9 +289,9 @@ func Run(c Client, srv Server, dir string) error {
 		defer func() { _, _ = tty.Write([]byte("\x1b[?2027l")) }()
 	}
 	s.EnablePaste()
-	// Clicks and the wheel, no drags: the terminal still selects text with
+	// Clicks, the wheel and drags. The terminal still selects text with
 	// Shift (or Option) held.
-	s.EnableMouse(tcell.MouseButtonEvents)
+	s.EnableMouse(tcell.MouseButtonEvents | tcell.MouseDragEvents)
 	// Focus tells when the person comes back.
 	s.EnableFocus()
 	a := newApp(s, c)
@@ -295,6 +301,7 @@ func Run(c Client, srv Server, dir string) error {
 		defer a.rexOut([]byte("\x1b]7501;state=idle:app=neoharness\x1b\\"))
 	}
 	a.server = srv
+	a.copyLocal = localCopy()
 	a.dir = dir
 	a.starting = true
 	a.openProject()
@@ -372,6 +379,8 @@ func (a *App) handle(ev tcell.Event) {
 		a.key(ev)
 	case *tcell.EventMouse:
 		a.mouse(ev)
+	case *evDragScroll:
+		a.dragScroll(ev.d)
 	case *tcell.EventPaste:
 		a.pasting = ev.Start()
 		if !a.pasting && a.mode == modeInsert && a.cur.Buf.Edit() != nil {

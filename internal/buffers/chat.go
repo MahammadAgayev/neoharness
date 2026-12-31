@@ -624,15 +624,16 @@ func (bl *block) renderFresh(w int, th *styled.Theme, spin int) []styled.Line {
 			var lines []styled.Line
 			for _, l := range strings.Split(bl.text, "\n") {
 				// wrap drops the spaces a line starts with, so they go in front.
-				in := bar
+				in, indent := bar, 0
 				l = untab(l)
 				if n := len(l) - len(strings.TrimLeft(l, " ")); n > 0 && n < len(l) {
-					in, l = append(slices.Clone(bar), styled.Span{Text: strings.Repeat(" ", min(n, w/2)), Style: th.Fg}), l[n:]
+					in, l, indent = append(slices.Clone(bar), styled.Span{Text: strings.Repeat(" ", min(n, w/2)), Style: th.Fg}), l[n:], n
 				}
 				rows := styled.Wrap([]styled.Span{{Text: l, Style: th.Fg}}, w, in, in)
 				if len(rows) == 0 {
 					rows = []styled.Line{{Prefix: bar}}
 				}
+				rows[0].Indent = indent
 				lines = append(lines, rows...)
 			}
 			return lines
@@ -689,6 +690,7 @@ func (bl *block) renderPeer(w int, th *styled.Theme, fold bool) []styled.Line {
 		// A long brief would push the session's own work below the fold.
 		bl.brief = len(body) > briefRows
 		if bl.brief {
+			label.Fold = true
 			if !bl.open {
 				label.Spans = append(label.Spans, styled.Span{Text: " · brief ▸", Style: th.Fg3})
 				return []styled.Line{label}
@@ -728,8 +730,9 @@ func (bl *block) renderShell(w int, th *styled.Theme, spin int) []styled.Line {
 		l = strings.ReplaceAll(l, "\t", "    ")
 		lines = append(lines, styled.Wrap([]styled.Span{{Text: l, Style: th.Fg3}}, w, pad, pad)...)
 	}
+	lines[0].Fold = len(out)+hidden > shellLines
 	if hidden > 0 {
-		lines = append(lines, styled.Line{Prefix: pad, Spans: []styled.Span{{Text: fmt.Sprintf("… %d more lines · za", hidden), Style: th.Fg3.Italic(true)}}})
+		lines = append(lines, styled.Line{Fold: true, Prefix: pad, Spans: []styled.Span{{Text: fmt.Sprintf("… %d more lines · za", hidden), Style: th.Fg3.Italic(true)}}})
 	}
 	if bl.exit != 0 && !bl.live {
 		lines = append(lines, styled.Line{Prefix: pad, Spans: []styled.Span{{Text: "exit " + strconv.Itoa(bl.exit), Style: th.Alert}}})
@@ -820,7 +823,7 @@ func (bl *block) renderAgents(w int, th *styled.Theme, spin int) []styled.Line {
 	if bl.open {
 		fold = "  ▾ "
 	}
-	lines := []styled.Line{{Prefix: []styled.Span{{Text: fold, Style: th.Fg3}}, Spans: head}}
+	lines := []styled.Line{{Fold: true, Prefix: []styled.Span{{Text: fold, Style: th.Fg3}}, Spans: head}}
 	if !bl.open {
 		return lines
 	}
@@ -910,6 +913,7 @@ func (bl *block) renderTools(w int, th *styled.Theme, spin int) []styled.Line {
 	default:
 		head = styled.Line{Prefix: []styled.Span{{Text: "  ▸ ", Style: th.Fg3}}, Spans: append([]styled.Span{{Text: count, Style: th.Fg3}}, mark...)}
 	}
+	head.Fold = true
 	lines := []styled.Line{head}
 	if bl.open {
 		for _, t := range bl.tools {

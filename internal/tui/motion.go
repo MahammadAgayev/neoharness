@@ -84,12 +84,9 @@ func (a *App) operate(e *buffers.Editor, op byte, s buffers.Stretch) bool {
 		return op == 'c'
 	}
 	text := e.Between(from, to)
-	if op == 'y' && s.Lines && e.ScreenRows {
-		rows := strings.Split(text, "\n")
-		for i, row := range rows {
-			rows[i] = strings.TrimRight(row, " ")
-		}
-		text = strings.Join(rows, "\n")
+	n := to.Line - from.Line + 1
+	if op == 'y' && e.Screen != nil {
+		text, n = screenText(e, from, to, s.Lines)
 	}
 	*e.Reg = buffers.Register{Text: text, Lines: s.Lines}
 	switch {
@@ -97,13 +94,42 @@ func (a *App) operate(e *buffers.Editor, op byte, s buffers.Stretch) bool {
 		if e.Line = from.Line; !s.Lines {
 			e.Off = from.Off
 		}
-		a.clip(e.Reg.Text, to.Line-from.Line+1)
+		a.clip(e.Reg.Text, n)
 	case op == 'd' && s.Lines:
 		e.CutLines(from.Line, to.Line)
 	default:
 		e.Remove(from, to)
 	}
 	return op == 'c'
+}
+
+// screenText is the text of the rows from a up to b, and how many lines it
+// has: rows that only the width broke are one line again.
+func screenText(e *buffers.Editor, a, b buffers.Pos, lines bool) (string, int) {
+	var out []string
+	for i := a.Line; i <= b.Line; i++ {
+		row, l := e.Src[i], e.Screen[i]
+		if i == b.Line {
+			row = row[:b.Off]
+		}
+		if i == a.Line {
+			row = row[a.Off:]
+		}
+		switch {
+		case l.Wrapped && i > a.Line:
+			out[len(out)-1] += l.Gap + string(row)
+		case !l.Wrapped && (lines || i > a.Line):
+			out = append(out, strings.Repeat(" ", l.Indent)+string(row))
+		default:
+			out = append(out, string(row))
+		}
+	}
+	if lines {
+		for i := range out {
+			out[i] = strings.TrimRight(out[i], " ")
+		}
+	}
+	return strings.Join(out, "\n"), len(out)
 }
 
 var shortOps = map[string]string{"x": "dl", "s": "cl", "D": "d$", "C": "c$", "S": "cc"}
@@ -171,12 +197,12 @@ func (a *App) visualOp(e *buffers.Editor, p1, p2 buffers.Pos, vmode rune, k stri
 // rowText is the rows of w as text, for the motions and yanks of a buffer
 // with no text of its own.
 func (a *App) rowText(w *Window) *buffers.Editor {
-	e := &buffers.Editor{Reg: &a.reg, ScreenRows: true}
-	for _, l := range a.rows(w) {
+	e := &buffers.Editor{Reg: &a.reg, Screen: a.rows(w)}
+	for _, l := range e.Screen {
 		e.Src = append(e.Src, []rune(l.Text()))
 	}
 	if len(e.Src) == 0 {
-		e.Src = [][]rune{nil}
+		e.Src, e.Screen = [][]rune{nil}, []styled.Line{{}}
 	}
 	p := a.cellPos(w, w.Cur, w.Col)
 	e.Line, e.Off = p.Line, p.Off

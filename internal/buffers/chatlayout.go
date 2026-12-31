@@ -128,7 +128,7 @@ func (b *Chat) appendPeerFold(out []styled.Line, turn chatTurn, w int, th *style
 	if open {
 		glyph = "  ▾ "
 	}
-	out = append(out, styled.Line{Block: turn.firstPeer, Item: PeerFoldRow, Msg: true,
+	out = append(out, styled.Line{Block: turn.firstPeer, Item: PeerFoldRow, Msg: true, Fold: true,
 		Prefix: []styled.Span{{Text: glyph, Style: th.Fg3}}, Spans: []styled.Span{{Text: label, Style: th.Fg3}}})
 	if !open {
 		return out

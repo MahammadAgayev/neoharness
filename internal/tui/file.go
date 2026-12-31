@@ -73,8 +73,17 @@ func (a *App) openMarkdownAt(l styled.Line) bool {
 		a.openFile(l.Item, max(l.Src, 1))
 		return true
 	}
+	path, line, ok := markdownAt(l, w.Col)
+	if ok {
+		a.openFile(path, line)
+	}
+	return ok
+}
+
+// markdownAt is the Markdown file a row names at a column, and its line.
+func markdownAt(l styled.Line, at int) (path string, line int, ok bool) {
 	text := l.Text()
-	col := w.Col - l.PrefixWidth()
+	col := at - l.PrefixWidth()
 	for _, loc := range markdownPath.FindAllStringIndex(text, -1) {
 		start, end := loc[0], loc[1]
 		if col < styled.Width(text[:start]) || col >= styled.Width(text[:end]) ||
@@ -83,10 +92,9 @@ func (a *App) openMarkdownAt(l styled.Line) bool {
 		}
 		path, number, _ := strings.Cut(text[start:end], ":")
 		line, _ := strconv.Atoi(number)
-		a.openFile(path, line)
-		return true
+		return path, line, true
 	}
-	return false
+	return "", 0, false
 }
 
 func (a *App) openFile(path string, line int) {
