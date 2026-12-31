@@ -409,8 +409,8 @@ func typedKeys(keys string, n int) string {
 
 func (a *App) line(w *Window) styled.Line {
 	lines := a.rows(w)
-	if w.Cur >= 0 && w.Cur < len(lines) {
-		return lines[w.Cur]
+	if w.Cur >= 0 && w.Cur < lines.len() {
+		return lines.at(w.Cur)
 	}
 	return styled.Line{}
 }
@@ -428,13 +428,13 @@ func (a *App) textWidth(w *Window) int {
 	return tw
 }
 
-func (a *App) lineCount(w *Window) int { return len(a.rows(w)) }
+func (a *App) lineCount(w *Window) int { return a.rows(w).len() }
 
 // rows are the rows the cursor moves over: the prompt's while it is there.
-func (a *App) rows(w *Window) []styled.Line {
+func (a *App) rows(w *Window) screenRows {
 	if w.inPrompt {
 		a.fitPrompt(w)
-		return a.promptRows(w, a.textWidth(w))
+		return screenRows{text: a.promptRows(w, a.textWidth(w))}
 	}
 	return w.displayLines(a.textWidth(w), a.th, a.spin)
 }

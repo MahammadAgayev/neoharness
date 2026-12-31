@@ -34,7 +34,7 @@ func (a *App) settle(w *Window) {
 	e.Line, e.Off = p.Line, p.Off
 	a.toWindow(w)
 	if w.vmode != 0 {
-		w.vLine, w.vCol = e.RowCol(a.rows(w), v)
+		w.vLine, w.vCol = e.RowCol(a.rows(w).text, v)
 	}
 }
 

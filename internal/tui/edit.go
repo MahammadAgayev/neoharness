@@ -27,7 +27,7 @@ func (a *App) editing(w *Window) *buffers.Editor {
 }
 
 func (a *App) posAt(w *Window, row, col int) buffers.Pos {
-	return a.editing(w).PosAt(a.rows(w), row, col)
+	return a.editing(w).PosAt(a.rows(w).text, row, col)
 }
 
 // fromWindow moves the text's cursor to the window's.
@@ -41,7 +41,7 @@ func (a *App) toWindow(w *Window) {
 	e := a.editing(w)
 	e.Line = max(min(e.Line, len(e.Src)-1), 0)
 	e.Off = max(min(e.Off, len(e.Src[e.Line])), 0)
-	w.Cur, w.Col = e.RowCol(a.rows(w), e.Cursor())
+	w.Cur, w.Col = e.RowCol(a.rows(w).text, e.Cursor())
 	if w.inPrompt {
 		a.clampCol(w)
 	} else {

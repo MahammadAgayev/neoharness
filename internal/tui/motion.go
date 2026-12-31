@@ -197,7 +197,7 @@ func (a *App) visualOp(e *buffers.Editor, p1, p2 buffers.Pos, vmode rune, k stri
 // rowText is the rows of w as text, for the motions and yanks of a buffer
 // with no text of its own.
 func (a *App) rowText(w *Window) *buffers.Editor {
-	e := &buffers.Editor{Reg: &a.reg, Screen: a.rows(w)}
+	e := &buffers.Editor{Reg: &a.reg, Screen: a.rows(w).all()}
 	for _, l := range e.Screen {
 		e.Src = append(e.Src, []rune(l.Text()))
 	}
@@ -212,10 +212,10 @@ func (a *App) rowText(w *Window) *buffers.Editor {
 // cellPos is the rune of w's row at a column.
 func (a *App) cellPos(w *Window, row, col int) buffers.Pos {
 	rows := a.rows(w)
-	if row < 0 || row >= len(rows) {
+	if row < 0 || row >= rows.len() {
 		return buffers.Pos{}
 	}
-	return buffers.Pos{Line: row, Off: styled.RuneAt([]rune(rows[row].Text()), max(col-rows[row].PrefixWidth(), 0))}
+	return buffers.Pos{Line: row, Off: styled.RuneAt([]rune(rows.at(row).Text()), max(col-rows.at(row).PrefixWidth(), 0))}
 }
 
 // selectObject grows the selection to a text object of the cursor's row.
@@ -262,7 +262,7 @@ func (a *App) yankVisual() {
 // rune, so a wide character counts for two, and stays out when it sticks
 // out of the block.
 func (a *App) yankBlock(w *Window) {
-	rows := a.rows(w)
+	rows := a.rows(w).all()
 	l1, l2 := min(w.vLine, w.Cur), max(w.vLine, w.Cur)
 	c1, c2 := min(w.vCol, w.Col), max(w.vCol, w.Col)
 	var parts []string

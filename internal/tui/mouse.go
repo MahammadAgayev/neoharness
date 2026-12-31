@@ -112,7 +112,7 @@ func (a *App) wheel(w *Window, d int) {
 // scroll moves the view of w by d rows, and its cursor only as far as it
 // must to stay in the view.
 func (a *App) scroll(w *Window, d int) {
-	n, h := len(w.displayLines(a.textWidth(w), a.th, a.spin)), w.textH
+	n, h := w.displayLines(a.textWidth(w), a.th, a.spin).len(), w.textH
 	if h < 1 || n <= h {
 		return
 	}
@@ -226,10 +226,10 @@ func (a *App) selectClicked() {
 		return
 	}
 	rows := a.rows(w)
-	for w.vLine > 0 && rows[w.vLine].Wrapped {
+	for w.vLine > 0 && rows.at(w.vLine).Wrapped {
 		w.vLine--
 	}
-	for w.Cur+1 < len(rows) && rows[w.Cur+1].Wrapped {
+	for w.Cur+1 < rows.len() && rows.at(w.Cur+1).Wrapped {
 		w.Cur++
 	}
 	w.vmode = 'V'

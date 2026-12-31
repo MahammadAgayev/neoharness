@@ -3081,7 +3081,7 @@ func TestMouseDragDoesNotScrollAViewNearItsEdge(t *testing.T) {
 	h.press("<Esc>")
 	w := h.a.cur
 	top := w.Top
-	line := func(y int) string { return h.a.rows(w)[w.lineAt(y-w.rect.Y)].Text() }
+	line := func(y int) string { return h.a.rows(w).at(w.lineAt(y - w.rect.Y)).Text() }
 	y := w.rect.Y
 	for line(y) == "" {
 		y++
@@ -3245,7 +3245,7 @@ func TestMouseDragPastTheEdgeScrolls(t *testing.T) {
 	if w.Top != top-5 {
 		t.Fatalf("Top = %d, want %d", w.Top, top-5)
 	}
-	first := h.a.rows(w)[w.Top].Text() + h.a.rows(w)[w.Top+1].Text()
+	first := h.a.rows(w).at(w.Top).Text() + h.a.rows(w).at(w.Top+1).Text()
 	h.mouse(x+6, 0, tcell.ButtonNone)
 	got := strings.TrimLeft(string(h.s.GetClipboardData()), "\n")
 	if !strings.HasPrefix(got, first) || !strings.HasSuffix(got, "row 79.") {

@@ -170,7 +170,7 @@ func TestALongLineOfAChunkWraps(t *testing.T) {
 	h := startReview(t, dir)
 	h.see("THE END")
 	h.press("G")
-	if n := len(h.a.rows(h.a.cur)); h.a.cur.Cur != n-1 {
+	if n := len(h.a.rows(h.a.cur).all()); h.a.cur.Cur != n-1 {
 		t.Fatalf("G is on row %d of %d", h.a.cur.Cur, n)
 	}
 }

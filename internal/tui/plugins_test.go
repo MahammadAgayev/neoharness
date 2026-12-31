@@ -224,7 +224,7 @@ func TestAWidgetUpdatesInEveryModeWithoutMovingWhatYouTypeOrRead(t *testing.T) {
 			shows := func(text string) {
 				t.Helper()
 				found := false
-				for _, row := range h.a.rows(w) {
+				for _, row := range h.a.rows(w).all() {
 					found = found || strings.Contains(row.Text(), text)
 				}
 				if !found || !c.reading && h.rowOf(text) < 0 {
@@ -259,7 +259,7 @@ func TestAWidgetFoldOpensOnlyInItsPane(t *testing.T) {
 	if strings.Count(h.screen(), "▾ 0 of 2") != 1 || strings.Count(h.screen(), "○ Ship") != 1 {
 		t.Fatalf("the fold should open in one pane:\n%s", h.screen())
 	}
-	for i, row := range h.a.rows(h.a.cur) {
+	for i, row := range h.a.rows(h.a.cur).all() {
 		if strings.Contains(row.Text(), "○ Ship") {
 			h.a.moveTo(h.a.cur, i)
 		}
@@ -279,7 +279,7 @@ func TestOpeningAWidgetCallsOnlyItsOwnAction(t *testing.T) {
 	one.ID, one.Fold, one.Open = "a", false, "a.open"
 	two.ID, two.Fold, two.Open, two.Rows = "b", false, "b.open", [][]protocol.WidgetSpan{{span("second", "Fg")}}
 	h.setWidgets("main", one, two)
-	for i, row := range h.a.rows(h.a.cur) {
+	for i, row := range h.a.rows(h.a.cur).all() {
 		if row.Text() == "second" {
 			h.a.moveTo(h.a.cur, i)
 		}

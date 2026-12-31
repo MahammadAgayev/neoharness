@@ -80,7 +80,7 @@ func startIn(t *testing.T, dir string) *neoharness {
 // cursorTo puts the cursor on the first line with text.
 func (h *neoharness) cursorTo(text string) {
 	h.t.Helper()
-	for i, l := range h.a.rows(h.a.cur) {
+	for i, l := range h.a.rows(h.a.cur).all() {
 		if strings.Contains(l.Text(), text) {
 			h.a.cur.Cur = i
 			h.a.draw()
@@ -315,7 +315,7 @@ func TestStageAgainShowsAnAgentsEditWithoutMovingTheCursor(t *testing.T) {
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main",
 		Event: &protocol.Event{Kind: protocol.EventToolDone, ID: "t1", Added: 1, Removed: 1}})
 	has := func() bool {
-		for _, l := range h.a.rows(h.a.cur) {
+		for _, l := range h.a.rows(h.a.cur).all() {
 			if strings.HasPrefix(l.Text(), "M a.go") {
 				return true
 			}

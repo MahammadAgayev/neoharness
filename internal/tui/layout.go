@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // Rect is a screen area.
@@ -31,7 +32,8 @@ type Window struct {
 	// last drawn for, to keep the cursor on its text when the width changes.
 	linesW   int
 	linesBuf *buffers.Buffer
-	dock     promptDock
+	// dock is the rows above the prompt, a blank one first (dock.go).
+	dock []styled.Line
 	// folds are the plugin widgets open in this window, by session and ID.
 	folds map[string]bool
 	// dockFrom is the first line of the prompt dock, and dockGap the rows
@@ -119,7 +121,7 @@ func (w *Window) swap(b *buffers.Buffer) {
 	w.views[w.Buf] = view{w.Top, w.Cur, w.Col, w.Follow}
 	w.Alt = w.Buf
 	w.Buf = b
-	w.dock = promptDock{}
+	w.dock = nil
 	w.vmode = 0
 	if v, ok := w.views[b]; ok {
 		w.Top, w.Cur, w.Col, w.Follow = v.top, v.cur, v.col, v.follow

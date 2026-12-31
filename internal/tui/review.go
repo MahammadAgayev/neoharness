@@ -89,7 +89,7 @@ func (a *App) askAboutChunk() {
 	v := w.Buf.Review()
 	ref := v.Ref(v.At)
 	if a.mode == modeVisual {
-		ls := a.rows(w)
+		ls := a.rows(w).text
 		from, to := ls[min(w.vLine, w.Cur)], ls[max(w.vLine, w.Cur)]
 		if from.Src > 0 {
 			ref = buffers.LineRef(from.Item, from.Src, to.Src)

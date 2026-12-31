@@ -112,7 +112,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	a.drawStatus(w, r.Y+r.H-1, focused)
 	g := a.layout(w, focused)
 	lines, below := a.placeView(w, a.textWidth(w), g.h)
-	if len(lines) == 0 && w.Buf.Chat() != nil && w.Buf.Chat().Loading() {
+	if lines.len() == 0 && w.Buf.Chat() != nil && w.Buf.Chat().Loading() {
 		a.put(r.X, g.top, r.X+r.W, "reading history…", a.th.Fg3)
 	}
 	a.drawText(w, focused, lines, g, below)
@@ -178,10 +178,10 @@ func (a *App) layout(w *Window, focused bool) winRows {
 // placeView wraps the text to tw cells and puts the view of h rows where the
 // cursor, Follow and a change of width say. It returns the rows, and whether
 // lines came below the view while you read above.
-func (a *App) placeView(w *Window, tw, h int) (lines []styled.Line, below bool) {
+func (a *App) placeView(w *Window, tw, h int) (lines screenRows, below bool) {
 	b := w.Buf
 	lines = w.displayLines(tw, a.th, a.spin)
-	n := len(lines)
+	n := lines.len()
 	w.linesN = n
 	// With the cursor in the prompt, the transcript keeps its own place.
 	cur := &w.Cur
@@ -194,7 +194,7 @@ func (a *App) placeView(w *Window, tw, h int) (lines []styled.Line, below bool) 
 	if w.linesW > 0 && w.linesW != tw && w.linesBuf == b && !follow {
 		// The rows wrapped again, so the same row number is other text.
 		row := *cur - w.Top
-		*cur = sameText(w.displayLines(w.linesW, a.th, a.spin), lines, *cur)
+		*cur = sameText(w.displayLines(w.linesW, a.th, a.spin).all(), lines.all(), *cur)
 		w.Top = *cur - row
 		lines = w.displayLines(tw, a.th, a.spin)
 	}
@@ -230,10 +230,7 @@ func (a *App) placeView(w *Window, tw, h int) (lines []styled.Line, below bool) 
 		}
 	}
 	// The dock stays above the prompt when the chat is short.
-	w.dockFrom, w.dockGap = n, 0
-	for i := n - 1; i >= 0 && lines[i].Dock; i-- {
-		w.dockFrom = i
-	}
+	w.dockFrom, w.dockGap = lines.dockFrom(), 0
 	if rows := n - w.Top; rows < h && w.dockFrom < n {
 		w.dockGap = h - rows
 	}
@@ -241,9 +238,9 @@ func (a *App) placeView(w *Window, tw, h int) (lines []styled.Line, below bool) 
 }
 
 // drawText draws the rows of the view, the rail and the Normal cursor.
-func (a *App) drawText(w *Window, focused bool, lines []styled.Line, g winRows, below bool) {
+func (a *App) drawText(w *Window, focused bool, lines screenRows, g winRows, below bool) {
 	r, b := w.rect, w.Buf
-	right, n, rail := r.X+r.W, len(lines), railWidth(w)
+	right, n, rail := r.X+r.W, lines.len(), railWidth(w)
 	editing := b.Edit() != nil && focused && a.mode == modeInsert
 	showCursor := focused && !w.inPrompt && (a.mode == modeNormal || a.mode == modeVisual) || editing
 	vl1, vl2 := -1, -1
@@ -257,7 +254,7 @@ func (a *App) drawText(w *Window, focused bool, lines []styled.Line, g winRows, 
 		if li >= w.dockFrom {
 			y += w.dockGap
 		}
-		l := lines[li]
+		l := lines.at(li)
 		var bg *tcell.Style
 		if showCursor && li == w.Cur && w.vmode == 0 || l.Tint {
 			bg = &a.th.CursorLine
@@ -297,7 +294,7 @@ func (a *App) drawText(w *Window, focused bool, lines []styled.Line, g winRows, 
 		a.cursorX, a.cursorY = r.X+rail, g.top
 	}
 	if rail > 0 {
-		a.drawRail(w, lines, g.top, g.h)
+		a.drawRail(w, lines.text, g.top, g.h)
 	}
 	if below {
 		// The blank row under the text, so it moves nothing.

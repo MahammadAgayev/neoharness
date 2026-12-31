@@ -316,7 +316,7 @@ func (a *App) seek(q string, d int, report bool) bool {
 		a.toWindow(w)
 		return true
 	}
-	lines := w.displayLines(a.textWidth(w), a.th, a.spin)
+	lines := w.displayLines(a.textWidth(w), a.th, a.spin).all()
 	for step := 1; step <= len(lines); step++ {
 		i := ((w.Cur+d*step)%len(lines) + len(lines)) % len(lines)
 		text := lines[i].Text()
