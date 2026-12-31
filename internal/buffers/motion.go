@@ -19,11 +19,11 @@ type Text struct {
 	Line func(i int) []rune
 }
 
-// text is e's lines, without the empty one after the last line break: Vim has
-// no such line, so a motion does not go there.
+// text is e's lines, without the empty one after a file's last line break: Vim
+// has no such line, so a motion does not go there. In a prompt it is a line.
 func (e *Editor) text() Text {
 	n := len(e.Src)
-	if n > 1 && len(e.Src[n-1]) == 0 && e.Line < n-1 {
+	if e.file != nil && n > 1 && len(e.Src[n-1]) == 0 && e.Line < n-1 {
 		n--
 	}
 	return Text{n, func(i int) []rune { return e.Src[i] }}
@@ -226,6 +226,9 @@ func (t Text) wordFwd(p Pos, n int, big, op bool) Pos {
 				return p
 			}
 			p = q
+			if op && n == 1 && p.Off >= len(t.Line(p.Line)) {
+				return p
+			}
 		}
 	}
 	return p

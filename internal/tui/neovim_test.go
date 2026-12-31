@@ -32,6 +32,8 @@ var asNeovim = strings.Fields(`
 	dwu dwuu dw<C-r> dwu<C-r> d3wu dw. cwone<Esc>w. dd. dfo. x. 3x.
 	J 3J jJ rx 3rx 99rx ixy<Esc> axy<Esc> Axy<Esc> Ixy<Esc> 3jIxy<Esc> oxy<Esc> Oxy<Esc>
 	vwd vexd vjd v}d Vd Vjd wvbd vecone<Esc> veyP v3wd vlly$p v8jd vfod
+	4j3wdw 4j2wd2w 4j3wywP 4j3wcwone<Esc> 4j3wD
+	3G 5gg 99G 3Gd2G yj2p yj2P yw3P yw3p wdw$3P lxhXu vX wvjX
 	dwP ddp ddP jddp xp wxP
 `)
 
@@ -40,7 +42,7 @@ func TestKeysDoWhatTheyDoInNeovim(t *testing.T) {
 	if err != nil {
 		t.Skip("needs nvim")
 	}
-	const text = "one two three four five\nalpha beta(gamma, delta) end\n\n  indented line here\nfive six seven eight\nnine ten\n\nlast para one\nlast para two\n"
+	const text = "one two three four five\nalpha beta(gamma, delta) end\n\n  indented line here\nfive six seven eight  \nnine ten\n\nlast para one\nlast para two\n"
 	type result struct {
 		Text      string
 		Line, Off int

@@ -187,7 +187,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<Down>":     func(n int) { a.move(w(), max(n, 1)) },
 		"k":          func(n int) { a.move(w(), -max(n, 1)) },
 		"<Up>":       func(n int) { a.move(w(), -max(n, 1)) },
-		"gg":         func(n int) { a.moveTo(w(), max(n, 1)-1) },
+		"gg":         func(n int) { a.goLine(w(), max(n, 1)) },
 		"gx":         func(int) { a.openLink() },
 		"gf":         func(int) { a.openPathAt() },
 		"gO":         func(int) { a.outline() },
@@ -297,9 +297,10 @@ func (a *App) macro(m string, r rune, n int) {
 	a.keys.playing--
 }
 
-// repeat is `.`: it types the last change again.
+// repeat is `.`: it types the last change again. In Visual the keys would mean
+// something else.
 func (a *App) repeat() {
-	if a.cur.Buf.Edit() == nil && !a.cur.inPrompt || len(a.keys.lastChange) == 0 {
+	if a.mode == modeVisual || a.cur.Buf.Edit() == nil && !a.cur.inPrompt || len(a.keys.lastChange) == 0 {
 		return
 	}
 	a.keys.replaying = true
@@ -458,10 +459,22 @@ func (a *App) move(w *Window, d int) { a.moveTo(w, w.Cur+d) }
 // center puts the cursor line in the middle of the window, as zz does.
 func center(w *Window) { w.Top = max(w.Cur-w.textH/2, 0) }
 
+// goLine goes to line n: of the text in a file, which has other rows around
+// it, and of the screen elsewhere.
+func (a *App) goLine(w *Window, n int) {
+	e := w.Buf.Edit()
+	if e == nil {
+		a.moveTo(w, n-1)
+		return
+	}
+	line := e.Move("G", n).Line
+	a.goTo(w, buffers.Pos{Line: line, Off: buffers.FirstNonBlank(e.Src[line])})
+}
+
 func (a *App) goEnd(w *Window, n int) {
 	if n > 0 {
 		a.leavePrompt(w)
-		a.moveTo(w, n-1)
+		a.goLine(w, n)
 		return
 	}
 	// The last line of a chat is the prompt's.

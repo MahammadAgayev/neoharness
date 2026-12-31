@@ -260,7 +260,8 @@ for Markdown files. Press `<C-o>` to go back to the chat. The
 each of them and with text objects (`ciw`, `da(`, `yip`), counts before or
 after an operator (`3dw`, `d3w`), search, marks, macros and the `<C-w>` window
 keys. In a wrapped line `0 ^ $` stay in the row on screen, as `g0 g^ g$` do.
-Named registers, `ge`, `g~ gu gU`, `>>` and a count on `.` are not there yet.
+Named registers, `ge`, `g~ gu gU`, `>>` and a count
+on `.` or on a text object (`3daw`) are not there yet.
 
 | Keys | What |
 |---|---|

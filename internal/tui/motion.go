@@ -26,7 +26,7 @@ func (a *App) along(m string, n int) {
 	t := buffers.Text{N: rows.len(), Line: func(i int) []rune {
 		if i != at {
 			at, row = i, nil
-			if l := rows.at(i); strings.TrimSpace(l.Text()) != "" {
+			if l := rows.at(i); a.editing(w) != nil || strings.TrimSpace(l.Text()) != "" {
 				row = []rune(strings.Repeat(" ", l.PrefixWidth()) + l.Text())
 			}
 		}
@@ -82,8 +82,16 @@ func (a *App) changeBinds(binds map[string]func(int)) {
 	for _, op := range []byte("dcy") {
 		binds[string(op)] = func(n int) { a.operator(op, n) }
 	}
-	for _, k := range []string{"X", "D", "p", "P", "u", "<C-r>", "J", "s", "S", "C"} {
+	for _, k := range []string{"D", "p", "P", "u", "<C-r>", "J", "s", "S", "C"} {
 		binds[k] = func(n int) { a.editNormal(k, n) }
+	}
+	binds["X"] = func(n int) {
+		if a.mode == modeVisual && a.editing(a.cur) != nil {
+			a.cur.vmode = 'V'
+			a.editVisual("d")
+			return
+		}
+		a.editNormal("X", n)
 	}
 	binds["x"] = func(n int) {
 		if a.mode == modeVisual && a.editing(a.cur) != nil {
@@ -155,16 +163,19 @@ func (s *keyState) typed() string {
 
 // operate runs operator op on s, and reports whether it goes on in Insert.
 func (a *App) operate(e *buffers.Editor, op byte, s buffers.Stretch) bool {
-	if op != 'y' {
-		e.SaveUndo()
-	}
 	from, to := s.From, s.To
 	if s.Lines {
 		from.Off, to.Off = 0, len(e.Src[to.Line])
 	}
 	if from == to && !s.Lines {
+		if op == 'c' {
+			e.SaveUndo()
+		}
 		e.Line, e.Off = from.Line, from.Off
 		return op == 'c'
+	}
+	if op != 'y' {
+		e.SaveUndo()
 	}
 	text := e.Between(from, to)
 	n := to.Line - from.Line + 1
@@ -234,12 +245,9 @@ func (a *App) editOp(e *buffers.Editor, k string, n int) (insert, ok bool) {
 	case "p", "P":
 		e.SaveUndo()
 		e.Put(k == "p")
-		first := e.Line
+		// The cursor is on the last rune pasted, or on the first line.
 		for range n - 1 {
-			e.Put(k == "p")
-		}
-		if e.Reg.Lines {
-			e.Line = first
+			e.Put(!e.Reg.Lines)
 		}
 	case "J":
 		e.SaveUndo()

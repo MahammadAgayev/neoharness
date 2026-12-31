@@ -225,3 +225,40 @@ func TestMotionsGoOverTheRowsOfAChat(t *testing.T) {
 		t.Errorf("yB took %q", h.a.reg.Text)
 	}
 }
+
+func TestDollarOnALineOfSpacesGoesToItsEnd(t *testing.T) {
+	h := editDemo(t, "ab\n    \nc\n")
+	h.press("gg", "j", "$", "i", "Z", "<Esc>")
+	if got := h.a.cur.Buf.Edit().Text(); got != "ab\n   Z \nc\n" {
+		t.Fatalf("$ i Z = %q", got)
+	}
+}
+
+func TestDeleteReachesTheEmptyLastLineOfThePrompt(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("i", "one", "<C-j>", "<Esc>", "k", "dj")
+	if h.prompt() != "" {
+		t.Fatalf("dj left %q in the prompt", h.prompt())
+	}
+}
+
+func TestRepeatInVisualDoesNothing(t *testing.T) {
+	for _, keys := range [][]string{
+		{"i", "It is ok. Go", "<Esc>", "v", ".", "<Esc>"},
+		{"v", "J", ".", "<Esc>", "."},
+	} {
+		h, _ := srcEdit(t, "alpha beta\ngamma\ndelta\nend")
+		h.press(keys...)
+	}
+}
+
+func TestPasteOnALineOfNoWidth(t *testing.T) {
+	e := buffers.NewEditor("", "\u200b")
+	e.Reg = &buffers.Register{Text: "x"}
+	e.Off = 1
+	e.Put(true)
+	if e.Text() != "\u200bx" {
+		t.Fatalf("p = %q", e.Text())
+	}
+}

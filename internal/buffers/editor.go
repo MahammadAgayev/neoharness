@@ -224,7 +224,7 @@ func (e *Editor) CutLines(a, b int) {
 		e.Src = [][]rune{{}}
 	}
 	last := len(e.Src) - 1
-	if last > 0 && len(e.Src[last]) == 0 {
+	if e.file != nil && last > 0 && len(e.Src[last]) == 0 {
 		last-- // the empty line after the last line break
 	}
 	e.Line = min(a, last)
@@ -251,8 +251,8 @@ func (e *Editor) Put(after bool) {
 		e.Edited()
 		return
 	}
-	if after && len(e.Src[e.Line]) > 0 {
-		e.Off++
+	if after {
+		e.Off = min(e.Off+1, len(e.Src[e.Line]))
 	}
 	e.InsertText(e.Reg.Text)
 	e.Off = max(e.Off-1, 0)
