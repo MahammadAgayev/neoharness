@@ -22,6 +22,13 @@ type Line struct {
 	// bullet, indentation. It is skipped by yank and search.
 	Prefix []Span
 	Spans  []Span
+	// Wrapped says the row goes on with the text of the row above, which only
+	// the width broke, and Gap is the space dropped at that break. Indent is
+	// how many cells at the end of Prefix are the text's own indentation. A
+	// yank puts them back.
+	Wrapped bool
+	Gap     string
+	Indent  int
 	// Msg marks the first line of a message, for ]m and [m.
 	Msg bool
 	// Head is the level of a document heading, for the outline rail.
@@ -197,9 +204,12 @@ func wrap(spans []Span, w int, first, rest []Span) []Line {
 	curW := pw(first)
 	var pendingSpace Span
 	hasPending := false
-	newline := func() {
+	newline := func(wrapped bool) {
 		lines = append(lines, cur)
-		cur = Line{Prefix: rest}
+		cur = Line{Prefix: rest, Wrapped: wrapped}
+		if wrapped && hasPending {
+			cur.Gap = pendingSpace.Text
+		}
 		curW = pw(rest)
 		hasPending = false
 	}
@@ -214,7 +224,7 @@ func wrap(spans []Span, w int, first, rest []Span) []Line {
 	for _, t := range tokenize(spans) {
 		switch {
 		case t.br:
-			newline()
+			newline(false)
 		case t.space:
 			if len(cur.Spans) > 0 {
 				pendingSpace, hasPending = t.pieces[0], true
@@ -226,7 +236,7 @@ func wrap(spans []Span, w int, first, rest []Span) []Line {
 				sw = width(pendingSpace.Text)
 			}
 			if len(cur.Spans) > 0 && curW+sw+tw > w {
-				newline()
+				newline(true)
 				sw = 0
 			}
 			if hasPending && sw > 0 {
@@ -246,14 +256,14 @@ func wrap(spans []Span, w int, first, rest []Span) []Line {
 					head, tail := splitAt(text, w-curW)
 					if head == "" {
 						if len(cur.Spans) > 0 {
-							newline()
+							newline(true)
 							continue
 						}
 						head, tail = firstGrapheme(text)
 					}
 					add(head, p.Style)
 					text = tail
-					newline()
+					newline(true)
 				}
 				if text != "" {
 					add(text, p.Style)

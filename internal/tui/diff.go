@@ -50,7 +50,7 @@ func (e *Editor) renderDiff(avail int, th *Theme, margin []Span) []Line {
 			if j+1 < len(starts) {
 				end = starts[j+1]
 			}
-			l := Line{Prefix: margin, Src: src, Off: at + from}
+			l := Line{Prefix: margin, Src: src, Off: at + from, Wrapped: j > 0}
 			if end > from {
 				l.Spans = []Span{{string(r[from:end]), st.Style}}
 			}

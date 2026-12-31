@@ -265,12 +265,9 @@ func (a *App) operate(e *Editor, op byte, s stretch) bool {
 		return op == 'c'
 	}
 	text := e.text(from, to)
-	if op == 'y' && s.lines && e.screenRows {
-		rows := strings.Split(text, "\n")
-		for i, row := range rows {
-			rows[i] = strings.TrimRight(row, " ")
-		}
-		text = strings.Join(rows, "\n")
+	n := to.line - from.line + 1
+	if op == 'y' && e.screen != nil {
+		text, n = e.screenText(from, to, s.lines)
 	}
 	*e.reg = register{text, s.lines}
 	switch {
@@ -278,13 +275,42 @@ func (a *App) operate(e *Editor, op byte, s stretch) bool {
 		if e.Line = from.line; !s.lines {
 			e.Off = from.off
 		}
-		a.clip(e.reg.text, to.line-from.line+1)
+		a.clip(e.reg.text, n)
 	case op == 'd' && s.lines:
 		e.cutLines(from.line, to.line)
 	default:
 		e.remove(from, to)
 	}
 	return op == 'c'
+}
+
+// screenText is the text of the rows from a up to b, and how many lines it
+// has: rows that only the width broke are one line again.
+func (e *Editor) screenText(a, b pos, lines bool) (string, int) {
+	var out []string
+	for i := a.line; i <= b.line; i++ {
+		row, l := e.Src[i], e.screen[i]
+		if i == b.line {
+			row = row[:b.off]
+		}
+		if i == a.line {
+			row = row[a.off:]
+		}
+		switch {
+		case l.Wrapped && i > a.line:
+			out[len(out)-1] += l.Gap + string(row)
+		case !l.Wrapped && (lines || i > a.line):
+			out = append(out, strings.Repeat(" ", l.Indent)+string(row))
+		default:
+			out = append(out, string(row))
+		}
+	}
+	if lines {
+		for i := range out {
+			out[i] = strings.TrimRight(out[i], " ")
+		}
+	}
+	return strings.Join(out, "\n"), len(out)
 }
 
 var shortOps = map[string]string{"x": "dl", "s": "cl", "D": "d$", "C": "c$", "S": "cc"}
@@ -352,12 +378,12 @@ func (a *App) visualOp(e *Editor, p1, p2 pos, vmode rune, k string) bool {
 // rowText is the rows of w as text, for the motions and yanks of a buffer
 // with no text of its own.
 func (a *App) rowText(w *Window) *Editor {
-	e := &Editor{reg: &a.reg, screenRows: true}
-	for _, l := range a.rows(w) {
+	e := &Editor{reg: &a.reg, screen: a.rows(w)}
+	for _, l := range e.screen {
 		e.Src = append(e.Src, []rune(l.Text()))
 	}
 	if len(e.Src) == 0 {
-		e.Src = [][]rune{nil}
+		e.Src, e.screen = [][]rune{nil}, []Line{{}}
 	}
 	p := a.cellPos(w, w.Cur, w.Col)
 	e.Line, e.Off = p.line, p.off

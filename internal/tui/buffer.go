@@ -649,15 +649,16 @@ func (bl *block) renderFresh(w int, th *Theme, spin int) []Line {
 			var lines []Line
 			for _, l := range strings.Split(bl.text, "\n") {
 				// wrap drops the spaces a line starts with, so they go in front.
-				in := bar
+				in, indent := bar, 0
 				l = untab(l)
 				if n := len(l) - len(strings.TrimLeft(l, " ")); n > 0 && n < len(l) {
-					in, l = append(slices.Clone(bar), Span{strings.Repeat(" ", min(n, w/2)), th.Fg}), l[n:]
+					in, l, indent = append(slices.Clone(bar), Span{strings.Repeat(" ", min(n, w/2)), th.Fg}), l[n:], n
 				}
 				rows := wrap([]Span{{l, th.Fg}}, w, in, in)
 				if len(rows) == 0 {
 					rows = []Line{{Prefix: bar}}
 				}
+				rows[0].Indent = indent
 				lines = append(lines, rows...)
 			}
 			return lines

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
@@ -96,6 +97,44 @@ func TestAYankInTheChatTakesItsCount(t *testing.T) {
 	h.press("gg", "2yy")
 	if got := h.a.reg.text; got != "split the session store out\n" || !h.a.reg.lines {
 		t.Fatalf("2yy yanked %q", got)
+	}
+}
+
+func TestAYankInTheChatJoinsWrappedRows(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	prose := strings.TrimSpace(strings.Repeat("words that wrap at the width of the window ", 8))
+	path := strings.Repeat("a/long/path/", 20)
+	chat := h.a.cur.Buf
+	for _, c := range []struct{ from, text, want string }{
+		{"", prose, prose},
+		{"", path, path},
+		{"", prose + "\nnext", prose + "\nnext"},
+		{protocol.User, "if x:\n    " + prose + "\n    y", "if x:\n    " + prose + "\n    y"},
+	} {
+		chat.blocks, chat.stream = nil, ""
+		chat.resetChatLayout()
+		kind := protocol.EventText
+		if c.from != "" {
+			kind = protocol.EventMessage
+		}
+		h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main",
+			Event: &protocol.Event{Kind: kind, From: c.from, Text: c.text}})
+		h.a.draw()
+		h.press("gg", "0", "v")
+		h.a.goEnd(h.a.cur, 0)
+		h.a.cur.Col = rowEnd
+		h.a.clampCol(h.a.cur)
+		h.press("y")
+		if got := h.a.reg.text; got != c.want {
+			t.Errorf("v y took\n%q, want\n%q", got, c.want)
+		}
+		h.press("gg", "V")
+		h.a.goEnd(h.a.cur, 0)
+		h.press("y")
+		if got := h.a.reg.text; got != c.want+"\n" && got != c.want {
+			t.Errorf("V y took\n%q, want\n%q", got, c.want)
+		}
 	}
 }
 
