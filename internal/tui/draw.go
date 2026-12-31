@@ -814,7 +814,7 @@ func (a *App) drawGlobal(W, H int) {
 	if a.keys.recordInto != 0 {
 		right = append(right, styled.Span{Text: "recording @" + string(a.keys.recordInto) + "  ", Style: th.Fg3})
 	}
-	show := typedKeys(strings.Join(a.keys.pending, ""), a.keys.count)
+	show := a.keys.typed()
 	if a.keys.waiting != nil {
 		show = a.keys.waitKeys
 	}

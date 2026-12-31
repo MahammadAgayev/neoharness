@@ -109,7 +109,7 @@ func (a *App) key(ev *tcell.EventKey) {
 	ed := repeatEditor(b)
 	recording := (b.Edit() != nil || a.cur.inPrompt) && !a.keys.replaying
 	idle := func() bool {
-		return a.mode == modeNormal && len(a.keys.pending) == 0 && a.keys.count == 0 && a.keys.waiting == nil
+		return a.mode == modeNormal && len(a.keys.pending) == 0 && a.keys.count == 0 && a.keys.op == 0 && a.keys.waiting == nil
 	}
 	if !back && a.keys.recordInto == 0 && (idle() && (k == "q" || k == "<Esc>") || a.mode == modeInsert && k == "<Esc>") {
 		if a.closeWidgets(a.cur) && a.mode != modeInsert {
@@ -213,18 +213,15 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<C-o>":      func(int) { a.jumpBack() },
 		"]c":         func(n int) { a.diffJump(max(n, 1)) },
 		"[c":         func(n int) { a.diffJump(-max(n, 1)) },
-		"do":         func(int) { a.diffTake() },
-		"dp":         func(int) { a.diffTake() },
 		"/":          func(int) { a.startCmd('/') },
 		"?":          func(int) { a.startCmd('?') },
 		":":          func(int) { a.startCmd(':') },
 		"n":          func(int) { a.findNext(a.searchDir()); center(w()) },
 		"N":          func(int) { a.findNext(-a.searchDir()); center(w()) },
-		"y":          func(int) { a.yankVisual() },
 		"v":          func(int) { a.visual('v') },
 		"V":          func(int) { a.visual('V') },
-		"i":          func(int) { a.insert('i') },
-		"a":          func(int) { a.insert('a') },
+		"i":          func(int) { a.insertOrObject('i') },
+		"a":          func(int) { a.insertOrObject('a') },
 		"o":          func(int) { a.insert('o') },
 		"O":          func(int) { a.insert('O') },
 		"A":          func(int) { a.insert('A') },
@@ -238,8 +235,6 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"m":          func(int) { a.keys.waiting = func(r rune) { a.mark("m", r) } },
 		"'":          func(int) { a.keys.waiting = func(r rune) { a.mark("'", r) } },
 		"`":          func(int) { a.keys.waiting = func(r rune) { a.mark("`", r) } },
-		";":          func(n int) { a.findAgain(false, n) },
-		",":          func(n int) { a.findAgain(true, n) },
 		"<CR>":       func(int) { a.enter() },
 		"K":          func(int) { a.hover() },
 		"<C-v>":      func(int) { a.ctrlV() },
@@ -263,9 +258,12 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"@":          func(n int) { a.keys.waiting = func(r rune) { a.macro("@", r, n) } },
 	}
 	a.motionBinds(binds)
-	a.operatorBinds(binds)
+	a.changeBinds(binds)
 	return binds
 }
+
+// maxCount is the largest count, as in Neovim.
+const maxCount = 999_999_999
 
 // maxMacroDepth stops a macro that plays itself.
 const maxMacroDepth = 100
@@ -313,49 +311,29 @@ func (a *App) repeat() {
 	a.keys.noRepeat = true
 }
 
+// normalKey takes a key in Normal or Visual, as Neovim's normal_execute does:
+// digits are a count, the key after an operator is what it works on, and the
+// rest is looked up in the bindings.
 func (a *App) normalKey(k string) {
-	if a.mode == modeVisual && len(a.keys.pending) == 0 && (k == "i" || k == "a") {
-		a.keys.waiting = func(r rune) { a.selectObject(k, r) }
-		a.keys.waitKeys = k
+	s := &a.keys
+	if len(s.pending) == 0 && len(k) == 1 && unicode.IsDigit(rune(k[0])) && (k != "0" || s.count > 0) {
+		s.count = min(s.count*10+int(k[0]-'0'), maxCount)
 		return
 	}
-	if len(a.keys.pending) == 0 && len(k) == 1 && unicode.IsDigit(rune(k[0])) && (k != "0" || a.keys.count > 0) {
-		a.keys.count = a.keys.count*10 + int(k[0]-'0')
+	if s.op != 0 {
+		a.operand(k)
 		return
 	}
-	if a.mode == modeVisual && len(a.keys.pending) == 0 && k == "y" {
-		a.yankVisual()
-		return
-	}
-	if a.mode == modeVisual && len(a.keys.pending) == 0 && (a.cur.Buf.Edit() != nil || a.cur.inPrompt) && (k == "d" || k == "x" || k == "c") {
-		a.editVisual(k)
-		return
-	}
-	a.keys.pending = append(a.keys.pending, k)
-	seq := strings.Join(a.keys.pending, "")
-	binds := a.bindings()
-	fn, exact := binds[seq]
-	longer := false
-	for s := range binds {
-		if startsWithKeys(s, a.keys.pending) {
-			longer = true
-			break
+	s.pending = append(s.pending, k)
+	for seq := range a.bindings() {
+		if startsWithKeys(seq, s.pending) {
+			s.pendSeq++
+			seqID := s.pendSeq
+			time.AfterFunc(timeoutLen, func() { _ = a.s.PostEvent(evKeyTimeout{seqID}) })
+			return
 		}
 	}
-	switch {
-	case exact && !longer:
-		a.keys.pending = nil
-		n := a.keys.count
-		a.keys.count = 0
-		a.run(seq, fn, n)
-	case longer:
-		a.keys.pendSeq++
-		seqID := a.keys.pendSeq
-		time.AfterFunc(timeoutLen, func() { _ = a.s.PostEvent(evKeyTimeout{seqID}) })
-	default:
-		a.keys.pending = nil
-		a.keys.count = 0
-	}
+	a.flushPending()
 }
 
 // startsWithKeys says the bound keys s start with keys and go on. It compares
@@ -373,15 +351,20 @@ func startsWithKeys(s string, keys []string) bool {
 	return true
 }
 
-// flushPending runs a sequence that was a complete binding but also the start
-// of a longer one, once the user stops typing.
+// flushPending runs the longest binding that the pending keys start with, and
+// types the keys after it again. So a map ca does not stop c and w.
 func (a *App) flushPending() {
-	seq := strings.Join(a.keys.pending, "")
-	a.keys.pending = nil
-	if fn, ok := a.bindings()[seq]; ok {
-		n := a.keys.count
-		a.keys.count = 0
-		a.run(seq, fn, n)
+	keys, n, binds := a.keys.pending, a.keys.count, a.bindings()
+	a.keys.pending, a.keys.count = nil, 0
+	for i := len(keys); i > 0; i-- {
+		seq := strings.Join(keys[:i], "")
+		if fn, ok := binds[seq]; ok {
+			a.run(seq, fn, n)
+			for _, k := range keys[i:] {
+				a.dispatch(k, keyEvent(k))
+			}
+			return
+		}
 	}
 }
 

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
@@ -19,26 +18,22 @@ func (a *App) along(m string, n int) {
 	}
 }
 
-// find runs f F t or T, after an operator if one came first.
-func (a *App) find(f string, r rune, n int) {
-	a.keys.lastFind = f[len(f)-1:] + string(r)
-	if len(f) > 1 {
-		a.editNormal(f[:1]+a.keys.lastFind, n)
-		return
+// findAgain is the last f F t or T for ; and the other way for ,. It is ""
+// when there was none.
+func (a *App) findAgain(k string) string {
+	last := a.keys.lastFind
+	if last == "" {
+		return ""
 	}
-	a.along(a.keys.lastFind, n)
-}
-
-func (a *App) findAgain(reverse bool, n int) {
-	if a.keys.lastFind == "" {
-		return
-	}
-	kind := a.keys.lastFind[:1]
-	if reverse {
+	kind := last[:1]
+	if k == "," {
 		kind = map[string]string{"f": "F", "F": "f", "t": "T", "T": "t"}[kind]
 	}
-	a.along(kind+a.keys.lastFind[1:]+";", n)
+	return kind + last[1:] + ";"
 }
+
+// motionKeys are the keys that have the name of another motion.
+var motionKeys = map[string]string{"<Left>": "h", "<Right>": "l", "<Down>": "j", "<Up>": "k"}
 
 // motionBinds are the keys that move the cursor in its row.
 func (a *App) motionBinds(binds map[string]func(int)) {
@@ -46,28 +41,92 @@ func (a *App) motionBinds(binds map[string]func(int)) {
 		binds[k] = func(n int) { a.along(m, n) }
 	}
 	for _, f := range []string{"f", "F", "t", "T"} {
-		binds[f] = func(n int) { a.keys.waiting = func(r rune) { a.find(f, r, n) } }
+		binds[f] = func(n int) {
+			a.keys.waiting = func(r rune) {
+				a.keys.lastFind = f + string(r)
+				a.along(a.keys.lastFind, n)
+			}
+		}
+	}
+	for _, k := range []string{";", ","} {
+		binds[k] = func(n int) { a.along(a.findAgain(k), n) }
 	}
 }
 
-// operatorBinds are the keys that change text: each operator with each
-// motion and text object, and the short forms of some of them.
-func (a *App) operatorBinds(binds map[string]func(int)) {
-	motions := []string{"w", "e", "b", "$", "0", "^", "%", "iw", "aw", "ip", "ap", "j", "k", "G", "gg"}
-	for obj := range buffers.TextObjects {
-		motions = append(motions, "i"+string(obj), "a"+string(obj))
+// changeBinds are the operators, and the keys that change text at once.
+func (a *App) changeBinds(binds map[string]func(int)) {
+	for _, op := range []byte("dcy") {
+		binds[string(op)] = func(n int) { a.operator(op, n) }
 	}
-	for _, op := range []string{"d", "c", "y"} {
-		for _, f := range []string{"f", "F", "t", "T"} {
-			binds[op+f] = func(n int) { a.keys.waiting = func(r rune) { a.find(op+f, r, n) } }
-		}
-		for _, m := range append(slices.Clone(motions), op) {
-			binds[op+m] = func(n int) { a.editNormal(op+m, n) }
-		}
-	}
-	for _, k := range []string{"x", "D", "p", "P", "u", "<C-r>", "J", "s", "S", "C"} {
+	for _, k := range []string{"D", "p", "P", "u", "<C-r>", "J", "s", "S", "C"} {
 		binds[k] = func(n int) { a.editNormal(k, n) }
 	}
+	binds["x"] = func(n int) {
+		if a.mode == modeVisual && a.editing(a.cur) != nil {
+			a.editVisual("x")
+			return
+		}
+		a.editNormal("x", n)
+	}
+}
+
+// operator takes the selection in Visual; in Normal it waits for a motion or
+// a text object.
+func (a *App) operator(op byte, n int) {
+	switch {
+	case a.mode != modeVisual:
+		a.keys.op, a.keys.opCount = op, n
+	case op == 'y':
+		a.yankVisual()
+	case a.editing(a.cur) != nil:
+		a.editVisual(string(op))
+	}
+}
+
+// operand is the key after an operator: a motion, the start of a text object,
+// or the operator again for whole lines. Any other key drops the operator.
+func (a *App) operand(k string) {
+	s := &a.keys
+	typed, op, n := s.typed()+k, s.op, s.opCount
+	switch {
+	case n == 0:
+		n = s.count
+	case s.count > 0:
+		n = min(n*s.count, maxCount)
+	}
+	s.op, s.opCount, s.count = 0, 0, 0
+	switch k {
+	case "f", "F", "t", "T":
+		s.waiting = func(r rune) {
+			s.lastFind = k + string(r)
+			a.editNormal(string(op)+s.lastFind, n)
+		}
+	case "i", "a", "g":
+		s.waiting = func(r rune) { a.editNormal(string(op)+k+string(r), n) }
+	case ";", ",":
+		a.editNormal(string(op)+a.findAgain(k), n)
+	case "o", "p":
+		if op == 'd' {
+			a.diffTake()
+		}
+	default:
+		if m, ok := motionKeys[k]; ok {
+			k = m
+		}
+		a.editNormal(string(op)+k, n)
+	}
+	if s.waiting != nil {
+		s.waitKeys = typed
+	}
+}
+
+// typed is the command so far, as typed.
+func (s *keyState) typed() string {
+	keys := typedKeys(strings.Join(s.pending, ""), s.count)
+	if s.op != 0 {
+		keys = typedKeys(string(s.op), s.opCount) + keys
+	}
+	return keys
 }
 
 // operate runs operator op on s, and reports whether it goes on in Insert.
@@ -216,6 +275,15 @@ func (a *App) cellPos(w *Window, row, col int) buffers.Pos {
 		return buffers.Pos{}
 	}
 	return buffers.Pos{Line: row, Off: styled.RuneAt([]rune(rows.at(row).Text()), max(col-rows.at(row).PrefixWidth(), 0))}
+}
+
+// insertOrObject is i and a: Insert, or a text object in Visual.
+func (a *App) insertOrObject(k rune) {
+	if a.mode == modeVisual {
+		a.keys.waiting = func(r rune) { a.selectObject(string(k), r) }
+		return
+	}
+	a.insert(k)
 }
 
 // selectObject grows the selection to a text object of the cursor's row.

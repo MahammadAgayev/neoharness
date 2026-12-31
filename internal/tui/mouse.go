@@ -76,6 +76,8 @@ func (a *App) mouse(ev *tcell.EventMouse) {
 	case btn&tcell.WheelDown != 0:
 		a.wheel(w, wheelLines)
 	case pressed:
+		// The next key is for the place clicked, not for an operator typed before.
+		a.keys.op, a.keys.opCount, a.keys.count = 0, 0, 0
 		a.click(w, x, y, ev.When())
 	}
 }

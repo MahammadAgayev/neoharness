@@ -1973,6 +1973,16 @@ func TestArtifactEditOperators(t *testing.T) {
 		{"alpha beta gamma", []string{"w", "v", "i", "w", "d"}, "alpha  gamma"},
 		{"see [docs](https://x.dev) now", []string{"f", "x", "v", "i", "(", "c", "y", "<Esc>"}, "see [docs](y) now"},
 		{"say \"hi there\" ok", []string{"f", "h", "v", "a", "\"", "d"}, "say  ok"},
+		{"alpha beta gamma delta", []string{"d3w"}, "delta"},
+		{"a b c d e f g", []string{"2d3w"}, "g"},
+		{"alpha beta gamma", []string{"c2w", "one", "<Esc>"}, "one gamma"},
+		{"alpha beta gamma", []string{"d2w", "u"}, "alpha beta gamma"},
+		{"a, b, c, d", []string{"d2f,"}, " c, d"},
+		{"a, b, c, d", []string{"f,", "d;"}, "a c, d"},
+		{"alpha beta gamma", []string{"d", "<Esc>", "w", "x"}, "alpha eta gamma"},
+		{"alpha beta gamma", []string{"d", "<C-d>", "w", "x"}, "alpha eta gamma"},
+		{"alpha beta gamma", []string{"l", "9223372036854775807", "r", "x"}, "alpha beta gamma"},
+		{"alpha beta gamma", []string{"99999999999999999999", "x"}, ""},
 	} {
 		h, ed := srcEdit(t, c.line)
 		h.press(c.keys...)

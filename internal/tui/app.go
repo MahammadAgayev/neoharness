@@ -113,6 +113,10 @@ type keyMaps struct {
 type keyState struct {
 	count   int
 	pending []string
+	// op is the operator that waits for what it works on, 0 when none does,
+	// and opCount the count before it.
+	op      byte
+	opCount int
 	pendSeq int
 	// waiting takes the next character: what r f t m q and a text object name.
 	waiting  func(r rune)
