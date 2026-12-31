@@ -118,28 +118,28 @@ func (a *App) buildMaps() {
 		}
 		b[lhs] = fn
 	}
-	base := maps.Clone(a.builtin)
-	a.imaps = map[string]func(int){}
+	base := maps.Clone(a.maps.builtin)
+	a.maps.imaps = map[string]func(int){}
 	for _, op := range a.plugins.defaults {
 		if op.insert {
-			apply(a.imaps, op)
+			apply(a.maps.imaps, op)
 		} else if op.ft == "" {
 			apply(base, op)
 		}
 	}
-	a.baseBinds = base
-	a.binds = maps.Clone(base)
+	a.maps.baseBinds = base
+	a.maps.binds = maps.Clone(base)
 	userMaps := a.plugins.maps
 	for _, op := range userMaps {
 		if op.insert {
-			apply(a.imaps, op)
+			apply(a.maps.imaps, op)
 		} else if op.ft == "" {
-			apply(a.binds, op)
+			apply(a.maps.binds, op)
 		}
 	}
 	// A filetype's maps go over the global ones, the user's over the
 	// defaults'.
-	a.ftBinds, a.ftBase = map[string]map[string]func(int){}, map[string]map[string]func(int){}
+	a.maps.ftBinds, a.maps.ftBase = map[string]map[string]func(int){}, map[string]map[string]func(int){}
 	ops := slices.Concat(a.plugins.defaults, userMaps)
 	types := map[string]bool{"markdown": true}
 	for _, op := range ops {
@@ -148,14 +148,14 @@ func (a *App) buildMaps() {
 		}
 	}
 	for ft := range types {
-		a.ftBinds[ft], a.ftBase[ft] = maps.Clone(a.binds), maps.Clone(a.baseBinds)
+		a.maps.ftBinds[ft], a.maps.ftBase[ft] = maps.Clone(a.maps.binds), maps.Clone(a.maps.baseBinds)
 		for i, op := range ops {
 			if op.insert || (op.ft != ft && !(ft == "markdown" && op.ft == "file")) {
 				continue
 			}
-			apply(a.ftBinds[ft], op)
+			apply(a.maps.ftBinds[ft], op)
 			if i < len(a.plugins.defaults) {
-				apply(a.ftBase[ft], op)
+				apply(a.maps.ftBase[ft], op)
 			}
 		}
 	}
@@ -165,27 +165,27 @@ func (a *App) buildMaps() {
 // for timeoutlen: the map runs when they make its keys, else they go in as
 // typed. It reports that it took the key.
 func (a *App) insertMap(ev *tcell.EventKey, k string) bool {
-	if a.mode != modeInsert || len(a.imaps) == 0 || a.noremap > 0 || a.iflush {
+	if a.mode != modeInsert || len(a.maps.imaps) == 0 || a.maps.noremap > 0 || a.keys.iflush {
 		return false
 	}
-	a.iheld = append(a.iheld, ev)
-	a.ikeys = append(a.ikeys, k)
-	seq := strings.Join(a.ikeys, "")
-	fn, exact := a.imaps[seq]
+	a.keys.iheld = append(a.keys.iheld, ev)
+	a.keys.ikeys = append(a.keys.ikeys, k)
+	seq := strings.Join(a.keys.ikeys, "")
+	fn, exact := a.maps.imaps[seq]
 	longer := false
-	for s := range a.imaps {
-		if startsWithKeys(s, a.ikeys) {
+	for s := range a.maps.imaps {
+		if startsWithKeys(s, a.keys.ikeys) {
 			longer = true
 			break
 		}
 	}
 	switch {
 	case exact && !longer:
-		a.iheld, a.ikeys = nil, nil
+		a.keys.iheld, a.keys.ikeys = nil, nil
 		fn(0)
 	case longer:
-		a.pendSeq++
-		seqID := a.pendSeq
+		a.keys.pendSeq++
+		seqID := a.keys.pendSeq
 		time.AfterFunc(timeoutLen, func() { _ = a.s.PostEvent(evKeyTimeout{seqID}) })
 	default:
 		a.flushInsert(false)
@@ -196,57 +196,57 @@ func (a *App) insertMap(ev *tcell.EventKey, k string) bool {
 // flushInsert ends a wait for an Insert map: a whole map runs, after a
 // timeout, else the held keys go in as typed.
 func (a *App) flushInsert(timeout bool) {
-	held, seq := a.iheld, strings.Join(a.ikeys, "")
-	a.iheld, a.ikeys = nil, nil
-	if fn, ok := a.imaps[seq]; ok && timeout {
+	held, seq := a.keys.iheld, strings.Join(a.keys.ikeys, "")
+	a.keys.iheld, a.keys.ikeys = nil, nil
+	if fn, ok := a.maps.imaps[seq]; ok && timeout {
 		fn(0)
 		return
 	}
-	a.iflush = true
+	a.keys.iflush = true
 	for _, ev := range held {
 		a.key(ev)
 	}
-	a.iflush = false
+	a.keys.iflush = false
 }
 
 // feed types a map's keys. A map that is not remap reaches only the default
 // bindings, as nnoremap does. The keys are not recorded again for q and .:
 // the key that started the map was.
 func (a *App) feed(keys []string, remap bool) {
-	if a.playing >= maxMacroDepth {
+	if a.keys.playing >= maxMacroDepth {
 		return
 	}
-	replaying := a.replaying
-	a.playing++
-	a.replaying = true
+	replaying := a.keys.replaying
+	a.keys.playing++
+	a.keys.replaying = true
 	if !remap {
-		a.noremap++
+		a.maps.noremap++
 	}
 	for _, k := range keys {
 		a.key(keyEvent(k))
 	}
 	if !remap {
-		a.noremap--
+		a.maps.noremap--
 	}
-	a.replaying = replaying
-	a.playing--
+	a.keys.replaying = replaying
+	a.keys.playing--
 }
 
 // bindings are the maps a key sequence is looked up in: only the defaults
 // inside a map that is not remap.
 func (a *App) bindings() map[string]func(int) {
 	if a.cur != nil {
-		if ft := bufFT(a.cur.Buf); a.ftBinds[ft] != nil {
-			if a.noremap > 0 {
-				return a.ftBase[ft]
+		if ft := bufFT(a.cur.Buf); a.maps.ftBinds[ft] != nil {
+			if a.maps.noremap > 0 {
+				return a.maps.ftBase[ft]
 			}
-			return a.ftBinds[ft]
+			return a.maps.ftBinds[ft]
 		}
 	}
-	if a.noremap > 0 && a.baseBinds != nil {
-		return a.baseBinds
+	if a.maps.noremap > 0 && a.maps.baseBinds != nil {
+		return a.maps.baseBinds
 	}
-	return a.binds
+	return a.maps.binds
 }
 
 func (a *App) highlight(group string) *tcell.Style {

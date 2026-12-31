@@ -1514,7 +1514,7 @@ func TestOutlineCanJumpToTheSessionMessageFold(t *testing.T) {
 func TestMacrosRecordAndPlay(t *testing.T) {
 	h, ed := srcEdit(t, "a1\na2\na3\na4\na5")
 	h.press("q", "x", "A", "!", "<Esc>", "j", "q")
-	if h.a.recordInto != 0 {
+	if h.a.keys.recordInto != 0 {
 		t.Fatal("q should stop recording")
 	}
 	h.press("@", "x", "@", "@")
@@ -1529,7 +1529,7 @@ func TestMacrosRecordAndPlay(t *testing.T) {
 	h.a.draw()
 	h.see("recording @y")
 	h.press("q")
-	if h.a.recordInto != 0 || h.a.cur.Buf.Edit() == nil {
+	if h.a.keys.recordInto != 0 || h.a.cur.Buf.Edit() == nil {
 		t.Fatal("q stops recording and keeps the artifact")
 	}
 }
@@ -2479,7 +2479,7 @@ func TestInsertMaps(t *testing.T) {
 		t.Fatalf("j then x should go in as typed: mode %v, prompt %q", h.a.mode, h.prompt())
 	}
 	h.press("j")
-	h.a.handle(evKeyTimeout{h.a.pendSeq})
+	h.a.handle(evKeyTimeout{h.a.keys.pendSeq})
 	if h.prompt() != "hijxj" {
 		t.Fatalf("a lone j should go in after the timeout, prompt %q", h.prompt())
 	}
@@ -2491,7 +2491,7 @@ func TestDefaultsLuaIsTheDefault(t *testing.T) {
 		t.Fatalf("defaults.lua should load without a notice, got %q", h.a.notice)
 	}
 	for _, k := range []string{"<Space>s", "<Space>a", "<Space>ps", "<Space>pg", "<Space>pb", "<Tab>", "<C-h>"} {
-		if h.a.binds[k] == nil {
+		if h.a.maps.binds[k] == nil {
 			t.Errorf("defaults.lua should map %s", k)
 		}
 	}
@@ -2556,13 +2556,13 @@ neoharness.bind("jk", "<Esc>", { mode = "c" })
 `, func(serverapi.Call) protocol.UIReply {
 		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "sessions"}}}
 	})
-	if _, ok := h.a.binds[",a"]; !ok {
+	if _, ok := h.a.maps.binds[",a"]; !ok {
 		t.Fatal("the default <leader> maps should move to the new leader")
 	}
-	if _, ok := h.a.binds["<Space>a"]; ok {
+	if _, ok := h.a.maps.binds["<Space>a"]; ok {
 		t.Fatal("<Space>a should be gone with leader ,")
 	}
-	if _, ok := h.a.binds["<C-d>"]; ok {
+	if _, ok := h.a.maps.binds["<C-d>"]; ok {
 		t.Fatal("neoharness.unbind should remove a default map")
 	}
 	if fg, _, attrs := h.a.th.Accent.Decompose(); fg != tcell.GetColor("#ff0000") || attrs&tcell.AttrBold == 0 {
@@ -2606,7 +2606,7 @@ neoharness.bind("jk", "<Esc>", { mode = "c" })
 	if !strings.Contains(h2.a.notice, "init.lua") {
 		t.Fatalf("a Lua error should give a notice, got %q", h2.a.notice)
 	}
-	if _, ok := h2.a.binds["<Space>a"]; !ok {
+	if _, ok := h2.a.maps.binds["<Space>a"]; !ok {
 		t.Fatal("a broken config keeps the default maps")
 	}
 }

@@ -21,23 +21,23 @@ func (a *App) along(m string, n int) {
 
 // find runs f F t or T, after an operator if one came first.
 func (a *App) find(f string, r rune, n int) {
-	a.lastFind = f[len(f)-1:] + string(r)
+	a.keys.lastFind = f[len(f)-1:] + string(r)
 	if len(f) > 1 {
-		a.editNormal(f[:1]+a.lastFind, n)
+		a.editNormal(f[:1]+a.keys.lastFind, n)
 		return
 	}
-	a.along(a.lastFind, n)
+	a.along(a.keys.lastFind, n)
 }
 
 func (a *App) findAgain(reverse bool, n int) {
-	if a.lastFind == "" {
+	if a.keys.lastFind == "" {
 		return
 	}
-	kind := a.lastFind[:1]
+	kind := a.keys.lastFind[:1]
 	if reverse {
 		kind = map[string]string{"f": "F", "F": "f", "t": "T", "T": "t"}[kind]
 	}
-	a.along(kind+a.lastFind[1:]+";", n)
+	a.along(kind+a.keys.lastFind[1:]+";", n)
 }
 
 // motionBinds are the keys that move the cursor in its row.
@@ -46,7 +46,7 @@ func (a *App) motionBinds(binds map[string]func(int)) {
 		binds[k] = func(n int) { a.along(m, n) }
 	}
 	for _, f := range []string{"f", "F", "t", "T"} {
-		binds[f] = func(n int) { a.waiting = func(r rune) { a.find(f, r, n) } }
+		binds[f] = func(n int) { a.keys.waiting = func(r rune) { a.find(f, r, n) } }
 	}
 }
 
@@ -59,7 +59,7 @@ func (a *App) operatorBinds(binds map[string]func(int)) {
 	}
 	for _, op := range []string{"d", "c", "y"} {
 		for _, f := range []string{"f", "F", "t", "T"} {
-			binds[op+f] = func(n int) { a.waiting = func(r rune) { a.find(op+f, r, n) } }
+			binds[op+f] = func(n int) { a.keys.waiting = func(r rune) { a.find(op+f, r, n) } }
 		}
 		for _, m := range append(slices.Clone(motions), op) {
 			binds[op+m] = func(n int) { a.editNormal(op+m, n) }
@@ -138,7 +138,7 @@ var shortOps = map[string]string{"x": "dl", "s": "cl", "D": "d$", "C": "c$", "S"
 func (a *App) editOp(e *buffers.Editor, k string, n int) (insert, ok bool) {
 	n = max(n, 1)
 	history := func(done bool, end string) {
-		a.noRepeat = true
+		a.keys.noRepeat = true
 		if !done {
 			a.notify("already at "+end+" change", a.th.Fg3)
 		}

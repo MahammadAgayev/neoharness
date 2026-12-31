@@ -107,34 +107,34 @@ func (a *App) key(ev *tcell.EventKey) {
 	// Record changes in the source so a repeat works on rendered rows too.
 	b := a.cur.Buf
 	ed := repeatEditor(b)
-	recording := (b.Edit() != nil || a.cur.inPrompt) && !a.replaying
+	recording := (b.Edit() != nil || a.cur.inPrompt) && !a.keys.replaying
 	idle := func() bool {
-		return a.mode == modeNormal && len(a.pending) == 0 && a.count == 0 && a.waiting == nil
+		return a.mode == modeNormal && len(a.keys.pending) == 0 && a.keys.count == 0 && a.keys.waiting == nil
 	}
-	if !back && a.recordInto == 0 && (idle() && (k == "q" || k == "<Esc>") || a.mode == modeInsert && k == "<Esc>") {
+	if !back && a.keys.recordInto == 0 && (idle() && (k == "q" || k == "<Esc>") || a.mode == modeInsert && k == "<Esc>") {
 		if a.closeWidgets(a.cur) && a.mode != modeInsert {
 			return
 		}
 	}
-	if a.recordInto != 0 && a.playing == 0 {
+	if a.keys.recordInto != 0 && a.keys.playing == 0 {
 		if k == "q" && idle() {
-			a.recordInto = 0
+			a.keys.recordInto = 0
 			return
 		}
-		a.macros[a.recordInto] = append(a.macros[a.recordInto], ev)
+		a.keys.macros[a.keys.recordInto] = append(a.keys.macros[a.keys.recordInto], ev)
 	}
 	if a.insertMap(ev, k) {
 		return
 	}
 	if recording {
 		if idle() {
-			a.rec, a.recRev = nil, 0
-			a.recEditor = ed
+			a.keys.rec, a.keys.recRev = nil, 0
+			a.keys.recEditor = ed
 			if ed != nil {
-				a.recRev = ed.Rev
+				a.keys.recRev = ed.Rev
 			}
 		}
-		a.rec = append(a.rec, ev)
+		a.keys.rec = append(a.keys.rec, ev)
 	}
 	a.dispatch(k, ev)
 	// A window that shows another buffer drops its selection.
@@ -144,10 +144,10 @@ func (a *App) key(ev *tcell.EventKey) {
 	a.settle(a.cur)
 	// A change ends back in Normal; its keys are what `.` types again.
 	if recording && idle() && a.cur.Buf == b {
-		if ed := repeatEditor(b); ed != nil && ed == a.recEditor && ed.Rev != a.recRev && !a.noRepeat {
-			a.lastChange = slices.Clone(a.rec)
+		if ed := repeatEditor(b); ed != nil && ed == a.keys.recEditor && ed.Rev != a.keys.recRev && !a.keys.noRepeat {
+			a.keys.lastChange = slices.Clone(a.keys.rec)
 		}
-		a.noRepeat = false
+		a.keys.noRepeat = false
 	}
 }
 
@@ -159,8 +159,8 @@ func repeatEditor(b *buffers.Buffer) *buffers.Editor {
 }
 
 func (a *App) dispatch(k string, ev *tcell.EventKey) {
-	if f := a.waiting; f != nil {
-		a.waiting = nil
+	if f := a.keys.waiting; f != nil {
+		a.keys.waiting = nil
 		if ev.Key() == tcell.KeyRune {
 			f(ev.Rune())
 		}
@@ -232,12 +232,12 @@ func (a *App) normalBindings() map[string]func(n int) {
 		".":          func(int) { a.repeat() },
 		"r": func(n int) {
 			if a.cur.Buf.Edit() != nil || a.cur.inPrompt {
-				a.waiting = func(r rune) { a.replace(r, n) }
+				a.keys.waiting = func(r rune) { a.replace(r, n) }
 			}
 		},
-		"m":          func(int) { a.waiting = func(r rune) { a.mark("m", r) } },
-		"'":          func(int) { a.waiting = func(r rune) { a.mark("'", r) } },
-		"`":          func(int) { a.waiting = func(r rune) { a.mark("`", r) } },
+		"m":          func(int) { a.keys.waiting = func(r rune) { a.mark("m", r) } },
+		"'":          func(int) { a.keys.waiting = func(r rune) { a.mark("'", r) } },
+		"`":          func(int) { a.keys.waiting = func(r rune) { a.mark("`", r) } },
 		";":          func(n int) { a.findAgain(false, n) },
 		",":          func(n int) { a.findAgain(true, n) },
 		"<CR>":       func(int) { a.enter() },
@@ -259,8 +259,8 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<C-w>=":     func(int) { a.root.equalize(true); a.root.equalize(false) },
 		"<Esc>":      func(int) { a.escape() },
 		"<C-c>":      func(int) { a.interrupt() },
-		"q":          func(int) { a.waiting = func(r rune) { a.macro("q", r, 0) } },
-		"@":          func(n int) { a.waiting = func(r rune) { a.macro("@", r, n) } },
+		"q":          func(int) { a.keys.waiting = func(r rune) { a.macro("q", r, 0) } },
+		"@":          func(n int) { a.keys.waiting = func(r rune) { a.macro("@", r, n) } },
 	}
 	a.motionBinds(binds)
 	a.operatorBinds(binds)
@@ -276,85 +276,85 @@ const maxMacroDepth = 100
 func (a *App) macro(m string, r rune, n int) {
 	if m == "q" {
 		if r >= 'a' && r <= 'z' {
-			if a.macros == nil {
-				a.macros = map[rune][]*tcell.EventKey{}
+			if a.keys.macros == nil {
+				a.keys.macros = map[rune][]*tcell.EventKey{}
 			}
-			a.recordInto, a.macros[r] = r, nil
+			a.keys.recordInto, a.keys.macros[r] = r, nil
 		}
 		return
 	}
 	if r == '@' {
-		r = a.lastMacro
+		r = a.keys.lastMacro
 	}
-	keys := a.macros[r]
-	if len(keys) == 0 || a.playing >= maxMacroDepth {
+	keys := a.keys.macros[r]
+	if len(keys) == 0 || a.keys.playing >= maxMacroDepth {
 		return
 	}
-	a.lastMacro = r
-	a.playing++
+	a.keys.lastMacro = r
+	a.keys.playing++
 	for range max(n, 1) {
 		for _, ev := range keys {
 			a.key(ev)
 		}
 	}
-	a.playing--
+	a.keys.playing--
 }
 
 // repeat is `.`: it types the last change again.
 func (a *App) repeat() {
-	if a.cur.Buf.Edit() == nil && !a.cur.inPrompt || len(a.lastChange) == 0 {
+	if a.cur.Buf.Edit() == nil && !a.cur.inPrompt || len(a.keys.lastChange) == 0 {
 		return
 	}
-	a.replaying = true
-	for _, ev := range a.lastChange {
+	a.keys.replaying = true
+	for _, ev := range a.keys.lastChange {
 		a.key(ev)
 	}
-	a.replaying = false
-	a.noRepeat = true
+	a.keys.replaying = false
+	a.keys.noRepeat = true
 }
 
 func (a *App) normalKey(k string) {
-	if a.mode == modeVisual && len(a.pending) == 0 && (k == "i" || k == "a") {
-		a.waiting = func(r rune) { a.selectObject(k, r) }
-		a.waitKeys = k
+	if a.mode == modeVisual && len(a.keys.pending) == 0 && (k == "i" || k == "a") {
+		a.keys.waiting = func(r rune) { a.selectObject(k, r) }
+		a.keys.waitKeys = k
 		return
 	}
-	if len(a.pending) == 0 && len(k) == 1 && unicode.IsDigit(rune(k[0])) && (k != "0" || a.count > 0) {
-		a.count = a.count*10 + int(k[0]-'0')
+	if len(a.keys.pending) == 0 && len(k) == 1 && unicode.IsDigit(rune(k[0])) && (k != "0" || a.keys.count > 0) {
+		a.keys.count = a.keys.count*10 + int(k[0]-'0')
 		return
 	}
-	if a.mode == modeVisual && len(a.pending) == 0 && k == "y" {
+	if a.mode == modeVisual && len(a.keys.pending) == 0 && k == "y" {
 		a.yankVisual()
 		return
 	}
-	if a.mode == modeVisual && len(a.pending) == 0 && (a.cur.Buf.Edit() != nil || a.cur.inPrompt) && (k == "d" || k == "x" || k == "c") {
+	if a.mode == modeVisual && len(a.keys.pending) == 0 && (a.cur.Buf.Edit() != nil || a.cur.inPrompt) && (k == "d" || k == "x" || k == "c") {
 		a.editVisual(k)
 		return
 	}
-	a.pending = append(a.pending, k)
-	seq := strings.Join(a.pending, "")
+	a.keys.pending = append(a.keys.pending, k)
+	seq := strings.Join(a.keys.pending, "")
 	binds := a.bindings()
 	fn, exact := binds[seq]
 	longer := false
 	for s := range binds {
-		if startsWithKeys(s, a.pending) {
+		if startsWithKeys(s, a.keys.pending) {
 			longer = true
 			break
 		}
 	}
 	switch {
 	case exact && !longer:
-		a.pending = nil
-		n := a.count
-		a.count = 0
+		a.keys.pending = nil
+		n := a.keys.count
+		a.keys.count = 0
 		a.run(seq, fn, n)
 	case longer:
-		a.pendSeq++
-		seqID := a.pendSeq
+		a.keys.pendSeq++
+		seqID := a.keys.pendSeq
 		time.AfterFunc(timeoutLen, func() { _ = a.s.PostEvent(evKeyTimeout{seqID}) })
 	default:
-		a.pending = nil
-		a.count = 0
+		a.keys.pending = nil
+		a.keys.count = 0
 	}
 }
 
@@ -376,11 +376,11 @@ func startsWithKeys(s string, keys []string) bool {
 // flushPending runs a sequence that was a complete binding but also the start
 // of a longer one, once the user stops typing.
 func (a *App) flushPending() {
-	seq := strings.Join(a.pending, "")
-	a.pending = nil
+	seq := strings.Join(a.keys.pending, "")
+	a.keys.pending = nil
 	if fn, ok := a.bindings()[seq]; ok {
-		n := a.count
-		a.count = 0
+		n := a.keys.count
+		a.keys.count = 0
 		a.run(seq, fn, n)
 	}
 }
@@ -392,8 +392,8 @@ func (a *App) run(seq string, fn func(int), n int) {
 		a.leavePrompt(a.cur)
 	}
 	fn(n)
-	if a.waiting != nil {
-		a.waitKeys = typedKeys(seq, n)
+	if a.keys.waiting != nil {
+		a.keys.waitKeys = typedKeys(seq, n)
 	}
 }
 

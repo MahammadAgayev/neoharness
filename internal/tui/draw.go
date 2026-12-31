@@ -811,12 +811,12 @@ func (a *App) drawGlobal(W, H int) {
 	// Right side: keys typed so far, as Vim's showcmd, then the project and
 	// what waits and runs in it.
 	var right []styled.Span
-	if a.recordInto != 0 {
-		right = append(right, styled.Span{Text: "recording @" + string(a.recordInto) + "  ", Style: th.Fg3})
+	if a.keys.recordInto != 0 {
+		right = append(right, styled.Span{Text: "recording @" + string(a.keys.recordInto) + "  ", Style: th.Fg3})
 	}
-	show := typedKeys(strings.Join(a.pending, ""), a.count)
-	if a.waiting != nil {
-		show = a.waitKeys
+	show := typedKeys(strings.Join(a.keys.pending, ""), a.keys.count)
+	if a.keys.waiting != nil {
+		show = a.keys.waitKeys
 	}
 	if show != "" {
 		right = append(right, styled.Span{Text: show + "  ", Style: th.Fg3})

@@ -94,6 +94,50 @@ func (evKeyTimeout) When() time.Time { return time.Now() }
 func (evComplete) When() time.Time   { return time.Now() }
 func (evError) When() time.Time      { return time.Now() }
 
+// keyMaps are the commands that keys run, by key sequence.
+type keyMaps struct {
+	binds map[string]func(int)
+	// builtin are the Go bindings: Vim's keys.
+	// baseBinds add defaults.lua's maps; a map that is not remap reaches
+	// only those, and noremap counts such maps that run now.
+	builtin   map[string]func(int)
+	baseBinds map[string]func(int)
+	noremap   int
+	// ftBinds and ftBase are binds and baseBinds with each filetype's maps.
+	ftBinds, ftBase map[string]map[string]func(int)
+	// imaps are the Insert maps.
+	imaps map[string]func(int)
+}
+
+// keyState is the command being typed, and the keys kept to type again.
+type keyState struct {
+	count   int
+	pending []string
+	pendSeq int
+	// waiting takes the next character: what r f t m q and a text object name.
+	waiting  func(r rune)
+	waitKeys string // the keys typed before that character
+	lastFind string
+	// iheld and ikeys are the keys that wait for an Insert map, iflush is
+	// set while they go in as typed.
+	iheld  []*tcell.EventKey
+	ikeys  []string
+	iflush bool
+	// rec holds the keys of the change being typed in a file's source;
+	// lastChange the last finished one, for `.`.
+	rec        []*tcell.EventKey
+	recRev     int
+	recEditor  *buffers.Editor
+	lastChange []*tcell.EventKey
+	replaying  bool
+	noRepeat   bool
+	// recordInto is the register q is recording; macros holds each one's keys.
+	recordInto rune
+	macros     map[rune][]*tcell.EventKey
+	lastMacro  rune
+	playing    int
+}
+
 // App is the whole UI.
 type App struct {
 	plugins pluginSet
@@ -132,16 +176,9 @@ type App struct {
 	diffWins map[*buffers.Editor]*Window
 	messages []styled.Line
 
-	mode  mode
-	binds map[string]func(int)
-	// builtin are the Go bindings: Vim's keys.
-	// baseBinds add defaults.lua's maps; a map that is not remap reaches
-	// only those, and noremap counts such maps that run now.
-	builtin   map[string]func(int)
-	baseBinds map[string]func(int)
-	noremap   int
-	// ftBinds and ftBase are binds and baseBinds with each filetype's maps.
-	ftBinds, ftBase map[string]map[string]func(int)
+	mode mode
+	maps keyMaps
+	keys keyState
 	// highlights are the groups init.lua made that the theme does not have.
 	highlights map[string]tcell.Style
 	// pluginsLoaded says the server's config was read. While the TUI starts,
@@ -149,19 +186,10 @@ type App struct {
 	pluginsLoaded bool
 	starting      bool
 	startCmds     []string
-	// imaps are the Insert maps; iheld and ikeys are the keys that wait for
-	// one, iflush is set while they go in as typed.
-	imaps    map[string]func(int)
-	iheld    []*tcell.EventKey
-	ikeys    []string
-	iflush   bool
-	pending  []string
-	pendSeq  int
-	count    int
-	cmd      *cmdline
-	picker   *picker
-	menu     *menu
-	menuShut buffers.Pos // the word whose menu <Esc> closed, or noPos
+	cmd           *cmdline
+	picker        *picker
+	menu          *menu
+	menuShut      buffers.Pos // the word whose menu <Esc> closed, or noPos
 	// mouseDown is the left button's state, as the terminal sends a press
 	// and a release; lastClick is the last press and clicks how many came on
 	// one cell, for double and triple clicks.
@@ -193,26 +221,9 @@ type App struct {
 	// Unread completions in the current workspace, and the newest session.
 	rexDone        int
 	rexDoneSession string
-	// waiting takes the next character: what r f t m q and a text object name.
-	waiting  func(r rune)
-	waitKeys string // the keys typed before that character
-	lastFind string
 	// block is the block that c in block Visual took out: Insert types on
 	// its first line, and <Esc> writes the same text on the others.
 	block *blockChange
-	// rec holds the keys of the change being typed in a file's source;
-	// lastChange the last finished one, for `.`.
-	rec        []*tcell.EventKey
-	recRev     int
-	recEditor  *buffers.Editor
-	lastChange []*tcell.EventKey
-	replaying  bool
-	noRepeat   bool
-	// recordInto is the register q is recording; macros holds each one's keys.
-	recordInto rune
-	macros     map[rune][]*tcell.EventKey
-	lastMacro  rune
-	playing    int
 	// confirm runs on y; any other key drops it.
 	confirm func()
 	comps   map[string]protocol.Completions
@@ -342,7 +353,7 @@ func newApp(s tcell.Screen, c Client) *App {
 	a.messagesBuf.SetLines([]styled.Line{{Prefix: []styled.Span{{Text: " ", Style: a.th.Fg}}, Spans: []styled.Span{{Text: "no messages yet", Style: a.th.Fg3}}}})
 	a.bufs[a.messagesBuf.Name] = a.messagesBuf
 	a.cmd = &cmdline{}
-	a.builtin = a.normalBindings()
+	a.maps.builtin = a.normalBindings()
 	a.buildMaps()
 	a.loadWorkspaces()
 	a.loadWaits()
@@ -428,9 +439,9 @@ func (a *App) handle(ev tcell.Event) {
 			a.wakeAt, a.dirty = time.Time{}, true
 		}
 	case evKeyTimeout:
-		if ev.seq == a.pendSeq && len(a.ikeys) > 0 {
+		if ev.seq == a.keys.pendSeq && len(a.keys.ikeys) > 0 {
 			a.flushInsert(true)
-		} else if ev.seq == a.pendSeq && len(a.pending) > 0 {
+		} else if ev.seq == a.keys.pendSeq && len(a.keys.pending) > 0 {
 			a.flushPending()
 		}
 	case evModelChoices:

@@ -21,7 +21,7 @@ func TestABindAppliesOptionsAndHighlightsFromTheServer(t *testing.T) {
 	})
 	h.press("gz")
 	fg, _, _ := h.a.th.Wait.Decompose()
-	if h.a.option("equalalways") || h.a.leader() != "," || h.a.binds[",s"] == nil || fg != tcell.NewRGBColor(255, 0, 0) {
+	if h.a.option("equalalways") || h.a.leader() != "," || h.a.maps.binds[",s"] == nil || fg != tcell.NewRGBColor(255, 0, 0) {
 		t.Fatalf("effects did not reach the TUI: %v, %q, %v", h.a.option("equalalways"), h.a.leader(), fg)
 	}
 }
