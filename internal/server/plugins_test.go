@@ -157,6 +157,11 @@ func TestReloadedPluginsTakeTheirWidgetsWithThem(t *testing.T) {
 }
 
 func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
+	// git commit starts its maintenance after the commit shows in the log, and
+	// that writes in the test's folder while it goes.
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "maintenance.auto")
+	t.Setenv("GIT_CONFIG_VALUE_0", "false")
 	var dir string
 	prompts := make(chan string, 1)
 	f := &fake{}
