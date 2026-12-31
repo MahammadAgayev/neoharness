@@ -84,13 +84,17 @@ func TestLayersKnowOnlyWhatIsBelow(t *testing.T) {
 	})
 }
 
-// TestScriptingKnowsNoLua keeps the API what the shell and a key can use too.
-func TestScriptingKnowsNoLua(t *testing.T) {
-	for _, imp := range imports(t, "internal/scripting") {
-		if strings.HasPrefix(imp, "github.com/yuin/gopher-lua") {
-			t.Errorf("internal/scripting imports %s; convert values in internal/lua", imp)
+// TestOnlyTwoPackagesKnowLua keeps scripting what the shell and a key can use
+// too, and the windows and the terminal free of a script engine.
+func TestOnlyTwoPackagesKnowLua(t *testing.T) {
+	allowed := []string{"internal/lua", "internal/app/markdown"}
+	walkPackages(t, func(dir string, imports []string) {
+		for _, imp := range imports {
+			if strings.HasPrefix(imp, "github.com/yuin/gopher-lua") && !slices.Contains(allowed, dir) {
+				t.Errorf("%s imports %s; only %v may", dir, imp, allowed)
+			}
 		}
-	}
+	})
 }
 
 func inPackage(path, root string) bool {

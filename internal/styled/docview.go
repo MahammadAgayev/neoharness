@@ -5,14 +5,40 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-
-	"github.com/MahammadAgayev/neoharness/internal/render"
 )
+
+// Renderer turns the lines of a document into marks, for a view of width
+// cells. A line that did not change is the same pointer as in the call before.
+type Renderer interface {
+	Marks(lines []string, width int) ([]*MarkedLine, error)
+	Close()
+}
+
+// MarkedLine is the marks of one line.
+type MarkedLine struct{ Marks []Mark }
+
+// Mark is one mark on a line; the Neovim renderer lists the fields.
+type Mark struct {
+	Col, Stop        int
+	Hide             bool
+	Group, URL       string
+	Head             int
+	Code             *string
+	Text, Lead, Rest []MarkSpan
+	Rows             [][]MarkSpan
+	Below            []MarkSpan
+}
+
+// MarkSpan is text a mark draws; Group names its style (viewStyle).
+type MarkSpan struct {
+	Text, Group, URL string
+	Bold             bool
+}
 
 // DocView draws a file with a plugin's renderer. Each source line keeps its
 // own rows so the cursor can still point to the source.
 type DocView struct {
-	rows map[*render.Line][]Line
+	rows map[*MarkedLine][]Line
 	w    int
 	th   *Theme
 	// Err is why the renderer failed on this text.
@@ -39,7 +65,7 @@ func (v *DocView) Draw(src [][]rune, w int, th *Theme) [][]Line {
 	if v.w != w || v.th != th {
 		v.rows, v.w, v.th = nil, w, th
 	}
-	rows, kept := make([][]Line, len(lines)), make(map[*render.Line][]Line, len(lines))
+	rows, kept := make([][]Line, len(lines)), make(map[*MarkedLine][]Line, len(lines))
 	for i := 0; i < len(lines); i++ {
 		if lang := codeOf(marks[i]); lang != nil {
 			end := i + 1
@@ -64,7 +90,7 @@ func (v *DocView) Draw(src [][]rune, w int, th *Theme) [][]Line {
 	return rows
 }
 
-func codeOf(l *render.Line) *string {
+func codeOf(l *MarkedLine) *string {
 	if len(l.Marks) == 0 {
 		return nil
 	}
@@ -72,7 +98,7 @@ func codeOf(l *render.Line) *string {
 }
 
 // markedRows draws one source line with its marks.
-func markedRows(line string, marks []render.Mark, w int, th *Theme, margin []Span) []Line {
+func markedRows(line string, marks []Mark, w int, th *Theme, margin []Span) []Line {
 	var out []Line
 	first, rest, head := margin, margin, 0
 	cuts := []int{0, len(line)}
@@ -125,7 +151,7 @@ func markedRows(line string, marks []render.Mark, w int, th *Theme, margin []Spa
 	return out
 }
 
-func viewSpans(from []render.Span, th *Theme) []Span {
+func viewSpans(from []MarkSpan, th *Theme) []Span {
 	var out []Span
 	for _, s := range from {
 		st := viewStyle(th, th.Fg, s.Group, s.URL)

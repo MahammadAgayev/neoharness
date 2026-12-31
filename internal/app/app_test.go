@@ -12,10 +12,10 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/app/markdown"
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/editor"
-	"github.com/MahammadAgayev/neoharness/internal/render"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 	"github.com/MahammadAgayev/neoharness/internal/tui"
@@ -1300,7 +1300,7 @@ func TestEscCtrlOInVisualGoesBackToTheChat(t *testing.T) {
 func docRows(src string, w int, th *styled.Theme) []styled.Line {
 	e := buffers.NewEditor("doc.md", src)
 	var err error
-	if th.Markdown, err = render.New(markdownLua, styled.Width); err != nil {
+	if th.Markdown, err = markdown.New(markdownLua, styled.Width); err != nil {
 		panic(err)
 	}
 	return e.Lines(w, th, 0)
@@ -1444,7 +1444,7 @@ func editDemo(t *testing.T, body string) *neoharness {
 	h.openDemo()
 	path := filepath.Join(t.TempDir(), "design.md")
 	writeText(t, path, body)
-	md, err := render.New(markdownLua, styled.Width)
+	md, err := markdown.New(markdownLua, styled.Width)
 	if err != nil {
 		t.Fatal(err)
 	}

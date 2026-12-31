@@ -1,7 +1,8 @@
 // Package lua is the Lua engine of the server. It runs init.lua and the
 // plugins: the actions they make and the signals they hook, so they work with
-// no TUI open and from the shell. A plugin calls the functions of package scripting
-// through the neoharness table, and values cross between Lua and Go here.
+// no TUI open and from the shell. A plugin calls the functions of package
+// scripting through the neoharness table, and values cross between Lua and Go
+// here.
 //
 // One goroutine owns the Lua state; gopher-lua is not safe to share. What a
 // config adds to a TUI is recorded as data (Recorder), for the TUI.

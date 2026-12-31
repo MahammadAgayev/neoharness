@@ -93,7 +93,7 @@ worktrees.
 
 ## Lua plugins
 
-The [built-in plugins](plugins/) are included in the binary:
+The [built-in plugins](internal/lua/builtin/) are included in the binary:
 
 | Plugin | What it adds | Default |
 |---|---|---|

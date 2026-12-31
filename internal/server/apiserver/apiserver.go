@@ -1,6 +1,6 @@
 // Package apiserver serves the server's local API over a unix socket. It is the
-// server half of package client and holds no logic of its own: every route is one server
-// call, or one call to the process that runs the server.
+// server half of package client and holds no logic of its own: every route is
+// one server call, or one call to the process that runs the server.
 package apiserver
 
 import (

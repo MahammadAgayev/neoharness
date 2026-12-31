@@ -1,7 +1,8 @@
-// Package render runs a plugin's renderer: a Lua file that turns the lines of
-// a file into marks. It has a Lua state of its own, with no neoharness API,
-// so a TUI can draw with it when the server is busy or gone.
-package render
+// Package markdown runs the Markdown renderer plugin: a Lua file that turns the
+// lines of a document into marks, which styled.DocView draws. It has a Lua
+// state of its own, with no neoharness API, so the TUI can draw with it when
+// the server is busy or gone.
+package markdown
 
 import (
 	"context"
@@ -10,47 +11,18 @@ import (
 	"time"
 
 	lua "github.com/yuin/gopher-lua"
+
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // limit stops a renderer that does not end.
 const limit = time.Second
 
-// Mark is one mark on a line; the Neovim renderer lists the fields.
-type Mark struct {
-	Col, Stop        int
-	Hide             bool
-	Group, URL       string
-	Head             int
-	Code             *string
-	Text, Lead, Rest []Span
-	Rows             [][]Span
-	Below            []Span
-}
-
-type Span struct {
-	Text, Group, URL string
-	Bold             bool
-}
-
-// Line is the marks of one line. A line that did not change is the same
-// pointer as in the call before.
-type Line struct{ Marks []Mark }
-
+// Renderer is the plugin, loaded.
 type Renderer struct {
 	l     *lua.LState
 	marks lua.LValue
-	last  map[*lua.LTable]*Line
-}
-
-// Is tells whether a plugin file returned a renderer, and for which file type.
-func Is(v lua.LValue) (ft string, ok bool) {
-	t, _ := v.(*lua.LTable)
-	if t == nil {
-		return "", false
-	}
-	name, named := t.RawGetString("ft").(lua.LString)
-	_, draws := t.RawGetString("marks").(*lua.LFunction)
-	return string(name), named && draws
+	last  map[*lua.LTable]*styled.MarkedLine
 }
 
 // New loads a renderer. width measures text in cells.
@@ -72,11 +44,11 @@ func New(source string, width func(string) int) (*Renderer, error) {
 		l.Close()
 		return nil, err
 	}
-	if _, ok := Is(l.Get(-1)); !ok {
+	t, ok := l.Get(-1).(*lua.LTable)
+	if !ok || t.RawGetString("marks").Type() != lua.LTFunction {
 		l.Close()
-		return nil, errors.New("a renderer returns a table with ft and marks")
+		return nil, errors.New("a renderer returns a table with a marks function")
 	}
-	t := l.Get(-1).(*lua.LTable)
 	t.RawSetString("width", l.NewFunction(func(l *lua.LState) int {
 		l.Push(lua.LNumber(width(l.CheckString(1))))
 		return 1
@@ -87,7 +59,7 @@ func New(source string, width func(string) int) (*Renderer, error) {
 func (r *Renderer) Close() { r.l.Close() }
 
 // Marks returns the marks of each line, for a view of width cells.
-func (r *Renderer) Marks(lines []string, width int) ([]*Line, error) {
+func (r *Renderer) Marks(lines []string, width int) ([]*styled.MarkedLine, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	r.l.SetContext(ctx)
@@ -103,12 +75,12 @@ func (r *Renderer) Marks(lines []string, width int) ([]*Line, error) {
 	if !ok {
 		return nil, errors.New("marks returned no table")
 	}
-	last := make(map[*lua.LTable]*Line, len(lines))
-	out := make([]*Line, len(lines))
+	last := make(map[*lua.LTable]*styled.MarkedLine, len(lines))
+	out := make([]*styled.MarkedLine, len(lines))
 	for i, s := range lines {
 		t, ok := rows.RawGetInt(i + 1).(*lua.LTable)
 		if !ok {
-			out[i] = &Line{}
+			out[i] = &styled.MarkedLine{}
 			continue
 		}
 		line := last[t]
@@ -124,8 +96,8 @@ func (r *Renderer) Marks(lines []string, width int) ([]*Line, error) {
 	return out, nil
 }
 
-func readLine(t *lua.LTable, size int) *Line {
-	line := &Line{}
+func readLine(t *lua.LTable, size int) *styled.MarkedLine {
+	line := &styled.MarkedLine{}
 	for i := 1; i <= t.Len(); i++ {
 		m, ok := t.RawGetInt(i).(*lua.LTable)
 		if !ok {
@@ -139,7 +111,7 @@ func readLine(t *lua.LTable, size int) *Line {
 			s, _ := m.RawGetString(k).(lua.LString)
 			return string(s)
 		}
-		mark := Mark{Col: at("col"), Hide: lua.LVAsBool(m.RawGetString("hide")), Group: text("hl"), URL: text("url"),
+		mark := styled.Mark{Col: at("col"), Hide: lua.LVAsBool(m.RawGetString("hide")), Group: text("hl"), URL: text("url"),
 			Text: spans(m.RawGetString("text")), Lead: spans(m.RawGetString("lead")), Rest: spans(m.RawGetString("rest")),
 			Below: spans(m.RawGetString("below"))}
 		mark.Stop = max(at("stop"), mark.Col)
@@ -151,7 +123,7 @@ func readLine(t *lua.LTable, size int) *Line {
 			mark.Code = &s
 		}
 		if rows, ok := m.RawGetString("rows").(*lua.LTable); ok {
-			mark.Rows = [][]Span{}
+			mark.Rows = [][]styled.MarkSpan{}
 			for j := 1; j <= rows.Len(); j++ {
 				mark.Rows = append(mark.Rows, spans(rows.RawGetInt(j)))
 			}
@@ -162,19 +134,22 @@ func readLine(t *lua.LTable, size int) *Line {
 }
 
 // spans is nil only when v is no table.
-func spans(v lua.LValue) []Span {
+func spans(v lua.LValue) []styled.MarkSpan {
 	t, ok := v.(*lua.LTable)
 	if !ok {
 		return nil
 	}
-	out := []Span{}
+	out := []styled.MarkSpan{}
 	for i := 1; i <= t.Len(); i++ {
 		s, ok := t.RawGetInt(i).(*lua.LTable)
 		if !ok {
 			continue
 		}
 		str := func(v lua.LValue) string { s, _ := v.(lua.LString); return string(s) }
-		out = append(out, Span{lua.LVAsString(s.RawGetInt(1)), str(s.RawGetInt(2)), str(s.RawGetString("url")), lua.LVAsBool(s.RawGetString("bold"))})
+		out = append(out, styled.MarkSpan{
+			Text: lua.LVAsString(s.RawGetInt(1)), Group: str(s.RawGetInt(2)),
+			URL: str(s.RawGetString("url")), Bold: lua.LVAsBool(s.RawGetString("bold")),
+		})
 	}
 	return out
 }

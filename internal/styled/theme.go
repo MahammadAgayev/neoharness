@@ -6,7 +6,6 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/MahammadAgayev/neoharness/internal/render"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
@@ -72,7 +71,7 @@ type Theme struct {
 	// cterm values.
 	TrueColor bool
 	// Markdown draws documents; nil shows their source.
-	Markdown *render.Renderer
+	Markdown Renderer
 }
 
 // NewTheme takes the terminal's color count, tcell's Screen.Colors.

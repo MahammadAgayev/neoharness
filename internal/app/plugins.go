@@ -14,10 +14,10 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/app/markdown"
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/editor"
-	"github.com/MahammadAgayev/neoharness/internal/render"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -75,11 +75,11 @@ func (a *App) setPlugins(ui protocol.PluginUI) {
 	a.ed.Th = a.th
 	a.highlights = nil
 	if src := ui.Renderers["markdown"]; src != "" {
-		md, err := render.New(src, styled.Width)
-		if err != nil {
+		if md, err := markdown.New(src, styled.Width); err != nil {
 			a.notify("markdown renderer: "+err.Error(), a.th.Alert)
+		} else {
+			a.th.Markdown = md
 		}
-		a.th.Markdown = md
 	}
 	for name, group := range ui.Highlights {
 		if a.th.NoColor {
