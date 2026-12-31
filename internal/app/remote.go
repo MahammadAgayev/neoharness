@@ -5,12 +5,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
-// Client is the part of serverapi the TUI uses. An interface so tests can drive
-// the UI without a server.
+// Client is the part of client.Client the TUI uses. An interface so tests can
+// drive the UI without a server.
 type Client interface {
 	Workspaces() ([]protocol.WorkspaceView, error)
 	OpenFolder(dir string) (protocol.WorkspaceView, error)
@@ -22,7 +22,7 @@ type Client interface {
 	Tool(workspace, session, id string) (protocol.ToolResult, error)
 	Choices(workspace, session string) (protocol.Choices, error)
 	Completions(workspace, session, query string) (protocol.Completions, error)
-	Info() (serverapi.Info, error)
+	Info() (client.Info, error)
 	Send(workspace, session, text string, images ...[]byte) error
 	SendFromTerminal(workspace, session, text string, images ...[]byte) (protocol.TerminalCommand, error)
 	SendNow(workspace, session, text string, images ...[]byte) error
@@ -38,7 +38,7 @@ type Client interface {
 	Updates(ctx context.Context) (<-chan protocol.Update, error)
 }
 
-var _ Client = (*serverapi.Client)(nil)
+var _ Client = (*client.Client)(nil)
 
 // Server is what the TUI does to the server process beyond its API.
 type Server struct {

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
@@ -38,7 +38,7 @@ func (echo) Run(ctx context.Context, req agent.Request) (agent.Result, error) {
 }
 
 // openDemo opens a project named demo.
-func openDemo(t *testing.T, c *serverapi.Client) string {
+func openDemo(t *testing.T, c *client.Client) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "demo")
 	if err := os.Mkdir(dir, 0o755); err != nil {
@@ -51,7 +51,7 @@ func openDemo(t *testing.T, c *serverapi.Client) string {
 }
 
 // demo is the name of the one project, made from its folder's path.
-func demo(t *testing.T, c *serverapi.Client) string {
+func demo(t *testing.T, c *client.Client) string {
 	t.Helper()
 	ws, err := c.Workspaces()
 	if err != nil || len(ws) != 1 {
@@ -76,11 +76,11 @@ func TestClientServerRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: Handler(h, serverapi.Info{}, func() {}, nil)}
+	srv := &http.Server{Handler: Handler(h, client.Info{}, func() {}, nil)}
 	go srv.Serve(ln)
 	defer srv.Close()
 
-	c := serverapi.New(sock)
+	c := client.New(sock)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	updates, err := c.Updates(ctx)
@@ -170,7 +170,7 @@ func TestClientServerRoundTrip(t *testing.T) {
 // reaches the process, and listeners get a last update that says the server
 // stopped on purpose, so they do not start a new one.
 func TestStopRequest(t *testing.T) {
-	if serverapi.RouteInfo.Mux() != "GET /server" || serverapi.RouteStopServer.Mux() != "POST /server/stop" {
+	if client.RouteInfo.Mux() != "GET /server" || client.RouteStopServer.Mux() != "POST /server/stop" {
 		t.Fatal("server status and stop must use the /server routes")
 	}
 	home := t.TempDir()
@@ -186,11 +186,11 @@ func TestStopRequest(t *testing.T) {
 	}
 	asked := make(chan struct{}, 1)
 	started := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
-	srv := &http.Server{Handler: Handler(h, serverapi.Info{Version: "abc", PID: 42, Started: started}, func() { asked <- struct{}{} }, nil)}
+	srv := &http.Server{Handler: Handler(h, client.Info{Version: "abc", PID: 42, Started: started}, func() { asked <- struct{}{} }, nil)}
 	go srv.Serve(ln)
 	defer srv.Close()
 
-	c := serverapi.New(sock)
+	c := client.New(sock)
 	info, err := c.Info()
 	if err != nil || info.Version != "abc" || info.PID != 42 || !info.Started.Equal(started) {
 		t.Fatalf("info = %+v, %v", info, err)
@@ -243,10 +243,10 @@ func TestWaitsOverTheAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: Handler(h, serverapi.Info{}, func() {}, nil)}
+	srv := &http.Server{Handler: Handler(h, client.Info{}, func() {}, nil)}
 	go srv.Serve(ln)
 	defer srv.Close()
-	c := serverapi.New(sock)
+	c := client.New(sock)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	updates, err := c.Updates(ctx)
@@ -285,7 +285,7 @@ func TestWaitsOverTheAPI(t *testing.T) {
 
 // newAPI serves a server with the echo agent over a unix socket in a new
 // home, and returns its client.
-func newAPI(t *testing.T) (*server.Server, *serverapi.Client) {
+func newAPI(t *testing.T) (*server.Server, *client.Client) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("NEOHARNESS_HOME", home)
@@ -299,10 +299,10 @@ func newAPI(t *testing.T) (*server.Server, *serverapi.Client) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: Handler(h, serverapi.Info{}, func() {}, nil)}
+	srv := &http.Server{Handler: Handler(h, client.Info{}, func() {}, nil)}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
-	return h, serverapi.New(sock)
+	return h, client.New(sock)
 }
 
 // A workspace, session or artifact that is not there is not found, apart

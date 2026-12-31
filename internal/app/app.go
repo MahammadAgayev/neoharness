@@ -4,7 +4,7 @@
 // agent, Command-line for `:` commands, and <Space> as the leader for
 // pickers.
 //
-// It runs the event loop, talks to the server through serverapi, and draws on
+// It runs the event loop, talks to the server through client, and draws on
 // the terminal through tui. It holds no state the server does not
 // also hold, so it can be closed and reopened at any time.
 package app
@@ -23,8 +23,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/editor"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 	"github.com/MahammadAgayev/neoharness/internal/shared/options"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
@@ -1084,6 +1084,6 @@ func (a *App) cameBack(away time.Duration) {
 		a.waitAt = ""
 	}
 	if a.plugins.Back && a.srv.workspace != "" {
-		a.callPlugin(serverapi.Call{Kind: "event", Name: "ui.back", Project: a.srv.workspace, Args: map[string]any{"away": away.Seconds()}}, 0)
+		a.callPlugin(client.Call{Kind: "event", Name: "ui.back", Project: a.srv.workspace, Args: map[string]any{"away": away.Seconds()}}, 0)
 	}
 }

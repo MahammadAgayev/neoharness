@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/plugins"
+	"github.com/MahammadAgayev/neoharness/internal/lua/builtin"
 	"github.com/MahammadAgayev/neoharness/internal/render"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -89,7 +89,7 @@ func (s *startup) loadOne(l *lua.LState, p plugin) error {
 		src, err = os.ReadFile(path)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		if src, err = plugins.File(file); err != nil {
+		if src, err = builtin.File(file); err != nil {
 			return fmt.Errorf("no %s, and no built-in plugin of that name", path)
 		}
 		path = "plugins/" + file

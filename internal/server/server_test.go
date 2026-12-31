@@ -2127,7 +2127,7 @@ func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 	}
 	h := newServer(t, f)
 	pinned(t, h, "demo")
-	testFilePlugin(t, h, "../plugins/optional/todo.lua")
+	testFilePlugin(t, h, "../lua/builtin/optional/todo.lua")
 	type todo struct{ ID, Text, State string }
 	todos := func() []todo {
 		var items []todo

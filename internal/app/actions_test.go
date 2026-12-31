@@ -7,20 +7,20 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // actionServer is the fake server with actions.
 type actionServer struct {
 	*fakeClient
-	calls []serverapi.Call
+	calls []client.Call
 }
 
 func (d *actionServer) Actions() ([]protocol.Action, error) {
 	return []protocol.Action{{Name: "review", Where: "server", Args: map[string]string{"pr": "number"}}}, nil
 }
-func (d *actionServer) Do(c serverapi.Call) (json.RawMessage, error) {
+func (d *actionServer) Do(c client.Call) (json.RawMessage, error) {
 	d.calls = append(d.calls, c)
 	return json.RawMessage(`{"opened":"review-42"}`), nil
 }
@@ -50,7 +50,7 @@ nh.action{ name = "hello", where = "tui", args = { who = "string" },
   run = function(ctx, args) return "hi " .. args.who .. " in " .. ctx.project end }
 nh.bind("gS", "ui.sessions")
 nh.bind("gH", "hello", { args = { who = "you" } })
-`, func(c serverapi.Call) protocol.UIReply {
+`, func(c client.Call) protocol.UIReply {
 		return protocol.UIReply{Result: "hi " + c.Args["who"].(string) + " in " + c.Project}
 	})
 	if h.a.notice != "" {
@@ -75,7 +75,7 @@ nh.bind("gH", "hello", { args = { who = "you" } })
 
 func TestUIPickPicksAndCallsBack(t *testing.T) {
 	h := start(t)
-	p := h.useConfig(`neoharness.bind("gP", function() end)`, func(c serverapi.Call) protocol.UIReply {
+	p := h.useConfig(`neoharness.bind("gP", function() end)`, func(c client.Call) protocol.UIReply {
 		if c.Kind == "answer" {
 			return protocol.UIReply{Effects: []protocol.UIEffect{{Notice: "chose beta " + c.Args["value"].(string)}}}
 		}
@@ -114,7 +114,7 @@ nh.bind("gR", "review", { args = { pr = 7 } })
 func TestABindForAFiletypeWorksOnlyThere(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.useConfig(`neoharness.bind("gZ", function() neoharness.notify("in a chat") end, { ft = "chat" })`, func(serverapi.Call) protocol.UIReply {
+	h.useConfig(`neoharness.bind("gZ", function() neoharness.notify("in a chat") end, { ft = "chat" })`, func(client.Call) protocol.UIReply {
 		return protocol.UIReply{Effects: []protocol.UIEffect{{Notice: "in a chat"}}}
 	})
 	h.press("g", "Z")
@@ -152,7 +152,7 @@ func TestTheTUIRunsExactlyTheListedUIActions(t *testing.T) {
 func TestAKeyAfterABindToALuaFunctionSeesWhatItDid(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.useConfig(`neoharness.bind("gz", function() neoharness.cmd("messages") end)`, func(serverapi.Call) protocol.UIReply {
+	h.useConfig(`neoharness.bind("gz", function() neoharness.cmd("messages") end)`, func(client.Call) protocol.UIReply {
 		time.Sleep(50 * time.Millisecond)
 		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "messages"}}}
 	})
@@ -165,7 +165,7 @@ func TestAKeyAfterABindToALuaFunctionSeesWhatItDid(t *testing.T) {
 func TestABindToASlowLuaFunctionLetsTheNextKeyGo(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.useConfig(`neoharness.bind("gz", function() end)`, func(serverapi.Call) protocol.UIReply {
+	h.useConfig(`neoharness.bind("gz", function() end)`, func(client.Call) protocol.UIReply {
 		time.Sleep(600 * time.Millisecond)
 		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "messages"}}}
 	})

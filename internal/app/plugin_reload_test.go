@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/editor"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
@@ -13,7 +13,7 @@ func TestFastPluginPickerOpensFromInsertAndVisual(t *testing.T) {
 	for _, mode := range []string{"i", "v"} {
 		h := start(t)
 		h.openDemo()
-		h.useConfig(`neoharness.bind("gz", function() end, {mode={"n","i"}})`, func(serverapi.Call) protocol.UIReply {
+		h.useConfig(`neoharness.bind("gz", function() end, {mode={"n","i"}})`, func(client.Call) protocol.UIReply {
 			return protocol.UIReply{Prompt: &protocol.UIPrompt{Title: "pick", Token: "1"}}
 		})
 		h.press(mode, "gz")

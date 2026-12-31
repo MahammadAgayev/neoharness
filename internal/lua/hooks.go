@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/signals"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -13,7 +13,7 @@ import (
 func (e *Engine) luaOn(l *lua.LState) int {
 	name, fn := l.CheckString(1), l.CheckFunction(2)
 	plugin := e.pluginName()
-	if !slices.Contains(signals.Names, name) && !slices.Contains([]string{
+	if !slices.Contains(scripting.SignalNames, name) && !slices.Contains([]string{
 		"turn.start", "todo.changed", "message.sent", "tool.start", "tool.done",
 		"session.opened", "session.resolved", "session.cleared", "ui.back",
 	}, name) {
@@ -33,7 +33,7 @@ func (e *Engine) luaOn(l *lua.LState) int {
 
 // watch turns server updates into signals for the handlers.
 func (e *Engine) watch(ch <-chan protocol.Update, stop func()) {
-	var tr signals.Tracker
+	var tr scripting.Tracker
 	reattached := map[string]bool{}
 	defer stop()
 	for _, w := range e.h.Workspaces() {
@@ -109,7 +109,7 @@ func (e *Engine) watch(ch <-chan protocol.Update, stop func()) {
 
 // fire calls a signal's handlers, on the Lua goroutine. One that fails is
 // logged and the others still run.
-func (e *Engine) fire(s signals.Signal) {
+func (e *Engine) fire(s scripting.Signal) {
 	if s.Name != "turn.done" {
 		e.firePlugin(&protocol.PluginEvent{
 			PluginTarget: e.h.PluginContext(protocol.PluginTarget{Project: s.Project, Session: s.Session}), Name: s.Name,

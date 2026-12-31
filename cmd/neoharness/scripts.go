@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/lua"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
 	"github.com/MahammadAgayev/neoharness/internal/server/mcpserver"
@@ -41,7 +41,7 @@ type serverScripts struct {
 
 func (s *serverScripts) Actions() []protocol.Action { return s.current.Load().Actions() }
 
-func (s *serverScripts) Call(ctx api.Ctx, name string, args map[string]any) (any, error) {
+func (s *serverScripts) Call(ctx scripting.Ctx, name string, args map[string]any) (any, error) {
 	return s.current.Load().Call(ctx, name, args)
 }
 

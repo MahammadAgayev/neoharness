@@ -1,5 +1,5 @@
-// Package md finds Markdown headings and code fences for the file editor.
-package md
+// Package outline finds Markdown headings and code fences for the file editor.
+package outline
 
 import "strings"
 

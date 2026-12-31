@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/lua"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
@@ -15,7 +15,7 @@ import (
 // openBuffer is the buffer an action draws in a TUI, and its text.
 func openBuffer(t *testing.T, e *lua.Engine, project, action string) (*protocol.UIBuffer, string) {
 	t.Helper()
-	out, err := e.Call(api.Ctx{Project: project, Session: firstSession, UI: true}, action, nil)
+	out, err := e.Call(scripting.Ctx{Project: project, Session: firstSession, UI: true}, action, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestTheProjectsBufferNeedsNoPlugin(t *testing.T) {
 	}
 	_, text := openBuffer(t, e, work, "sessions.all")
 	has(t, text, "work/api  ", "private/api  ", "builder  now")
-	if _, err := e.Call(api.Ctx{Project: work}, "sessions.all", nil); err == nil {
+	if _, err := e.Call(scripting.Ctx{Project: work}, "sessions.all", nil); err == nil {
 		t.Error("with no TUI there is nowhere to draw it")
 	}
 }

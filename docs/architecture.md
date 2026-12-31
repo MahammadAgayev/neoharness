@@ -15,7 +15,7 @@ state. The TUI has no Lua: the server sends it the binds, colors, options and
 start-up commands as data (`protocol.PluginUI`, made by `internal/lua/recorder.go`). A bind
 to a function runs in the server; the key waits up to 200 ms for the reply, so
 the next key sees what it did. The built-in plugins are in
-[`internal/plugins/`](../internal/plugins); a file of the same name in `~/.neoharness/plugins`
+[`internal/lua/builtin/`](../internal/lua/builtin); a file of the same name in `~/.neoharness/plugins`
 takes the place of one.
 
 ```text
@@ -26,7 +26,7 @@ TUI key or command       -> an action in the server               -> new rows
 A plugin's buffer is lines that an action in the server gives, and the TUI only
 draws them: it has no code for what they are about. `:cost` is a Lua plugin that
 calls `ui.buffer`. `:sessions all` is part of neoharness, so it is Go,
-`internal/api/sessions_all.go`, and no config turns it off.
+`internal/scripting/sessions_all.go`, and no config turns it off.
 
 A plugin's widgets render when its session or its state changes
 (`internal/lua/widgets.go`). The rows go to every TUI in the session's view,
@@ -307,7 +307,7 @@ workspace. The totals per session count every turn. The days, the
 models and the turns that cost the most come from the cost log, which
 began later, so they start at its first line (`since`).
 
-The [experimental artifact plugin](../internal/plugins/wip/) keeps its Markdown files
+The [experimental artifact plugin](../internal/lua/builtin/wip/) keeps its Markdown files
 and their Git history in `artifacts/`.
 
 A session's state is not stored. The server calculates it from the stored

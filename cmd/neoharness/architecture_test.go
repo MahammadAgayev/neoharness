@@ -65,13 +65,13 @@ func TestServerAndAppStaySeparate(t *testing.T) {
 // Plugins are Lua files, which the engine runs over the API.
 func TestLayersKnowOnlyWhatIsBelow(t *testing.T) {
 	above := map[string][]string{
-		"internal/tui":     {"internal/app"},
-		"internal/editor":  {"internal/app"},
-		"internal/buffers": {"internal/editor", "internal/app"},
-		"internal/styled":  {"internal/buffers", "internal/editor", "internal/tui", "internal/app"},
-		"internal/api":     {"internal/lua", "internal/server/apiserver", "cmd/neoharness"},
-		"internal/lua":     {"cmd/neoharness"},
-		"internal/plugins": {"internal/lua"},
+		"internal/tui":         {"internal/app"},
+		"internal/editor":      {"internal/app"},
+		"internal/buffers":     {"internal/editor", "internal/app"},
+		"internal/styled":      {"internal/buffers", "internal/editor", "internal/tui", "internal/app"},
+		"internal/scripting":   {"internal/lua", "internal/server/apiserver", "cmd/neoharness"},
+		"internal/lua":         {"cmd/neoharness"},
+		"internal/lua/builtin": {"internal/lua"},
 	}
 	walkPackages(t, func(dir string, imports []string) {
 		for _, imp := range imports {
@@ -84,11 +84,11 @@ func TestLayersKnowOnlyWhatIsBelow(t *testing.T) {
 	})
 }
 
-// TestTheAPIKnowsNoLua keeps the API what the shell and a key can use too.
-func TestTheAPIKnowsNoLua(t *testing.T) {
-	for _, imp := range imports(t, "internal/api") {
+// TestScriptingKnowsNoLua keeps the API what the shell and a key can use too.
+func TestScriptingKnowsNoLua(t *testing.T) {
+	for _, imp := range imports(t, "internal/scripting") {
 		if strings.HasPrefix(imp, "github.com/yuin/gopher-lua") {
-			t.Errorf("internal/api imports %s; convert values in internal/lua", imp)
+			t.Errorf("internal/scripting imports %s; convert values in internal/lua", imp)
 		}
 	}
 }
@@ -251,7 +251,7 @@ func TestSharedDataDependencies(t *testing.T) {
 			}
 		}
 	}
-	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/serverapi", "internal/shared/options", "internal/signals"} {
+	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/client", "internal/shared/options"} {
 		for _, imp := range imports(t, pkg) {
 			if !strings.HasPrefix(imp, repo+"/") || imp == repo+"/internal/shared/protocol" {
 				continue

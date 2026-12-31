@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/shared/actionargs"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
@@ -16,7 +16,7 @@ import (
 // doer is a client that runs the server's actions; the server's client does.
 type doer interface {
 	Actions() ([]protocol.Action, error)
-	Do(call serverapi.Call) (json.RawMessage, error)
+	Do(call client.Call) (json.RawMessage, error)
 }
 
 // uiActions are the built-in actions that run in this TUI, by name. They are
@@ -101,7 +101,7 @@ func (a *App) runAction(name string, args map[string]any) (any, error) {
 		return nil, errors.New("this server runs no actions")
 	}
 	h := a.here()
-	call := serverapi.Call{Name: name, Args: args}
+	call := client.Call{Name: name, Args: args}
 	call.Project, _ = h["project"].(string)
 	call.Session, _ = h["session"].(string)
 	raw, err := d.Do(call)

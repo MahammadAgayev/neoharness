@@ -14,15 +14,15 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/client"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
 	"github.com/MahammadAgayev/neoharness/internal/shared/actionargs"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/signals"
 )
 
 // serverClient is the running server's client; these commands start no server.
-func serverClient() (*serverapi.Client, error) {
-	c := serverapi.Find()
+func serverClient() (*client.Client, error) {
+	c := client.Find()
 	if c.Ping() != nil {
 		return nil, errors.New("no server is running")
 	}
@@ -51,7 +51,7 @@ func cmdDo(args []string) error {
 	if err != nil {
 		return err
 	}
-	call := serverapi.Call{Name: args[0], Args: in}
+	call := client.Call{Name: args[0], Args: in}
 	if dir, err := projectDir(); err == nil {
 		ws, _ := c.Workspaces()
 		call.Project = projectOf(ws, dir)
@@ -117,7 +117,7 @@ func cmdEvents(asJSON bool) error {
 	if err != nil {
 		return err
 	}
-	var tr signals.Tracker
+	var tr scripting.Tracker
 	ws, err := c.Workspaces()
 	if err != nil {
 		return err
@@ -141,7 +141,7 @@ func cmdEvents(asJSON bool) error {
 }
 
 // printSignal writes a signal; project is the name to show for its project.
-func printSignal(out io.Writer, s signals.Signal, project string, asJSON bool) {
+func printSignal(out io.Writer, s scripting.Signal, project string, asJSON bool) {
 	if asJSON {
 		b, _ := json.Marshal(s)
 		fmt.Fprintln(out, string(b))
@@ -152,7 +152,7 @@ func printSignal(out io.Writer, s signals.Signal, project string, asJSON bool) {
 		line += "/" + s.Session
 	}
 	switch {
-	case s.Name == signals.StateChanged:
+	case s.Name == scripting.StateChanged:
 		old := string(s.Old)
 		if old == "" {
 			old = "new"

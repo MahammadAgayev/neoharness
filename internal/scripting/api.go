@@ -1,8 +1,9 @@
-// Package api is what a plugin, the shell and a key can ask of the server, as
-// Neovim's API is over its core. It knows no Lua: internal/lua turns Lua values
-// into the arguments of these functions. A new function for plugins starts
-// here, and then gets its name in internal/lua.
-package api
+// Package scripting is what a plugin, the shell and a key can ask of the
+// server, as Neovim's API is over its core, and the named signals they can
+// wait for. It knows no Lua: internal/lua turns Lua values into the arguments
+// of these functions. A new function for plugins starts here, and then gets
+// its name in internal/lua.
+package scripting
 
 import (
 	"context"

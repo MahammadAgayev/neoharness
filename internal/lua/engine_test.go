@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // fakeServer records what the actions asked of it.
 type fakeServer struct {
-	api.Server
+	scripting.Server
 	mu       sync.Mutex
 	calls    []string
 	updates  chan protocol.Update
@@ -86,7 +86,7 @@ nh.action{ name = "review", title = "Review a PR", args = { pr = "number" },
     nh.call("session.open", { project = ctx.project, name = "review-" .. args.pr, brief = "Review PR #" .. args.pr })
     return { opened = "review-" .. args.pr }
   end }`)
-	out, err := e.Call(api.Ctx{Project: "demo"}, "review", map[string]any{"pr": 42.0})
+	out, err := e.Call(scripting.Ctx{Project: "demo"}, "review", map[string]any{"pr": 42.0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ nh.action{ name = "review", title = "Review a PR", args = { pr = "number" },
 	if m, _ := out.(map[string]any); m["opened"] != "review-42" {
 		t.Fatalf("result %v", out)
 	}
-	if _, err := e.Call(api.Ctx{Project: "demo"}, "review", nil); err == nil || !strings.Contains(err.Error(), "needs pr") {
+	if _, err := e.Call(scripting.Ctx{Project: "demo"}, "review", nil); err == nil || !strings.Contains(err.Error(), "needs pr") {
 		t.Fatalf("a missing argument gave %v", err)
 	}
 	names := ""
@@ -114,7 +114,7 @@ func TestBuiltInsTakeTheProjectAndSessionTheyRunFrom(t *testing.T) {
 	f := newFake()
 	f.sessions = []protocol.SessionView{{Name: "api", Permission: &protocol.Permission{ID: "p1"}}}
 	e := engine(t, f, "")
-	c := api.Ctx{Project: "demo", Session: "api"}
+	c := scripting.Ctx{Project: "demo", Session: "api"}
 	for _, call := range []struct {
 		name string
 		args map[string]any
@@ -131,7 +131,7 @@ func TestBuiltInsTakeTheProjectAndSessionTheyRunFrom(t *testing.T) {
 	if got := f.saw(); got != want {
 		t.Fatalf("the server saw\n%s\nwant\n%s", got, want)
 	}
-	if _, err := e.Call(api.Ctx{}, "session.stop", nil); err == nil {
+	if _, err := e.Call(scripting.Ctx{}, "session.stop", nil); err == nil {
 		t.Fatal("an action with no project should fail")
 	}
 	if _, err := e.Call(c, "ui.sessions", nil); err == nil || !strings.Contains(err.Error(), "runs in a TUI") {
@@ -143,18 +143,18 @@ func TestALoopStopsAtTheLimit(t *testing.T) {
 	f := newFake()
 	e := engine(t, f, `require("neoharness").action{ name = "spin", run = function() while true do end end }`)
 	e.limit = 100 * time.Millisecond
-	_, err := e.Call(api.Ctx{}, "spin", nil)
+	_, err := e.Call(scripting.Ctx{}, "spin", nil)
 	if err == nil || !strings.Contains(err.Error(), "stopped after") {
 		t.Fatalf("a loop gave %v", err)
 	}
-	if _, err := e.Call(api.Ctx{Project: "demo", Session: "api"}, "session.stop", nil); err != nil {
+	if _, err := e.Call(scripting.Ctx{Project: "demo", Session: "api"}, "session.stop", nil); err != nil {
 		t.Fatalf("the engine should still run: %v", err)
 	}
 }
 
 func TestALuaErrorIsOneLine(t *testing.T) {
 	e := engine(t, newFake(), `require("neoharness").action{ name = "bad", run = function() error("broke") end }`)
-	_, err := e.Call(api.Ctx{}, "bad", nil)
+	_, err := e.Call(scripting.Ctx{}, "bad", nil)
 	if err == nil || strings.Contains(err.Error(), "\n") || !strings.Contains(err.Error(), "broke") {
 		t.Fatalf("error %q", err)
 	}
@@ -165,7 +165,7 @@ func TestAnActionTakesAProjectsLabel(t *testing.T) {
 	e := engine(t, f, "")
 	for _, project := range []string{"work/api", "-work-api"} {
 		args := map[string]any{"project": project, "session": "fix", "text": "go on"}
-		if _, err := e.Call(api.Ctx{Project: "demo"}, "session.send", args); err != nil {
+		if _, err := e.Call(scripting.Ctx{Project: "demo"}, "session.send", args); err != nil {
 			t.Fatal(err)
 		}
 	}

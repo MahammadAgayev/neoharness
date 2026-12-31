@@ -1,4 +1,4 @@
-package api
+package scripting
 
 import (
 	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
