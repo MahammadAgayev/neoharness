@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // derive computes the visible state. A pending permission outranks a running

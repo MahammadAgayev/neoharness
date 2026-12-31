@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 func pngOf(t *testing.T, w, h int) []byte {

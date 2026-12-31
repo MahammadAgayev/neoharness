@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // Home is neoharness's folder: NEOHARNESS_HOME, so tests and alternate

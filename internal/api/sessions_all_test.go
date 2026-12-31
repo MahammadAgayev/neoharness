@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 type fakeSource struct {

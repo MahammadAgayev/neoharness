@@ -8,8 +8,8 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/lua"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // openBuffer is the buffer an action draws in a TUI, and its text.

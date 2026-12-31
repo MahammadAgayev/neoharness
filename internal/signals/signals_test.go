@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 func TestSignalTrackerNamesWhatHappened(t *testing.T) {

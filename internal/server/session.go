@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 type session struct {

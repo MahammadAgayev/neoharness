@@ -15,10 +15,10 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/lua"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
 	"github.com/MahammadAgayev/neoharness/internal/server/mcpserver"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 type luaRuntime struct {

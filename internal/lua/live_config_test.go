@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 func TestABindCanChangeTheCallingTUIsColorsAndOptions(t *testing.T) {

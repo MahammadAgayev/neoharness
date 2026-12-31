@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // stopWait is how long `server stop` waits for the server to go. It gives its

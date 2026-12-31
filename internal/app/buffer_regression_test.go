@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // A session can have any slug as its name, so no other buffer may have the

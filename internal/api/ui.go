@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // MaxBufferLines is the most a buffer has: a TUI holds and styles all of it.

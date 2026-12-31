@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/actionargs"
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // exCmd is a `:` command. exec runs it, and completion and the :help test

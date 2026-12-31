@@ -51,17 +51,17 @@ to this repository. The built-in Lua plugins live in `internal/plugins/`.
 | Package directory | What it does |
 |---|---|
 | `cmd/neoharness` | CLI: starts the server, opens the TUI, and runs the `server` and `!` commands |
-| `internal/protocol` | shared data: session views, updates, transcript entries, and plugin messages |
-| `internal/options` | workspace option definitions, validation, and display values |
-| `internal/actionargs` | parse and check arguments to actions |
+| `internal/shared/protocol` | shared data: session views, updates, transcript entries, and plugin messages |
+| `internal/shared/options` | workspace option definitions, validation, and display values |
+| `internal/shared/actionargs` | parse and check arguments to actions |
 | `internal/signals` | turn session updates into named events for Lua and `neoharness events` |
 | `internal/serverapi` | the local API client and the request paths it shares with the server |
 | `internal/api` | what a plugin, the shell and a key can ask of the server: sessions, projects, permissions, state, the journal, buffers. It knows no Lua, and asks the server through its own `Server` interface |
 | `internal/lua` | the Lua engine: runs `init.lua` and the plugins, gives them the API as the `neoharness` table, and converts values between Lua and Go |
 | `internal/plugins` | the built-in plugins, Lua files only |
-| `internal/linediff` | line diff for file conflict views and tool output |
+| `internal/shared/linediff` | line diff for file conflict views and tool output |
 | `internal/render` | runs an optional renderer in its own Lua state; `internal/styled/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships as a Neovim plugin |
-| `internal/oneline` | one line of a text: its first line, or all of it cut to a length |
+| `internal/shared/oneline` | one line of a text: its first line, or all of it cut to a length |
 | `internal/styled` | text with colors for a terminal: spans, lines, the theme, and Markdown and JSON drawn as lines |
 | `internal/server` | runs turns and coordinates state changes, persistence, and updates |
 | `internal/server/entities` | workspace and session state, and rules for resolving, reopening, and accepting messages |

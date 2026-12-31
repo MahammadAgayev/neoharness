@@ -7,7 +7,7 @@ import (
 	"os"
 	"slices"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // eventTail scans backward for newlines. Lines that span chunks are read

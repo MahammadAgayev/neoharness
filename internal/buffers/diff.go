@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/linediff"
+	"github.com/MahammadAgayev/neoharness/internal/shared/linediff"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 

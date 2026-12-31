@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/actionargs"
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/shared/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // doer is a client that runs the server's actions; the server's client does.

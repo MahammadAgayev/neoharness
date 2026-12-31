@@ -7,9 +7,9 @@ import (
 	"maps"
 	"reflect"
 
-	"github.com/MahammadAgayev/neoharness/internal/oneline"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
+	"github.com/MahammadAgayev/neoharness/internal/shared/oneline"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 func (th *session) pluginState() protocol.PluginState {

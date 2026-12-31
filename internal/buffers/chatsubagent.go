@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // Subagent is the state of a subagent of the chat, by the tool call that

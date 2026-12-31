@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/signals"
 	lua "github.com/yuin/gopher-lua"
 )

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // actionServer is the fake server with actions.

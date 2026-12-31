@@ -11,8 +11,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/actionargs"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // API is the functions over one server.

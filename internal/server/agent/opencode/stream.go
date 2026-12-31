@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/linediff"
-	"github.com/MahammadAgayev/neoharness/internal/oneline"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	"github.com/MahammadAgayev/neoharness/internal/shared/linediff"
+	"github.com/MahammadAgayev/neoharness/internal/shared/oneline"
 )
 
 // accumulator folds a turn's session/update notifications into events and

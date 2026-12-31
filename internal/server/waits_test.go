@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 func waitsUpdate(t *testing.T, ch <-chan protocol.Update, want int) []protocol.Wait {

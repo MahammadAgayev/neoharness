@@ -1,7 +1,7 @@
 // Package signals turns shared session updates into named events for scripts.
 package signals
 
-import "github.com/MahammadAgayev/neoharness/internal/protocol"
+import "github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 
 // Signal is a named thing that happened, for scripts: init.lua's
 // neoharness.on and `neoharness events`. Server updates are many and low-level;

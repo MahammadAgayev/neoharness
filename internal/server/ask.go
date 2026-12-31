@@ -8,9 +8,9 @@ import (
 	"math"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 func (h *Server) AskConversation(ctx context.Context, target protocol.PluginTarget, plugin, question string, schema json.RawMessage, timeout time.Duration) (json.RawMessage, error) {

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // Client is the part of serverapi the TUI uses. An interface so tests can drive

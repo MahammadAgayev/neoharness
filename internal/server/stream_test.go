@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // TestTheReplyStreamsButOnlyTheTextIsKept: the reply so far goes to

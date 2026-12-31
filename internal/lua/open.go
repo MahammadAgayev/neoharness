@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/rivo/uniseg"
 	lua "github.com/yuin/gopher-lua"
 )

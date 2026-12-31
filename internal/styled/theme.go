@@ -6,8 +6,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/render"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // rgb256 is a theme color with its xterm-256 fallback. tcell's own nearest
