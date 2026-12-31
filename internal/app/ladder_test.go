@@ -13,7 +13,7 @@ import (
 )
 
 func (h *neoharness) board() *Window {
-	for _, w := range h.a.root.windows() {
+	for _, w := range h.a.ed.root.windows() {
 		if w.Buf.Kind == buffers.KindSessions {
 			return w
 		}
@@ -74,7 +74,7 @@ func TestBoardRowsShowNoIdleSnippetAndKShowsIt(t *testing.T) {
 		t.Fatal("the board scans as names: no idle snippet")
 	}
 	h.press("<C-w>l")
-	for h.a.line(h.a.cur).Item != "api-tests" {
+	for h.a.ed.line(h.a.ed.cur).Item != "api-tests" {
 		h.press("j")
 	}
 	h.press("K")
@@ -163,7 +163,7 @@ func TestThePermissionCardIsAWaitBarWithTheFullCommand(t *testing.T) {
 		v.Permission = &protocol.Permission{ID: "p1", Tool: "Bash", Detail: long}
 	})
 	h.press(":b auth-refactor", "<CR>")
-	w := h.a.cur
+	w := h.a.ed.cur
 	if strings.ContainsAny(h.screen(), "╭╮╰╯") {
 		t.Fatalf("the card is a bar, not a box:\n%s", h.screen())
 	}
@@ -215,7 +215,7 @@ func TestOpeningFromTheListTakesItsPlaceBesideTheChat(t *testing.T) {
 		h := start(t)
 		h.openDemo()
 		h.press("<C-w>l")
-		for keys[0] == "<CR>" && h.a.line(h.a.cur).Item != "api-tests" {
+		for keys[0] == "<CR>" && h.a.ed.line(h.a.ed.cur).Item != "api-tests" {
 			h.press("j")
 		}
 		h.press(keys...)
@@ -223,12 +223,12 @@ func TestOpeningFromTheListTakesItsPlaceBesideTheChat(t *testing.T) {
 		if keys[0] == ":open fresh" {
 			want = "fresh"
 		}
-		wins := h.a.root.windows()
-		if len(wins) != 2 || wins[0].Buf.Session != "main" || wins[1] != h.a.cur {
+		wins := h.a.ed.root.windows()
+		if len(wins) != 2 || wins[0].Buf.Session != "main" || wins[1] != h.a.ed.cur {
 			t.Fatalf("%q from the board should keep main beside it:\n%s", keys, h.screen())
 		}
-		if h.a.cur.Buf.Kind != buffers.KindChat || h.a.cur.Buf.Session != want {
-			t.Fatalf("%q should open %s in the board's place, got %q", keys, want, h.a.cur.Buf.Session)
+		if h.a.ed.cur.Buf.Kind != buffers.KindChat || h.a.ed.cur.Buf.Session != want {
+			t.Fatalf("%q should open %s in the board's place, got %q", keys, want, h.a.ed.cur.Buf.Session)
 		}
 	}
 }
@@ -236,28 +236,28 @@ func TestOpeningFromTheListTakesItsPlaceBesideTheChat(t *testing.T) {
 func TestEnterFromTheBoardOpensTheSessionInItsPlaceAndCtrlOBringsItBack(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	mainWin := h.a.root.windows()[0]
+	mainWin := h.a.ed.root.windows()[0]
 	h.press("<C-w>l", "gg", "j")
-	pane := h.a.cur
+	pane := h.a.ed.cur
 	h.press("<CR>")
-	wins := h.a.root.windows()
-	if len(wins) != 2 || wins[0] != mainWin || mainWin.Buf.Session != "main" || wins[1] != pane || h.a.cur != pane || pane.Buf.Session != "auth-refactor" {
+	wins := h.a.ed.root.windows()
+	if len(wins) != 2 || wins[0] != mainWin || mainWin.Buf.Session != "main" || wins[1] != pane || h.a.ed.cur != pane || pane.Buf.Session != "auth-refactor" {
 		t.Fatalf("<CR> should open the session in the list's place, beside main; got %d windows:\n%s", len(wins), h.screen())
 	}
 	if d := mainWin.rect.W - pane.rect.W; d < -2 || d > 2 {
 		t.Fatalf("main and the session should be half and half; widths %d %d", mainWin.rect.W, pane.rect.W)
 	}
 	h.press("<C-o>")
-	if pane.Buf.Kind != buffers.KindSessions || h.a.cur != pane {
+	if pane.Buf.Kind != buffers.KindSessions || h.a.ed.cur != pane {
 		t.Fatalf("<C-o> should bring the list back; got %q", pane.Buf.Name)
 	}
 	h.press("G", "<CR>")
-	if len(h.a.root.windows()) != 2 || pane.Buf.Session != "api-tests" || mainWin.Buf.Session != "main" {
-		t.Fatalf("a second <CR> should open in the same place; got %d windows", len(h.a.root.windows()))
+	if len(h.a.ed.root.windows()) != 2 || pane.Buf.Session != "api-tests" || mainWin.Buf.Session != "main" {
+		t.Fatalf("a second <CR> should open in the same place; got %d windows", len(h.a.ed.root.windows()))
 	}
 	h.press("<C-o>", ":b auth-refactor", "<CR>")
-	if len(h.a.root.windows()) != 2 || h.a.cur != pane || pane.Buf.Session != "auth-refactor" {
-		t.Fatalf(":b from the list should follow <CR>; got %d windows", len(h.a.root.windows()))
+	if len(h.a.ed.root.windows()) != 2 || h.a.ed.cur != pane || pane.Buf.Session != "auth-refactor" {
+		t.Fatalf(":b from the list should follow <CR>; got %d windows", len(h.a.ed.root.windows()))
 	}
 }
 
@@ -276,7 +276,7 @@ func TestBackgroundWorkShowsAsItsOwnState(t *testing.T) {
 	if h.rowOf("background · 1") < 0 || !strings.Contains(h.line(h.rowOf("◌ api-tests")), "2 in background") {
 		t.Fatalf("the board should group the row under background and count its tasks:\n%s", h.screen())
 	}
-	w := h.a.cur
+	w := h.a.ed.cur
 	if foot := w.rect.Y + w.rect.H - 1; !strings.Contains(h.inPane(w, foot), "◌ 2 in background") {
 		t.Fatalf("the pane's status line should say what runs in the background:\n%s", h.screen())
 	}

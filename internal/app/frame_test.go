@@ -35,7 +35,7 @@ func TestPromptMarksOnlyTheFirstVisibleDraftRow(t *testing.T) {
 	if first < 0 || h.fgAt("▎ draft line 4") != styled.Foreground(h.a.th.Accent) {
 		t.Fatalf("the first visible row should have the accent marker:\n%s", h.screen())
 	}
-	x := h.a.cur.rect.X
+	x := h.a.ed.cur.rect.X
 	for i := 5; i <= maxPromptLines+2; i++ {
 		if got := h.line(first + i - 4)[x:]; !strings.HasPrefix(got, "  draft line "+strconv.Itoa(i)) {
 			t.Fatalf("continuation %d is not aligned without a marker: %q", i, got)
@@ -48,7 +48,7 @@ func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>", "<C-w>v", ":b main", "<CR>")
 	// left has focus, right does not.
-	left := h.a.cur
+	left := h.a.ed.cur
 	right := h.a.windowOf("auth-refactor")
 	if left == right || right == nil {
 		t.Fatal("two chats should show")
@@ -68,7 +68,7 @@ func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 	if styled.Foreground(name(right)) != styled.Foreground(h.a.th.Fg2) || boldOf(name(right)) {
 		t.Fatal("a pane without focus should have its name in fg-2")
 	}
-	h.a.cur = right
+	h.a.ed.cur = right
 	h.a.draw()
 	cells, _, _ = h.s.GetContents()
 	if !boldOf(name(right)) || boldOf(name(left)) {
@@ -84,7 +84,7 @@ func TestTheCommandLineIsTheLastRowAndNamesTheWorkspaceOnce(t *testing.T) {
 	v.Widgets = fullStatus(v)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
-	w := h.a.cur
+	w := h.a.ed.cur
 	if foot := h.inPane(w, w.rect.Y+w.rect.H-1); !strings.Contains(foot, "opus-5 · ctx 10%") {
 		t.Fatalf("a chat's status line shows its model and context:\n%s", foot)
 	}
@@ -114,7 +114,7 @@ func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	_, H := h.s.Size()
-	w := h.a.cur
+	w := h.a.ed.cur
 	applyAll(h, protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "sent message"})
 	prompt := h.rowOf("▎ write to main")
 	messageX, _ := h.at("▎ sent message")
@@ -169,7 +169,7 @@ func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 	if recap < 0 || todo != recap+2 || prompt != todo+2 {
 		t.Fatalf("the recap, task line, and prompt should have blank rows between them; rows %d %d %d:\n%s", recap, todo, prompt, h.screen())
 	}
-	if w := h.a.cur; h.inPane(w, recap-1) != "" || h.inPane(w, recap+1) != "" || h.inPane(w, prompt+1) != "" {
+	if w := h.a.ed.cur; h.inPane(w, recap-1) != "" || h.inPane(w, recap+1) != "" || h.inPane(w, prompt+1) != "" {
 		t.Fatalf("blank rows should surround the recap and follow the prompt:\n%s", h.screen())
 	}
 	if strings.Contains(h.screen(), "╭") || strings.Contains(h.screen(), "▍") || strings.Contains(h.screen(), "×") {
@@ -186,7 +186,7 @@ func TestEveryPaneHasTheSameInsetFromItsSeparator(t *testing.T) {
 	h.openDemo()
 	h.press("<C-w>v")
 	cells, w, _ := h.s.GetContents()
-	for _, win := range h.a.root.windows()[1:] {
+	for _, win := range h.a.ed.root.windows()[1:] {
 		x := win.rect.X
 		if sep := string(cells[2*w+x-2].Runes); sep != "│" {
 			t.Fatalf("a pane should start two columns after its separator, found %q", sep)
@@ -218,7 +218,7 @@ func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 	v.Widgets = fullStatus(v)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.press("<Esc>")
-	mainWin, board := h.a.cur, h.board()
+	mainWin, board := h.a.ed.cur, h.board()
 	cells, sw, _ := h.s.GetContents()
 	at := func(w *Window, x int) tcell.Style { return cells[(w.rect.Y+w.rect.H-1)*sw+x].Style }
 	for x := mainWin.rect.X; x < mainWin.rect.X+mainWin.rect.W; x++ {
@@ -253,10 +253,10 @@ func TestAResizeKeepsTheChatCursorOnItsText(t *testing.T) {
 	long := strings.Repeat("a reply that wraps more when the window is narrow ", 6)
 	applyAll(h, protocol.Event{Kind: protocol.EventText, Text: long}, protocol.Event{Kind: protocol.EventText, Text: "the end"})
 	h.press("G", "k", "k")
-	before := h.a.line(h.a.cur)
+	before := h.a.ed.line(h.a.ed.cur)
 	h.s.SetSize(50, 40)
 	h.a.draw()
-	if got := h.a.line(h.a.cur); got.Block != before.Block {
+	if got := h.a.ed.line(h.a.ed.cur); got.Block != before.Block {
 		t.Fatalf("cursor went from block %d (%q) to block %d (%q)", before.Block, before.Text(), got.Block, got.Text())
 	}
 	if !strings.Contains(h.screen(), before.Text()[:min(len(before.Text()), 8)]) {

@@ -44,11 +44,11 @@ func (a *App) target(c exCall) string {
 	if n := c.arg(0); n != "" {
 		return n
 	}
-	switch a.cur.Buf.Kind {
+	switch a.ed.cur.Buf.Kind {
 	case buffers.KindChat:
-		return a.cur.Buf.Session
+		return a.ed.cur.Buf.Session
 	case buffers.KindSessions:
-		return a.line(a.cur).Item
+		return a.ed.line(a.ed.cur).Item
 	}
 	return ""
 }
@@ -59,14 +59,14 @@ func exCmds() []exCmd {
 		{Names: []string{"reload"}, Run: func(a *App, _ exCall) { a.reloadConfig() }},
 		{Names: []string{"q", "quit", "close"}, Bang: true, Run: func(a *App, c exCall) {
 			if c.Bang {
-				if e := a.cur.Buf.Edit(); e != nil && e.Dirty {
+				if e := a.ed.cur.Buf.Edit(); e != nil && e.Dirty {
 					a.dropEdit()
 				}
 			}
 			a.closeCur(c.Bang)
 		}},
 		{Names: []string{"e", "edit"}, Bang: true, Run: func(a *App, c exCall) {
-			edit := a.cur.Buf.Edit()
+			edit := a.ed.cur.Buf.Edit()
 			switch {
 			case len(c.Args) > 0:
 				a.openFile(strings.TrimSpace(c.Line[len(strings.Fields(c.Line)[0]):]), 0)
@@ -80,7 +80,7 @@ func exCmds() []exCmd {
 		}},
 		{Names: []string{"diff"}, Bang: true, Project: true, Run: func(a *App, c exCall) {
 			base := c.arg(0)
-			if v := a.cur.Buf.Review(); c.Bang && base == "" && v != nil {
+			if v := a.ed.cur.Buf.Review(); c.Bang && base == "" && v != nil {
 				base = v.Base
 			}
 			a.openReview(base)
@@ -88,12 +88,12 @@ func exCmds() []exCmd {
 		{Names: []string{"stage"}, Project: true, Run: func(a *App, _ exCall) { a.openStage() }},
 		{Names: []string{"Git"}, Abbrev: []string{"G"}, Run: func(a *App, c exCall) { a.git(strings.Join(c.Args, " ")) }},
 		{Names: []string{"diffoff"}, Abbrev: []string{"diffo"}, Run: func(a *App, c exCall) {
-			if e := diffOf(a.cur); e != nil {
+			if e := diffOf(a.ed.cur); e != nil {
 				a.closeDiff(e)
 			}
 		}},
 		{Names: []string{"w", "write"}, Bang: true, Run: func(a *App, c exCall) {
-			if a.cur.Buf.Edit() == nil {
+			if a.ed.cur.Buf.Edit() == nil {
 				a.notify("nothing to write here", a.th.Fg3)
 				return
 			}
@@ -101,14 +101,14 @@ func exCmds() []exCmd {
 		}},
 		{Names: []string{"wq", "x"}, Abbrev: []string{"xit"}, Run: func(a *App, c exCall) {
 			switch {
-			case a.cur.Buf.Edit() == nil:
+			case a.ed.cur.Buf.Edit() == nil:
 				a.notify("nothing to write here", a.th.Fg3)
 			case a.saveEdit(false):
 				a.closeCur(false)
 			}
 		}},
 		{Names: []string{"qa"}, Abbrev: []string{"qall", "quitall"}, Bang: true, Run: func(a *App, c exCall) { a.quitAll(c.Bang) }},
-		{Names: []string{"only"}, Abbrev: []string{"on"}, Run: func(a *App, c exCall) { a.only() }},
+		{Names: []string{"only"}, Abbrev: []string{"on"}, Run: func(a *App, c exCall) { a.ed.only() }},
 		{Names: []string{"sessions"}, Project: true, Run: func(a *App, _ exCall) { a.showList() }},
 		{Names: []string{"setlocal"}, Project: true, Run: func(a *App, c exCall) { a.setLocal(c.Args) }},
 		{Names: []string{"open"}, Project: true, Run: (*App).openCmd},
@@ -127,7 +127,7 @@ func exCmds() []exCmd {
 			if c.arg(0) == "" {
 				a.pickBuffers()
 			} else if b := a.findBuffer(c.arg(0)); b != nil {
-				a.showBuf(a.cur, b)
+				a.ed.showBuf(a.ed.cur, b)
 			} else {
 				a.notify("no buffer "+c.arg(0), a.th.Alert)
 			}
@@ -137,8 +137,8 @@ func exCmds() []exCmd {
 		{Names: []string{"cp"}, Abbrev: []string{"cprevious", "cN", "cNext"}, Run: func(a *App, c exCall) { a.nextWait(-1) }},
 		{Names: []string{"waits", "copen"}, Abbrev: []string{"cope", "cw", "cwindow"}, Run: func(a *App, c exCall) { a.openWaits() }},
 		{Names: []string{"messages"}, Abbrev: []string{"mes"}, Run: func(a *App, c exCall) {
-			a.cur.show(a.messagesBuf)
-			a.cur.Follow = true
+			a.ed.cur.show(a.messagesBuf)
+			a.ed.cur.Follow = true
 		}},
 		{Names: []string{"do"}, Run: func(a *App, c exCall) { a.doCmd(c.Args) }},
 		{Names: []string{"image"}, Run: func(a *App, c exCall) {
@@ -159,7 +159,7 @@ func exCmds() []exCmd {
 					return
 				}
 			}
-			a.splitCur(c.Name == "vsplit" || c.Name == "vs", b)
+			a.ed.splitCur(c.Name == "vsplit" || c.Name == "vs", b)
 		}},
 		{Names: []string{"allow"}, Run: func(a *App, c exCall) { a.answer(protocol.Allow, "") }},
 		{Names: []string{"always"}, Run: func(a *App, c exCall) { a.answer(protocol.Always, "") }},
@@ -284,6 +284,6 @@ func (a *App) openCmd(c exCall) {
 		a.paneSession(name)
 	}
 	if brief == "" {
-		a.insert('i')
+		a.ed.insert('i')
 	}
 }

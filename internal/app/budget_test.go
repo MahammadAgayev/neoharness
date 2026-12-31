@@ -72,7 +72,7 @@ func TestALiveTurnDrawsAtMostEightFramesASecond(t *testing.T) {
 	c := startClocked(t)
 	c.h.openDemo()
 	c.h.press(":b auth-refactor", "<CR>")
-	if !c.h.a.cur.Buf.Live() {
+	if !c.h.a.ed.cur.Buf.Live() {
 		t.Fatal("the running session should have a live tool row")
 	}
 	// 30 server events a second for 10 seconds, as a busy turn sends.

@@ -59,7 +59,7 @@ func (a *App) openPicker(title string, source func(q string) []pickItem) {
 	a.picker = &picker{title: title, source: source}
 	a.picker.items = source("")
 	a.picker.all = len(a.picker.items)
-	a.mode = modePicker
+	a.ed.mode = modePicker
 }
 
 // fuzzy filters items whose label contains the query's letters in order,
@@ -172,7 +172,7 @@ func (a *App) closePicker() { a.finishPicker(false) }
 
 func (a *App) finishPicker(accept bool) {
 	p := a.picker
-	a.picker, a.mode, a.dirty = nil, modeNormal, true
+	a.picker, a.ed.mode, a.dirty = nil, modeNormal, true
 	switch {
 	case p == nil:
 	case p.plugin != nil:
@@ -252,15 +252,15 @@ func (a *App) pickBuffers() {
 		items = a.sessionItems()
 		if a.sessionsBuf != nil {
 			b := a.sessionsBuf
-			items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: "sessions", detail: b.Name, run: func() { a.showBuf(a.cur, b) },
-				split: func(vert bool) { a.splitCur(vert, b) }})
+			items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: "sessions", detail: b.Name, run: func() { a.ed.showBuf(a.ed.cur, b) },
+				split: func(vert bool) { a.ed.splitCur(vert, b) }})
 		}
 	}
 	for _, b := range []*buffers.Buffer{a.messagesBuf, a.helpBuf()} {
 		b := b
 		label := strings.TrimPrefix(b.Name, "neoharness://")
-		items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: label, detail: b.Name, run: func() { a.showBuf(a.cur, b) },
-			split: func(vert bool) { a.splitCur(vert, b) }})
+		items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: label, detail: b.Name, run: func() { a.ed.showBuf(a.ed.cur, b) },
+			split: func(vert bool) { a.ed.splitCur(vert, b) }})
 	}
 	a.openPicker("buffers", func(q string) []pickItem { return fuzzy(items, q) })
 }
@@ -291,7 +291,7 @@ func (a *App) pickGrep() {
 			if last := b.Chat().Width(); last > 0 {
 				w = last
 			}
-			for i, l := range b.Lines(w, a.th, a.spin) {
+			for i, l := range b.Lines(w, a.th, a.ed.spin) {
 				text := l.Text()
 				hay := text
 				if fold {
@@ -317,13 +317,13 @@ func (a *App) pickGrep() {
 					row:    line,
 					run: func() {
 						a.showSession(name)
-						a.moveTo(a.cur, line)
-						a.cur.Follow = false
+						a.ed.moveTo(a.ed.cur, line)
+						a.ed.cur.Follow = false
 					},
 					split: func(vert bool) {
 						a.splitSession(name, vert)
-						a.moveTo(a.cur, line)
-						a.cur.Follow = false
+						a.ed.moveTo(a.ed.cur, line)
+						a.ed.cur.Follow = false
 					},
 				})
 				if len(items) >= 200 {

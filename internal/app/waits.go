@@ -71,11 +71,11 @@ func (a *App) jumpWait(i int) {
 	w := a.srv.waits[i]
 	a.waitAt = waitKey(w)
 	a.goSession(w.Workspace, w.Session)
-	if a.cur.Buf.Kind != buffers.KindChat || a.cur.Buf.Session != w.Session {
+	if a.ed.cur.Buf.Kind != buffers.KindChat || a.ed.cur.Buf.Session != w.Session {
 		return
 	}
-	a.leavePrompt(a.cur)
-	a.cur.Follow = true
+	a.ed.leavePrompt(a.ed.cur)
+	a.ed.cur.Follow = true
 	// As Vim says it after :cn.
 	a.notify(fmt.Sprintf("(%d of %d) %s · %s", i+1, len(a.srv.waits), w.Kind, styled.Flatten(w.Text)), a.th.Fg3)
 }

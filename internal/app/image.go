@@ -132,7 +132,7 @@ func withImages(text string, images map[int][]byte) (string, [][]byte) {
 // attachImage is :image: the picture of the clipboard, or of the file at
 // path, goes in the prompt after the cursor, and Insert goes on after it.
 func (a *App) attachImage(path string) {
-	w := a.cur
+	w := a.ed.cur
 	p := w.Buf.Prompt()
 	if p == nil {
 		a.notify(":image puts a picture in the prompt of a session", a.th.Fg3)
@@ -163,7 +163,7 @@ func (a *App) attachImage(path string) {
 	}
 	p.Images[n] = data
 	if w.inPrompt {
-		a.leavePrompt(w)
+		a.ed.leavePrompt(w)
 		p.Off = min(p.Off+1, len(p.Src[p.Line]))
 	} else {
 		p.ToEnd()
@@ -173,8 +173,8 @@ func (a *App) attachImage(path string) {
 		tok = " " + tok
 	}
 	at := p.Cursor()
-	a.enterPrompt(w)
-	a.insert('i')
+	a.ed.enterPrompt(w)
+	a.ed.insert('i')
 	p.Line, p.Off = at.Line, at.Off
 	p.InsertText(tok)
 }

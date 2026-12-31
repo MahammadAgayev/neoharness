@@ -23,10 +23,6 @@ const scrollOff = 8
 // the left and right.
 const margin = 2
 
-// chromeRows are the rows on top of each pane, over its text: none, as in
-// Vim. A pane's status line is its last row.
-const chromeRows = 0
-
 // The prompt grows to maxPromptLines before it scrolls.
 const maxPromptLines = 12
 
@@ -40,11 +36,11 @@ func (a *App) draw() {
 		return
 	}
 	a.cursorX, a.cursorY = -1, -1
-	if a.cur.Buf.Kind == buffers.KindChat {
-		a.lastChat = a.cur
+	if a.ed.cur.Buf.Kind == buffers.KindChat {
+		a.lastChat = a.ed.cur
 	}
 	now := a.now()
-	a.spin = phase(now, spinEvery)
+	a.ed.spin = phase(now, spinEvery)
 	sep := func(x, y, h int) {
 		for i := 0; i < h; i++ {
 			s.SetContent(x, y+i, '│', nil, a.th.Separator)
@@ -54,14 +50,14 @@ func (a *App) draw() {
 	// A blank row on top keeps the panes off the terminal's edge; the last
 	// row is the command line.
 	area := styled.Rect{X: margin, Y: 1, W: W - 2*margin, H: H - 2}
-	a.root.layout(area, sep)
+	a.ed.root.layout(area, sep)
 	// Which sessions are on screen changes with every window command, so the
 	// list is redrawn here rather than after each of them. Its rows fit the
 	// width the layout gives.
 	a.renderSessions()
 	a.bindDiff()
-	for _, w := range a.root.windows() {
-		a.drawWindow(w, w == a.cur)
+	for _, w := range a.ed.root.windows() {
+		a.drawWindow(w, w == a.ed.cur)
 		live = live || w.Buf.Live()
 	}
 	// The lead window may have scrolled while it was drawn.
@@ -82,7 +78,7 @@ func (a *App) draw() {
 	}
 	// The cursor is a block in Normal and Visual, and a line in Insert, as
 	// in Vim.
-	s.Bar = a.mode == modeInsert
+	s.Bar = a.ed.mode == modeInsert
 	s.Show()
 	a.frames++
 	a.lastFrame, a.dirty = now, false
@@ -112,7 +108,7 @@ func (a *App) drawWindow(w *Window, focused bool) {
 	a.loadHistory(w)
 	a.drawStatus(w, r.Y+r.H-1, focused)
 	g := a.layout(w, focused)
-	lines, below := a.placeView(w, a.textWidth(w), g.h)
+	lines, below := a.placeView(w, a.ed.textWidth(w), g.h)
 	if lines.len() == 0 && w.Buf.Chat() != nil && w.Buf.Chat().Loading() {
 		a.put(r.X, g.top, r.X+r.W, "reading history…", a.th.Fg3)
 	}
@@ -181,7 +177,7 @@ func (a *App) layout(w *Window, focused bool) winRows {
 // lines came below the view while you read above.
 func (a *App) placeView(w *Window, tw, h int) (lines screenRows, below bool) {
 	b := w.Buf
-	lines = w.displayLines(tw, a.th, a.spin)
+	lines = w.displayLines(tw, a.th, a.ed.spin)
 	n := lines.len()
 	w.linesN = n
 	// With the cursor in the prompt, the transcript keeps its own place.
@@ -195,9 +191,9 @@ func (a *App) placeView(w *Window, tw, h int) (lines screenRows, below bool) {
 	if w.linesW > 0 && w.linesW != tw && w.linesBuf == b && !follow {
 		// The rows wrapped again, so the same row number is other text.
 		row := *cur - w.Top
-		*cur = sameText(w.displayLines(w.linesW, a.th, a.spin).all(), lines.all(), *cur)
+		*cur = sameText(w.displayLines(w.linesW, a.th, a.ed.spin).all(), lines.all(), *cur)
 		w.Top = *cur - row
-		lines = w.displayLines(tw, a.th, a.spin)
+		lines = w.displayLines(tw, a.th, a.ed.spin)
 	}
 	w.linesW, w.linesBuf = tw, b
 	if n == 0 {
@@ -242,8 +238,8 @@ func (a *App) placeView(w *Window, tw, h int) (lines screenRows, below bool) {
 func (a *App) drawText(w *Window, focused bool, lines screenRows, g winRows, below bool) {
 	r, b := w.rect, w.Buf
 	right, n, rail := r.X+r.W, lines.len(), railWidth(w)
-	editing := b.Edit() != nil && focused && a.mode == modeInsert
-	showCursor := focused && !w.inPrompt && (a.mode == modeNormal || a.mode == modeVisual) || editing
+	editing := b.Edit() != nil && focused && a.ed.mode == modeInsert
+	showCursor := focused && !w.inPrompt && (a.ed.mode == modeNormal || a.ed.mode == modeVisual) || editing
 	vl1, vl2 := -1, -1
 	if w.vmode != 0 && focused {
 		vl1, vl2 = min(w.vLine, w.Cur), max(w.vLine, w.Cur)
@@ -313,7 +309,7 @@ func (a *App) drawPrompt(w *Window, focused bool, g winRows) {
 	r := w.rect
 	right := r.X + r.W
 	promptBG := a.th.Base
-	if focused && (a.mode == modeInsert || w.inPrompt) && !a.th.NoColor {
+	if focused && (a.ed.mode == modeInsert || w.inPrompt) && !a.th.NoColor {
 		promptBG = a.th.CursorLine
 	}
 	selecting := w.inPrompt && w.vmode != 0 && focused
@@ -384,15 +380,6 @@ func (a *App) drawRow(c tui.Viewport, x, y int, spans []styled.Span, p rowPaint)
 		}
 	}
 	return x, cut
-}
-
-// railWidth is the left gutter of a Markdown window, where the outline rail
-// goes. Narrow windows keep their columns for the text.
-func railWidth(w *Window) int {
-	if w.Buf.Edit() == nil || w.Buf.Edit().Plain() || w.Buf.Edit().InDiff() || w.rect.W < 60 {
-		return 0
-	}
-	return 5
 }
 
 // drawRail draws the outline of a document in its gutter: a dash per heading,
@@ -490,7 +477,7 @@ func (a *App) selected(w *Window, li, col int, l styled.Line) bool {
 // matchCols is where the search being typed matches row li of w, as
 // columns from the start of the row, its prefix included.
 func (a *App) matchCols(w *Window, li int, l styled.Line) [][2]int {
-	if a.mode != modeCommand || a.inc == nil || a.inc.w != w || a.inc.re == nil {
+	if a.ed.mode != modeCommand || a.inc == nil || a.inc.w != w || a.inc.re == nil {
 		return nil
 	}
 	text, pw := l.Text(), l.PrefixWidth()
@@ -533,10 +520,10 @@ func sameText(old, lines []styled.Line, i int) int {
 // the first line shows, as long prompts scroll.
 func (a *App) promptLines(w *Window, focused bool) ([]styled.Line, int, int) {
 	p := w.Buf.Prompt()
-	writing := focused && a.mode == modeInsert
+	writing := focused && a.ed.mode == modeInsert
 	bottom := w.rect.Y + w.rect.H - 1 - promptGap
-	a.fitPrompt(w)
-	rows := a.promptRows(w, a.textWidth(w))
+	a.ed.fitPrompt(w)
+	rows := a.ed.promptRows(w, a.ed.textWidth(w))
 	if p.Empty() {
 		// An empty prompt says who you write to.
 		rows[0].Spans = []styled.Span{{Text: "write to " + w.Buf.Session, Style: a.th.Fg3}}
@@ -546,7 +533,7 @@ func (a *App) promptLines(w *Window, focused bool) ([]styled.Line, int, int) {
 	switch {
 	case writing:
 		row, col = p.RowCol(rows, p.Cursor())
-	case focused && w.inPrompt && (a.mode == modeNormal || a.mode == modeVisual):
+	case focused && w.inPrompt && (a.ed.mode == modeNormal || a.ed.mode == modeVisual):
 		row, col = min(w.Cur, len(rows)-1), w.Col
 	}
 	limit := min(maxPromptLines, max(w.rect.H-chromeRows-4, 1))
@@ -565,7 +552,7 @@ func (a *App) promptLines(w *Window, focused bool) ([]styled.Line, int, int) {
 	}
 	a.cursorX = w.rect.X + min(col, w.rect.W-1)
 	a.cursorY = bottom - len(lines) + row - hidden
-	if a.mode != modeNormal {
+	if a.ed.mode != modeNormal {
 		return lines, -1, hidden
 	}
 	return lines, row - hidden, hidden
@@ -654,7 +641,7 @@ func (a *App) card(w *Window) (title string, body [][]styled.Span, bw int) {
 	if w.Buf.Kind != buffers.KindChat || !ok {
 		return
 	}
-	bw = a.textWidth(w)
+	bw = a.ed.textWidth(w)
 	if bw < 20 {
 		return
 	}
@@ -799,7 +786,7 @@ func paintPicker(c tui.Viewport, area styled.Rect, p *picker, th *styled.Theme, 
 func (a *App) drawGlobal(W, H int) {
 	y := H - 1
 	th := a.th
-	if a.mode == modeCommand {
+	if a.ed.mode == modeCommand {
 		x := a.put(0, y, W, string(a.cmd.prefix), th.Accent)
 		a.put(x, y, W, string(a.cmd.text), th.Fg)
 		a.cursorX, a.cursorY = x+styled.Width(string(a.cmd.text[:a.cmd.cur])), y
@@ -812,12 +799,12 @@ func (a *App) drawGlobal(W, H int) {
 	// Right side: keys typed so far, as Vim's showcmd, then the project and
 	// what waits and runs in it.
 	var right []styled.Span
-	if a.keys.recordInto != 0 {
-		right = append(right, styled.Span{Text: "recording @" + string(a.keys.recordInto) + "  ", Style: th.Fg3})
+	if a.ed.keys.recordInto != 0 {
+		right = append(right, styled.Span{Text: "recording @" + string(a.ed.keys.recordInto) + "  ", Style: th.Fg3})
 	}
-	show := a.keys.typed()
-	if a.keys.waiting != nil {
-		show = a.keys.waitKeys
+	show := a.ed.keys.typed()
+	if a.ed.keys.waiting != nil {
+		show = a.ed.keys.waitKeys
 	}
 	if show != "" {
 		right = append(right, styled.Span{Text: show + "  ", Style: th.Fg3})
@@ -851,9 +838,9 @@ func (a *App) drawGlobal(W, H int) {
 	}
 	// Other modes show themselves: the colored caret in Insert, the
 	// command line, the picker box. Visual needs a word to tell v, V and <C-v> apart.
-	if a.mode == modeVisual {
+	if a.ed.mode == modeVisual {
 		label := "visual"
-		switch a.cur.vmode {
+		switch a.ed.cur.vmode {
 		case 'V':
 			label = "v-line"
 		case vBlock:
@@ -908,4 +895,19 @@ func shortHome(p string) string {
 		return "~" + strings.TrimPrefix(p, home)
 	}
 	return p
+}
+
+func (a *App) syncPromptDock(w *Window, focused bool) {
+	if w.Buf.Kind != buffers.KindChat {
+		return
+	}
+	w.dock = nil
+	rows := a.dockRows(w, focused)
+	if len(rows) == 0 {
+		return
+	}
+	w.dock = append(make([]styled.Line, 1, len(rows)+1), rows...)
+	for i := range w.dock {
+		w.dock[i].Block = w.Buf.Chat().Blocks()
+	}
 }

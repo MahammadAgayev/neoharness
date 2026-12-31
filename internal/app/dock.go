@@ -1,10 +1,6 @@
 package app
 
-import (
-	"github.com/MahammadAgayev/neoharness/internal/styled"
-
-	"github.com/MahammadAgayev/neoharness/internal/buffers"
-)
+import "github.com/MahammadAgayev/neoharness/internal/styled"
 
 // screenRows are the rows of a window: its buffer's, then the dock, the
 // widgets a chat window keeps above its prompt. The two stay apart, so a
@@ -33,21 +29,6 @@ func (r screenRows) all() []styled.Line {
 		return r.text
 	}
 	return append(r.text[:len(r.text):len(r.text)], r.dock...)
-}
-
-func (a *App) syncPromptDock(w *Window, focused bool) {
-	if w.Buf.Kind != buffers.KindChat {
-		return
-	}
-	w.dock = nil
-	rows := a.dockRows(w, focused)
-	if len(rows) == 0 {
-		return
-	}
-	w.dock = append(make([]styled.Line, 1, len(rows)+1), rows...)
-	for i := range w.dock {
-		w.dock[i].Block = w.Buf.Chat().Blocks()
-	}
 }
 
 func (w *Window) displayLines(width int, th *styled.Theme, spin int) screenRows {

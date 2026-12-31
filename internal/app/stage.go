@@ -11,12 +11,12 @@ import (
 // gitSelection is the hunk lines a Visual selection covers in hunk r, and ends
 // Visual. Outside Visual it is nil: the action takes the whole row.
 func (a *App) gitSelection(g *buffers.Stage, r buffers.GitRow) map[int]bool {
-	w := a.cur
-	if a.mode != modeVisual {
+	w := a.ed.cur
+	if a.ed.mode != modeVisual {
 		return nil
 	}
 	from, to := min(w.vLine, w.Cur), max(w.vLine, w.Cur)
-	a.mode, w.vmode = modeNormal, 0
+	a.ed.mode, w.vmode = modeNormal, 0
 	if r.Hunk < 0 {
 		return nil
 	}

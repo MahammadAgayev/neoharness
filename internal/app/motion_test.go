@@ -12,11 +12,11 @@ import (
 func TestLAndHMoveOverAWideCharacterAtOnce(t *testing.T) {
 	h := editDemo(t, "日本 ab\n")
 	h.press("0")
-	col := h.a.cur.Col
+	col := h.a.ed.cur.Col
 	var cols []int
 	for _, k := range []string{"l", "l", "l", "h", "h"} {
 		h.press(k)
-		cols = append(cols, h.a.cur.Col-col)
+		cols = append(cols, h.a.ed.cur.Col-col)
 	}
 	if want := []int{2, 4, 5, 4, 2}; !slices.Equal(cols, want) {
 		t.Fatalf("l l l h h moved the cursor to columns %v after the first, want %v", cols, want)
@@ -26,7 +26,7 @@ func TestLAndHMoveOverAWideCharacterAtOnce(t *testing.T) {
 func TestAnOperatorThatTakesNothingKeepsTheRegister(t *testing.T) {
 	h, ed := srcEdit(t, "alpha beta")
 	h.press("yiw", "y0", "d0")
-	if got := h.a.reg.Text; got != "alpha" || ed.Text() != "# D\n\nalpha beta\n" {
+	if got := h.a.ed.reg.Text; got != "alpha" || ed.Text() != "# D\n\nalpha beta\n" {
 		t.Fatalf("y0 and d0 at the start took nothing, but the register is %q and the text %q", got, ed.Text())
 	}
 }
@@ -34,9 +34,9 @@ func TestAnOperatorThatTakesNothingKeepsTheRegister(t *testing.T) {
 func TestYankInsideBracketsOverLinesMovesToItsStart(t *testing.T) {
 	h := editDemo(t, "f { a\n  b }\n")
 	h.press(":e", "<CR>", "/a", "<CR>")
-	ed := h.a.cur.Buf.Edit()
+	ed := h.a.ed.cur.Buf.Edit()
 	h.press("yi{")
-	if got := h.a.reg.Text; got != " a\n  b " || ed.Line != 0 || ed.Off != 3 {
+	if got := h.a.ed.reg.Text; got != " a\n  b " || ed.Line != 0 || ed.Off != 3 {
 		t.Fatalf("yi{ took %q and left the cursor at %d:%d, want 0:3, the start of it", got, ed.Line, ed.Off)
 	}
 }
@@ -81,13 +81,13 @@ func TestBlockYankInTheChatSelectsByColumn(t *testing.T) {
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main",
 		Event: &protocol.Event{Kind: protocol.EventText, Text: "日本語abc\n\nxyzwabc\n"}})
 	h.a.draw()
-	w := h.a.cur
+	w := h.a.ed.cur
 	w.Cur, w.Col = 4, 2
 	h.press("<C-v>", "2j")
 	w.Col = 5
 	h.press("y")
 	// A wide character is two columns: the block is columns 2 to 5 of each row.
-	if got := h.a.reg.Text; got != "日本\n\nxyzw" {
+	if got := h.a.ed.reg.Text; got != "日本\n\nxyzw" {
 		t.Fatalf("<C-v> 2j y over columns 2 to 5 yanked %q", got)
 	}
 }
@@ -96,7 +96,7 @@ func TestAYankInTheChatTakesItsCount(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("gg", "2yy")
-	if got := h.a.reg.Text; got != "split the session store out\n" || !h.a.reg.Lines {
+	if got := h.a.ed.reg.Text; got != "split the session store out\n" || !h.a.ed.reg.Lines {
 		t.Fatalf("2yy yanked %q", got)
 	}
 }
@@ -120,17 +120,17 @@ func TestAYankInTheChatJoinsWrappedRows(t *testing.T) {
 			Event: &protocol.Event{Kind: kind, From: c.from, Text: c.text}})
 		h.a.draw()
 		h.press("gg", "0", "v")
-		h.a.goEnd(h.a.cur, 0)
-		h.a.cur.Col = rowEnd
-		h.a.clampCol(h.a.cur)
+		h.a.ed.goEnd(h.a.ed.cur, 0)
+		h.a.ed.cur.Col = rowEnd
+		h.a.ed.clampCol(h.a.ed.cur)
 		h.press("y")
-		if got := h.a.reg.Text; !strings.HasSuffix(got, "\n"+c.want) {
+		if got := h.a.ed.reg.Text; !strings.HasSuffix(got, "\n"+c.want) {
 			t.Errorf("v y took\n%q, want the end\n%q", got, c.want)
 		}
 		h.press("gg", "V")
-		h.a.goEnd(h.a.cur, 0)
+		h.a.ed.goEnd(h.a.ed.cur, 0)
 		h.press("y")
-		if got := h.a.reg.Text; !strings.HasSuffix(strings.TrimSuffix(got, "\n"), "\n"+c.want) {
+		if got := h.a.ed.reg.Text; !strings.HasSuffix(strings.TrimSuffix(got, "\n"), "\n"+c.want) {
 			t.Errorf("V y took\n%q, want the end\n%q", got, c.want)
 		}
 	}
@@ -140,7 +140,7 @@ func TestLeaderYInThePromptYanksThePromptLine(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("i", "one", "<S-CR>", "two", "<Esc>", "<Space>y")
-	if got := h.a.reg.Text; got != "two" || !h.a.reg.Lines {
+	if got := h.a.ed.reg.Text; got != "two" || !h.a.ed.reg.Lines {
 		t.Fatalf("<leader>y in the prompt yanked %q", got)
 	}
 }
@@ -200,11 +200,11 @@ func TestMotionsGoOverTheRowsOfAChat(t *testing.T) {
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main",
 		Event: &protocol.Event{Kind: protocol.EventText, Text: "alpha beta\ngamma\n\ndelta a.b end\n"}})
 	h.press("<Esc>", "/alpha", "<CR>")
-	w := h.a.cur
+	w := h.a.ed.cur
 	top := w.Cur
 	at := func(want int, text string) {
 		t.Helper()
-		if got := string([]rune(h.a.line(w).Text())[w.Col-h.a.line(w).PrefixWidth():]); w.Cur-top != want || got != text {
+		if got := string([]rune(h.a.ed.line(w).Text())[w.Col-h.a.ed.line(w).PrefixWidth():]); w.Cur-top != want || got != text {
 			t.Errorf("row %d at %q, want row %d at %q", w.Cur-top, got, want, text)
 		}
 	}
@@ -221,15 +221,15 @@ func TestMotionsGoOverTheRowsOfAChat(t *testing.T) {
 	h.press("E")
 	at(3, "b end")
 	h.press("yB")
-	if h.a.reg.Text != "a." {
-		t.Errorf("yB took %q", h.a.reg.Text)
+	if h.a.ed.reg.Text != "a." {
+		t.Errorf("yB took %q", h.a.ed.reg.Text)
 	}
 }
 
 func TestDollarOnALineOfSpacesGoesToItsEnd(t *testing.T) {
 	h := editDemo(t, "ab\n    \nc\n")
 	h.press("gg", "j", "$", "i", "Z", "<Esc>")
-	if got := h.a.cur.Buf.Edit().Text(); got != "ab\n   Z \nc\n" {
+	if got := h.a.ed.cur.Buf.Edit().Text(); got != "ab\n   Z \nc\n" {
 		t.Fatalf("$ i Z = %q", got)
 	}
 }

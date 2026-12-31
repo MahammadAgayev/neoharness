@@ -12,7 +12,7 @@ import (
 // openTool shows what one tool call of the chat in the window did: its
 // diff when it changed a file, else its output.
 func (a *App) openTool(id string) {
-	chat := a.cur.Buf
+	chat := a.ed.cur.Buf
 	r, err := a.srv.Tool(chat.Workspace, chat.Session, id)
 	if err != nil {
 		a.notify(err.Error(), a.th.Alert)
@@ -24,7 +24,7 @@ func (a *App) openTool(id string) {
 	} else {
 		b.SetLines(a.outputLines(r))
 	}
-	a.showBuf(a.cur, b)
+	a.ed.showBuf(a.ed.cur, b)
 }
 
 func (a *App) toolBuf(name string, chat *buffers.Buffer, title string) *buffers.Buffer {

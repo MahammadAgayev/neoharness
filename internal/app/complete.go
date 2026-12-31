@@ -78,7 +78,7 @@ func (a *App) fetchMentionSessions() {
 }
 
 func (a *App) mentionItems(word string) []pickItem {
-	b := a.cur.Buf
+	b := a.ed.cur.Buf
 	c := a.comps[b.Name]
 	a.fetchMentionSessions()
 	// A large folder has one search in flight. Keep its last results meanwhile.
@@ -111,8 +111,8 @@ func (a *App) mentionItems(word string) []pickItem {
 func (a *App) updateMenu() {
 	old := a.menu
 	a.menu = nil
-	p := a.cur.Buf.Prompt()
-	if a.mode != modeInsert || p == nil {
+	p := a.ed.cur.Buf.Prompt()
+	if a.ed.mode != modeInsert || p == nil {
 		return
 	}
 	l, start := p.Src[p.Line], p.Cursor()
@@ -130,7 +130,7 @@ func (a *App) updateMenu() {
 	m := &menu{start: start, sigil: l[start.Off]}
 	switch {
 	case m.sigil == '/' && start == buffers.Pos{}:
-		c := a.comps[a.cur.Buf.Name]
+		c := a.comps[a.ed.cur.Buf.Name]
 		var items []pickItem
 		for _, s := range c.Commands {
 			items = append(items, pickItem{glyph: styled.Span{Text: "/", Style: a.th.Fg3}, label: s, note: styled.Flatten(c.CommandHelp[s])})
@@ -168,7 +168,7 @@ func (a *App) menuKey(k string) bool {
 	case "<C-p>", "<Up>":
 		m.sel = (m.sel - 1 + len(m.items)) % len(m.items)
 	case "<Tab>", "<CR>":
-		p := a.cur.Buf.Prompt()
+		p := a.ed.cur.Buf.Prompt()
 		it := m.items[m.sel]
 		text := it.value
 		if text == "" {

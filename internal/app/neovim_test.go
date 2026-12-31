@@ -90,12 +90,12 @@ io.write(vim.json.encode(out))`
 	h := start(t)
 	h.openDemo()
 	for i, keys := range asNeovim {
-		h.a.reg = buffers.Register{}
+		h.a.ed.reg = buffers.Register{}
 		h.a.openFile(path, 0)
-		ed := h.a.cur.Buf.Edit()
+		ed := h.a.ed.cur.Buf.Edit()
 		h.press("gg", "0")
 		h.press(parseKeys(keys, "")...)
-		h.a.fromWindow(h.a.cur)
+		h.a.ed.fromWindow(h.a.ed.cur)
 		got := result{ed.Text(), ed.Line, ed.Off}
 		// Neovim has one empty line where no text is left.
 		if got.Text == "" {

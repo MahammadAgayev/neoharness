@@ -12,6 +12,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
@@ -28,16 +29,6 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 	"github.com/MahammadAgayev/neoharness/internal/tui"
-)
-
-type mode int
-
-const (
-	modeNormal mode = iota
-	modeInsert
-	modeVisual
-	modeCommand
-	modePicker
 )
 
 // Custom screen events.
@@ -65,56 +56,9 @@ func (evKeyTimeout) When() time.Time { return time.Now() }
 func (evComplete) When() time.Time   { return time.Now() }
 func (evError) When() time.Time      { return time.Now() }
 
-// keyMaps are the commands that keys run, by key sequence.
-type keyMaps struct {
-	binds map[string]func(int)
-	// builtin are the Go bindings: Vim's keys.
-	// baseBinds add defaults.lua's maps; a map that is not remap reaches
-	// only those, and noremap counts such maps that run now.
-	builtin   map[string]func(int)
-	baseBinds map[string]func(int)
-	noremap   int
-	// ftBinds and ftBase are binds and baseBinds with each filetype's maps.
-	ftBinds, ftBase map[string]map[string]func(int)
-	// imaps are the Insert maps.
-	imaps map[string]func(int)
-}
-
-// keyState is the command being typed, and the keys kept to type again.
-type keyState struct {
-	count   int
-	pending []string
-	// op is the operator that waits for what it works on, 0 when none does,
-	// and opCount the count before it.
-	op      byte
-	opCount int
-	pendSeq int
-	// waiting takes the next character: what r f t m q and a text object name.
-	waiting  func(r rune)
-	waitKeys string // the keys typed before that character
-	lastFind string
-	// iheld and ikeys are the keys that wait for an Insert map, iflush is
-	// set while they go in as typed.
-	iheld  []*tcell.EventKey
-	ikeys  []string
-	iflush bool
-	// rec holds the keys of the change being typed in a file's source;
-	// lastChange the last finished one, for `.`.
-	rec        []*tcell.EventKey
-	recRev     int
-	recEditor  *buffers.Editor
-	lastChange []*tcell.EventKey
-	replaying  bool
-	noRepeat   bool
-	// recordInto is the register q is recording; macros holds each one's keys.
-	recordInto rune
-	macros     map[rune][]*tcell.EventKey
-	lastMacro  rune
-	playing    int
-}
-
 // App is the whole UI.
 type App struct {
+	ed      *Editor
 	plugins pluginSet
 	s       *tui.Screen
 	srv     remote
@@ -124,8 +68,6 @@ type App struct {
 	// runTTY runs a program on the terminal and waits; tests replace it.
 	runTTY func(dir string, command ...string) error
 
-	root        *node
-	cur         *Window
 	bufs        map[string]*buffers.Buffer
 	readHistory func(func() evHistory)
 
@@ -145,9 +87,6 @@ type App struct {
 	diffWins map[*buffers.Editor]*Window
 	messages []styled.Line
 
-	mode mode
-	maps keyMaps
-	keys keyState
 	// highlights are the groups init.lua made that the theme does not have.
 	highlights map[string]tcell.Style
 	// pluginsLoaded says the server's config was read. While the TUI starts,
@@ -188,9 +127,6 @@ type App struct {
 	// Unread completions in the current workspace, and the newest session.
 	rexDone        int
 	rexDoneSession string
-	// block is the block that c in block Visual took out: Insert types on
-	// its first line, and <Esc> writes the same text on the others.
-	block *blockChange
 	// confirm runs on y; any other key drops it.
 	confirm func()
 	comps   map[string]protocol.Completions
@@ -200,9 +136,6 @@ type App struct {
 	mentionSessions []sessionMention
 	mentionRead     time.Time
 	mentionBusy     bool
-	search          string
-	// searchBack says the last search was ?, so n goes up.
-	searchBack bool
 	// inc is the search being typed, as Vim's incsearch shows it.
 	inc      *incsearch
 	notice   string
@@ -210,7 +143,6 @@ type App struct {
 
 	cursorX int
 	cursorY int
-	spin    int
 	quit    bool
 	// The frame scheduler (frames.go): after starts a timer that posts an
 	// event; wakeAt is when the next timer is due; dirty says a server event
@@ -221,14 +153,9 @@ type App struct {
 	dirty     bool
 	lastFrame time.Time
 	frames    int
-	pasting   bool
-	// reg is the unnamed register: every yank and delete, in any window.
-	// ctrlR is <C-r> in Insert waiting for the register it names.
-	reg buffers.Register
 	// copyLocal copies without the terminal's help; nil in tests and where
 	// it cannot.
 	copyLocal func(string) error
-	ctrlR     bool
 }
 
 // Run opens the project of a folder on a terminal and blocks until the user
@@ -286,13 +213,15 @@ func newApp(s *tui.Screen, c Client) *App {
 	a.messagesBuf.SetLines([]styled.Line{{Prefix: []styled.Span{{Text: " ", Style: a.th.Fg}}, Spans: []styled.Span{{Text: "no messages yet", Style: a.th.Fg3}}}})
 	a.bufs[a.messagesBuf.Name] = a.messagesBuf
 	a.cmd = &cmdline{}
-	a.maps.builtin = a.normalBindings()
-	a.buildMaps()
+	a.ed = &Editor{host: host{a}, th: a.th}
+	a.ed.maps.builtin = a.ed.normalBindings()
+	maps.Copy(a.ed.maps.builtin, a.keyBindings())
+	a.ed.buildMaps(a.leader(), a.plugins.defaults, a.plugins.maps)
 	a.loadWorkspaces()
 	a.loadWaits()
 	// Until the project opens, the messages say why it did not.
-	a.cur = newWindow(a.messagesBuf)
-	a.root = leaf(a.cur, 1)
+	a.ed.cur = newWindow(a.messagesBuf)
+	a.ed.root = leaf(a.ed.cur, 1)
 	return a
 }
 
@@ -320,16 +249,16 @@ func (a *App) handle(ev tcell.Event) {
 	case nil:
 		a.quit = true
 	case *tcell.EventKey:
-		a.key(ev)
+		a.ed.key(ev)
 	case *tcell.EventMouse:
 		a.mouse(ev)
 	case *evDragScroll:
 		a.dragScroll(ev.d)
 	case *tcell.EventPaste:
-		a.pasting = ev.Start()
-		if !a.pasting && a.mode == modeInsert && a.cur.Buf.Edit() != nil {
-			a.toWindow(a.cur)
-			a.settle(a.cur)
+		a.ed.pasting = ev.Start()
+		if !a.ed.pasting && a.ed.mode == modeInsert && a.ed.cur.Buf.Edit() != nil {
+			a.ed.toWindow(a.ed.cur)
+			a.ed.settle(a.ed.cur)
 		}
 	case *tcell.EventFocus:
 		a.focus(ev.Focused)
@@ -372,11 +301,7 @@ func (a *App) handle(ev tcell.Event) {
 			a.wakeAt, a.dirty = time.Time{}, true
 		}
 	case evKeyTimeout:
-		if ev.seq == a.keys.pendSeq && len(a.keys.ikeys) > 0 {
-			a.flushInsert(true)
-		} else if ev.seq == a.keys.pendSeq && len(a.keys.pending) > 0 {
-			a.flushPending()
-		}
+		a.ed.timedOut(ev.seq)
 	case evModelChoices:
 		a.showModelChoices(ev)
 	case evComplete:
@@ -385,7 +310,7 @@ func (a *App) handle(ev tcell.Event) {
 			break
 		}
 		a.comps[ev.buf] = ev.c
-		if a.mode == modeInsert && a.cur.Buf.Name == ev.buf {
+		if a.ed.mode == modeInsert && a.ed.cur.Buf.Name == ev.buf {
 			a.updateMenu()
 		}
 	case evMentionSessions:
@@ -394,7 +319,7 @@ func (a *App) handle(ev tcell.Event) {
 			break
 		}
 		a.mentionSessions = ev.sessions
-		if a.mode == modeInsert {
+		if a.ed.mode == modeInsert {
 			a.updateMenu()
 		}
 	}
@@ -587,7 +512,7 @@ func (a *App) dropSession(name string) {
 	b := a.chat(name)
 	delete(a.bufs, b.Name)
 	delete(a.comps, b.Name)
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		if w.Buf == b {
 			w.show(a.lastBuf())
 		}
@@ -656,7 +581,7 @@ func (a *App) onView(v protocol.SessionView) {
 	a.setChatView(a.chat(v.Name), v)
 	// A turn that ended may have reported the session's first command list.
 	if had && old.State == protocol.StateRunning && v.State != protocol.StateRunning {
-		if b := a.chat(v.Name); a.mode == modeInsert && a.cur.Buf == b {
+		if b := a.chat(v.Name); a.ed.mode == modeInsert && a.ed.cur.Buf == b {
 			a.fetchCompletions(b, "")
 		}
 	}
@@ -668,7 +593,7 @@ func (a *App) onView(v protocol.SessionView) {
 }
 
 func (a *App) focusedOn(session string) bool {
-	return a.cur != nil && a.cur.Buf.Kind == buffers.KindChat && a.cur.Buf.Session == session
+	return a.ed.cur != nil && a.ed.cur.Buf.Kind == buffers.KindChat && a.ed.cur.Buf.Session == session
 }
 
 func (a *App) setChatView(b *buffers.Buffer, v protocol.SessionView) {
@@ -705,9 +630,9 @@ func (a *App) enterWorkspace(name string) {
 	a.resync()
 
 	a.pane = nil
-	a.cur = newWindow(a.lastBuf())
-	a.root = leaf(a.cur, 1)
-	a.mode = modeNormal
+	a.ed.cur = newWindow(a.lastBuf())
+	a.ed.root = leaf(a.ed.cur, 1)
+	a.ed.mode = modeNormal
 }
 
 // lastBuf is the chat of lastSession, or the list when there is no session.
@@ -719,7 +644,7 @@ func (a *App) lastBuf() *buffers.Buffer {
 }
 
 func (a *App) windowOf(session string) *Window {
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		if w.Buf.Kind == buffers.KindChat && w.Buf.Session == session {
 			return w
 		}
@@ -746,28 +671,28 @@ func (a *App) toPane(b *buffers.Buffer) {
 		a.pane = newWindow(b)
 	case a.paneOnRight():
 		a.pane.show(b)
-		a.cur = a.pane
+		a.ed.cur = a.pane
 		return
 	default:
 		// Splits moved it; it goes back to a full-height column on the right.
-		if a.root.find(a.pane) != nil {
-			a.root.closeWindow(a.pane)
+		if a.ed.root.find(a.pane) != nil {
+			a.ed.root.closeWindow(a.pane)
 		}
 		a.pane.show(b)
 	}
-	a.root.weight = 1
-	a.root = split(true, a.root, leaf(a.pane, 1))
-	a.equalAlways(true)
-	a.cur = a.pane
+	a.ed.root.weight = 1
+	a.ed.root = split(true, a.ed.root, leaf(a.pane, 1))
+	a.ed.equalAlways(true)
+	a.ed.cur = a.pane
 }
 
 // paneOnRight reports whether the pane is the rightmost column at full
 // height, or the only window.
 func (a *App) paneOnRight() bool {
-	if a.root.win == a.pane {
+	if a.ed.root.win == a.pane {
 		return true
 	}
-	return a.root.vert && a.root.kids[len(a.root.kids)-1].win == a.pane
+	return a.ed.root.vert && a.ed.root.kids[len(a.ed.root.kids)-1].win == a.pane
 }
 
 // showList opens the sessions list in the pane.
@@ -776,9 +701,9 @@ func (a *App) showList() {
 		a.notify(noProject, a.th.Fg3)
 		return
 	}
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		if w.Buf == a.sessionsBuf {
-			a.cur = w
+			a.ed.cur = w
 			return
 		}
 	}
@@ -788,7 +713,7 @@ func (a *App) showList() {
 		a.pane = nil
 	}
 	a.toPane(a.sessionsBuf)
-	a.cur.Follow = false
+	a.ed.cur.Follow = false
 }
 
 // paneSession opens a session in the pane.
@@ -802,7 +727,7 @@ func (a *App) paneSession(name string) {
 // of it (vert) or above it.
 func (a *App) splitSession(name string, vert bool) {
 	if a.knownSession(name) {
-		a.splitCur(vert, a.chat(name))
+		a.ed.splitCur(vert, a.chat(name))
 	}
 }
 
@@ -813,25 +738,16 @@ func (a *App) showSession(name string) {
 		return
 	}
 	if w := a.windowOf(name); w != nil {
-		a.cur = w
+		a.ed.cur = w
 		return
 	}
-	a.cur.show(a.chat(name))
+	a.ed.cur.show(a.chat(name))
 }
 
-// leaveList says the session opens in a.cur: from the board it does, the
+// leaveList says the session opens in a.ed.cur: from the board it does, the
 // session takes the list's place, and <C-o> brings the list back.
 func (a *App) leaveList() bool {
-	return a.cur.Buf.Kind == buffers.KindSessions
-}
-
-// showBuf shows a buffer in a window. A file's cursor is its place in
-// the source, so the window takes it from there.
-func (a *App) showBuf(w *Window, b *buffers.Buffer) {
-	w.show(b)
-	if b.Edit() != nil {
-		a.toWindow(w)
-	}
+	return a.ed.cur.Buf.Kind == buffers.KindSessions
 }
 
 // mdRefLink finds reference links, [label][id] and [label][], and refURL
@@ -865,7 +781,7 @@ func refTarget(s string, m []int, refs map[string]string) string {
 // shows no URL, so it comes from the source line, matched by the link
 // style, which carries it.
 func (a *App) linkAt(w *Window) string {
-	l := a.line(w)
+	l := a.ed.line(w)
 	col := w.Col - l.PrefixWidth()
 	var under styled.Span
 	for _, sp := range l.Spans {
@@ -882,7 +798,7 @@ func (a *App) linkAt(w *Window) string {
 		src = string(b.Edit().Src[l.Src-1])
 		// A raw line shows the link itself: the one around the cursor.
 		if b.Edit().IsRaw(l.Src - 1) {
-			off := len(string([]rune(src)[:a.posAt(w, w.Cur, w.Col).Off]))
+			off := len(string([]rune(src)[:a.ed.posAt(w, w.Cur, w.Col).Off]))
 			for _, m := range buffers.Link.FindAllStringSubmatchIndex(src, -1) {
 				if off < m[0] || off >= m[1] {
 					continue
@@ -926,7 +842,7 @@ func (a *App) linkAt(w *Window) string {
 
 // openLink is gx: the link under the cursor opens in the browser.
 func (a *App) openLink() {
-	url := a.linkAt(a.cur)
+	url := a.linkAt(a.ed.cur)
 	if url == "" {
 		a.notify("no link under the cursor", a.th.Fg3)
 		return
@@ -975,8 +891,8 @@ func (a *App) renderSessions() {
 		nameW = max(nameW, styled.Width(n))
 	}
 	shown := map[string]bool{}
-	if a.root != nil {
-		for _, w := range a.root.windows() {
+	if a.ed.root != nil {
+		for _, w := range a.ed.root.windows() {
 			if w.Buf.Kind == buffers.KindChat {
 				shown[w.Buf.Session] = true
 			}
@@ -986,7 +902,7 @@ func (a *App) renderSessions() {
 	tint := func(n string) bool { return now.Before(a.settleUntil[n]) }
 	boardW := 0
 	if w := a.boardWin(); w != nil {
-		boardW = a.textWidth(w)
+		boardW = a.ed.textWidth(w)
 	}
 	rows := func(n string) []styled.Line {
 		v := a.srv.sessions[n]
@@ -1048,7 +964,7 @@ func (a *App) renderSessions() {
 	row := func(n string) styled.Line { return rows(n)[0] }
 	// A row changes group only when the person is not on the board or the
 	// command line; then it settles with a tint.
-	hold := a.mode == modeCommand || a.cur != nil && a.cur.Buf.Kind == buffers.KindSessions
+	hold := a.ed.mode == modeCommand || a.ed.cur != nil && a.ed.cur.Buf.Kind == buffers.KindSessions
 	group := func(s protocol.State) protocol.State {
 		if s == "" {
 			return protocol.StateIdle
@@ -1108,10 +1024,10 @@ func (a *App) renderSessions() {
 
 // boardWin is the window that shows the board, nil when it is closed.
 func (a *App) boardWin() *Window {
-	if a.root == nil {
+	if a.ed.root == nil {
 		return nil
 	}
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		if w.Buf.Kind == buffers.KindSessions {
 			return w
 		}
@@ -1125,9 +1041,9 @@ const settle = 1500 * time.Millisecond
 // hover shows the last reply of the session on the cursor's board row, as
 // Vim's K shows what is under the cursor.
 func (a *App) hover() {
-	n := a.line(a.cur).Item
+	n := a.ed.line(a.ed.cur).Item
 	v, ok := a.srv.sessions[n]
-	if a.cur.Buf.Kind != buffers.KindSessions || !ok {
+	if a.ed.cur.Buf.Kind != buffers.KindSessions || !ok {
 		return
 	}
 	if v.Reply == "" {

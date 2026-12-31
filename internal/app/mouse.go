@@ -63,7 +63,7 @@ func (a *App) mouse(ev *tcell.EventMouse) {
 		a.pickerMouse(btn, x, y, pressed)
 		return
 	}
-	if a.mode == modeCommand {
+	if a.ed.mode == modeCommand {
 		return
 	}
 	w := a.windowAt(x, y)
@@ -77,13 +77,13 @@ func (a *App) mouse(ev *tcell.EventMouse) {
 		a.wheel(w, wheelLines)
 	case pressed:
 		// The next key is for the place clicked, not for an operator typed before.
-		a.keys.op, a.keys.opCount, a.keys.count = 0, 0, 0
+		a.ed.keys.op, a.ed.keys.opCount, a.ed.keys.count = 0, 0, 0
 		a.click(w, x, y, ev.When())
 	}
 }
 
 func (a *App) windowAt(x, y int) *Window {
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		if w.rect.Contains(x, y) {
 			return w
 		}
@@ -94,15 +94,15 @@ func (a *App) windowAt(x, y int) *Window {
 // normal leaves Insert or Visual in the window with focus, as <Esc> does.
 // The first <Esc> can close only the completion menu.
 func (a *App) normal() {
-	for i := 0; i < 2 && a.mode != modeNormal; i++ {
-		a.key(keyEvent("<Esc>"))
+	for i := 0; i < 2 && a.ed.mode != modeNormal; i++ {
+		a.ed.key(keyEvent("<Esc>"))
 	}
 }
 
 // wheel scrolls a window. What you type or select stays: only Insert in a
 // file ends, as its cursor cannot leave the view.
 func (a *App) wheel(w *Window, d int) {
-	if w == a.cur && a.mode == modeInsert && w.Buf.Edit() != nil {
+	if w == a.ed.cur && a.ed.mode == modeInsert && w.Buf.Edit() != nil {
 		a.normal()
 	}
 	a.scroll(w, d)
@@ -114,7 +114,7 @@ func (a *App) wheel(w *Window, d int) {
 // scroll moves the view of w by d rows, and its cursor only as far as it
 // must to stay in the view.
 func (a *App) scroll(w *Window, d int) {
-	n, h := w.displayLines(a.textWidth(w), a.th, a.spin).len(), w.textH
+	n, h := w.displayLines(a.ed.textWidth(w), a.th, a.ed.spin).len(), w.textH
 	if h < 1 || n <= h {
 		return
 	}
@@ -135,7 +135,7 @@ func (a *App) scroll(w *Window, d int) {
 	// A chat back at its end follows it again.
 	w.Follow = w.Top == end && (w.Buf.Prompt() != nil || *cur == n-1)
 	if !w.inPrompt {
-		a.clampCol(w)
+		a.ed.clampCol(w)
 	}
 }
 
@@ -147,7 +147,7 @@ func (a *App) click(w *Window, x, y int, when time.Time) {
 	a.lastClick, a.lastClickX, a.lastClickY = when, x, y
 	a.drag = nil
 	a.normal()
-	a.cur = w
+	a.ed.cur = w
 	w.byMouse = true
 	r := w.rect
 	row := y - r.Y - chromeRows
@@ -159,10 +159,10 @@ func (a *App) click(w *Window, x, y int, when time.Time) {
 		if li < 0 {
 			return
 		}
-		a.leavePrompt(w)
-		a.moveTo(w, li)
+		a.ed.leavePrompt(w)
+		a.ed.moveTo(w, li)
 		w.Col = x - r.X - railWidth(w)
-		a.clampCol(w)
+		a.ed.clampCol(w)
 		if a.clicks > 1 && a.opens(w) {
 			if a.clicks == 2 {
 				a.enter()
@@ -178,14 +178,14 @@ func (a *App) click(w *Window, x, y int, when time.Time) {
 
 // clickPrompt starts Insert at the character under the pointer.
 func (a *App) clickPrompt(w *Window, x, y int) {
-	a.insert('i')
+	a.ed.insert('i')
 	row, p := y-w.promptTop, w.Buf.Prompt()
 	if row < 0 || row >= w.promptRows || p.Empty() {
 		return
 	}
 	line, col := w.promptFirst+row, x-w.rect.X
-	if a.mode == modeInsert {
-		at := p.PosAt(a.promptRows(w, a.textWidth(w)), line, col)
+	if a.ed.mode == modeInsert {
+		at := p.PosAt(a.ed.promptRows(w, a.ed.textWidth(w)), line, col)
 		p.Line, p.Off = at.Line, at.Off
 	}
 	a.drag = &mouseDrag{w: w, buf: w.Buf, prompt: true, line: line, col: col, x: x, y: y}
@@ -195,7 +195,7 @@ func (a *App) clickPrompt(w *Window, x, y int) {
 // opens says <CR> on the cursor's row does something: it opens, folds or
 // sends it.
 func (a *App) opens(w *Window) bool {
-	l := a.line(w)
+	l := a.ed.line(w)
 	switch w.Buf.Kind {
 	case buffers.KindSessions, buffers.KindGit, buffers.KindReview:
 		return true
@@ -224,10 +224,10 @@ func (a *App) selectClicked() {
 	a.startDrag()
 	w := d.w
 	if a.clicks == 2 {
-		a.selectObject("i", 'w')
+		a.ed.selectObject("i", 'w')
 		return
 	}
-	rows := a.rows(w)
+	rows := a.ed.rows(w)
 	for w.vLine > 0 && rows.at(w.vLine).Wrapped {
 		w.vLine--
 	}
@@ -242,11 +242,11 @@ func (a *App) startDrag() {
 	d := a.drag
 	a.normal()
 	if d.prompt {
-		a.enterPrompt(d.w)
+		a.ed.enterPrompt(d.w)
 	}
 	d.on = true
 	a.selectTo(d.w, d.line, d.col)
-	a.visual('v')
+	a.ed.visual('v')
 }
 
 // pickerMouse is the mouse in a picker: the wheel moves the selection, and a
@@ -267,8 +267,8 @@ func (a *App) pickerMouse(btn tcell.ButtonMask, x, y int, pressed bool) {
 // holds says the drag still has its window and mode: a key can end the
 // selection, and an update can close the window, with the button down.
 func (a *App) holds(d *mouseDrag) bool {
-	return d != nil && a.cur == d.w && d.w.Buf == d.buf && a.picker == nil &&
-		(a.mode == modeVisual) == d.on && a.mode != modeCommand
+	return d != nil && a.ed.cur == d.w && d.w.Buf == d.buf && a.picker == nil &&
+		(a.ed.mode == modeVisual) == d.on && a.ed.mode != modeCommand
 }
 
 // dragTo selects from the press to the pointer.
@@ -336,10 +336,10 @@ func (a *App) dragScroll(d *mouseDrag) {
 // selectTo puts the cursor on a row's text: the decoration before it is not
 // copied, so it is not selected either.
 func (a *App) selectTo(w *Window, line, col int) {
-	a.moveTo(w, line)
+	a.ed.moveTo(w, line)
 	w.Col = col
-	a.clampCol(w)
-	w.Col = max(w.Col, a.line(w).PrefixWidth())
+	a.ed.clampCol(w)
+	w.Col = max(w.Col, a.ed.line(w).PrefixWidth())
 	w.byMouse = true
 }
 
@@ -376,6 +376,6 @@ func (a *App) drop() {
 	d := a.drag
 	a.drag = nil
 	if a.holds(d) && d.on {
-		a.yankVisual()
+		a.ed.yankVisual()
 	}
 }

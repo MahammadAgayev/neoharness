@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,11 +36,11 @@ func (a *App) startCmd(prefix rune) {
 	a.cmd.text, a.cmd.cur = nil, 0
 	a.cmd.hidx = len(a.cmd.history[prefix])
 	a.cmd.comp = nil
-	a.mode = modeCommand
+	a.ed.mode = modeCommand
 	a.inc = nil
-	if (prefix == '/' || prefix == '?') && a.cur != nil {
-		a.inc = &incsearch{w: a.cur, top: a.cur.Top, cur: a.cur.Cur, col: a.cur.Col, follow: a.cur.Follow}
-		if e := a.cur.Buf.Edit(); e != nil {
+	if (prefix == '/' || prefix == '?') && a.ed.cur != nil {
+		a.inc = &incsearch{w: a.ed.cur, top: a.ed.cur.Top, cur: a.ed.cur.Cur, col: a.ed.cur.Col, follow: a.ed.cur.Follow}
+		if e := a.ed.cur.Buf.Edit(); e != nil {
 			a.inc.shown, a.inc.shownTo = e.Shown, e.ShownTo
 		}
 	}
@@ -62,7 +61,7 @@ func (a *App) incRestore() {
 	s.w.Top, s.w.Cur, s.w.Col, s.w.Follow = s.top, s.cur, s.col, s.follow
 	if e := s.w.Buf.Edit(); e != nil {
 		e.Shown, e.ShownTo = s.shown, s.shownTo
-		a.fromWindow(s.w)
+		a.ed.fromWindow(s.w)
 	}
 }
 
@@ -79,7 +78,7 @@ func (a *App) incSearch() {
 	if a.cmd.prefix == '?' {
 		d = -1
 	}
-	if a.seek(q, d, false) {
+	if a.ed.seek(q, d, false) {
 		s.re = styled.VimPattern(q, strings.ToLower(q) == q)
 	}
 }
@@ -92,7 +91,7 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 	if a.inc != nil {
 		defer func() {
 			switch {
-			case a.mode != modeCommand:
+			case a.ed.mode != modeCommand:
 				a.inc = nil
 			case a.inc != nil:
 				a.incSearch()
@@ -101,13 +100,13 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 	}
 	switch k {
 	case "<Esc>", "<C-c>":
-		a.mode = modeNormal
+		a.ed.mode = modeNormal
 		if a.inc != nil {
 			a.incRestore()
 		}
 	case "<CR>":
 		line := strings.TrimSpace(string(c.text))
-		a.mode = modeNormal
+		a.ed.mode = modeNormal
 		// The search starts again from where it started, so n counts right.
 		if a.inc != nil {
 			a.incRestore()
@@ -118,14 +117,14 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 		h := c.history[c.prefix]
 		c.history[c.prefix] = append(slices.DeleteFunc(h, func(s string) bool { return s == line }), line)
 		if c.prefix == '/' || c.prefix == '?' {
-			a.search, a.searchBack = line, c.prefix == '?'
-			a.findNext(a.searchDir())
+			a.ed.search, a.ed.searchBack = line, c.prefix == '?'
+			a.findNext(a.ed.searchDir())
 			return
 		}
 		a.exec(line)
 	case "<BS>":
 		if len(c.text) == 0 {
-			a.mode = modeNormal
+			a.ed.mode = modeNormal
 			if a.inc != nil {
 				a.incRestore()
 			}
@@ -270,123 +269,29 @@ func (a *App) findBuffer(name string) *buffers.Buffer {
 	return match
 }
 
-// searchDir is the way n goes: down after /, up after ?.
-func (a *App) searchDir() int {
-	if a.searchBack {
-		return -1
-	}
-	return 1
-}
-
 // findNext moves to the next match of the last search. Smart case: a query
 // with an upper-case letter matches case exactly.
 func (a *App) findNext(d int) {
-	if a.search == "" {
+	if a.ed.search == "" {
 		return
 	}
 	// A search writes over the last message, as in Vim.
 	a.notice = ""
-	a.seek(a.search, d, true)
-}
-
-// seek moves the cursor to the next match of q, and with report says which
-// match it is, or that there is none.
-func (a *App) seek(q string, d int, report bool) bool {
-	w := a.cur
-	re := styled.VimPattern(q, strings.ToLower(q) == q)
-	if e := w.Buf.Edit(); e != nil {
-		a.fromWindow(w)
-		p, ok := e.Find(re, d)
-		if !ok {
-			if report {
-				a.notify("pattern not found: "+q, a.th.Alert)
-			}
-			return false
-		}
-		wrapped := d > 0 && (p.Line < e.Line || p.Line == e.Line && p.Off <= e.Off) ||
-			d < 0 && (p.Line > e.Line || p.Line == e.Line && p.Off >= e.Off)
-		rows := make([]string, len(e.Src))
-		for i, l := range e.Src {
-			rows[i] = string(l)
-		}
-		if report {
-			a.searchCount(re, rows, p.Line, len(string(e.Src[p.Line][:p.Off])), wrapped)
-		}
-		e.Line, e.Off, e.Shown, e.ShownTo = p.Line, p.Off, p.Line, p.Line
-		a.toWindow(w)
-		return true
-	}
-	lines := w.displayLines(a.textWidth(w), a.th, a.spin).all()
-	for step := 1; step <= len(lines); step++ {
-		i := ((w.Cur+d*step)%len(lines) + len(lines)) % len(lines)
-		text := lines[i].Text()
-		// A match may go on in the next row of a wrapped line. A rendered
-		// wrap drops the space at the break, the source keeps it.
-		var joins []string
-		if i+1 < len(lines) && lines[i+1].Text() != "" {
-			next := lines[i+1].Text()
-			joins = []string{text + next, text + " " + next}
-		}
-		for _, s := range append([]string{text}, joins...) {
-			if m := re.FindStringIndex(s); m != nil && m[0] < len(text) {
-				j := m[0]
-				rows := make([]string, len(lines))
-				for k, l := range lines {
-					rows[k] = l.Text()
-				}
-				if report {
-					a.searchCount(re, rows, i, j, d > 0 && i <= w.Cur || d < 0 && i >= w.Cur)
-				}
-				a.moveTo(w, i)
-				w.Col = lines[i].PrefixWidth() + styled.Width(text[:j])
-				w.Follow = false
-				return true
-			}
-		}
-	}
-	if report {
-		a.notify("pattern not found: "+q, a.th.Alert)
-	}
-	return false
-}
-
-// searchCount shows the search with which match the cursor is on and how
-// many there are, and W when it went past the end, as Neovim does when
-// shortmess has no S: "/session  W [1/7]". at is the match's byte in its row.
-func (a *App) searchCount(re *regexp.Regexp, rows []string, row, at int, wrapped bool) {
-	n, total := 0, 0
-	for i, r := range rows {
-		for _, m := range re.FindAllStringIndex(r, -1) {
-			total++
-			if i < row || i == row && m[0] <= at {
-				n++
-			}
-		}
-	}
-	// A match over a wrapped row's break is in no single row.
-	n, total = max(n, 1), max(total, n, 1)
-	dir, w := "/", ""
-	if a.searchBack {
-		dir = "?"
-	}
-	if wrapped {
-		w = "W "
-	}
-	a.notify(fmt.Sprintf("%s%s  %s[%d/%d]", dir, a.search, w, n, total), a.th.Fg2)
+	a.ed.seek(a.ed.search, d, true)
 }
 
 // showHelp opens help in a split above, as Neovim's :help does, so :q
 // closes it; a window that shows it already takes the focus.
 func (a *App) showHelp() {
 	b := a.helpBuf()
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		if w.Buf == b {
-			a.cur = w
+			a.ed.cur = w
 			return
 		}
 	}
-	a.splitCur(false, b)
-	a.cur.Follow = false
+	a.ed.splitCur(false, b)
+	a.ed.cur.Follow = false
 }
 
 func (a *App) helpBuf() *buffers.Buffer {

@@ -20,8 +20,8 @@ func TestHInThePromptMovesOverACombiningMark(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("iaé\u0301x", "<Esc>", "h")
-	w := h.a.cur
-	if at := h.a.posAt(w, w.Cur, w.Col); at.Off != 1 {
+	w := h.a.ed.cur
+	if at := h.a.ed.posAt(w, w.Cur, w.Col); at.Off != 1 {
 		t.Fatalf("h should move from x to é́; position %+v", at)
 	}
 }

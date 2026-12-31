@@ -11,10 +11,10 @@ func (a *App) showDiff(w *Window, title, text string) {
 	tw := newWindow(buffers.New(title, buffers.KindDiff, e.StartDiff(text)))
 	tw.Follow = false
 	a.diffWins[e] = tw
-	a.root.splitWindow(w, tw, true)
-	a.equalAlways(true)
-	a.cur = w
-	a.toWindow(w)
+	a.ed.root.splitWindow(w, tw, true)
+	a.ed.equalAlways(true)
+	a.ed.cur = w
+	a.ed.toWindow(w)
 }
 
 // closeDiff ends diff mode: the newer version's window closes.
@@ -25,16 +25,16 @@ func (a *App) closeDiff(e *buffers.Editor) {
 	tw := a.diffWins[e]
 	delete(a.diffWins, e)
 	e.EndDiff()
-	to, vert := a.root.closeWindow(tw)
+	to, vert := a.ed.root.closeWindow(tw)
 	if to != nil {
-		a.equalAlways(vert)
-		if a.cur == tw {
-			a.cur = to
+		a.ed.equalAlways(vert)
+		if a.ed.cur == tw {
+			a.ed.cur = to
 		}
 	}
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		if w.Buf.Edit() == e {
-			a.toWindow(w)
+			a.ed.toWindow(w)
 		}
 	}
 }
@@ -53,7 +53,7 @@ func diffOf(w *Window) *buffers.Editor {
 
 // diffJump is ]c and [c: the next or previous change.
 func (a *App) diffJump(d int) {
-	w := a.cur
+	w := a.ed.cur
 	if w.Buf.Kind == buffers.KindReview {
 		a.reviewMove(d)
 		return
@@ -63,7 +63,7 @@ func (a *App) diffJump(d int) {
 		a.notify("not in a diff", a.th.Fg3)
 		return
 	}
-	a.lineCount(w)
+	a.ed.lineCount(w)
 	starts := w.Buf.Changes()
 	if e != nil {
 		starts = e.ChangeRows()
@@ -76,7 +76,7 @@ func (a *App) diffJump(d int) {
 		if d > 0 && row > w.Cur || d < 0 && row < w.Cur {
 			w.Cur, w.Follow = row, false
 			if w.Buf.Edit() != nil {
-				a.fromWindow(w)
+				a.ed.fromWindow(w)
 			}
 			center(w)
 			return
@@ -87,20 +87,20 @@ func (a *App) diffJump(d int) {
 // diffTake is do in the source and dp in the newer version: the change at
 // the cursor comes from the newer version into the source.
 func (a *App) diffTake() {
-	w := a.cur
+	w := a.ed.cur
 	e := diffOf(w)
 	if e == nil {
 		a.notify("not in a diff", a.th.Fg3)
 		return
 	}
-	l := a.line(w)
+	l := a.ed.line(w)
 	if !e.TakeChange(l.Src-1, l.Off < 0) {
 		a.notify("no change here", a.th.Fg3)
 		return
 	}
-	for _, ow := range a.root.windows() {
+	for _, ow := range a.ed.root.windows() {
 		if ow.Buf.Edit() == e {
-			a.toWindow(ow)
+			a.ed.toWindow(ow)
 		}
 	}
 }
@@ -111,15 +111,15 @@ func (a *App) diffTake() {
 // It returns the windows that follow.
 func (a *App) bindDiff() []*Window {
 	var out []*Window
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		e := w.Buf.Edit()
-		if e == nil || !e.InDiff() || a.root.find(a.diffWins[e]) == nil {
+		if e == nil || !e.InDiff() || a.ed.root.find(a.diffWins[e]) == nil {
 			continue
 		}
 		tw := a.diffWins[e]
-		e.DiffWidth(min(a.textWidth(w), a.textWidth(tw)))
+		e.DiffWidth(min(a.ed.textWidth(w), a.ed.textWidth(tw)))
 		lead, follow := w, tw
-		if a.cur == tw {
+		if a.ed.cur == tw {
 			lead, follow = tw, w
 		}
 		follow.Top, follow.Cur = lead.Top, lead.Cur

@@ -7,6 +7,10 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
+// chromeRows are the rows on top of each pane, over its text: none, as in
+// Vim. A pane's status line is its last row.
+const chromeRows = 0
+
 // Window shows one buffer, with its own cursor and scroll.
 type Window struct {
 	Buf *buffers.Buffer

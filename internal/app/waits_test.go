@@ -46,33 +46,33 @@ func TestBracketQWalksTheWaitsListOldestFirst(t *testing.T) {
 	h.openDemo()
 	h.setWaits(demoWaits()...)
 	h.press("]q")
-	if h.a.cur.Buf.Session != "api-tests" || !h.a.cur.Follow {
-		t.Fatalf("]q should open the oldest wait at its card, got %q", h.a.cur.Buf.Session)
+	if h.a.ed.cur.Buf.Session != "api-tests" || !h.a.ed.cur.Follow {
+		t.Fatalf("]q should open the oldest wait at its card, got %q", h.a.ed.cur.Buf.Session)
 	}
 	h.press("]q")
-	if h.a.cur.Buf.Session != "auth-refactor" {
-		t.Fatalf("]q again should go to the next, got %q", h.a.cur.Buf.Session)
+	if h.a.ed.cur.Buf.Session != "auth-refactor" {
+		t.Fatalf("]q again should go to the next, got %q", h.a.ed.cur.Buf.Session)
 	}
 	h.press("]q")
-	if h.a.cur.Buf.Session != "auth-refactor" || !strings.Contains(h.a.notice, "no more waits") {
+	if h.a.ed.cur.Buf.Session != "auth-refactor" || !strings.Contains(h.a.notice, "no more waits") {
 		t.Fatalf("past the last, ]q stays and says so: %q", h.a.notice)
 	}
 	h.press("[q")
-	if h.a.cur.Buf.Session != "api-tests" {
+	if h.a.ed.cur.Buf.Session != "api-tests" {
 		t.Fatal("[q should go back")
 	}
 	h.press(":cn", "<CR>")
-	if h.a.cur.Buf.Session != "auth-refactor" {
+	if h.a.ed.cur.Buf.Session != "auth-refactor" {
 		t.Fatal(":cn is ]q")
 	}
 	h.press(":cp", "<CR>")
-	if h.a.cur.Buf.Session != "api-tests" {
+	if h.a.ed.cur.Buf.Session != "api-tests" {
 		t.Fatal(":cp is [q")
 	}
 	h.setWaits()
-	h.a.cur.Follow = true
+	h.a.ed.cur.Follow = true
 	h.press(":waits", "<CR>")
-	if !h.a.cur.Follow {
+	if !h.a.ed.cur.Follow {
 		t.Fatal(":waits stops the chat from following")
 	}
 	h.press("]q")
@@ -103,8 +103,8 @@ func TestWaitsOpensTheListWhereEnterJumpsAndCtrlDDismisses(t *testing.T) {
 		t.Fatal("a failure is in alert")
 	}
 	h.press("<Tab>", "<CR>")
-	if h.a.cur.Buf.Session != "auth-refactor" {
-		t.Fatalf("<CR> should jump to the wait on the row, got %q", h.a.cur.Buf.Session)
+	if h.a.ed.cur.Buf.Session != "auth-refactor" {
+		t.Fatalf("<CR> should jump to the wait on the row, got %q", h.a.ed.cur.Buf.Session)
 	}
 	h.press(":waits", "<CR>", "<Tab>", "<Tab>", "<C-d>")
 	if !slices.Equal(h.srv.dismissed, []string{"demo/api-tests/failed"}) {

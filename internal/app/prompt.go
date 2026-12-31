@@ -17,7 +17,7 @@ import (
 // to textW cells. Src is the line, 1-based, and Off the rune where the row
 // starts, as in a file's rows. A wrapped row keeps its trailing space,
 // so a column maps to one rune.
-func (a *App) promptRows(w *Window, textW int) []styled.Line {
+func (a *Editor) promptRows(w *Window, textW int) []styled.Line {
 	mark := styled.Width(a.th.Marker())
 	inset := []styled.Span{{Text: strings.Repeat(" ", mark), Style: a.th.Fg}}
 	var rows []styled.Line

@@ -264,7 +264,7 @@ func (h *neoharness) settle() {
 	h.a.draw()
 }
 
-func (h *neoharness) prompt() string { return h.a.cur.Buf.Prompt().Text() }
+func (h *neoharness) prompt() string { return h.a.ed.cur.Buf.Prompt().Text() }
 
 func (h *neoharness) screen() string {
 	cells, w, ht := h.s.GetContents()
@@ -296,9 +296,9 @@ func (h *neoharness) openDemo() {
 	h.t.Helper()
 	h.a.openProject()
 	mainWin := newWindow(h.a.chat("main"))
-	h.a.root, h.a.cur, h.a.pane = leaf(mainWin, 1), mainWin, nil
+	h.a.ed.root, h.a.ed.cur, h.a.pane = leaf(mainWin, 1), mainWin, nil
 	h.a.showList()
-	h.a.cur = mainWin
+	h.a.ed.cur = mainWin
 	h.a.draw()
 }
 
@@ -309,17 +309,17 @@ func TestInsertSendsToTheFocusedSession(t *testing.T) {
 	if len(h.srv.sent) != 1 || h.srv.sent[0] != "main: hello there\nsecond line" {
 		t.Fatalf("sent = %q", h.srv.sent)
 	}
-	if h.a.mode != modeInsert {
+	if h.a.ed.mode != modeInsert {
 		t.Error("sending keeps Insert mode, so a conversation can continue")
 	}
 	h.press("<Esc>")
-	if h.a.mode != modeNormal {
+	if h.a.ed.mode != modeNormal {
 		t.Fatal("<Esc> should return to Normal")
 	}
 	// Read-only buffers refuse Insert.
 	h.press(":sessions", "<CR>", "i")
-	if h.a.mode != modeNormal || h.a.cur.Buf.Kind != buffers.KindSessions {
-		t.Fatalf("Insert in the sessions list: mode %v buf %v", h.a.mode, h.a.cur.Buf.Kind)
+	if h.a.ed.mode != modeNormal || h.a.ed.cur.Buf.Kind != buffers.KindSessions {
+		t.Fatalf("Insert in the sessions list: mode %v buf %v", h.a.ed.mode, h.a.ed.cur.Buf.Kind)
 	}
 }
 
@@ -328,8 +328,8 @@ func TestSessionsPaneGoesBackToTheRight(t *testing.T) {
 	h.openDemo()
 	onRight := func(what string) {
 		t.Helper()
-		r := h.a.root
-		if !r.vert || r.kids[len(r.kids)-1].win != h.a.pane || h.a.cur != h.a.pane || h.a.pane.Buf.Kind != buffers.KindSessions {
+		r := h.a.ed.root
+		if !r.vert || r.kids[len(r.kids)-1].win != h.a.pane || h.a.ed.cur != h.a.pane || h.a.pane.Buf.Kind != buffers.KindSessions {
 			t.Fatalf("%s: <leader>s should put the pane at full height on the right", what)
 		}
 	}
@@ -337,7 +337,7 @@ func TestSessionsPaneGoesBackToTheRight(t *testing.T) {
 	h.press("<Space>", "s")
 	onRight("after the pane was closed")
 	h.press("<C-w>s")
-	for i, w := range h.a.root.windows() {
+	for i, w := range h.a.ed.root.windows() {
 		if w.Buf.Kind == buffers.KindSessions {
 			w.show(h.a.chat([]string{"auth-refactor", "api-tests"}[i%2]))
 		}
@@ -350,35 +350,35 @@ func TestSessionsPaneShowsTheListThenSessions(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Space>", "s")
-	wins := h.a.root.windows()
-	if len(wins) != 2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != buffers.KindSessions || wins[0].Buf.Session != "main" {
+	wins := h.a.ed.root.windows()
+	if len(wins) != 2 || wins[1] != h.a.ed.cur || h.a.ed.cur.Buf.Kind != buffers.KindSessions || wins[0].Buf.Session != "main" {
 		t.Fatalf("<leader>s should focus the sessions pane on the right; got %d windows", len(wins))
 	}
 	mainWin, pane := wins[0], wins[1]
 	// Rows: running, auth-refactor, blank, idle, api-tests. <CR> opens the
 	// session in the list's place; <C-o> brings the list back.
 	h.press("G", "<CR>")
-	if len(h.a.root.windows()) != 2 || h.a.cur != pane || pane.Buf.Session != "api-tests" || mainWin.Buf.Session != "main" {
+	if len(h.a.ed.root.windows()) != 2 || h.a.ed.cur != pane || pane.Buf.Session != "api-tests" || mainWin.Buf.Session != "main" {
 		t.Fatalf("<CR> should show api-tests in the list's place; got %q", pane.Buf.Name)
 	}
 	h.press("<C-o>", "<C-w>h", "<Space>", "s")
-	if h.a.cur != pane {
+	if h.a.ed.cur != pane {
 		t.Fatal("<leader>s with the list on screen should go to it")
 	}
 	h.press("<Space>", "<Space>", "api", "<C-v>")
-	wins = h.a.root.windows()
-	if len(wins) != 3 || wins[1] != pane || wins[2] != h.a.cur || h.a.cur.Buf.Session != "api-tests" || pane.Buf.Kind != buffers.KindSessions {
+	wins = h.a.ed.root.windows()
+	if len(wins) != 3 || wins[1] != pane || wins[2] != h.a.ed.cur || h.a.ed.cur.Buf.Session != "api-tests" || pane.Buf.Kind != buffers.KindSessions {
 		t.Fatalf("<C-v> in a picker should split the pane on the right; got %d windows", len(wins))
 	}
 	// A second <C-v> splits again: it does not replace the session on the right.
 	h.press("<C-w>h", "gg", "j", "<C-v>")
-	wins = h.a.root.windows()
+	wins = h.a.ed.root.windows()
 	if len(wins) != 4 || wins[1] != pane || wins[2].Buf.Session != "auth-refactor" || wins[3].Buf.Session != "api-tests" {
 		t.Fatalf("<C-v> in the list should open a new split; got %d windows", len(wins))
 	}
 	h.press("<C-w>c", "<C-w>l", "<C-w>c")
-	if len(h.a.root.windows()) != 2 || h.a.cur != pane {
-		t.Fatalf("closing the splits should leave the pane; got %d windows", len(h.a.root.windows()))
+	if len(h.a.ed.root.windows()) != 2 || h.a.ed.cur != pane {
+		t.Fatalf("closing the splits should leave the pane; got %d windows", len(h.a.ed.root.windows()))
 	}
 }
 
@@ -386,12 +386,12 @@ func TestPickerOpensInPlaceOrSplit(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Space>", "<Space>", "api", "<C-x>")
-	wins := h.a.root.windows()
-	if len(wins) != 3 || wins[0] != h.a.cur || h.a.cur.Buf.Session != "api-tests" || wins[1].Buf.Session != "main" {
+	wins := h.a.ed.root.windows()
+	if len(wins) != 3 || wins[0] != h.a.ed.cur || h.a.ed.cur.Buf.Session != "api-tests" || wins[1].Buf.Session != "main" {
 		t.Fatalf("<C-x> in a picker should split api-tests above main; got %d windows", len(wins))
 	}
 	h.press("<Space>", "<Space>", "auth", "<CR>")
-	if len(h.a.root.windows()) != 3 || h.a.cur != wins[0] || h.a.cur.Buf.Session != "auth-refactor" {
+	if len(h.a.ed.root.windows()) != 3 || h.a.ed.cur != wins[0] || h.a.ed.cur.Buf.Session != "auth-refactor" {
 		t.Fatal("<CR> in the picker should switch the current window")
 	}
 }
@@ -421,16 +421,16 @@ func TestPickerBoxFitsItsRows(t *testing.T) {
 func TestPickerSplitsBuffers(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	mainWin, n := h.a.cur, len(h.a.root.windows())
+	mainWin, n := h.a.ed.cur, len(h.a.ed.root.windows())
 	h.press("<Space>", "<Space>", "help", "<C-v>")
-	wins := h.a.root.windows()
-	if len(wins) != n+1 || wins[0] != mainWin || wins[1] != h.a.cur || h.a.cur.Buf.Kind != buffers.KindHelp {
-		t.Fatalf("<C-v> should open help on the right; got %d windows, cur %q", len(wins), h.a.cur.Buf.Name)
+	wins := h.a.ed.root.windows()
+	if len(wins) != n+1 || wins[0] != mainWin || wins[1] != h.a.ed.cur || h.a.ed.cur.Buf.Kind != buffers.KindHelp {
+		t.Fatalf("<C-v> should open help on the right; got %d windows, cur %q", len(wins), h.a.ed.cur.Buf.Name)
 	}
 	h.press("<Space>", "<Space>", "messages", "<C-x>")
-	wins = h.a.root.windows()
-	if len(wins) != n+2 || wins[1] != h.a.cur || h.a.cur.Buf.Kind != buffers.KindMessages || wins[2].Buf.Kind != buffers.KindHelp {
-		t.Fatalf("<C-x> should open messages above help; got %d windows, cur %q", len(wins), h.a.cur.Buf.Name)
+	wins = h.a.ed.root.windows()
+	if len(wins) != n+2 || wins[1] != h.a.ed.cur || h.a.ed.cur.Buf.Kind != buffers.KindMessages || wins[2].Buf.Kind != buffers.KindHelp {
+		t.Fatalf("<C-x> should open messages above help; got %d windows, cur %q", len(wins), h.a.ed.cur.Buf.Name)
 	}
 }
 
@@ -448,11 +448,11 @@ func TestEventsAppendLiveAndFold(t *testing.T) {
 	h.a.draw()
 	h.see("▸ 3 tool calls")
 
-	w := h.a.cur
-	lines := w.Buf.Lines(h.a.textWidth(w), h.a.th, 0)
+	w := h.a.ed.cur
+	lines := w.Buf.Lines(h.a.ed.textWidth(w), h.a.th, 0)
 	for i, l := range lines {
 		if strings.Contains(l.Text(), "3 tool calls") {
-			h.a.moveTo(w, i)
+			h.a.ed.moveTo(w, i)
 		}
 	}
 	h.press("za")
@@ -518,8 +518,8 @@ func TestCommandsAndCompletion(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press(":b api", "<Tab>", "<CR>")
-	if h.a.cur.Buf.Session != "api-tests" {
-		t.Fatalf(":b with completion opened %q", h.a.cur.Buf.Name)
+	if h.a.ed.cur.Buf.Session != "api-tests" {
+		t.Fatalf(":b with completion opened %q", h.a.ed.cur.Buf.Name)
 	}
 	h.press(":resolve", "<CR>")
 	if len(h.srv.resolved) != 1 || h.srv.resolved[0] != "api-tests" {
@@ -529,8 +529,8 @@ func TestCommandsAndCompletion(t *testing.T) {
 	if len(h.srv.opened) != 1 || h.srv.opened[0] != "docs" {
 		t.Fatalf("opened = %q", h.srv.opened)
 	}
-	if h.a.cur.Buf.Session != "docs" || h.a.mode != modeInsert {
-		t.Fatalf(":open should show the new session ready to write; buf %q mode %v", h.a.cur.Buf.Name, h.a.mode)
+	if h.a.ed.cur.Buf.Session != "docs" || h.a.ed.mode != modeInsert {
+		t.Fatalf(":open should show the new session ready to write; buf %q mode %v", h.a.ed.cur.Buf.Name, h.a.ed.mode)
 	}
 	h.press("<Esc>", ":nonsense", "<CR>")
 	h.see("not a command: nonsense")
@@ -562,8 +562,8 @@ func TestOpenTakesABrief(t *testing.T) {
 		t.Fatalf("opened %q with %q; want %q with %q", h.srv.opened, h.srv.briefs, want, briefs)
 	}
 	h.press("<Esc>", ":open fresh check the logs", "<CR>")
-	if h.a.cur.Buf.Session != "fresh" || h.a.mode != modeNormal {
-		t.Fatalf("a session opened on a brief is busy, so it shows in Normal; buf %q mode %v", h.a.cur.Buf.Name, h.a.mode)
+	if h.a.ed.cur.Buf.Session != "fresh" || h.a.ed.mode != modeNormal {
+		t.Fatalf("a session opened on a brief is busy, so it shows in Normal; buf %q mode %v", h.a.ed.cur.Buf.Name, h.a.ed.mode)
 	}
 }
 
@@ -590,26 +590,26 @@ func TestSessionCommandsCompleteTheSessionsTheyFit(t *testing.T) {
 func TestSplitsAndWindowMotion(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	first := h.a.cur
+	first := h.a.ed.cur
 	h.press("<C-w>", "v")
-	wins := h.a.root.windows()
-	if len(wins) != 3 || wins[1] != h.a.cur || wins[0] != first {
+	wins := h.a.ed.root.windows()
+	if len(wins) != 3 || wins[1] != h.a.ed.cur || wins[0] != first {
 		t.Fatalf("<C-w>v should open a focused window on the right; got %d windows", len(wins))
 	}
 	h.press("<C-w>", "h")
-	if h.a.cur != first {
+	if h.a.ed.cur != first {
 		t.Fatal("<C-w>h should move to the left window")
 	}
 	h.press("<C-w>", "l")
-	if h.a.cur != wins[1] {
+	if h.a.ed.cur != wins[1] {
 		t.Fatal("<C-w>l should move to the right window")
 	}
 	h.press("<C-w>", "c")
-	if n := len(h.a.root.windows()); n != 2 {
+	if n := len(h.a.ed.root.windows()); n != 2 {
 		t.Fatalf("%d windows after <C-w>c", n)
 	}
 	h.press("<C-w>", "s", "<C-w>", "o")
-	if n := len(h.a.root.windows()); n != 1 {
+	if n := len(h.a.ed.root.windows()); n != 1 {
 		t.Fatalf("%d windows after <C-w>o", n)
 	}
 }
@@ -618,7 +618,7 @@ func TestPickerFiltersAndOpens(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Space>", "<Space>")
-	if h.a.mode != modePicker {
+	if h.a.ed.mode != modePicker {
 		t.Fatal("<leader><leader> should open the buffers picker")
 	}
 	h.see("buffers")
@@ -627,8 +627,8 @@ func TestPickerFiltersAndOpens(t *testing.T) {
 		t.Fatalf("items = %+v", h.a.picker.items)
 	}
 	h.press("<CR>")
-	if h.a.cur.Buf.Session != "api-tests" || h.a.mode != modeNormal {
-		t.Fatalf("picker did not open api-tests: %q", h.a.cur.Buf.Name)
+	if h.a.ed.cur.Buf.Session != "api-tests" || h.a.ed.mode != modeNormal {
+		t.Fatalf("picker did not open api-tests: %q", h.a.ed.cur.Buf.Name)
 	}
 }
 
@@ -665,7 +665,7 @@ func TestSearchAndYank(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("gg", "/session", "<CR>")
-	l := h.a.line(h.a.cur)
+	l := h.a.ed.line(h.a.ed.cur)
 	if !strings.Contains(l.Text(), "session") {
 		t.Fatalf("search landed on %q", l.Text())
 	}
@@ -679,10 +679,10 @@ func TestSearchHighlightsAsYouType(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Esc>", "gg")
-	start, logged := h.a.cur.Cur, len(h.a.messages)
+	start, logged := h.a.ed.cur.Cur, len(h.a.messages)
 	h.press("/sess")
-	if h.a.mode != modeCommand || !strings.Contains(h.a.line(h.a.cur).Text(), "session") {
-		t.Fatalf("while typing, the cursor is on %q", h.a.line(h.a.cur).Text())
+	if h.a.ed.mode != modeCommand || !strings.Contains(h.a.ed.line(h.a.ed.cur).Text(), "session") {
+		t.Fatalf("while typing, the cursor is on %q", h.a.ed.line(h.a.ed.cur).Text())
 	}
 	x, y := h.at("session store")
 	if _, _, st, _ := h.s.GetContent(x, y); st != styled.Overlay(st, h.a.th.CurSearch) {
@@ -692,8 +692,8 @@ func TestSearchHighlightsAsYouType(t *testing.T) {
 		t.Fatal("the highlight goes past the match")
 	}
 	h.press("<Esc>")
-	if h.a.cur.Cur != start || len(h.a.messages) != logged {
-		t.Fatalf("<Esc> left the cursor on %d, want %d; %d messages logged while typing", h.a.cur.Cur, start, len(h.a.messages)-logged)
+	if h.a.ed.cur.Cur != start || len(h.a.messages) != logged {
+		t.Fatalf("<Esc> left the cursor on %d, want %d; %d messages logged while typing", h.a.ed.cur.Cur, start, len(h.a.messages)-logged)
 	}
 	if _, _, st, _ := h.s.GetContent(x, y); st == styled.Overlay(st, h.a.th.CurSearch) {
 		t.Fatal("the highlight stays after <Esc>")
@@ -701,7 +701,7 @@ func TestSearchHighlightsAsYouType(t *testing.T) {
 
 	// From the prompt too: the search looks in the transcript.
 	h.press("G", "j")
-	if !h.a.cur.inPrompt {
+	if !h.a.ed.cur.inPrompt {
 		t.Fatal("j below the transcript should go into the prompt")
 	}
 	h.press("/sess")
@@ -784,13 +784,13 @@ func TestChatUsesTheFullWidthUnlessTextwidthIsSet(t *testing.T) {
 	h.s.SetSize(300, 40)
 	h.openDemo()
 	h.press("<C-w>o")
-	w := h.a.cur
-	if full := w.rect.W - 1 - railWidth(w); h.a.textWidth(w) != full {
-		t.Fatalf("a %d-column chat should use its full width %d, got %d", w.rect.W, full, h.a.textWidth(w))
+	w := h.a.ed.cur
+	if full := w.rect.W - 1 - railWidth(w); h.a.ed.textWidth(w) != full {
+		t.Fatalf("a %d-column chat should use its full width %d, got %d", w.rect.W, full, h.a.ed.textWidth(w))
 	}
 	h.a.srv.workspaces[slices.IndexFunc(h.a.srv.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == "demo" })].TextWidth = 80
-	if h.a.textWidth(w) != 82 {
-		t.Fatalf("textwidth=80 should wrap at 80 columns and the gutter, got %d", h.a.textWidth(w))
+	if h.a.ed.textWidth(w) != 82 {
+		t.Fatalf("textwidth=80 should wrap at 80 columns and the gutter, got %d", h.a.ed.textWidth(w))
 	}
 }
 
@@ -931,15 +931,15 @@ func TestCompletionMenu(t *testing.T) {
 
 	// <Esc> closes the menu and stays in Insert; the word stays closed.
 	h.press(" @", "<Esc>")
-	if h.a.menu != nil || h.a.mode != modeInsert {
-		t.Fatalf("menu %v mode %v after <Esc>", h.a.menu, h.a.mode)
+	if h.a.menu != nil || h.a.ed.mode != modeInsert {
+		t.Fatalf("menu %v mode %v after <Esc>", h.a.menu, h.a.ed.mode)
 	}
 	h.press("a")
 	if h.a.menu != nil {
 		t.Fatal("the closed word opened again")
 	}
 	h.press("<Esc>")
-	if h.a.mode != modeNormal {
+	if h.a.ed.mode != modeNormal {
 		t.Fatal("a second <Esc> should leave Insert")
 	}
 }
@@ -965,8 +965,8 @@ func TestDeleteSessionFromThePicker(t *testing.T) {
 	}
 	h.a.apply(protocol.Update{Kind: protocol.UpdateDeleted, Workspace: "demo", Session: "auth-refactor"})
 	h.a.draw()
-	if h.a.cur.Buf.Session != "main" {
-		t.Fatalf("the window still shows %q", h.a.cur.Buf.Session)
+	if h.a.ed.cur.Buf.Session != "main" {
+		t.Fatalf("the window still shows %q", h.a.ed.cur.Buf.Session)
 	}
 	if _, ok := h.a.srv.sessions["auth-refactor"]; ok || slices.Contains(h.a.srv.order, "auth-refactor") {
 		t.Fatal("the session is still listed")
@@ -989,7 +989,7 @@ func TestHalfPagesAndSearchRecenter(t *testing.T) {
 		h.a.chat("main").Chat().AddEvent(e)
 	}
 	h.a.draw()
-	w := h.a.cur
+	w := h.a.ed.cur
 	centered := func(what string) {
 		t.Helper()
 		if mid := w.Top + w.textH/2; w.Cur != mid {
@@ -1000,8 +1000,8 @@ func TestHalfPagesAndSearchRecenter(t *testing.T) {
 	centered("<C-d>")
 	h.press("/needle", "<CR>", "n")
 	centered("n")
-	if !strings.Contains(h.a.line(w).Text(), "needle") {
-		t.Fatalf("n landed on %q", h.a.line(w).Text())
+	if !strings.Contains(h.a.ed.line(w).Text(), "needle") {
+		t.Fatalf("n landed on %q", h.a.ed.line(w).Text())
 	}
 }
 
@@ -1019,7 +1019,7 @@ func TestCompletionsReloadWhenTheTurnEnds(t *testing.T) {
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>", "i")
 	h.settle()
-	delete(h.a.comps, h.a.cur.Buf.Name)
+	delete(h.a.comps, h.a.ed.cur.Buf.Name)
 	v := h.a.srv.sessions["auth-refactor"]
 	v.State = protocol.StateIdle
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
@@ -1183,7 +1183,7 @@ func TestSessionsPaneGroupsByStateAndFoldsResolved(t *testing.T) {
 	if got := strings.Join(rows(), " | "); !strings.HasSuffix(got, "▾ 1 resolved | ✓ api-tests") {
 		t.Fatalf("<CR> on the fold should unfold it: %q", got)
 	}
-	if h.a.cur.Buf.Kind != buffers.KindSessions {
+	if h.a.ed.cur.Buf.Kind != buffers.KindSessions {
 		t.Fatal("unfolding should not leave the list")
 	}
 }
@@ -1193,7 +1193,7 @@ func TestEnterOnAQueuedMessageSendsItNow(t *testing.T) {
 	h.openDemo()
 	h.a.chat("main").Chat().SetPending([]protocol.Event{{Kind: protocol.EventMessage, From: protocol.User, Text: "stop"}})
 	h.press("<Esc>", "G")
-	for !strings.HasPrefix(h.a.line(h.a.cur).Item, buffers.QueuedRow) {
+	for !strings.HasPrefix(h.a.ed.line(h.a.ed.cur).Item, buffers.QueuedRow) {
 		h.press("k")
 	}
 	h.press("<CR>")
@@ -1210,8 +1210,8 @@ func TestSessionsPicker(t *testing.T) {
 		t.Fatal("<leader>ps should open the sessions picker")
 	}
 	h.press("auth", "<CR>")
-	if h.a.cur.Buf.Session != "auth-refactor" {
-		t.Fatalf("<CR> in the sessions picker showed %q", h.a.cur.Buf.Session)
+	if h.a.ed.cur.Buf.Session != "auth-refactor" {
+		t.Fatalf("<CR> in the sessions picker showed %q", h.a.ed.cur.Buf.Session)
 	}
 
 	// A resolved session is not in the pickers; :reopen <Tab> offers it.
@@ -1272,7 +1272,7 @@ func TestShellCommandShowsAndFolds(t *testing.T) {
 		t.Fatal("output past 10 lines shows while folded")
 	}
 	h.press("G")
-	for !strings.Contains(h.a.line(h.a.cur).Text(), "more lines") {
+	for !strings.Contains(h.a.ed.line(h.a.ed.cur).Text(), "more lines") {
 		h.press("k")
 	}
 	h.press("za")
@@ -1285,12 +1285,12 @@ func TestShellCommandShowsAndFolds(t *testing.T) {
 
 func TestEscCtrlOInVisualGoesBackToTheChat(t *testing.T) {
 	h := editDemo(t, "# Design\n\nFirst draft.")
-	w := h.a.cur
+	w := h.a.ed.cur
 	h.press("V")
 	// A fast <Esc><C-o> reaches the app as one Alt+<C-o>.
 	h.a.handle(tcell.NewEventKey(tcell.KeyCtrlO, 0, tcell.ModAlt))
-	if h.a.mode != modeNormal || w.Buf.Session != "main" {
-		t.Fatalf("mode %v, %q; want Normal in the chat", h.a.mode, w.Buf.Name)
+	if h.a.ed.mode != modeNormal || w.Buf.Session != "main" {
+		t.Fatalf("mode %v, %q; want Normal in the chat", h.a.ed.mode, w.Buf.Name)
 	}
 }
 
@@ -1429,11 +1429,11 @@ func TestArtifactRailFollowsTheCursor(t *testing.T) {
 	if !strings.Contains(h.screen(), "───") || !strings.Contains(h.screen(), "━━") {
 		t.Fatalf("at the end the last section should be the heavy dash:\n%s", h.screen())
 	}
-	w := h.a.cur
+	w := h.a.ed.cur
 	if strings.Contains(h.screen(), "─ Tunnel") || strings.Contains(h.screen(), "─  Tunnel") {
 		t.Fatal("the rail shows no names")
 	}
-	if lines := w.Buf.Lines(h.a.textWidth(w), h.a.th, 0); !strings.Contains(lines[len(lines)-1].Text(), "End.") || h.a.textWidth(w) != w.rect.W-1-railWidth(w) {
+	if lines := w.Buf.Lines(h.a.ed.textWidth(w), h.a.th, 0); !strings.Contains(lines[len(lines)-1].Text(), "End.") || h.a.ed.textWidth(w) != w.rect.W-1-railWidth(w) {
 		t.Fatal("the text should start after the rail")
 	}
 }
@@ -1477,11 +1477,11 @@ func readText(t *testing.T, path string) string {
 func TestOutlineJumpsToAHeading(t *testing.T) {
 	h := editDemo(t, "# Design\n\nIntro.\n\n## Store\n\nKeep it in redis.\n\n## Auth\n\nTokens.\n")
 	h.press("g", "O")
-	if h.a.mode != modePicker || len(h.a.picker.items) != 3 {
-		t.Fatalf("gO should list the 3 headings, mode %v", h.a.mode)
+	if h.a.ed.mode != modePicker || len(h.a.picker.items) != 3 {
+		t.Fatalf("gO should list the 3 headings, mode %v", h.a.ed.mode)
 	}
 	h.press("Auth", "<CR>")
-	if got := h.a.line(h.a.cur).Text(); !strings.Contains(got, "Auth") {
+	if got := h.a.ed.line(h.a.ed.cur).Text(); !strings.Contains(got, "Auth") {
 		t.Fatalf("cursor on %q, want the Auth heading", got)
 	}
 	// From under Auth, gO starts on Auth, the section the cursor is in.
@@ -1505,7 +1505,7 @@ func TestOutlineCanJumpToTheSessionMessageFold(t *testing.T) {
 	}
 	h.press("<CR>", "z", "a")
 	h.see("count.py is clean.")
-	if got := h.a.line(h.a.cur).Text(); got != "1 session message" {
+	if got := h.a.ed.line(h.a.ed.cur).Text(); got != "1 session message" {
 		t.Fatalf("opened fold moved the cursor to %q", got)
 	}
 	h.press("z", "a")
@@ -1517,7 +1517,7 @@ func TestOutlineCanJumpToTheSessionMessageFold(t *testing.T) {
 func TestMacrosRecordAndPlay(t *testing.T) {
 	h, ed := srcEdit(t, "a1\na2\na3\na4\na5")
 	h.press("q", "x", "A", "!", "<Esc>", "j", "q")
-	if h.a.keys.recordInto != 0 {
+	if h.a.ed.keys.recordInto != 0 {
 		t.Fatal("q should stop recording")
 	}
 	h.press("@", "x", "@", "@")
@@ -1532,14 +1532,14 @@ func TestMacrosRecordAndPlay(t *testing.T) {
 	h.a.draw()
 	h.see("recording @y")
 	h.press("q")
-	if h.a.keys.recordInto != 0 || h.a.cur.Buf.Edit() == nil {
+	if h.a.ed.keys.recordInto != 0 || h.a.ed.cur.Buf.Edit() == nil {
 		t.Fatal("q stops recording and keeps the artifact")
 	}
 }
 
 func TestMotionsCountWideCharactersAsTwoColumns(t *testing.T) {
 	h := editDemo(t, "# D\n\n中文 a(b) end\n")
-	w := h.a.cur
+	w := h.a.ed.cur
 	h.press("/中", "<CR>")
 	pre := w.Col
 	for _, c := range []struct {
@@ -1563,17 +1563,17 @@ func TestMotionsCountWideCharactersAsTwoColumns(t *testing.T) {
 func TestWordMotionsOnAWindowWithoutRows(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	w := h.a.cur
+	w := h.a.ed.cur
 	w.Cur = 1 << 20
-	h.a.along("w", 1)
-	h.a.along("b", 1)
-	h.a.along("e", 1)
+	h.a.ed.along("w", 1)
+	h.a.ed.along("b", 1)
+	h.a.ed.along("e", 1)
 }
 
 func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
 	h := editDemo(t, "# Design\n\nIntro.\n\n## Store\n\nKeep it in redis.\n")
-	path := h.a.cur.Buf.Name
-	for !strings.Contains(h.a.line(h.a.cur).Text(), "Keep it") {
+	path := h.a.ed.cur.Buf.Name
+	for !strings.Contains(h.a.ed.line(h.a.ed.cur).Text(), "Keep it") {
 		h.press("j")
 	}
 	h.a.draw()
@@ -1589,8 +1589,8 @@ func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
 	h.a.draw()
 	h.see("## Store")
 	h.press("<Down>", "<Down>", "<End>", "<Esc>")
-	b := h.a.cur.Buf
-	if h.a.mode != modeNormal || !b.Edit().Dirty {
+	b := h.a.ed.cur.Buf
+	if h.a.ed.mode != modeNormal || !b.Edit().Dirty {
 		t.Fatal("<Esc> goes back to Normal with the change in the buffer")
 	}
 	h.a.draw()
@@ -1607,11 +1607,11 @@ func TestArtifactEditsInPlaceAndSaves(t *testing.T) {
 	if readText(t, path) != "# Design\n\nIntro.\n\n## Store\n\nKeep it in redis. Or sqlite.\n" {
 		t.Fatalf("saved %q", readText(t, path))
 	}
-	if b.Edit().Dirty || h.a.cur.Buf != b {
+	if b.Edit().Dirty || h.a.ed.cur.Buf != b {
 		t.Fatal(":w should save and keep the artifact in the window")
 	}
 	h.a.draw()
-	if l := h.a.line(h.a.cur).Text(); !strings.Contains(l, "Keep it in redis. Or sqlite.") {
+	if l := h.a.ed.line(h.a.ed.cur).Text(); !strings.Contains(l, "Keep it in redis. Or sqlite.") {
 		t.Fatalf("the cursor should stay on the edited line, got %q", l)
 	}
 	h.see("saved design.md")
@@ -1622,7 +1622,7 @@ const richDoc = "# Title\n\nSome **bold** text that is long enough to wrap when 
 
 func TestJAndKVisitEverySourceLine(t *testing.T) {
 	h := editDemo(t, richDoc)
-	e := h.a.cur.Buf.Edit()
+	e := h.a.ed.cur.Buf.Edit()
 	h.press("gg")
 	seen := []int{e.Line}
 	for range 60 {
@@ -1671,11 +1671,11 @@ func TestTheCursorLineShowsRaw(t *testing.T) {
 		t.Fatal("after Visual only the cursor's line shows raw")
 	}
 	h.press("/bold", "<CR>")
-	if e := h.a.cur.Buf.Edit(); e.Line != 2 || e.Off != 7 {
+	if e := h.a.ed.cur.Buf.Edit(); e.Line != 2 || e.Off != 7 {
 		t.Fatalf("/ finds the place in the source, at %d:%d", e.Line, e.Off)
 	}
 	h.press("ma", "G", "`", "a")
-	if e := h.a.cur.Buf.Edit(); e.Line != 2 || e.Off != 7 {
+	if e := h.a.ed.cur.Buf.Edit(); e.Line != 2 || e.Off != 7 {
 		t.Fatalf("a mark keeps its place in the source, at %d:%d", e.Line, e.Off)
 	}
 }
@@ -1754,21 +1754,21 @@ func TestRenderedColumnsMapToTheSource(t *testing.T) {
 
 func TestArtifactKeepsItsCursorInEveryWindow(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n\ntwo\n\nthree\n")
-	e := h.a.cur.Buf.Edit()
+	e := h.a.ed.cur.Buf.Edit()
 	h.press("/three", "<CR>")
 	h.press(":b main", "<CR>", ":b design", "<CR>")
-	if e.Line != 6 || !strings.Contains(h.a.line(h.a.cur).Text(), "three") {
+	if e.Line != 6 || !strings.Contains(h.a.ed.line(h.a.ed.cur).Text(), "three") {
 		t.Fatalf(":b should come back to the artifact's cursor, on line %d", e.Line)
 	}
 	h.press(":vsplit", "<CR>")
-	if e.Line != 6 || !strings.Contains(h.a.line(h.a.cur).Text(), "three") {
+	if e.Line != 6 || !strings.Contains(h.a.ed.line(h.a.ed.cur).Text(), "three") {
 		t.Fatalf(":vsplit should show the artifact at its cursor, on line %d", e.Line)
 	}
 }
 
 func TestQuestionMarkSearchesUp(t *testing.T) {
 	h := editDemo(t, "# D\n\nred one\n\nred two\n\nred three\n")
-	e := h.a.cur.Buf.Edit()
+	e := h.a.ed.cur.Buf.Edit()
 	h.press("G", "?red", "<CR>")
 	if e.Line != 6 {
 		t.Fatalf("? from the end should find the last red, on %d", e.Line)
@@ -1785,7 +1785,7 @@ func TestQuestionMarkSearchesUp(t *testing.T) {
 
 func TestInsertUpDownKeepTheColumn(t *testing.T) {
 	h := editDemo(t, "# D\n\nabcdef\n\nabcdef\n")
-	e := h.a.cur.Buf.Edit()
+	e := h.a.ed.cur.Buf.Edit()
 	h.press("/cd", "<CR>", "a")
 	h.press("<Down>")
 	if e.Line != 3 || e.Off != 0 {
@@ -1799,15 +1799,15 @@ func TestInsertUpDownKeepTheColumn(t *testing.T) {
 
 func TestUnsavedChangesStayAndDrop(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n")
-	path := h.a.cur.Buf.Name
+	path := h.a.ed.cur.Buf.Name
 	h.press("G", "k", "A", "!", "<Esc>")
-	b := h.a.cur.Buf
+	b := h.a.ed.cur.Buf
 	h.press(":e", "<CR>")
 	if !strings.Contains(h.a.notice, "no write since") {
 		t.Fatalf(":e on a changed buffer should refuse, notice %q", h.a.notice)
 	}
 	h.press("<C-o>")
-	if h.a.cur.Buf == b {
+	if h.a.ed.cur.Buf == b {
 		t.Fatal("<C-o> goes back from the artifact")
 	}
 	h.a.openFile(path, 0)
@@ -1826,9 +1826,9 @@ func TestUnsavedChangesStayAndDrop(t *testing.T) {
 
 func TestArtifactEditNormalCommandsAndUndo(t *testing.T) {
 	h := editDemo(t, "# D\n\none\ntwo\n")
-	path := h.a.cur.Buf.Name
+	path := h.a.ed.cur.Buf.Name
 	h.press(":e", "<CR>", "gg")
-	ed := h.a.cur.Buf.Edit()
+	ed := h.a.ed.cur.Buf.Edit()
 	h.press("j", "j", "dd", "p")
 	if got := ed.Text(); got != "# D\n\ntwo\none\n" {
 		t.Fatalf("dd p = %q", got)
@@ -1850,7 +1850,7 @@ func TestArtifactEditNormalCommandsAndUndo(t *testing.T) {
 		t.Fatalf("<C-r> = %q", got)
 	}
 	h.press(":q!", "<CR>")
-	if h.a.cur.Buf.Edit() != nil || readText(t, path) != "# D\n\none\ntwo\n" {
+	if h.a.ed.cur.Buf.Edit() != nil || readText(t, path) != "# D\n\none\ntwo\n" {
 		t.Fatal(":q! should drop the changes and show the document")
 	}
 }
@@ -1859,8 +1859,8 @@ func TestArtifactEditWrapsLongLines(t *testing.T) {
 	long := strings.Repeat("word ", 40)
 	h := editDemo(t, "# D\n\n"+long+"end\n")
 	h.press(":e", "<CR>", "G")
-	w := h.a.cur
-	if lines := w.Buf.Lines(h.a.textWidth(w), h.a.th, 0); len(lines) < 5 {
+	w := h.a.ed.cur
+	if lines := w.Buf.Lines(h.a.ed.textWidth(w), h.a.th, 0); len(lines) < 5 {
 		t.Fatalf("a long line should wrap; %d rows", len(lines))
 	}
 	h.press("k", "$", "x")
@@ -1876,13 +1876,13 @@ func TestArtifactEditWrapsLongLines(t *testing.T) {
 
 func TestAConflictOpensADiff(t *testing.T) {
 	h := editDemo(t, "# D\n\nkeep\nmine\nend\n")
-	e := h.a.cur.Buf.Edit()
+	e := h.a.ed.cur.Buf.Edit()
 	h.press("/mine", "<CR>", "A", "!", "<Esc>")
 	path := e.Path()
 	writeText(t, path, "# D\n\nkeep\ntheirs\nend\nadded\n")
-	mine := h.a.cur
+	mine := h.a.ed.cur
 	h.press(":w", "<CR>")
-	if !e.InDiff() || h.a.cur != mine || h.a.root.find(h.a.diffWins[e]) == nil || h.a.diffWins[e].Buf.Kind != buffers.KindDiff {
+	if !e.InDiff() || h.a.ed.cur != mine || h.a.ed.root.find(h.a.diffWins[e]) == nil || h.a.diffWins[e].Buf.Kind != buffers.KindDiff {
 		t.Fatal("a refused :w should open the newer version beside the source")
 	}
 	h.a.draw()
@@ -1894,7 +1894,7 @@ func TestAConflictOpensADiff(t *testing.T) {
 		t.Fatalf("do should take the change: %q", got)
 	}
 	h.press("]c")
-	if l := h.a.line(mine); l.Off >= 0 || h.a.diffWins[e].Cur != mine.Cur {
+	if l := h.a.ed.line(mine); l.Off >= 0 || h.a.diffWins[e].Cur != mine.Cur {
 		t.Fatalf("]c should go to the added line's filler row, beside it: %+v", l)
 	}
 	h.press("do")
@@ -1905,14 +1905,14 @@ func TestAConflictOpensADiff(t *testing.T) {
 	if readText(t, path) != "# D v3\n\nkeep\ntheirs\nend\nadded\n" {
 		t.Fatalf(":w in the diff should save the file: %q", readText(t, path))
 	}
-	if e.InDiff() || len(h.a.root.windows()) != 2 {
+	if e.InDiff() || len(h.a.ed.root.windows()) != 2 {
 		t.Fatal(":w should end the diff")
 	}
 
 	h.press("A", "!", "<Esc>")
 	writeText(t, path, "# D v4\n")
 	h.press(":w", "<CR>", "<C-w>", "l", ":q", "<CR>")
-	if e.InDiff() || h.a.cur.Buf.Edit() != e || len(h.a.root.windows()) != 2 {
+	if e.InDiff() || h.a.ed.cur.Buf.Edit() != e || len(h.a.ed.root.windows()) != 2 {
 		t.Fatal(":q in the newer version's window should end the diff")
 	}
 }
@@ -1921,7 +1921,7 @@ func TestAConflictOpensADiff(t *testing.T) {
 func srcEdit(t *testing.T, line string) (*neoharness, *buffers.Editor) {
 	h := editDemo(t, "# D\n\n"+line+"\n")
 	h.press(":e", "<CR>", "/"+strings.Fields(line)[0], "<CR>", "0")
-	return h, h.a.cur.Buf.Edit()
+	return h, h.a.ed.cur.Buf.Edit()
 }
 
 func TestArtifactEditOperators(t *testing.T) {
@@ -1998,7 +1998,7 @@ func TestArtifactEditOperators(t *testing.T) {
 func TestFileEditLinesAndYank(t *testing.T) {
 	h := editDemo(t, "# D\n\none\ntwo\nthree\n")
 	h.press(":e", "<CR>", "/one", "<CR>")
-	ed := h.a.cur.Buf.Edit()
+	ed := h.a.ed.cur.Buf.Edit()
 	h.press("yy", "j", "p")
 	if got := ed.Text(); got != "# D\n\none\ntwo\none\nthree\n" {
 		t.Fatalf("yy j p = %q", got)
@@ -2016,7 +2016,7 @@ func TestFileEditLinesAndYank(t *testing.T) {
 		t.Fatalf("p after V d = %q", got)
 	}
 	h.press("gg")
-	if h.a.cur.Cur < buffers.MetaRows {
+	if h.a.ed.cur.Cur < buffers.MetaRows {
 		t.Fatal("gg should stop on the first source line, not the meta line")
 	}
 	h.a.draw()
@@ -2026,7 +2026,7 @@ func TestFileEditLinesAndYank(t *testing.T) {
 func TestRepeatOnTheDocument(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n\ntwo\n")
 	h.press("/one", "<CR>", "A", "!", "<Esc>", "/two", "<CR>", ".")
-	if got := h.a.cur.Buf.Edit().Text(); got != "# D\n\none!\n\ntwo!\n" {
+	if got := h.a.ed.cur.Buf.Edit().Text(); got != "# D\n\none!\n\ntwo!\n" {
 		t.Fatalf(". on the document should type the change again: %q", got)
 	}
 }
@@ -2062,16 +2062,16 @@ func TestEnterContinuesAList(t *testing.T) {
 func TestSearchFindsTextAcrossAWrap(t *testing.T) {
 	for n := 1; n < 160; n += 3 {
 		h := editDemo(t, "# D\n\n"+strings.Repeat("x", n)+" Pick the store\n")
-		w := h.a.cur
+		w := h.a.ed.cur
 		split := false
-		for _, l := range w.Buf.Lines(h.a.textWidth(w), h.a.th, 0) {
+		for _, l := range w.Buf.Lines(h.a.ed.textWidth(w), h.a.th, 0) {
 			split = split || strings.HasSuffix(l.Text(), "Pick") || strings.HasSuffix(l.Text(), "the")
 		}
 		if !split {
 			continue
 		}
 		h.press("gg", "/Pick the store", "<CR>")
-		if strings.Contains(h.a.notice, "not found") || !strings.Contains(h.a.line(w).Text(), "Pick") {
+		if strings.Contains(h.a.notice, "not found") || !strings.Contains(h.a.ed.line(w).Text(), "Pick") {
 			t.Fatalf("search should match across a wrapped row: %q", h.a.notice)
 		}
 		return
@@ -2154,7 +2154,7 @@ func TestJSONTextReadsAsKeysAndValues(t *testing.T) {
 
 func TestMarks(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n\n"+strings.Repeat("filler\n\n", 20)+"two words\n")
-	w := h.a.cur
+	w := h.a.ed.cur
 	h.press("/one", "<CR>", "ma")
 	one := w.Cur
 	h.press("/words", "<CR>")
@@ -2218,7 +2218,7 @@ func TestLinewiseMotions(t *testing.T) {
 		}
 	}
 	h := editDemo(t, "# Notes\n\n## Now\n- one\n")
-	path := h.a.cur.Buf.Name
+	path := h.a.ed.cur.Buf.Name
 	h.press("gg", "dG", ":w", "<CR>")
 	if got := readText(t, path); strings.TrimSpace(got) != "" {
 		t.Fatalf("ggdG should empty it, saved %q", got)
@@ -2227,14 +2227,14 @@ func TestLinewiseMotions(t *testing.T) {
 
 func TestFastEscapeThenKeyIsTwoKeys(t *testing.T) {
 	h := editDemo(t, "# D\n\none\n")
-	path := h.a.cur.Buf.Name
+	path := h.a.ed.cur.Buf.Name
 	h.press(":e", "<CR>", "G", "k", "A", "!")
-	h.a.key(tcell.NewEventKey(tcell.KeyRune, ':', tcell.ModAlt))
+	h.a.ed.key(tcell.NewEventKey(tcell.KeyRune, ':', tcell.ModAlt))
 	h.press("w", "<CR>")
 	if readText(t, path) != "# D\n\none!\n" {
 		t.Fatalf("<Esc>:w typed fast should save, saved %q", readText(t, path))
 	}
-	if h.a.mode != modeNormal {
+	if h.a.ed.mode != modeNormal {
 		t.Fatal("<Esc> typed fast should leave Insert")
 	}
 }
@@ -2242,8 +2242,8 @@ func TestFastEscapeThenKeyIsTwoKeys(t *testing.T) {
 func TestFastEscapeInNormalKeepsTheKey(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	h.a.key(tcell.NewEventKey(tcell.KeyRune, ':', tcell.ModAlt))
-	if h.a.mode != modeCommand {
+	h.a.ed.key(tcell.NewEventKey(tcell.KeyRune, ':', tcell.ModAlt))
+	if h.a.ed.mode != modeCommand {
 		t.Fatal("<Esc>: typed fast in Normal should start a command, as in Vim")
 	}
 }
@@ -2293,7 +2293,7 @@ func TestBracketObjectsOverLines(t *testing.T) {
 	} {
 		h := editDemo(t, "f {\n  a\n  b\n}\n")
 		h.press(":e", "<CR>", "/a", "<CR>")
-		ed := h.a.cur.Buf.Edit()
+		ed := h.a.ed.cur.Buf.Edit()
 		h.press(c.keys...)
 		if got := ed.Text(); got != c.want {
 			t.Errorf("%v = %q, want %q", c.keys, got, c.want)
@@ -2304,9 +2304,9 @@ func TestBracketObjectsOverLines(t *testing.T) {
 func TestNormalModeEditsThePrompt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	w := h.a.cur
+	w := h.a.ed.cur
 	h.press("i", "hello big world", "<Esc>")
-	if !w.inPrompt || h.a.mode != modeNormal {
+	if !w.inPrompt || h.a.ed.mode != modeNormal {
 		t.Fatal("<Esc> should leave the cursor in the prompt, as in Vim")
 	}
 	h.press("b", "d", "w")
@@ -2330,8 +2330,8 @@ func TestNormalModeEditsThePrompt(t *testing.T) {
 		t.Fatalf("rH: prompt %q", h.prompt())
 	}
 	h.press("c", "c", "new", "<Esc>")
-	if h.prompt() != "new" || h.a.mode != modeNormal {
-		t.Fatalf("cc: prompt %q, mode %v", h.prompt(), h.a.mode)
+	if h.prompt() != "new" || h.a.ed.mode != modeNormal {
+		t.Fatalf("cc: prompt %q, mode %v", h.prompt(), h.a.ed.mode)
 	}
 	h.press("A", " text", "<Esc>", "0", "w", "i", "more ", "<Esc>")
 	if h.prompt() != "new more text" {
@@ -2359,18 +2359,18 @@ func TestNormalModeEditsThePrompt(t *testing.T) {
 func TestVisualModeInThePrompt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	w := h.a.cur
+	w := h.a.ed.cur
 	h.press("i", "hello big world", "<Esc>", "0", "v", "e", "d")
-	if h.prompt() != " big world" || h.a.mode != modeNormal || !w.inPrompt {
-		t.Fatalf("v e d: prompt %q, mode %v", h.prompt(), h.a.mode)
+	if h.prompt() != " big world" || h.a.ed.mode != modeNormal || !w.inPrompt {
+		t.Fatalf("v e d: prompt %q, mode %v", h.prompt(), h.a.ed.mode)
 	}
 	h.press("w", "v", "i", "w", "c", "small", "<Esc>")
 	if h.prompt() != " small world" {
 		t.Fatalf("viw c: prompt %q", h.prompt())
 	}
 	h.press("V", "k", "y")
-	if !w.inPrompt || h.a.reg.Text != " small world" || !h.a.reg.Lines {
-		t.Fatalf("V k y should stay in the prompt and yank its line; in prompt %v, register %q", w.inPrompt, h.a.reg.Text)
+	if !w.inPrompt || h.a.ed.reg.Text != " small world" || !h.a.ed.reg.Lines {
+		t.Fatalf("V k y should stay in the prompt and yank its line; in prompt %v, register %q", w.inPrompt, h.a.ed.reg.Text)
 	}
 	h.press("p")
 	if h.prompt() != " small world\n small world" {
@@ -2385,18 +2385,18 @@ func TestVisualModeInThePrompt(t *testing.T) {
 func TestBlockVisual(t *testing.T) {
 	h := editDemo(t, "# D\n\nabcd\n\nefgh\n\nijkl\n")
 	h.press("/abcd", "<CR>", "l", "<C-v>", "4j", "l")
-	if h.a.mode != modeVisual || h.a.cur.vmode != vBlock {
-		t.Fatalf("<C-v> should start block visual; mode %v vmode %q", h.a.mode, h.a.cur.vmode)
+	if h.a.ed.mode != modeVisual || h.a.ed.cur.vmode != vBlock {
+		t.Fatalf("<C-v> should start block visual; mode %v vmode %q", h.a.ed.mode, h.a.ed.cur.vmode)
 	}
 	h.a.draw()
 	h.see("v-block")
 	h.press("y")
-	if got := h.a.reg.Text; got != "bc\n\nfg\n\njk" {
+	if got := h.a.ed.reg.Text; got != "bc\n\nfg\n\njk" {
 		t.Fatalf("<C-v> 4j l y in the document yanked %q", got)
 	}
 
 	h.press(":e", "<CR>", "/abcd", "<CR>", "l", "<C-v>", "4j", "l", "d")
-	ed := h.a.cur.Buf.Edit()
+	ed := h.a.ed.cur.Buf.Edit()
 	if got := ed.Text(); got != "# D\n\nad\n\neh\n\nil\n" {
 		t.Fatalf("<C-v> 4j l d = %q", got)
 	}
@@ -2410,8 +2410,8 @@ func TestBlockVisualInThePrompt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("i", "abcd", "<Esc>", "o", "efgh", "<Esc>", "0", "l", "<C-v>", "k", "l", "d")
-	if h.prompt() != "ad\neh" || h.a.reg.Text != "bc\nfg" {
-		t.Fatalf("<C-v> k l d: prompt %q, register %q", h.prompt(), h.a.reg.Text)
+	if h.prompt() != "ad\neh" || h.a.ed.reg.Text != "bc\nfg" {
+		t.Fatalf("<C-v> k l d: prompt %q, register %q", h.prompt(), h.a.ed.reg.Text)
 	}
 	h.press("<C-v>", "j", "c", "--", "<Esc>")
 	if h.prompt() != "a--\ne--" {
@@ -2422,7 +2422,7 @@ func TestBlockVisualInThePrompt(t *testing.T) {
 func TestVisualSelectionStaysAsNewLinesArrive(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	w := h.a.cur
+	w := h.a.ed.cur
 	h.press("V")
 	if w.inPrompt || !w.Follow {
 		t.Fatalf("a chat should open on its last transcript line; in prompt %v, follow %v", w.inPrompt, w.Follow)
@@ -2460,10 +2460,10 @@ func TestPromptCursorKeepsItsRuneOnResize(t *testing.T) {
 func TestPromptMotionsFollowItsWrappedRows(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	w := h.a.cur
+	w := h.a.ed.cur
 	long := strings.Repeat("word ", 40) + "end"
 	h.press("i", long, "<Esc>")
-	rows := h.a.promptRows(w, h.a.textWidth(w))
+	rows := h.a.ed.promptRows(w, h.a.ed.textWidth(w))
 	if len(rows) < 2 || w.Cur != len(rows)-1 {
 		t.Fatalf("the cursor should be on the last of %d rows, on %d", len(rows), w.Cur)
 	}
@@ -2487,16 +2487,16 @@ func TestInsertMaps(t *testing.T) {
 	h.openDemo()
 	h.a.useInit(`neoharness.bind("jk", "<Esc>", { mode = "i" })`)
 	h.press("i", "hi", "j", "k")
-	if h.a.mode != modeNormal || h.prompt() != "hi" {
-		t.Fatalf("jk should leave Insert without typing: mode %v, prompt %q", h.a.mode, h.prompt())
+	if h.a.ed.mode != modeNormal || h.prompt() != "hi" {
+		t.Fatalf("jk should leave Insert without typing: mode %v, prompt %q", h.a.ed.mode, h.prompt())
 	}
 	// <Esc> left the cursor on the i, as in Vim, so a appends.
 	h.press("a", "j", "x")
-	if h.a.mode != modeInsert || h.prompt() != "hijx" {
-		t.Fatalf("j then x should go in as typed: mode %v, prompt %q", h.a.mode, h.prompt())
+	if h.a.ed.mode != modeInsert || h.prompt() != "hijx" {
+		t.Fatalf("j then x should go in as typed: mode %v, prompt %q", h.a.ed.mode, h.prompt())
 	}
 	h.press("j")
-	h.a.handle(evKeyTimeout{h.a.keys.pendSeq})
+	h.a.handle(evKeyTimeout{h.a.ed.keys.pendSeq})
 	if h.prompt() != "hijxj" {
 		t.Fatalf("a lone j should go in after the timeout, prompt %q", h.prompt())
 	}
@@ -2508,7 +2508,7 @@ func TestDefaultsLuaIsTheDefault(t *testing.T) {
 		t.Fatalf("defaults.lua should load without a notice, got %q", h.a.notice)
 	}
 	for _, k := range []string{"<Space>s", "<Space>a", "<Space>ps", "<Space>pg", "<Space>pb", "<Tab>", "<C-h>"} {
-		if h.a.maps.binds[k] == nil {
+		if h.a.ed.maps.binds[k] == nil {
 			t.Errorf("defaults.lua should map %s", k)
 		}
 	}
@@ -2516,9 +2516,9 @@ func TestDefaultsLuaIsTheDefault(t *testing.T) {
 		t.Fatal("defaults.lua's colors should be the theme's")
 	}
 	h.openDemo()
-	first := h.a.cur
+	first := h.a.ed.cur
 	h.press("<Tab>")
-	if h.a.cur == first {
+	if h.a.ed.cur == first {
 		t.Fatal("<Tab> from defaults.lua should go to the next window")
 	}
 }
@@ -2529,13 +2529,13 @@ func TestSplitsAreEqualAsInNeovim(t *testing.T) {
 	widths := func() []int {
 		h.a.draw()
 		var out []int
-		for _, w := range h.a.root.windows() {
+		for _, w := range h.a.ed.root.windows() {
 			out = append(out, w.rect.W)
 		}
 		return out
 	}
 	equal := func(ws []int) bool { return slices.Max(ws)-slices.Min(ws) <= 1 }
-	n := len(h.a.root.windows())
+	n := len(h.a.ed.root.windows())
 	h.press("<C-w>v")
 	if ws := widths(); len(ws) != n+1 || !equal(ws) {
 		t.Fatalf("with equalalways a split should make the widths equal; got %v", ws)
@@ -2573,13 +2573,13 @@ neoharness.bind("jk", "<Esc>", { mode = "c" })
 `, func(serverapi.Call) protocol.UIReply {
 		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "sessions"}}}
 	})
-	if _, ok := h.a.maps.binds[",a"]; !ok {
+	if _, ok := h.a.ed.maps.binds[",a"]; !ok {
 		t.Fatal("the default <leader> maps should move to the new leader")
 	}
-	if _, ok := h.a.maps.binds["<Space>a"]; ok {
+	if _, ok := h.a.ed.maps.binds["<Space>a"]; ok {
 		t.Fatal("<Space>a should be gone with leader ,")
 	}
-	if _, ok := h.a.maps.binds["<C-d>"]; ok {
+	if _, ok := h.a.ed.maps.binds["<C-d>"]; ok {
 		t.Fatal("neoharness.unbind should remove a default map")
 	}
 	if fg, _, attrs := h.a.th.Accent.Decompose(); fg != tcell.GetColor("#ff0000") || attrs&tcell.AttrBold == 0 {
@@ -2594,27 +2594,27 @@ neoharness.bind("jk", "<Esc>", { mode = "c" })
 	if !strings.Contains(said, "only Normal, Visual and Insert maps") {
 		t.Fatalf("a Command-line map should give a message, got %q", said)
 	}
-	mainWin := h.a.cur
+	mainWin := h.a.ed.cur
 	h.press(",", "s")
-	if h.a.cur.Buf.Kind != buffers.KindHelp {
+	if h.a.ed.cur.Buf.Kind != buffers.KindHelp {
 		t.Fatal(",s should run :help<CR>")
 	}
 	h.press(":q", "<CR>")
-	h.a.cur = mainWin
+	h.a.ed.cur = mainWin
 	h.press("Q")
-	if h.a.cur.Buf.Kind != buffers.KindHelp {
+	if h.a.ed.cur.Buf.Kind != buffers.KindHelp {
 		t.Fatal("a remap map should reach the user's ,s")
 	}
 	h.press(":q", "<CR>")
-	h.a.cur = mainWin
+	h.a.ed.cur = mainWin
 	h.press("R")
-	if h.a.cur.Buf.Kind != buffers.KindSessions {
-		t.Fatalf("a map that is not remap should reach the default ,s (sessions), got %v", h.a.cur.Buf.Kind)
+	if h.a.ed.cur.Buf.Kind != buffers.KindSessions {
+		t.Fatalf("a map that is not remap should reach the default ,s (sessions), got %v", h.a.ed.cur.Buf.Kind)
 	}
 	h.a.pane.show(h.a.chat("main"))
-	h.a.cur = mainWin
+	h.a.ed.cur = mainWin
 	h.press("g", "z")
-	if h.a.cur.Buf.Kind != buffers.KindSessions {
+	if h.a.ed.cur.Buf.Kind != buffers.KindSessions {
 		t.Fatal("a Lua function map should run neoharness.cmd")
 	}
 
@@ -2623,7 +2623,7 @@ neoharness.bind("jk", "<Esc>", { mode = "c" })
 	if !strings.Contains(h2.a.notice, "init.lua") {
 		t.Fatalf("a Lua error should give a notice, got %q", h2.a.notice)
 	}
-	if _, ok := h2.a.maps.binds["<Space>a"]; !ok {
+	if _, ok := h2.a.ed.maps.binds["<Space>a"]; !ok {
 		t.Fatal("a broken config keeps the default maps")
 	}
 }
@@ -2631,19 +2631,19 @@ neoharness.bind("jk", "<Esc>", { mode = "c" })
 func TestHelpOpensAtTheTop(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	mainWin := h.a.cur
+	mainWin := h.a.ed.cur
 	h.press(":help", "<CR>")
 	h.a.draw()
 	h.see("neoharness  keys")
-	if h.a.cur == mainWin || mainWin.Buf.Session != "main" {
+	if h.a.ed.cur == mainWin || mainWin.Buf.Session != "main" {
 		t.Fatal(":help should open in a split, not over main")
 	}
 	h.press(":help", "<CR>")
-	if len(h.a.root.windows()) != 3 {
-		t.Fatalf(":help again should focus the help window, %d windows", len(h.a.root.windows()))
+	if len(h.a.ed.root.windows()) != 3 {
+		t.Fatalf(":help again should focus the help window, %d windows", len(h.a.ed.root.windows()))
 	}
 	h.press(":q", "<CR>")
-	if h.a.cur.Buf.Kind == buffers.KindHelp || len(h.a.root.windows()) != 2 || h.a.root.find(mainWin) == nil {
+	if h.a.ed.cur.Buf.Kind == buffers.KindHelp || len(h.a.ed.root.windows()) != 2 || h.a.ed.root.find(mainWin) == nil {
 		t.Fatal(":q in help should close only the help window")
 	}
 }
@@ -2749,7 +2749,7 @@ func TestSearchUsesVimPatterns(t *testing.T) {
 	}
 	h := editDemo(t, "# D\n\nline 15\nline 150\n")
 	h.press("/line 150$", "<CR>")
-	if e := h.a.cur.Buf.Edit(); e.Line != 3 {
+	if e := h.a.ed.cur.Buf.Edit(); e.Line != 3 {
 		t.Fatalf("/line 150$ should find line 3, on %d", e.Line)
 	}
 }
@@ -2781,12 +2781,12 @@ func TestASearchShowsItsCountOverTheLastMessage(t *testing.T) {
 func TestOneRegisterForEveryWindow(t *testing.T) {
 	h := editDemo(t, "# D\n\nfirst\n")
 	h.press("<C-o>")
-	mainWin := h.a.cur
+	mainWin := h.a.ed.cur
 	e := protocol.Event{Kind: protocol.EventText, Text: "count.py is 70 bytes"}
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &e})
 	h.a.draw()
 	h.press("G")
-	for !strings.Contains(h.a.line(mainWin).Text(), "70 bytes") {
+	for !strings.Contains(h.a.ed.line(mainWin).Text(), "70 bytes") {
 		h.press("k")
 	}
 	h.press("y", "y", "p")
@@ -2798,11 +2798,11 @@ func TestOneRegisterForEveryWindow(t *testing.T) {
 		t.Fatalf("<C-r>\" should put the register; prompt %q", got)
 	}
 	h.press("<Esc>", ":b design", "<CR>")
-	if h.a.cur.Buf.Edit() == nil {
+	if h.a.ed.cur.Buf.Edit() == nil {
 		t.Fatal(":b design should go back to the artifact")
 	}
 	h.press("G", "p")
-	if got := h.a.cur.Buf.Edit().Text(); got != "# D\n\nfirst\n\ncount.py is 70 bytes" {
+	if got := h.a.ed.cur.Buf.Edit().Text(); got != "# D\n\nfirst\n\ncount.py is 70 bytes" {
 		t.Fatalf("p in an artifact should put the chat's line under the cursor; text %q", got)
 	}
 }
@@ -2869,13 +2869,13 @@ func TestCtrlWHFromAChatWithManyLines(t *testing.T) {
 	}
 	h.press("<Esc>", "<C-w>", "v")
 	h.a.draw()
-	left, right := h.a.root.windows()[0], h.a.root.windows()[1]
+	left, right := h.a.ed.root.windows()[0], h.a.ed.root.windows()[1]
 	for _, keys := range [][]string{{"G"}, {"G", "k", "k", "k"}, {"gg"}, {"i"}} {
-		h.a.cur = right
+		h.a.ed.cur = right
 		h.press(keys...)
 		h.a.draw()
 		h.press("<Esc>", "<C-w>", "h")
-		if h.a.cur != left {
+		if h.a.ed.cur != left {
 			t.Fatalf("after %v, <C-w>h did not reach the left window", keys)
 		}
 	}
@@ -2916,20 +2916,20 @@ func TestMouseClickFocusesAWindow(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.press("<Esc>")
-	chat := h.a.cur
+	chat := h.a.ed.cur
 	h.click(h.at("○ api-tests"))
-	if h.a.cur.Buf.Kind != buffers.KindSessions {
+	if h.a.ed.cur.Buf.Kind != buffers.KindSessions {
 		t.Fatal("a click on the sessions pane should focus it")
 	}
-	if h.a.line(h.a.cur).Item != "api-tests" {
-		t.Fatalf("the cursor should be on the clicked row, is on %q", h.a.line(h.a.cur).Text())
+	if h.a.ed.line(h.a.ed.cur).Item != "api-tests" {
+		t.Fatalf("the cursor should be on the clicked row, is on %q", h.a.ed.line(h.a.ed.cur).Text())
 	}
 	h.click(h.at("Opened auth-refactor"))
-	if h.a.cur != chat || h.a.cur.inPrompt || !strings.Contains(h.a.line(h.a.cur).Text(), "Opened auth-refactor") {
+	if h.a.ed.cur != chat || h.a.ed.cur.inPrompt || !strings.Contains(h.a.ed.line(h.a.ed.cur).Text(), "Opened auth-refactor") {
 		t.Fatal("a click on the chat should focus it, with the cursor on the clicked line")
 	}
 	h.click(h.at("▎ write to main"))
-	if h.a.mode != modeInsert {
+	if h.a.ed.mode != modeInsert {
 		t.Fatal("a click on the prompt should start Insert")
 	}
 }
@@ -3002,8 +3002,8 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: "main",
 		View: &protocol.SessionView{Workspace: "demo", Name: "main", State: protocol.StateRunning, Can: []string{protocol.CanStop, protocol.CanTakeBack}}})
 	h.press("i", "<C-c>", "<C-c>", "<Esc>", "v", "<C-c>")
-	if len(h.srv.sent) != 0 || h.a.mode != modeNormal {
-		t.Fatalf("sent %q, mode %v: <C-c> in Insert and Visual must not stop", h.srv.sent, h.a.mode)
+	if len(h.srv.sent) != 0 || h.a.ed.mode != modeNormal {
+		t.Fatalf("sent %q, mode %v: <C-c> in Insert and Visual must not stop", h.srv.sent, h.a.ed.mode)
 	}
 	h.press("<C-c>", "k", "x", ":stop", "<CR>")
 	if got := strings.Join(h.srv.sent, "|"); got != "stop main|stop main|stop main" {
@@ -3011,7 +3011,7 @@ func TestCtrlCXAndStopInterruptTheTurn(t *testing.T) {
 	}
 	h.srv.sent = nil
 	h.press("<C-w>l")
-	for h.a.line(h.a.cur).Item != "auth-refactor" {
+	for h.a.ed.line(h.a.ed.cur).Item != "auth-refactor" {
 		h.press("j")
 	}
 	h.press("<C-c>")
@@ -3065,8 +3065,8 @@ func TestMouseDragCopiesWhatItSelects(t *testing.T) {
 		t.Fatalf("a click copied %q", clip())
 	}
 	h.drag(x+6, y, x+16, y)
-	if clip() != "the session" || h.a.mode != modeNormal {
-		t.Fatalf("the drag copied %q, mode %v", clip(), h.a.mode)
+	if clip() != "the session" || h.a.ed.mode != modeNormal {
+		t.Fatalf("the drag copied %q, mode %v", clip(), h.a.ed.mode)
 	}
 	h.see("yanked 1 line")
 	// Backwards, and out of the window: it stays in the one it began in.
@@ -3074,9 +3074,9 @@ func TestMouseDragCopiesWhatItSelects(t *testing.T) {
 	if clip() != "split the" {
 		t.Fatalf("the drag to the left copied %q", clip())
 	}
-	chat := h.a.cur
+	chat := h.a.ed.cur
 	h.drag(x+10, y, 118, y)
-	if clip() != "session store out" || h.a.cur != chat {
+	if clip() != "session store out" || h.a.ed.cur != chat {
 		t.Fatalf("the drag into the next window copied %q", clip())
 	}
 	// A key that ends the selection leaves nothing to copy.
@@ -3084,7 +3084,7 @@ func TestMouseDragCopiesWhatItSelects(t *testing.T) {
 	h.mouse(x+4, y, tcell.Button1)
 	h.press("<Esc>")
 	h.mouse(x+4, y, tcell.ButtonNone)
-	if clip() != "session store out" || h.a.mode != modeNormal {
+	if clip() != "session store out" || h.a.ed.mode != modeNormal {
 		t.Fatalf("after <Esc> the drag copied %q", clip())
 	}
 }
@@ -3096,9 +3096,9 @@ func TestMouseDragDoesNotScrollAViewNearItsEdge(t *testing.T) {
 		h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventText, Text: fmt.Sprintf("row %d.", i)}})
 	}
 	h.press("<Esc>")
-	w := h.a.cur
+	w := h.a.ed.cur
 	top := w.Top
-	line := func(y int) string { return h.a.rows(w).at(w.lineAt(y - w.rect.Y)).Text() }
+	line := func(y int) string { return h.a.ed.rows(w).at(w.lineAt(y - w.rect.Y)).Text() }
 	y := w.rect.Y
 	for line(y) == "" {
 		y++
@@ -3120,8 +3120,8 @@ func TestMouseDoubleAndTripleClick(t *testing.T) {
 	x, y := h.at("alpha beta")
 	h.click(x+7, y)
 	h.click(x+7, y)
-	if clip() != "beta" || h.a.mode != modeNormal {
-		t.Fatalf("a double click copied %q, mode %v", clip(), h.a.mode)
+	if clip() != "beta" || h.a.ed.mode != modeNormal {
+		t.Fatalf("a double click copied %q, mode %v", clip(), h.a.ed.mode)
 	}
 	h.click(x+7, y)
 	if clip() != long+"\n" && clip() != long {
@@ -3172,8 +3172,8 @@ func TestMouseInAPicker(t *testing.T) {
 	}
 	i := slices.IndexFunc(p.items, func(it pickItem) bool { return it.session == "api-tests" })
 	h.click(p.rows.X+2, p.rows.Y+i)
-	if h.a.picker != nil || h.a.cur.Buf.Session != "api-tests" {
-		t.Fatalf("a click should open its row, shows %q", h.a.cur.Buf.Name)
+	if h.a.picker != nil || h.a.ed.cur.Buf.Session != "api-tests" {
+		t.Fatalf("a click should open its row, shows %q", h.a.ed.cur.Buf.Name)
 	}
 }
 
@@ -3188,8 +3188,8 @@ func TestMouseInThePrompt(t *testing.T) {
 		t.Fatalf("a click should put the cursor on its character: %q", h.prompt())
 	}
 	h.drag(x+6, y, x+9, y)
-	if got := string(h.s.GetClipboardData()); got != "very" || h.prompt() != "hello very big world" || h.a.mode != modeNormal {
-		t.Fatalf("copied %q, prompt %q, mode %v", got, h.prompt(), h.a.mode)
+	if got := string(h.s.GetClipboardData()); got != "very" || h.prompt() != "hello very big world" || h.a.ed.mode != modeNormal {
+		t.Fatalf("copied %q, prompt %q, mode %v", got, h.prompt(), h.a.ed.mode)
 	}
 }
 
@@ -3210,13 +3210,13 @@ func TestMouseWheelMovesTheWindowUnderIt(t *testing.T) {
 	}
 	h.press("<Esc>", "<C-w>", "l")
 	h.press("<C-w>", "h", "G", "k")
-	chat := h.a.cur
+	chat := h.a.ed.cur
 	before := chat.Top
 	h.press("<C-w>", "l")
-	list := h.a.cur
+	list := h.a.ed.cur
 	x, y := chat.rect.X+3, chat.rect.Y+3
 	h.mouse(x, y, tcell.WheelUp)
-	if chat.Top != before-wheelLines || h.a.cur != list {
+	if chat.Top != before-wheelLines || h.a.ed.cur != list {
 		t.Fatalf("Top = %d, want %d at the first step", chat.Top, before-wheelLines)
 	}
 	// Back at the end, the chat follows what comes.
@@ -3246,7 +3246,7 @@ func TestMouseDragPastTheEdgeScrolls(t *testing.T) {
 		}
 	}
 	h.press("<Esc>")
-	w := h.a.cur
+	w := h.a.ed.cur
 	x, y := h.at("row 79.")
 	top := w.Top
 	h.mouse(x+6, y, tcell.Button1)
@@ -3262,7 +3262,7 @@ func TestMouseDragPastTheEdgeScrolls(t *testing.T) {
 	if w.Top != top-5 {
 		t.Fatalf("Top = %d, want %d", w.Top, top-5)
 	}
-	first := h.a.rows(w).at(w.Top).Text() + h.a.rows(w).at(w.Top+1).Text()
+	first := h.a.ed.rows(w).at(w.Top).Text() + h.a.ed.rows(w).at(w.Top+1).Text()
 	h.mouse(x+6, 0, tcell.ButtonNone)
 	got := strings.TrimLeft(string(h.s.GetClipboardData()), "\n")
 	if !strings.HasPrefix(got, first) || !strings.HasSuffix(got, "row 79.") {
@@ -3330,12 +3330,12 @@ func TestAtFindsSameNamedSessionsAcrossWorkspacesAndQuotesAReply(t *testing.T) {
 		}
 	}
 	h.press("<C-w>", "@south/main", "<Tab>")
-	if got := h.a.cur.Buf.Prompt().Text(); got != "@south/main " {
+	if got := h.a.ed.cur.Buf.Prompt().Text(); got != "@south/main " {
 		t.Fatalf("draft for a session without a reply = %q", got)
 	}
 	h.press("<C-u>")
 	h.press("@north/main", "<CR>")
-	if got := h.a.cur.Buf.Prompt().Text(); got != "From north/main: “The tests passed.” " {
+	if got := h.a.ed.cur.Buf.Prompt().Text(); got != "From north/main: “The tests passed.” " {
 		t.Fatalf("draft = %q", got)
 	}
 	if len(h.srv.sent) != 0 {
@@ -3345,22 +3345,22 @@ func TestAtFindsSameNamedSessionsAcrossWorkspacesAndQuotesAReply(t *testing.T) {
 
 func TestQuitKeepsAnEditedArtifactOpen(t *testing.T) {
 	h := editDemo(t, "# Design\n\nKeep it in redis.\n")
-	for !strings.Contains(h.a.line(h.a.cur).Text(), "Keep it") {
+	for !strings.Contains(h.a.ed.line(h.a.ed.cur).Text(), "Keep it") {
 		h.press("j")
 	}
 	h.press("<C-w>", "v", "A", " Or sqlite.", "<Esc>")
-	b := h.a.cur.Buf
+	b := h.a.ed.cur.Buf
 	h.press(":q", "<CR>")
-	if len(h.a.root.windows()) != 2 {
+	if len(h.a.ed.root.windows()) != 2 {
 		t.Fatal("another window shows the edit, so :q closes this one")
 	}
 	h.press(":q", "<CR>")
-	if h.a.cur.Buf != b || !b.Edit().Dirty {
+	if h.a.ed.cur.Buf != b || !b.Edit().Dirty {
 		t.Fatal(":q should keep the last window of an unsaved edit")
 	}
 	h.see("no write since the last change")
 	h.press(":q!", "<CR>")
-	if h.a.cur.Buf == b || b.Edit().Dirty {
+	if h.a.ed.cur.Buf == b || b.Edit().Dirty {
 		t.Fatal(":q! should close the window and drop the edit")
 	}
 }
@@ -3398,7 +3398,7 @@ func TestAnIdleSessionSaysWhenItWakes(t *testing.T) {
 	h.see("wakes at " + at)
 	h.press("<Esc>", ":b api-tests", "<CR>")
 	h.see("○ idle  wakes at " + at)
-	if row, w := h.rowOf("○ idle  wakes at "+at), h.a.cur.rect; row != w.Y+w.H-1 {
+	if row, w := h.rowOf("○ idle  wakes at "+at), h.a.ed.cur.rect; row != w.Y+w.H-1 {
 		t.Fatalf("the wake time should be in the status line, row %d", row)
 	}
 	for _, it := range h.a.sessionItems() {

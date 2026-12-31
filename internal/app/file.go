@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
@@ -62,7 +63,7 @@ func nameByte(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
 // openMarkdownAt checks the tool's file metadata first, then a path under
 // the cursor in the row's text.
 func (a *App) openMarkdownAt(l styled.Line) bool {
-	w := a.cur
+	w := a.ed.cur
 	if w.Buf.Kind != buffers.KindTool && w.Buf.Kind != buffers.KindChat {
 		return false
 	}
@@ -114,8 +115,8 @@ func (a *App) openFile(path string, line int) {
 	if line > 0 {
 		b.Edit().GoTo(line)
 	}
-	a.showBuf(a.cur, b)
-	a.mode = modeNormal
+	a.ed.showBuf(a.ed.cur, b)
+	a.ed.mode = modeNormal
 }
 
 func (a *App) saveFile(e *buffers.Editor, force bool) error {
@@ -125,7 +126,7 @@ func (a *App) saveFile(e *buffers.Editor, force bool) error {
 	}
 	a.closeDiff(e)
 	if newer != nil {
-		a.showDiff(a.cur, newer.Path+" on disk", newer.Text)
+		a.showDiff(a.ed.cur, newer.Path+" on disk", newer.Text)
 		a.notify("file changed on disk · do takes its change, ]c [c move, :w saves yours", a.th.Wait)
 		return nil
 	}
@@ -137,7 +138,7 @@ const fileCheckEvery = time.Second
 
 func (a *App) checkFiles() {
 	seen := map[*buffers.Editor]bool{}
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		e := w.Buf.Edit()
 		if e == nil || seen[e] {
 			continue
@@ -172,30 +173,77 @@ func (a *App) reloadFile(b *buffers.Buffer) error {
 		return nil
 	}
 	positions := map[*Window]buffers.Pos{}
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		if w.Buf == b {
-			positions[w] = a.posAt(w, w.Cur, w.Col)
+			positions[w] = a.ed.posAt(w, w.Cur, w.Col)
 		}
 	}
 	b.Content = next
 	setCursor := func(w *Window, p buffers.Pos) {
 		next.ShowAt(p)
 		w.vmode = 0
-		a.toWindow(w)
+		a.ed.toWindow(w)
 	}
 	for w, p := range positions {
-		if w != a.cur {
+		if w != a.ed.cur {
 			setCursor(w, p)
 		}
 	}
-	if p, ok := positions[a.cur]; ok {
-		if a.mode == modeInsert {
+	if p, ok := positions[a.ed.cur]; ok {
+		if a.ed.mode == modeInsert {
 			p = e.Cursor()
-		} else if a.mode == modeVisual {
-			a.mode = modeNormal
+		} else if a.ed.mode == modeVisual {
+			a.ed.mode = modeNormal
 		}
-		setCursor(a.cur, p)
+		setCursor(a.ed.cur, p)
 	}
 	a.dirty = true
 	return nil
+}
+
+// dropEdit reloads a file from disk and closes its conflict diff.
+func (a *App) dropEdit() {
+	if err := a.reloadFile(a.ed.cur.Buf); err != nil {
+		a.notify(err.Error(), a.th.Alert)
+	}
+}
+
+func (a *App) saveEdit(force bool) bool {
+	e := a.ed.cur.Buf.Edit()
+	if err := a.saveFile(e, force); err != nil {
+		a.notify(err.Error(), a.th.Alert)
+		return false
+	}
+	return !e.InDiff()
+}
+
+// takeBack is u in a chat with an empty prompt, as Esc in Claude Code: the
+// person's last message comes back to the prompt while the agent has not
+// answered it. A queued one leaves the queue; one whose turn runs stops it
+// and leaves the transcript. It reports whether there was such a message.
+func (a *App) takeBack(w *Window) bool {
+	b := w.Buf
+	var text string
+	var err error
+	queued, waits := b.Chat().Queued()
+	said, last := b.Chat().LastSaid()
+	switch {
+	case waits:
+		text, err = queued.Text, a.srv.Unqueue(b.Workspace, b.Session, queued.At)
+	case last && a.srv.sessions[b.Session].Allows(protocol.CanTakeBack):
+		text, err = said, a.srv.TakeBack(b.Workspace, b.Session)
+	default:
+		return false
+	}
+	if err != nil {
+		a.notify(err.Error(), a.th.Alert)
+		return true
+	}
+	b.Prompt().TakeBack(text)
+	if w.inPrompt {
+		a.ed.leavePrompt(w)
+	}
+	a.ed.enterPrompt(w)
+	w.Follow = true
+	return true
 }

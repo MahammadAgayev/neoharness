@@ -13,15 +13,15 @@ func (a *App) openStage() {
 		b = buffers.New(stageName, buffers.KindGit, &buffers.Stage{Open: map[string]bool{}})
 		a.bufs[stageName] = b
 	}
-	anchor := a.cur.Buf == b
+	anchor := a.ed.cur.Buf == b
 	if !anchor {
-		a.showBuf(a.cur, b)
-		a.cur.Follow = false
+		a.ed.showBuf(a.ed.cur, b)
+		a.ed.cur.Follow = false
 	}
 	a.refreshGit(anchor)
 	// On the first file, so the first key has something to act on.
 	if changes := b.Changes(); !ok && len(changes) > 0 {
-		a.cur.Cur = changes[0]
+		a.ed.cur.Cur = changes[0]
 	}
 }
 
@@ -46,7 +46,7 @@ func (a *App) setGitStatus(b *buffers.Buffer, st buffers.GitStatus, err error, a
 		fromFile int
 	}
 	var places []place
-	for _, w := range a.root.windows() {
+	for _, w := range a.ed.root.windows() {
 		if w.Buf != b || w.Cur >= len(g.Rows) {
 			continue
 		}
@@ -82,23 +82,23 @@ func (a *App) setGitStatus(b *buffers.Buffer, st buffers.GitStatus, err error, a
 		}
 		p.w.Top = max(p.w.Top+to-p.w.Cur, 0)
 		p.w.Cur = to
-		a.clampCol(p.w)
+		a.ed.clampCol(p.w)
 	}
 }
 
 // gitHere is the diff buffer and the row under the cursor, or a notice.
 func (a *App) gitHere() (*buffers.Stage, buffers.GitRow, bool) {
-	b := a.cur.Buf
+	b := a.ed.cur.Buf
 	if b.Stage() == nil {
 		a.notify("not in :stage", a.th.Fg3)
 		return nil, buffers.GitRow{}, false
 	}
 	g := b.Stage()
-	if a.cur.Cur >= len(g.Rows) || g.Rows[a.cur.Cur].Sec < 0 {
+	if a.ed.cur.Cur >= len(g.Rows) || g.Rows[a.ed.cur.Cur].Sec < 0 {
 		a.notify("no file here", a.th.Fg3)
 		return nil, buffers.GitRow{}, false
 	}
-	return g, g.Rows[a.cur.Cur], true
+	return g, g.Rows[a.ed.cur.Cur], true
 }
 
 // Fold ops are fugitive's = > and <: toggle, show or hide a file's diff.
@@ -119,7 +119,7 @@ func (a *App) gitFold(op int) {
 	if r.File >= 0 {
 		fs = fs[r.File : r.File+1]
 	} else {
-		at = a.cur.Cur
+		at = a.ed.cur.Cur
 	}
 	show := op == foldOpen
 	if op == foldToggle {
@@ -137,6 +137,6 @@ func (a *App) gitFold(op int) {
 		}
 	}
 	g.Draw(a.th)
-	a.cur.Cur = at
-	a.clampCol(a.cur)
+	a.ed.cur.Cur = at
+	a.ed.clampCol(a.ed.cur)
 }

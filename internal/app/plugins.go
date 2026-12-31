@@ -71,6 +71,7 @@ func (a *App) setPlugins(ui protocol.PluginUI) {
 		a.th.Markdown.Close()
 	}
 	a.th = styled.NewTheme(a.s.Colors())
+	a.ed.th = a.th
 	a.highlights = nil
 	if src := ui.Renderers["markdown"]; src != "" {
 		md, err := render.New(src, styled.Width)
@@ -105,7 +106,7 @@ func (a *App) setPlugins(ui protocol.PluginUI) {
 			op.leader = leaderKey(b.Leader)
 		}
 		if b.Action != "" {
-			op.fn = func(int) { a.runPluginAction(b.Action, a.cur.Buf.Session, b.Args, false, bindWait) }
+			op.fn = func(int) { a.runPluginAction(b.Action, a.ed.cur.Buf.Session, b.Args, false, bindWait) }
 		}
 		switch b.From {
 		case protocol.BindDefaults:
@@ -128,7 +129,7 @@ func (a *App) refreshConfig() {
 		mark = ""
 	}
 	a.th.PromptMarker = mark
-	a.buildMaps()
+	a.ed.buildMaps(a.leader(), a.plugins.defaults, a.plugins.maps)
 	turns := a.useTurnLayout()
 	for _, b := range a.bufs {
 		if e := b.Edit(); e != nil {
@@ -292,14 +293,14 @@ func (a *App) openPluginPrompt(call serverapi.Call, p protocol.UIPrompt, here, i
 		a.callPlugin(next, 0)
 	}
 	// A plugin should never replace the person's active prompt or picker.
-	if !here || a.mode != modeNormal && !(immediate && (a.mode == modeInsert || a.mode == modeVisual)) {
+	if !here || a.ed.mode != modeNormal && !(immediate && (a.ed.mode == modeInsert || a.ed.mode == modeVisual)) {
 		answer(nil)
 		return
 	}
-	if a.mode == modeInsert {
-		a.insertKey("<Esc>", keyEvent("<Esc>"))
-	} else if a.mode == modeVisual {
-		a.escape()
+	if a.ed.mode == modeInsert {
+		a.ed.insertKey("<Esc>", keyEvent("<Esc>"))
+	} else if a.ed.mode == modeVisual {
+		a.ed.escape()
 	}
 	var rows []pickItem
 	for _, c := range p.Items {
@@ -412,7 +413,7 @@ func (a *App) dockRows(w *Window, focused bool) []styled.Line {
 		}
 		stack.children = append(stack.children, block)
 	}
-	return stack.lines(a.textWidth(w))
+	return stack.lines(a.ed.textWidth(w))
 }
 
 func (w *Window) toggleWidget(session string, widget protocol.Widget) {
@@ -426,7 +427,7 @@ func (w *Window) toggleWidget(session string, widget protocol.Widget) {
 // openWidget is za and <CR> on a widget's rows; false when they do nothing
 // there.
 func (a *App) openWidget(w *Window) bool {
-	widget := a.line(w).Widget
+	widget := a.ed.line(w).Widget
 	if widget == nil || !widget.Fold && widget.Open == "" {
 		return false
 	}
@@ -440,9 +441,9 @@ func (a *App) openWidget(w *Window) bool {
 }
 
 func (a *App) toggleWidgets(plugin string) {
-	for _, widget := range widgetsAt("above_prompt", a.srv.sessions[a.cur.Buf.Session]) {
+	for _, widget := range widgetsAt("above_prompt", a.srv.sessions[a.ed.cur.Buf.Session]) {
 		if widget.Fold && widget.Plugin == plugin {
-			a.cur.toggleWidget(a.cur.Buf.Session, widget)
+			a.ed.cur.toggleWidget(a.ed.cur.Buf.Session, widget)
 			return
 		}
 	}
@@ -485,8 +486,8 @@ func (a *App) openPluginView(command, session string) {
 		b.Title = session + " " + a.plugins.Views[command]
 		a.bufs[name] = b
 	}
-	a.cur.show(b)
-	a.cur.Follow = false
+	a.ed.cur.show(b)
+	a.ed.cur.Follow = false
 }
 
 // openUIBuffer shows a plugin's buffer in the window. The rows are styled as
@@ -500,10 +501,10 @@ func (a *App) openUIBuffer(buf *protocol.UIBuffer) {
 	}
 	p := &buffers.Plugin{UI: buf}
 	// A key can come before the next draw, and it needs the lines.
-	p.SetLines(a.uiBufferLines(buf, a.textWidth(a.cur), true))
+	p.SetLines(a.uiBufferLines(buf, a.ed.textWidth(a.ed.cur), true))
 	b.Title, b.Content = buf.Title, p
-	a.cur.show(b)
-	a.cur.Follow = false
+	a.ed.cur.show(b)
+	a.ed.cur.Follow = false
 }
 
 func (a *App) uiBufferLines(buf *protocol.UIBuffer, width int, focused bool) []styled.Line {
@@ -522,7 +523,7 @@ func (a *App) uiBufferLines(buf *protocol.UIBuffer, width int, focused bool) []s
 
 // enterUILine runs what a plugin's buffer has for <CR> on a line.
 func (a *App) enterUILine(l styled.Line) bool {
-	p, ok := a.cur.Buf.Content.(*buffers.Plugin)
+	p, ok := a.ed.cur.Buf.Content.(*buffers.Plugin)
 	if !ok || p.UI == nil {
 		return false
 	}
@@ -538,7 +539,7 @@ func (a *App) renderPluginView(w *Window, focused bool) {
 		return
 	}
 	if p.UI != nil {
-		p.SetLines(a.uiBufferLines(p.UI, a.textWidth(w), focused))
+		p.SetLines(a.uiBufferLines(p.UI, a.ed.textWidth(w), focused))
 		return
 	}
 	v := a.srv.sessions[w.Buf.Session]
@@ -546,7 +547,7 @@ func (a *App) renderPluginView(w *Window, focused bool) {
 	for _, widget := range widgetsAt("view:"+p.View, v) {
 		stack.children = append(stack.children, a.widgetBlock(widget.Rows, v, focused))
 	}
-	p.SetLines(stack.lines(a.textWidth(w)))
+	p.SetLines(stack.lines(a.ed.textWidth(w)))
 }
 
 func (a *App) pluginStatusLine(area styled.Rect, v protocol.SessionView, focused bool, bar tcell.Style) bool {

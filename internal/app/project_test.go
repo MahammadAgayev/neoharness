@@ -40,12 +40,12 @@ func projectFake(now time.Time) *fakeClient {
 
 func TestStartsInTheSessionThatMovedLast(t *testing.T) {
 	h := startProject(t, projectFake(time.Now()), "/src/demo")
-	if n := len(h.a.root.windows()); n != 1 || !h.a.focusedOn("fix") {
-		t.Fatalf("%d windows on %s, want fix alone", n, h.a.cur.Buf.Name)
+	if n := len(h.a.ed.root.windows()); n != 1 || !h.a.focusedOn("fix") {
+		t.Fatalf("%d windows on %s, want fix alone", n, h.a.ed.cur.Buf.Name)
 	}
 	h.press(":open more", "<CR>")
-	if n := len(h.a.root.windows()); n != 1 || !h.a.focusedOn("more") {
-		t.Errorf("after :open, %d windows on %s, want more alone", n, h.a.cur.Buf.Name)
+	if n := len(h.a.ed.root.windows()); n != 1 || !h.a.focusedOn("more") {
+		t.Errorf("after :open, %d windows on %s, want more alone", n, h.a.ed.cur.Buf.Name)
 	}
 }
 
@@ -147,7 +147,7 @@ func TestDeletedSessionFallsBackToAnother(t *testing.T) {
 		h.a.apply(protocol.Update{Kind: protocol.UpdateDeleted, Workspace: "demo", Session: n})
 		h.a.draw()
 		if h.a.focusedOn(n) {
-			t.Fatalf("after %s went, the window shows %s", n, h.a.cur.Buf.Name)
+			t.Fatalf("after %s went, the window shows %s", n, h.a.ed.cur.Buf.Name)
 		}
 	}
 }
@@ -212,8 +212,8 @@ func TestAnOpenProjectFollowsItsNewName(t *testing.T) {
 	f.workspaces[0].Name, f.workspaces[0].Label = "-src-demo", "demo"
 	h.a.resync()
 	h.a.draw()
-	if h.a.srv.workspace != "-src-demo" || h.a.cur.Buf != h.a.chat("fix") {
-		t.Fatalf("in %q on %s", h.a.srv.workspace, h.a.cur.Buf.Name)
+	if h.a.srv.workspace != "-src-demo" || h.a.ed.cur.Buf != h.a.chat("fix") {
+		t.Fatalf("in %q on %s", h.a.srv.workspace, h.a.ed.cur.Buf.Name)
 	}
 	h.see("my draft")
 	if s := h.screen(); strings.Contains(s, "-src-demo") {

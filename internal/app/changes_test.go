@@ -94,12 +94,12 @@ func TestEnterOnAToolCallOpensItsOutput(t *testing.T) {
 	aTurn(h)
 	h.press("<Esc>", "/4 tool calls", "<CR>", "za", "/go test", "<CR>", "<CR>")
 	h.a.draw()
-	if h.a.cur.Buf.Kind != buffers.KindTool {
-		t.Fatalf("<CR> on a tool call shows %v", h.a.cur.Buf.Kind)
+	if h.a.ed.cur.Buf.Kind != buffers.KindTool {
+		t.Fatalf("<CR> on a tool call shows %v", h.a.ed.cur.Buf.Kind)
 	}
 	h.see("PASS")
 	h.press("<C-o>")
-	if h.a.cur.Buf.Kind != buffers.KindChat {
+	if h.a.ed.cur.Buf.Kind != buffers.KindChat {
 		t.Fatal("<C-o> does not go back to the chat")
 	}
 }
@@ -112,7 +112,7 @@ func TestEnterOnAnEditOpensItsDiff(t *testing.T) {
 	h.a.draw()
 	h.see("+new one")
 	h.press("gg", "]c")
-	if l := h.a.line(h.a.cur); l.Item != "/p/server/waits.go" || l.Src != 4 {
+	if l := h.a.ed.line(h.a.ed.cur); l.Item != "/p/server/waits.go" || l.Src != 4 {
 		t.Fatalf("]c is on %q:%d", l.Item, l.Src)
 	}
 	var ran string

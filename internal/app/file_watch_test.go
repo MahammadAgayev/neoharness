@@ -17,8 +17,8 @@ func TestAVisibleFileReloadsAtTheSameSourcePosition(t *testing.T) {
 	h.press(":e "+path, "<CR>", "j", "l")
 	write(t, dir, "notes.md", "changed first\nsecond\nthird")
 	h.a.checkFiles()
-	w := h.a.cur
-	if got := h.a.posAt(w, w.Cur, w.Col); got != (buffers.Pos{Line: 1, Off: 1}) {
+	w := h.a.ed.cur
+	if got := h.a.ed.posAt(w, w.Cur, w.Col); got != (buffers.Pos{Line: 1, Off: 1}) {
 		t.Fatalf("cursor moved to %+v", got)
 	}
 	if got := w.Buf.Edit().Text(); !strings.HasPrefix(got, "changed first") {
@@ -46,11 +46,11 @@ func TestFileCompletionAndMarkdownFiletype(t *testing.T) {
 	}
 	h.a.useInit(`neoharness.bind("gz", ":help<CR>", { ft = "file" })`)
 	h.press(":e my n", "<Tab>", "<CR>")
-	if b := h.a.cur.Buf; b.Kind != buffers.KindFile || bufFT(b) != "markdown" || b.Edit().Name != "my notes.md" {
+	if b := h.a.ed.cur.Buf; b.Kind != buffers.KindFile || bufFT(b) != "markdown" || b.Edit().Name != "my notes.md" {
 		t.Fatalf("completed file: %s (%v)", b.Name, b.Kind)
 	}
 	h.press("gz")
-	if h.a.cur.Buf.Kind != buffers.KindHelp {
+	if h.a.ed.cur.Buf.Kind != buffers.KindHelp {
 		t.Fatal("a file mapping should also work in the Markdown file")
 	}
 }
@@ -65,14 +65,14 @@ func TestMarkdownPathInChatOpensAtItsLine(t *testing.T) {
 			for i := range h.a.srv.workspaces {
 				h.a.srv.workspaces[i].Pin = dir
 			}
-			w := h.a.cur
+			w := h.a.ed.cur
 			w.Buf.Content = emptyChat()
 			w.Buf.Chat().AddEvent(protocol.Event{Kind: protocol.EventText, Text: "notes.md:3"})
 			w.Top, w.Cur, w.Col, w.Follow = 0, 0, 2, false
 			h.press(key)
-			e := h.a.cur.Buf.Edit()
+			e := h.a.ed.cur.Buf.Edit()
 			if e == nil || e.Path() == "" || e.Line != 2 {
-				t.Fatalf("file and line not opened: %v", h.a.cur.Buf.Name)
+				t.Fatalf("file and line not opened: %v", h.a.ed.cur.Buf.Name)
 			}
 		})
 	}
