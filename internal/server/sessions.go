@@ -301,7 +301,7 @@ func (h *Server) Delete(workspaceName, name string) error {
 	delete(h.tokens, th.t.Token)
 	// A new session may take the name; it must not take what waited.
 	ws.journal = slices.DeleteFunc(ws.journal, func(e protocol.JournalEntry) bool { return e.Session == name })
-	_ = store.SaveJournal(workspaceName, ws.journal)
+	h.saved(workspaceName, store.SaveJournal(workspaceName, ws.journal))
 	if err := store.DeleteSession(workspaceName, name); err != nil {
 		return err
 	}

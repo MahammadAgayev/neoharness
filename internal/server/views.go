@@ -45,7 +45,7 @@ func (h *Server) changed(ws *space, th *session) {
 		th.state = s
 		th.t.Since = time.Now().UTC()
 	}
-	_ = store.SaveSession(ws.p.Name, th.t)
+	h.saved(ws.p.Name, store.SaveSession(ws.p.Name, th.t))
 	v := h.view(ws, th)
 	h.publish(protocol.Update{Kind: protocol.UpdateSession, Workspace: ws.p.Name, Session: th.t.Name, View: &v})
 	h.publishWorkspace(ws)
@@ -57,6 +57,20 @@ func (h *Server) publishWorkspace(ws *space) {
 	h.publish(protocol.Update{Kind: protocol.UpdateWorkspace, Workspace: ws.p.Name, Summary: &s})
 }
 
+// saveNoticeEvery is the least time between two notices of a failed save: a
+// full disk fails every one.
+const saveNoticeEvery = time.Minute
+
+// saved tells the clients when a save failed, as the work goes on in memory
+// and a restart would lose it. Callers hold h.mu.
+func (h *Server) saved(workspace string, err error) {
+	if err == nil || len(h.subs) == 0 || time.Since(h.saveNotice) < saveNoticeEvery {
+		return
+	}
+	h.saveNotice = time.Now()
+	h.publish(protocol.Update{Kind: protocol.UpdateNotice, Workspace: workspace, Alert: true, Text: "not saved, a restart loses it: " + err.Error()})
+}
+
 // event appends to a transcript and tells subscribers. Callers hold h.mu.
 func (h *Server) event(ws *space, th *session, e protocol.Event) {
 	if th.deleted {
@@ -65,7 +79,9 @@ func (h *Server) event(ws *space, th *session, e protocol.Event) {
 	if e.At.IsZero() {
 		e.At = time.Now().UTC()
 	}
-	e.Offset, _ = store.AppendEvent(ws.p.Name, th.t.Name, e)
+	offset, err := store.AppendEvent(ws.p.Name, th.t.Name, e)
+	h.saved(ws.p.Name, err)
+	e.Offset = offset
 	h.publish(protocol.Update{Kind: protocol.UpdateEvent, Workspace: ws.p.Name, Session: th.t.Name, Event: &e})
 }
 

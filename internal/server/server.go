@@ -122,6 +122,8 @@ type Server struct {
 	journalSeq int64
 	// lastWaits is the waits list as last published.
 	lastWaits []protocol.Wait
+	// saveNotice is when the clients last heard of a failed save.
+	saveNotice time.Time
 
 	filesMu sync.Mutex
 	files   map[protocol.Location]fileList
@@ -249,7 +251,7 @@ func (h *Server) load(p entities.Workspace) (*space, error) {
 			h.event(ws, th, protocol.Event{Kind: protocol.EventError,
 				Text: "The server stopped during this turn, so it was lost. Send the message again to retry."})
 		}
-		_ = store.SaveSession(p.Name, t)
+		h.saved(p.Name, store.SaveSession(p.Name, t))
 	}
 	h.loadJournal(ws)
 	for _, th := range ws.sessions {

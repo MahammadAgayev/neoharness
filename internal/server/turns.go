@@ -106,7 +106,7 @@ func (h *Server) endTurn(ws *space, th *session, ctx context.Context, res agent.
 	// A failed turn was still paid for.
 	t.Cost += res.Cost
 	if res.Cost > 0 {
-		_ = store.AppendCost(ws.p.Name, protocol.TurnCost{At: time.Now().UTC(), Session: t.Name, Model: t.Model, Cost: res.Cost, Tools: res.Tools})
+		h.saved(ws.p.Name, store.AppendCost(ws.p.Name, protocol.TurnCost{At: time.Now().UTC(), Session: t.Name, Model: t.Model, Cost: res.Cost, Tools: res.Tools}))
 	}
 	h.readBranch(ws, th)
 	// failure is why the turn failed; ended says it ended well.
@@ -226,7 +226,7 @@ func (h *Server) onAgentEvent(ws *space, th *session, e agent.Event) {
 		for _, hk := range e.Hunks {
 			r.Hunks = append(r.Hunks, protocol.Hunk(hk))
 		}
-		_ = store.SaveTool(ws.p.Name, th.t.Name, r)
+		h.saved(ws.p.Name, store.SaveTool(ws.p.Name, th.t.Name, r))
 		done := protocol.Event{Kind: protocol.EventToolDone, ID: e.ID, Parent: e.Parent}
 		if e.Output != "" {
 			done.Rows = strings.Count(strings.TrimSuffix(e.Output, "\n"), "\n") + 1

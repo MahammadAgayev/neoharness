@@ -32,7 +32,7 @@ func (h *Server) note(ws *space, th *session, e protocol.JournalEntry) {
 	}
 	ws.journal = append(ws.journal, e)
 	th.f.apply(e)
-	_ = store.AppendJournal(ws.p.Name, e)
+	h.saved(ws.p.Name, store.AppendJournal(ws.p.Name, e))
 	if len(ws.journal) > journalMax+journalMax/10 {
 		h.rotateJournal(ws)
 	}
@@ -150,7 +150,7 @@ func (h *Server) rotateJournal(ws *space) {
 		return
 	}
 	ws.journal = kept
-	_ = store.SaveJournal(ws.p.Name, kept)
+	h.saved(ws.p.Name, store.SaveJournal(ws.p.Name, kept))
 }
 
 // rotateJournal keeps an entry unless it is older than journalKeep. At most max entries stay, the newest. A live entry

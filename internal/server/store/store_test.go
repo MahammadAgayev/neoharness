@@ -157,3 +157,27 @@ func TestALongToolOutputKeepsItsStartAndEnd(t *testing.T) {
 		t.Errorf("kept %d bytes, cut %d of %d, valid %v", len(got.Output), got.Cut, len(out), utf8.ValidString(got.Output))
 	}
 }
+
+func TestALineCutShortTakesNoOtherWithIt(t *testing.T) {
+	t.Setenv("NEOHARNESS_HOME", t.TempDir())
+	if err := os.MkdirAll(SessionDir("demo", "main"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(eventsFile("demo", "main"), []byte("{\"kind\":\"text\",\"text\":\"one\"}\n{\"kind\":\"te"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var offset int64
+	for _, text := range []string{"two", "three"} {
+		var err error
+		if offset, err = AppendEvent("demo", "main", protocol.Event{Kind: protocol.EventText, Text: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events, err := Events("demo", "main", 10)
+	if err != nil || len(events) != 3 || events[1].Text != "two" || events[2].Text != "three" {
+		t.Fatalf("events after a line cut short: %+v, %v", events, err)
+	}
+	if events[2].Offset != offset {
+		t.Fatalf("offset %d when written, %d when read", offset, events[2].Offset)
+	}
+}

@@ -623,7 +623,11 @@ func (a *App) apply(u protocol.Update) {
 		}
 	case protocol.UpdateNotice:
 		if u.Workspace == a.workspace {
-			a.notify(u.Text, a.th.Fg3)
+			st := a.th.Fg3
+			if u.Alert {
+				st = a.th.Alert
+			}
+			a.notify(u.Text, st)
 		}
 	case protocol.UpdateEvent:
 		if u.Event == nil || u.Workspace != a.workspace {
