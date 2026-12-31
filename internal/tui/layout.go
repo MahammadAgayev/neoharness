@@ -1,6 +1,10 @@
 package tui
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
+)
 
 // Rect is a screen area.
 type Rect struct{ X, Y, W, H int }
@@ -11,8 +15,8 @@ func (r Rect) contains(x, y int) bool {
 
 // Window shows one buffer, with its own cursor and scroll.
 type Window struct {
-	Buf *Buffer
-	Alt *Buffer
+	Buf *buffers.Buffer
+	Alt *buffers.Buffer
 	// Top is the first visible line, Cur the cursor line, Col the cursor
 	// column in cells (prefix included).
 	Top, Cur, Col int
@@ -26,7 +30,7 @@ type Window struct {
 	// linesW and linesBuf are the text width and buffer the lines were
 	// last drawn for, to keep the cursor on its text when the width changes.
 	linesW   int
-	linesBuf *Buffer
+	linesBuf *buffers.Buffer
 	dock     promptDock
 	// folds are the plugin widgets open in this window, by session and ID.
 	folds map[string]bool
@@ -35,8 +39,8 @@ type Window struct {
 	dockFrom, dockGap int
 	// jumps are the buffers the window showed before, the newest last, for
 	// <C-o>; views are where the window was in each.
-	jumps []*Buffer
-	views map[*Buffer]view
+	jumps []*buffers.Buffer
+	views map[*buffers.Buffer]view
 	// inPrompt says the Normal cursor is in a chat's prompt (prompt.go).
 	inPrompt         bool
 	chatCur, chatCol int
@@ -49,7 +53,7 @@ type Window struct {
 	// still until a key: a scroll would move the text from under the pointer.
 	byMouse bool
 	// seen is the buffer's grew when the window last showed its end.
-	seen map[*Buffer]int
+	seen map[*buffers.Buffer]int
 }
 
 // lineAt is the line on a row of the window's text; -1 for none.
@@ -80,15 +84,15 @@ type view struct {
 
 const maxJumps = 50
 
-func newWindow(b *Buffer) *Window { return &Window{Buf: b, Follow: true} }
+func newWindow(b *buffers.Buffer) *Window { return &Window{Buf: b, Follow: true} }
 
 // show switches the window to another buffer, remembering the old one for
 // <C-^> and <C-o>.
-func (w *Window) show(b *Buffer) {
+func (w *Window) show(b *buffers.Buffer) {
 	if b == w.Buf {
 		return
 	}
-	w.jumps = append(slices.DeleteFunc(w.jumps, func(j *Buffer) bool { return j == w.Buf || j == b }), w.Buf)
+	w.jumps = append(slices.DeleteFunc(w.jumps, func(j *buffers.Buffer) bool { return j == w.Buf || j == b }), w.Buf)
 	if len(w.jumps) > maxJumps {
 		w.jumps = w.jumps[1:]
 	}
@@ -107,10 +111,10 @@ func (w *Window) back() bool {
 }
 
 // swap shows b where the window last was in it.
-func (w *Window) swap(b *Buffer) {
+func (w *Window) swap(b *buffers.Buffer) {
 	w.outOfPrompt()
 	if w.views == nil {
-		w.views = map[*Buffer]view{}
+		w.views = map[*buffers.Buffer]view{}
 	}
 	w.views[w.Buf] = view{w.Top, w.Cur, w.Col, w.Follow}
 	w.Alt = w.Buf
@@ -123,15 +127,15 @@ func (w *Window) swap(b *Buffer) {
 	}
 	w.Top, w.Cur, w.Col = 0, 0, 0
 	// A chat follows its end; help and files read from the top.
-	w.Follow = b.Kind != KindHelp && b.Kind != KindFile
+	w.Follow = b.Kind != buffers.KindHelp && b.Kind != buffers.KindFile
 }
 
 // forget drops a buffer that is gone from the window's history.
-func (w *Window) forget(b *Buffer) {
+func (w *Window) forget(b *buffers.Buffer) {
 	if w.Alt == b {
 		w.Alt = nil
 	}
-	w.jumps = slices.DeleteFunc(w.jumps, func(j *Buffer) bool { return j == b })
+	w.jumps = slices.DeleteFunc(w.jumps, func(j *buffers.Buffer) bool { return j == b })
 	delete(w.views, b)
 }
 

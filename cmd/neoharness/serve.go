@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/luaapi"
+	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	agentclaude "github.com/MahammadAgayev/neoharness/internal/server/agent/claude"
@@ -162,8 +162,8 @@ func serveHTTP(srv *http.Server, ln net.Listener, logger *slog.Logger) {
 }
 
 // serverSettings reads init.lua. The error is one line, without Lua's traceback.
-func serverSettings() (luaapi.ServerSettings, error) {
-	cfg, err := luaapi.ReadServerSettings(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
+func serverSettings() (lua.ServerSettings, error) {
+	cfg, err := lua.ReadServerSettings(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
 	if err == nil {
 		err = cfg.Check()
 	}
@@ -186,7 +186,7 @@ type providers map[string]agent.Provider
 
 // config is the server's settings from init.lua's. Every agent is ready, so
 // :setlocal can choose any of them.
-func (p providers) config(cfg luaapi.ServerSettings) (server.Config, error) {
+func (p providers) config(cfg lua.ServerSettings) (server.Config, error) {
 	agents := map[string]configured{}
 	defaults := map[string]server.Defaults{}
 	for name, a := range cfg.Agents {

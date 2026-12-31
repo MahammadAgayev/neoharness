@@ -5,6 +5,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/uniseg"
+
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 type widgetSize struct{ w, h int }
@@ -17,7 +19,7 @@ type widget interface {
 // A node contains prepared rows or a Go painter. Drawing never enters Lua.
 type renderNode struct {
 	bounds   Rect
-	rows     []Line
+	rows     []styled.Line
 	paint    func(viewport)
 	children []renderNode
 }
@@ -39,7 +41,7 @@ func (n renderNode) draw(c viewport) {
 }
 
 // The transcript consumes the same laid-out rows for scrolling and Vim motions.
-func (n renderNode) appendRows(out []Line) []Line {
+func (n renderNode) appendRows(out []styled.Line) []styled.Line {
 	out = append(out, n.rows...)
 	for _, child := range n.children {
 		out = child.appendRows(out)
@@ -48,7 +50,7 @@ func (n renderNode) appendRows(out []Line) []Line {
 }
 
 type textBlock struct {
-	rows []Line
+	rows []styled.Line
 	wrap bool
 }
 
@@ -57,12 +59,12 @@ func (b textBlock) layout(area Rect) renderNode {
 	if b.wrap {
 		rows = nil
 		for _, row := range b.rows {
-			lines := wrap(row.Spans, max(area.W, 1), row.Prefix, nil)
+			lines := styled.Wrap(row.Spans, max(area.W, 1), row.Prefix, nil)
 			if len(lines) == 0 {
-				lines = []Line{row}
+				lines = []styled.Line{row}
 			}
 			for i := range lines {
-				lines[i].widget, lines[i].Item = row.widget, row.Item
+				lines[i].Widget, lines[i].Item = row.Widget, row.Item
 			}
 			rows = append(rows, lines...)
 		}
@@ -78,9 +80,9 @@ func (b textBlock) measure(maximum widgetSize) widgetSize {
 	}
 	w := 0
 	for _, row := range b.rows {
-		cells := row.prefixWidth()
+		cells := row.PrefixWidth()
 		for _, span := range row.Spans {
-			cells += width(span.Text)
+			cells += styled.Width(span.Text)
 		}
 		w = max(w, cells)
 	}
@@ -101,7 +103,7 @@ func (s widgetStack) layout(area Rect) renderNode {
 		}
 		if len(node.children) != 0 && s.gap != 0 {
 			gap := min(s.gap, rest.H)
-			node.children = append(node.children, textBlock{rows: make([]Line, gap)}.layout(rest))
+			node.children = append(node.children, textBlock{rows: make([]styled.Line, gap)}.layout(rest))
 			rest.Y, rest.H = rest.Y+gap, rest.H-gap
 		}
 		placed := child.layout(rest)
@@ -112,7 +114,7 @@ func (s widgetStack) layout(area Rect) renderNode {
 	return node
 }
 
-func (s widgetStack) lines(width int) []Line {
+func (s widgetStack) lines(width int) []styled.Line {
 	return s.layout(Rect{W: width, H: math.MaxInt}).appendRows(nil)
 }
 
@@ -157,7 +159,7 @@ func (c viewport) grapheme(x, y, cells int, runes []rune, style tcell.Style) {
 	}
 }
 
-func (c viewport) line(x, y int, row Line) int {
+func (c viewport) line(x, y int, row styled.Line) int {
 	for _, span := range row.Prefix {
 		x = c.text(x, y, span.Text, span.Style)
 	}

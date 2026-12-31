@@ -10,6 +10,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 func (h *neoharness) setWaits(ws ...protocol.Wait) {
@@ -31,7 +32,7 @@ func TestTheCommandLineCountsTheProjectsWaits(t *testing.T) {
 	h.openDemo()
 	_, H := h.s.Size()
 	h.setWaits(append(demoWaits(), protocol.Wait{Workspace: "ops", Session: "deploy", Kind: protocol.WaitFailed, ID: "failed", Text: "exit 1"})...)
-	if !strings.Contains(h.line(H-1), "◆ 2 waiting") || h.fgAt("◆ 2 waiting") != fgOf(h.a.th.Wait) {
+	if !strings.Contains(h.line(H-1), "◆ 2 waiting") || h.fgAt("◆ 2 waiting") != styled.Foreground(h.a.th.Wait) {
 		t.Fatalf("the command line should count this project's waits, in wait ink:\n%s", h.line(H-1))
 	}
 	h.setWaits()
@@ -98,7 +99,7 @@ func TestWaitsOpensTheListWhereEnterJumpsAndCtrlDDismisses(t *testing.T) {
 	h.see("permission · Bash: go test ./...")
 	h.see("permission · Edit: auth.go")
 	h.see("failed · exit status 1")
-	if h.fgAt("✗ api-tests") != fgOf(h.a.th.Alert) {
+	if h.fgAt("✗ api-tests") != styled.Foreground(h.a.th.Alert) {
 		t.Fatal("a failure is in alert")
 	}
 	h.press("<Tab>", "<CR>")
@@ -137,7 +138,7 @@ func TestTheWaitsListMovesOnlyWhenTheServerDoes(t *testing.T) {
 	if p.items[p.sel].label != "auth-refactor" {
 		t.Fatalf("the cursor left its row: %q", p.items[p.sel].label)
 	}
-	if h.fgAt("◆ api-tests") != fgOf(h.a.th.Fg3) {
+	if h.fgAt("◆ api-tests") != styled.Foreground(h.a.th.Fg3) {
 		t.Fatal("a wait that went is muted")
 	}
 	h.press("<Esc>", ":waits", "<CR>")
@@ -181,7 +182,7 @@ func TestMessagesKeepsWhatWaited(t *testing.T) {
 	h.see("api-tests: permission · Bash: go test ./...")
 	n := 0
 	for _, l := range h.a.messages {
-		if strings.Contains(spansText(l.Spans), "permission · Bash: go test") {
+		if strings.Contains(styled.SpansText(l.Spans), "permission · Bash: go test") {
 			n++
 		}
 	}

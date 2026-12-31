@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 )
 
 // mapOp is one bind or unbind. leader is the leader when it was made, as
@@ -38,20 +40,20 @@ type evReload struct{ err error }
 func (evReload) When() time.Time { return time.Now() }
 
 // bufFT is a buffer's filetype, for bind's ft.
-func bufFT(b *Buffer) string {
+func bufFT(b *buffers.Buffer) string {
 	switch b.Kind {
-	case KindReview:
+	case buffers.KindReview:
 		return "diff"
-	case KindGit:
+	case buffers.KindGit:
 		return "stage"
-	case KindChat:
+	case buffers.KindChat:
 		return "chat"
-	case KindFile:
-		if b.Edit.plain {
+	case buffers.KindFile:
+		if b.Edit().Plain() {
 			return "file"
 		}
 		return "markdown"
-	case KindTool:
+	case buffers.KindTool:
 		return "tool"
 	}
 	return ""

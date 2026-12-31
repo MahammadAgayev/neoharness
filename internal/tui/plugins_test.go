@@ -10,7 +10,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/MahammadAgayev/neoharness/internal/luaapi"
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
@@ -42,10 +43,10 @@ func (h *neoharness) useConfig(src string, reply func(serverapi.Call) protocol.U
 
 // useInit is what the server sends when init.lua is src: defaults.lua's
 // binds and colors, and what src adds.
-func (a *App) useInit(src string) { a.setPlugins(luaapi.ReadUI("init.lua", src)) }
+func (a *App) useInit(src string) { a.setPlugins(lua.ReadUI("init.lua", src)) }
 
 func (f *fakeClient) Plugins() (protocol.PluginUI, error) {
-	return luaapi.ReadUI("init.lua", ""), nil
+	return lua.ReadUI("init.lua", ""), nil
 }
 
 // Tests opt into the Markdown renderer explicitly.
@@ -64,7 +65,7 @@ func (h *neoharness) usePlugins(ui protocol.PluginUI, reply func(serverapi.Call)
 	p := &pluginServer{h.srv, make(chan serverapi.Call, 16), reply}
 	h.a.c = p
 	// The plugins' binds come after those of defaults.lua.
-	all := luaapi.ReadUI("init.lua", "")
+	all := lua.ReadUI("init.lua", "")
 	all.Binds = append(all.Binds, ui.Binds...)
 	ui.Binds, ui.Colors, ui.Options = all.Binds, all.Colors, all.Options
 	h.a.setPlugins(ui)
@@ -365,7 +366,7 @@ func TestAPluginViewFollowsItsWidget(t *testing.T) {
 	view.Place = "view:todo"
 	h.setWidgets("main", view)
 	h.press("<Esc>", ":todo", "<CR>")
-	if h.a.cur.Buf.Kind != KindPlugin {
+	if h.a.cur.Buf.Kind != buffers.KindPlugin {
 		t.Fatalf("buffer kind %v", h.a.cur.Buf.Kind)
 	}
 	h.see("● Write its test")
@@ -402,7 +403,7 @@ func TestADocumentShowsItsSourceWhenTheRendererFails(t *testing.T) {
 	if got := set(markdownLua); strings.Contains(got, "**bold**") || !strings.Contains(got, "bold") {
 		t.Fatalf("the document is not drawn:\n%s", got)
 	}
-	if got := set(`return { ft = "markdown", marks = function() error("oops") end }`); !strings.Contains(got, "**bold**") || !strings.Contains(h.a.cur.Buf.Edit.meta(), "shown as source: renderer:1: oops") {
+	if got := set(`return { ft = "markdown", marks = function() error("oops") end }`); !strings.Contains(got, "**bold**") || !strings.Contains(h.a.cur.Buf.Edit().Meta(), "shown as source: renderer:1: oops") {
 		t.Fatalf("a renderer that fails gave:\n%s", got)
 	}
 	if got := set(""); !strings.Contains(got, "**bold**") || strings.Contains(got, "shown as source") {
@@ -410,20 +411,20 @@ func TestADocumentShowsItsSourceWhenTheRendererFails(t *testing.T) {
 	}
 }
 
-// A page is a plugin's: the TUI knows its rows, not what they are about.
-func TestAPluginDrawsAPageAndItsRowsOpen(t *testing.T) {
+// The TUI knows the lines of a plugin's buffer, not what they are about.
+func TestAPluginOpensABufferAndItsLinesOpen(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	page := &protocol.UIPage{Name: "spend", Title: "what it cost", Rows: []protocol.UIPageRow{
+	buf := &protocol.UIBuffer{Name: "spend", Title: "what it cost", Lines: []protocol.UILine{
 		{Spans: []protocol.WidgetSpan{{Text: "api-tests  $12.50", HL: "Fg", Bold: true}}, Enter: &protocol.UIEffect{Cmd: "b api-tests"}},
 		{Spans: []protocol.WidgetSpan{{Text: "   "}, {Text: "   %s deploy", Field: "glyph", HL: "Wait"}}, State: protocol.StateWaiting},
 		{Spans: []protocol.WidgetSpan{{Text: strings.Repeat("long ", 40)}}, Enter: &protocol.UIEffect{Notice: "the long row"}},
 	}}
 	p := h.usePlugins(protocol.PluginUI{Commands: map[string]string{"spend": "spend", "sessions all": "all"}},
 		func(serverapi.Call) protocol.UIReply {
-			return protocol.UIReply{Effects: []protocol.UIEffect{{Page: page}}}
+			return protocol.UIReply{Effects: []protocol.UIEffect{{Buffer: buf}}}
 		})
-	shown := func() bool { return h.a.cur.Buf.page != nil }
+	shown := func() bool { return h.a.cur.Buf.Kind == buffers.KindPlugin }
 	h.press("<Esc>", ":spend", "<CR>")
 	h.waitPlugin(shown)
 	p.call(t)
@@ -431,7 +432,7 @@ func TestAPluginDrawsAPageAndItsRowsOpen(t *testing.T) {
 	h.see("       ◆ deploy") // the margin and the row's own spaces
 	h.press("j", "<CR>")     // a row with nothing to open
 	if !shown() {
-		t.Fatalf("<CR> on a plain row left the page for %q", h.a.cur.Buf.Name)
+		t.Fatalf("<CR> on a plain row left the buffer for %q", h.a.cur.Buf.Name)
 	}
 	h.press("j", "j", "<CR>") // the second line of the row that wraps
 	if h.a.notice != "the long row" {
@@ -448,7 +449,7 @@ func TestAPluginDrawsAPageAndItsRowsOpen(t *testing.T) {
 		t.Errorf(":sessions all ran %q", c.Name)
 	}
 	h.press(":sessions", "<CR>")
-	if h.a.cur.Buf.Kind != KindSessions {
+	if h.a.cur.Buf.Kind != buffers.KindSessions {
 		t.Errorf(":sessions opened %q", h.a.cur.Buf.Name)
 	}
 	h.press(":sessions al<Tab>")

@@ -3,7 +3,7 @@
 ## init.lua
 
 neoharness reads `~/.neoharness/init.lua` when it starts, after the built-in
-[`defaults.lua`](../internal/luaapi/defaults.lua), which lists every default
+[`defaults.lua`](../internal/lua/defaults.lua), which lists every default
 key, color and setting. Copy a line from there and edit it.
 
 The API is the global `neoharness` table; `require("neoharness")` is the same
@@ -11,7 +11,7 @@ table.
 
 ### Plugins
 
-The built-in plugins are in [`plugins/`](../plugins): `statusline`,
+The built-in plugins are in [`internal/plugins/`](../internal/plugins): `statusline`,
 `recap`, `progress` and `blocked`. Your own go
 in `~/.neoharness/plugins`. `defaults.lua` turns on all but `blocked`, and
 `init.lua` changes that:
@@ -39,8 +39,8 @@ config has an error, the TUI shows it and the config from before stays. Each
 active turn gets a `turn.start` event with `ev.reattached = true` in the new
 runtime, so plugins can start their timers again.
 
-[`todo.lua`](../plugins/optional/todo.lua) and the
-[experimental artifact plugin](../plugins/wip/) are not built in: copy one to
+[`todo.lua`](../internal/plugins/optional/todo.lua) and the
+[experimental artifact plugin](../internal/plugins/wip/) are not built in: copy one to
 `~/.neoharness/plugins/` and add its `use` call.
 
 `progress` asks for an estimate only when you type `:progress`. With
@@ -112,29 +112,31 @@ From a key or a command, `ui.pick{ title, items }` returns a choice's ID, and
 `nil, "cancelled"` if dismissed, and wait at most 30 minutes. `cmd(line)` runs an
 ex command in that TUI. `ui.notify(text)` works anywhere: with no key or
 command behind it, it shows in every TUI of the project.
-`ui.open{ path, line }` opens a local text file in the TUI that called the
-action. `line` is optional and starts at 1.
+`ui.buffer` opens a buffer in the window of the TUI that called the action.
+`ui.buffer{ file, line }` opens a local text file, which the person can edit;
+`line` is optional and starts at 1. `ui.open{ path, line }` is its older name.
 
-`ui.page{ name, title, rows }` shows a read-only page in the window of the TUI
-that called. It does not update; a new call with the same `name` takes its
-place. Each row is a list of spans, and can have `enter`, which `<CR>` runs:
+`ui.buffer{ name, title, lines }` shows read-only lines, as a `nofile` buffer in
+Neovim. It does not update; a new call
+with the same `name` takes its place. Each line is a list of spans, and can
+have `enter`, which `<CR>` runs:
 
 ```lua
 nh.action{ name = "spend", command = "spend", run = function()
   local cost = nh.call("project.cost")
-  local rows = {}
+  local lines = {}
   for _, s in ipairs(cost.sessions) do
-    rows[#rows + 1] = { s.name .. "  ", { text = ("$%.2f"):format(s.cost), hl = "Fg3" }, enter = { cmd = "b " .. s.name } }
+    lines[#lines + 1] = { s.name .. "  ", { text = ("$%.2f"):format(s.cost), hl = "Fg3" }, enter = { cmd = "b " .. s.name } }
   end
-  nh.ui.page{ name = "spend", title = "spend", rows = rows }
+  nh.ui.buffer{ name = "spend", title = "spend", lines = lines }
 end }
 ```
 
-`enter` is `{ cmd = "..." }`, an ex command, or `{ notify = "..." }`. A row with
+`enter` is `{ cmd = "..." }`, an ex command, or `{ notify = "..." }`. A line with
 `state = "waiting"` fills in the `glyph` field of its spans. `ui.width(text)`
 gives the cells of a text, to line up columns, and `time(text)` the seconds of
 a time in an action's result. A `command` can have two words, to add to a
-command that exists. [`cost.lua`](../plugins/cost.lua) (`:cost`) is made this way;
+command that exists. [`cost.lua`](../internal/plugins/cost.lua) (`:cost`) is made this way;
 `neoharness.use("cost", false)` turns it off. `:sessions all` is part of
 neoharness and always there.
 

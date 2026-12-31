@@ -107,9 +107,7 @@ func TestAnIdleWorkspaceSchedulesOnlyTheBoardsTimes(t *testing.T) {
 	v.State = protocol.StateIdle
 	c.h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	b := c.h.a.chat("auth-refactor")
-	for _, bl := range b.blocks {
-		bl.live = false
-	}
+	b.Chat().Stopped()
 	c.h.a.settleUntil = map[string]time.Time{}
 	c.timers = nil
 	c.h.a.wakeAt = time.Time{}

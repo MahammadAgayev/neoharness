@@ -93,3 +93,6 @@ func lastMoved(ws *space) time.Time {
 	}
 	return at
 }
+
+// DataDir is the absolute folder of a project's data, "" for no project.
+func (h *Server) DataDir(workspace string) string { return store.DataDir(workspace) }

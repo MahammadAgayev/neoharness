@@ -14,9 +14,11 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/render"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // pluginSet is what the server's init.lua and plugins add to this TUI. They
@@ -68,10 +70,10 @@ func (a *App) setPlugins(ui protocol.PluginUI) {
 	if a.th.Markdown != nil {
 		a.th.Markdown.Close()
 	}
-	a.th = newTheme(a.s.Colors())
+	a.th = styled.NewTheme(a.s.Colors())
 	a.highlights = nil
 	if src := ui.Renderers["markdown"]; src != "" {
-		md, err := render.New(src, width)
+		md, err := render.New(src, styled.Width)
 		if err != nil {
 			a.notify("markdown renderer: "+err.Error(), a.th.Alert)
 		}
@@ -121,7 +123,7 @@ func (a *App) setPlugins(ui protocol.PluginUI) {
 
 func (a *App) refreshConfig() {
 	mark, _ := a.opt("prompt_marker").(string)
-	if strings.ContainsFunc(mark, unicode.IsControl) || width(mark) > 12 {
+	if strings.ContainsFunc(mark, unicode.IsControl) || styled.Width(mark) > 12 {
 		a.notify("prompt.marker needs printable text at most 12 cells wide", a.th.Alert)
 		mark = ""
 	}
@@ -129,19 +131,12 @@ func (a *App) refreshConfig() {
 	a.buildMaps()
 	turns := a.useTurnLayout()
 	for _, b := range a.bufs {
-		if e := b.Edit; e != nil {
-			e.cacheW, e.decoW = 0, 0
+		if e := b.Edit(); e != nil {
+			e.Redraw()
 		}
-		for _, block := range b.blocks {
-			block.cache = nil
+		if c := b.Chat(); c != nil {
+			c.Redraw(turns)
 		}
-		if b.Kind == KindChat {
-			b.turns = turns
-		}
-		if b.Edit != nil {
-			b.Edit.cacheW, b.Edit.decoW, b.Edit.view = 0, 0, docView{}
-		}
-		b.changedBlock(0)
 	}
 	a.dirty = true
 }
@@ -253,8 +248,8 @@ func (a *App) runEffect(e protocol.UIEffect) {
 		a.notify(e.Notice, a.th.Fg3)
 	case e.Cmd != "":
 		a.exec(e.Cmd)
-	case e.Page != nil:
-		a.openPage(e.Page)
+	case e.Buffer != nil:
+		a.openUIBuffer(e.Buffer)
 	case e.Action == "ui.open":
 		path, _ := e.Args["path"].(string)
 		line, _ := e.Args["line"].(float64)
@@ -341,8 +336,8 @@ func widgetsAt(place string, v protocol.SessionView) []protocol.Widget {
 	return out
 }
 
-func (a *App) widgetLine(row []protocol.WidgetSpan, v protocol.SessionView, focused bool) Line {
-	var line Line
+func (a *App) widgetLine(row []protocol.WidgetSpan, v protocol.SessionView, focused bool) styled.Line {
+	var line styled.Line
 	for _, span := range row {
 		text := span.Text
 		if span.Field != "" {
@@ -366,7 +361,7 @@ func (a *App) widgetLine(row []protocol.WidgetSpan, v protocol.SessionView, focu
 		if span.Bold {
 			st = st.Bold(true)
 		}
-		line.Spans = append(line.Spans, Span{text, st})
+		line.Spans = append(line.Spans, styled.Span{Text: text, Style: st})
 		line.Ranks = append(line.Ranks, span.Rank)
 	}
 	return line
@@ -379,12 +374,12 @@ func (a *App) widgetField(name string, v protocol.SessionView) string {
 	case "glyph":
 		return a.glyph(v.State)
 	case "state":
-		return viewLabel(v)
+		return styled.ViewLabel(v)
 	case "wake":
 		return wakeLabel(v)
 	case "elapsed":
 		if !v.Since.IsZero() && v.State != protocol.StateIdle {
-			return elapsed(a.now().Sub(v.Since))
+			return buffers.Elapsed(a.now().Sub(v.Since))
 		}
 	}
 	return ""
@@ -400,7 +395,7 @@ func (a *App) widgetBlock(rows [][]protocol.WidgetSpan, v protocol.SessionView, 
 
 // dockRows are the widgets above a chat's prompt. A fold is open or closed
 // in this window only.
-func (a *App) dockRows(w *Window, focused bool) []Line {
+func (a *App) dockRows(w *Window, focused bool) []styled.Line {
 	v := a.sessions[w.Buf.Session]
 	stack := widgetStack{gap: 1}
 	for _, widget := range widgetsAt("above_prompt", v) {
@@ -410,10 +405,10 @@ func (a *App) dockRows(w *Window, focused bool) []Line {
 		}
 		block := a.widgetBlock(rows, v, focused)
 		if widget.Fold {
-			block.rows[0].Spans = append([]Span{{sign, a.th.Fg3}}, block.rows[0].Spans...)
+			block.rows[0].Spans = append([]styled.Span{{Text: sign, Style: a.th.Fg3}}, block.rows[0].Spans...)
 		}
 		for i := range block.rows {
-			block.rows[i].widget = &widget
+			block.rows[i].Widget = &widget
 		}
 		stack.children = append(stack.children, block)
 	}
@@ -431,7 +426,7 @@ func (w *Window) toggleWidget(session string, widget protocol.Widget) {
 // openWidget is za and <CR> on a widget's rows; false when they do nothing
 // there.
 func (a *App) openWidget(w *Window) bool {
-	widget := a.line(w).widget
+	widget := a.line(w).Widget
 	if widget == nil || !widget.Fold && widget.Open == "" {
 		return false
 	}
@@ -458,7 +453,7 @@ func (a *App) toggleWidgets(plugin string) {
 // go at once; the server hears of it after.
 func (a *App) closeWidgets(w *Window) bool {
 	v, ok := a.sessions[w.Buf.Session]
-	if !ok || w.Buf.Kind != KindChat {
+	if !ok || w.Buf.Kind != buffers.KindChat {
 		return false
 	}
 	closes := func(x protocol.Widget) bool { return x.Place == "above_prompt" && x.Close != "" }
@@ -485,74 +480,73 @@ func (a *App) openPluginView(command, session string) {
 	name := "neoharness://" + a.workspace + "/plugin/" + command + "/" + session
 	b := a.bufs[name]
 	if b == nil {
-		b = newBuffer(name, KindPlugin)
+		b = buffers.New(name, buffers.KindPlugin, &buffers.Plugin{View: command})
 		b.Workspace, b.Session = a.workspace, session
-		b.pluginView, b.pluginTitle = command, a.plugins.Views[command]
+		b.Title = session + " " + a.plugins.Views[command]
 		a.bufs[name] = b
 	}
 	a.cur.show(b)
 	a.cur.Follow = false
 }
 
-// openPage shows a plugin's page in the window. The rows are styled as they
-// draw, so a change of colors shows.
-func (a *App) openPage(page *protocol.UIPage) {
-	name := "neoharness://page/" + page.Name
+// openUIBuffer shows a plugin's buffer in the window. The rows are styled as
+// they draw, so a change of colors shows.
+func (a *App) openUIBuffer(buf *protocol.UIBuffer) {
+	name := "neoharness://plugin/buffer/" + buf.Name
 	b := a.bufs[name]
 	if b == nil {
-		b = newBuffer(name, KindPlugin)
+		b = buffers.New(name, buffers.KindPlugin, nil)
 		a.bufs[name] = b
 	}
-	b.page = page
+	p := &buffers.Plugin{UI: buf}
+	// A key can come before the next draw, and it needs the lines.
+	p.SetLines(a.uiBufferLines(buf, a.textWidth(a.cur), true))
+	b.Title, b.Content = buf.Title, p
 	a.cur.show(b)
 	a.cur.Follow = false
 }
 
-func (a *App) pageRows(page *protocol.UIPage, width int, focused bool) []Line {
+func (a *App) uiBufferLines(buf *protocol.UIBuffer, width int, focused bool) []styled.Line {
 	var stack widgetStack
-	for i, row := range page.Rows {
+	for i, row := range buf.Lines {
 		line := a.widgetLine(row.Spans, protocol.SessionView{State: row.State}, focused)
-		line.Prefix = []Span{{" ", a.th.Fg}}
+		line.Prefix = []styled.Span{{Text: " ", Style: a.th.Fg}}
 		line.Item = strconv.Itoa(i)
 		// Wrapping drops spaces, which line up the columns of a row that fits.
-		block := textBlock{rows: []Line{line}}
+		block := textBlock{rows: []styled.Line{line}}
 		block.wrap = block.measure(widgetSize{math.MaxInt, 1}).w > width
 		stack.children = append(stack.children, block)
 	}
 	return stack.lines(width)
 }
 
-// enterPage runs what a plugin's page has for <CR> on a row.
-func (a *App) enterPage(l Line) bool {
-	page := a.cur.Buf.page
-	if page == nil {
+// enterUILine runs what a plugin's buffer has for <CR> on a line.
+func (a *App) enterUILine(l styled.Line) bool {
+	p, ok := a.cur.Buf.Content.(*buffers.Plugin)
+	if !ok || p.UI == nil {
 		return false
 	}
-	if i, err := strconv.Atoi(l.Item); err == nil && page.Rows[i].Enter != nil {
-		a.runEffect(*page.Rows[i].Enter)
+	if i, err := strconv.Atoi(l.Item); err == nil && p.UI.Lines[i].Enter != nil {
+		a.runEffect(*p.UI.Lines[i].Enter)
 	}
 	return true
 }
 
 func (a *App) renderPluginView(w *Window, focused bool) {
-	b := w.Buf
-	if b.Kind != KindPlugin {
+	p, ok := w.Buf.Content.(*buffers.Plugin)
+	if !ok {
 		return
 	}
-	if b.page != nil {
-		if rows := a.pageRows(b.page, a.textWidth(w), focused); !reflect.DeepEqual(rows, b.lines) {
-			b.SetLines(rows)
-		}
+	if p.UI != nil {
+		p.SetLines(a.uiBufferLines(p.UI, a.textWidth(w), focused))
 		return
 	}
-	v := a.sessions[b.Session]
+	v := a.sessions[w.Buf.Session]
 	var stack widgetStack
-	for _, widget := range widgetsAt("view:"+b.pluginView, v) {
+	for _, widget := range widgetsAt("view:"+p.View, v) {
 		stack.children = append(stack.children, a.widgetBlock(widget.Rows, v, focused))
 	}
-	if rows := stack.lines(a.textWidth(w)); !reflect.DeepEqual(rows, b.lines) {
-		b.SetLines(rows)
-	}
+	p.SetLines(stack.lines(a.textWidth(w)))
 }
 
 func (a *App) pluginStatusLine(area Rect, v protocol.SessionView, focused bool, bar tcell.Style) bool {
@@ -567,27 +561,27 @@ func (a *App) pluginStatusLine(area Rect, v protocol.SessionView, focused bool, 
 	}
 	leftLine := a.widgetLine(left, v, focused)
 	if len(leftLine.Spans) == 0 {
-		leftLine.Spans = []Span{{v.Name, a.th.Fg2}}
+		leftLine.Spans = []styled.Span{{Text: v.Name, Style: a.th.Fg2}}
 	}
-	leftBlock := textBlock{rows: []Line{onStatusBar(leftLine, bar)}}
+	leftBlock := textBlock{rows: []styled.Line{onStatusBar(leftLine, bar)}}
 	leftWidth := leftBlock.measure(widgetSize{area.W, 1}).w
 	spans, rightWidth := fitStatus(a.widgetLine(right, v, focused), area.W-leftWidth-1)
-	rightBlock := textBlock{rows: []Line{onStatusBar(Line{Spans: spans}, bar)}}
+	rightBlock := textBlock{rows: []styled.Line{onStatusBar(styled.Line{Spans: spans}, bar)}}
 	rightArea := Rect{area.X + area.W - rightWidth, area.Y, rightWidth, 1}
 	node := renderNode{bounds: area, children: []renderNode{leftBlock.layout(area), rightBlock.layout(rightArea)}}
 	node.draw(viewport{a.s, area})
 	return true
 }
-func onStatusBar(line Line, bar tcell.Style) Line {
+func onStatusBar(line styled.Line, bar tcell.Style) styled.Line {
 	for i := range line.Spans {
-		line.Spans[i].Style = overlay(line.Spans[i].Style, bar)
+		line.Spans[i].Style = styled.Overlay(line.Spans[i].Style, bar)
 	}
 	return line
 }
 
-func fitStatus(row Line, room int) ([]Span, int) {
+func fitStatus(row styled.Line, room int) ([]styled.Span, int) {
 	type part struct {
-		span Span
+		span styled.Span
 		rank int
 	}
 	parts := make([]part, len(row.Spans))
@@ -595,13 +589,13 @@ func fitStatus(row Line, room int) ([]Span, int) {
 		parts[i] = part{span, row.Ranks[i]}
 	}
 	for len(parts) > 0 {
-		spans := make([]Span, 0, len(parts))
+		spans := make([]styled.Span, 0, len(parts))
 		cells, lowest := 0, 0
 		for i, p := range parts {
 			if i == 0 {
 				p.span.Text = strings.TrimPrefix(p.span.Text, " · ")
 			}
-			cells += width(p.span.Text)
+			cells += styled.Width(p.span.Text)
 			spans = append(spans, p.span)
 			if p.rank > 0 && (lowest == 0 || p.rank < lowest) {
 				lowest = p.rank

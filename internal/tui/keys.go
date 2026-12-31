@@ -13,7 +13,9 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 // timeoutLen is how long a partial key sequence waits, like Neovim's
@@ -105,7 +107,7 @@ func (a *App) key(ev *tcell.EventKey) {
 	// Record changes in the source so a repeat works on rendered rows too.
 	b := a.cur.Buf
 	ed := repeatEditor(b)
-	recording := (b.Edit != nil || a.cur.inPrompt) && !a.replaying
+	recording := (b.Edit() != nil || a.cur.inPrompt) && !a.replaying
 	idle := func() bool {
 		return a.mode == modeNormal && len(a.pending) == 0 && a.count == 0 && a.waiting == nil
 	}
@@ -129,7 +131,7 @@ func (a *App) key(ev *tcell.EventKey) {
 			a.rec, a.recRev = nil, 0
 			a.recEditor = ed
 			if ed != nil {
-				a.recRev = ed.rev
+				a.recRev = ed.Rev
 			}
 		}
 		a.rec = append(a.rec, ev)
@@ -142,18 +144,18 @@ func (a *App) key(ev *tcell.EventKey) {
 	a.settle(a.cur)
 	// A change ends back in Normal; its keys are what `.` types again.
 	if recording && idle() && a.cur.Buf == b {
-		if ed := repeatEditor(b); ed != nil && ed == a.recEditor && ed.rev != a.recRev && !a.noRepeat {
+		if ed := repeatEditor(b); ed != nil && ed == a.recEditor && ed.Rev != a.recRev && !a.noRepeat {
 			a.lastChange = slices.Clone(a.rec)
 		}
 		a.noRepeat = false
 	}
 }
 
-func repeatEditor(b *Buffer) *Editor {
-	if b.Edit == nil && b.Prompt != nil {
-		return b.Prompt.Editor
+func repeatEditor(b *buffers.Buffer) *buffers.Editor {
+	if b.Edit() == nil && b.Prompt() != nil {
+		return b.Prompt().Editor
 	}
-	return b.Edit
+	return b.Edit()
 }
 
 func (a *App) dispatch(k string, ev *tcell.EventKey) {
@@ -196,7 +198,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"<PageDown>": func(int) { a.move(w(), w().textH) },
 		"<C-b>":      func(int) { a.move(w(), -w().textH) },
 		"<PageUp>":   func(int) { a.move(w(), -w().textH) },
-		"^":          func(int) { w().Col = a.line(w()).prefixWidth() },
+		"^":          func(int) { w().Col = a.line(w()).PrefixWidth() },
 		"zt":         func(int) { w().Top = w().Cur },
 		"zz":         func(int) { center(w()) },
 		"zb":         func(int) { w().Top = max(w().Cur-w().textH+1, 0) },
@@ -229,7 +231,7 @@ func (a *App) normalBindings() map[string]func(n int) {
 		"I":          func(int) { a.insert('I') },
 		".":          func(int) { a.repeat() },
 		"r": func(n int) {
-			if a.cur.Buf.Edit != nil || a.cur.inPrompt {
+			if a.cur.Buf.Edit() != nil || a.cur.inPrompt {
 				a.waiting = func(r rune) { a.replace(r, n) }
 			}
 		},
@@ -300,7 +302,7 @@ func (a *App) macro(m string, r rune, n int) {
 
 // repeat is `.`: it types the last change again.
 func (a *App) repeat() {
-	if a.cur.Buf.Edit == nil && !a.cur.inPrompt || len(a.lastChange) == 0 {
+	if a.cur.Buf.Edit() == nil && !a.cur.inPrompt || len(a.lastChange) == 0 {
 		return
 	}
 	a.replaying = true
@@ -325,7 +327,7 @@ func (a *App) normalKey(k string) {
 		a.yankVisual()
 		return
 	}
-	if a.mode == modeVisual && len(a.pending) == 0 && (a.cur.Buf.Edit != nil || a.cur.inPrompt) && (k == "d" || k == "x" || k == "c") {
+	if a.mode == modeVisual && len(a.pending) == 0 && (a.cur.Buf.Edit() != nil || a.cur.inPrompt) && (k == "d" || k == "x" || k == "c") {
 		a.editVisual(k)
 		return
 	}
@@ -405,19 +407,19 @@ func typedKeys(keys string, n int) string {
 
 // --- motions ---
 
-func (a *App) line(w *Window) Line {
+func (a *App) line(w *Window) styled.Line {
 	lines := a.rows(w)
 	if w.Cur >= 0 && w.Cur < len(lines) {
 		return lines[w.Cur]
 	}
-	return Line{}
+	return styled.Line{}
 }
 
 func (a *App) textWidth(w *Window) int {
 	tw := max(w.rect.W-1-railWidth(w), 8)
 	// textwidth counts the text, not the 2-column gutter of a chat or the
 	// margin of a file.
-	if w.Buf.Kind == KindChat || w.Buf.Edit != nil {
+	if w.Buf.Kind == buffers.KindChat || w.Buf.Edit() != nil {
 		i := slices.IndexFunc(a.workspaces, func(p protocol.WorkspaceView) bool { return p.Name == a.workspace })
 		if i >= 0 && a.workspaces[i].TextWidth > 0 {
 			tw = min(tw, a.workspaces[i].TextWidth+2)
@@ -429,7 +431,7 @@ func (a *App) textWidth(w *Window) int {
 func (a *App) lineCount(w *Window) int { return len(a.rows(w)) }
 
 // rows are the rows the cursor moves over: the prompt's while it is there.
-func (a *App) rows(w *Window) []Line {
+func (a *App) rows(w *Window) []styled.Line {
 	if w.inPrompt {
 		a.fitPrompt(w)
 		return a.promptRows(w, a.textWidth(w))
@@ -455,15 +457,15 @@ func (a *App) moveTo(w *Window, i int) {
 		a.clampCol(w)
 		return
 	}
-	if i >= n && n > 0 && w.Buf.Prompt != nil && a.mode == modeNormal {
+	if i >= n && n > 0 && w.Buf.Prompt() != nil && a.mode == modeNormal {
 		w.Cur = n - 1
 		a.enterPrompt(w)
 		a.moveTo(w, i-n)
 		return
 	}
 	w.Cur = max(min(i, n-1), 0)
-	if w.Buf.Edit != nil {
-		w.Cur = max(w.Cur, metaRows)
+	if w.Buf.Edit() != nil {
+		w.Cur = max(w.Cur, buffers.MetaRows)
 	}
 	w.Follow = w.Cur >= n-1
 	a.clampCol(w)
@@ -481,7 +483,7 @@ func (a *App) goEnd(w *Window, n int) {
 		return
 	}
 	// The last line of a chat is the prompt's.
-	if w.Buf.Prompt != nil && a.mode == modeNormal {
+	if w.Buf.Prompt() != nil && a.mode == modeNormal {
 		a.enterPrompt(w)
 	}
 	a.moveTo(w, a.lineCount(w)-1)
@@ -490,14 +492,14 @@ func (a *App) goEnd(w *Window, n int) {
 
 func (a *App) clampCol(w *Window) {
 	l := a.line(w)
-	lw := l.prefixWidth() + width(l.Text())
+	lw := l.PrefixWidth() + styled.Width(l.Text())
 	w.Col = max(min(w.Col, lw-1), 0)
 	// The cursor sits on the first column of a wide character.
-	rs := []rune(strings.Repeat(" ", l.prefixWidth()) + l.Text())
-	w.Col = width(string(rs[:runeAt(rs, w.Col)]))
+	rs := []rune(strings.Repeat(" ", l.PrefixWidth()) + l.Text())
+	w.Col = styled.Width(string(rs[:styled.RuneAt(rs, w.Col)]))
 	// In a file and in the prompt the margin is not text.
-	if w.Buf.Edit != nil || w.inPrompt {
-		w.Col = max(w.Col, l.prefixWidth())
+	if w.Buf.Edit() != nil || w.inPrompt {
+		w.Col = max(w.Col, l.PrefixWidth())
 	}
 }
 
@@ -506,90 +508,61 @@ func (a *App) clampCol(w *Window) {
 func (a *App) mark(m string, r rune) {
 	w := a.cur
 	b := w.Buf
-	if b.marks == nil {
-		b.marks = map[rune][2]int{}
+	if b.Marks == nil {
+		b.Marks = map[rune][2]int{}
 	}
 	// A Markdown file's rows move as its lines show raw or rendered, so its
 	// marks are places in the source.
-	if e := b.Edit; e != nil {
+	if e := b.Edit(); e != nil {
 		a.fromWindow(w)
-		p, ok := b.marks[r]
+		p, ok := b.Marks[r]
 		switch {
 		case m == "m" && r >= 'a' && r <= 'z':
-			b.marks[r] = [2]int{e.Line, e.Off}
+			b.Marks[r] = [2]int{e.Line, e.Off}
 		case m == "m":
 		case r != '`' && r != '\'' && !ok:
 			a.notify("mark not set", a.th.Fg3)
 		default:
 			if r == '`' || r == '\'' {
-				p, ok = b.marks['\'']
+				p, ok = b.Marks['\'']
 				if !ok {
 					return
 				}
 			}
-			b.marks['\''] = [2]int{e.Line, e.Off}
+			b.Marks['\''] = [2]int{e.Line, e.Off}
 			e.Line, e.Off = p[0], p[1]
 			if m == "'" {
-				e.Off = firstNonBlank(e.Src[min(p[0], len(e.Src)-1)])
+				e.Off = buffers.FirstNonBlank(e.Src[min(p[0], len(e.Src)-1)])
 			}
-			e.shown = min(p[0], len(e.Src)-1)
-			e.shownTo = e.shown
+			e.Shown = min(p[0], len(e.Src)-1)
+			e.ShownTo = e.Shown
 			a.toWindow(w)
 		}
 		return
 	}
 	if m == "m" {
 		if r >= 'a' && r <= 'z' {
-			b.marks[r] = [2]int{w.Cur, w.Col}
+			b.Marks[r] = [2]int{w.Cur, w.Col}
 		}
 		return
 	}
 	if r == '`' {
 		r = '\''
 	}
-	p, ok := b.marks[r]
+	p, ok := b.Marks[r]
 	if !ok {
 		a.notify("mark not set", a.th.Fg3)
 		return
 	}
-	b.marks['\''] = [2]int{w.Cur, w.Col}
+	b.Marks['\''] = [2]int{w.Cur, w.Col}
 	a.moveTo(w, p[0])
 	w.Follow = false
 	if m == "`" {
 		w.Col = p[1]
 	} else {
-		w.Col = a.line(w).prefixWidth()
+		w.Col = a.line(w).PrefixWidth()
 	}
 	a.clampCol(w)
-}
-
-// findRune is where f F t T with r land from i, the nth match: f on it, t
-// just before it, F and T the same backwards. again (; and ,) makes t skip
-// a match right next to the cursor, so it goes on to the next one.
-func findRune(l []rune, i int, kind byte, r rune, n int, again bool) (int, bool) {
-	step, from := 1, i+1
-	if kind == 'F' || kind == 'T' {
-		step, from = -1, i-1
-	}
-	if again && (kind == 't' || kind == 'T') {
-		from += step
-	}
-	for j := from; j >= 0 && j < len(l); j += step {
-		if l[j] != r {
-			continue
-		}
-		if n--; n > 0 {
-			continue
-		}
-		switch kind {
-		case 't':
-			return j - 1, true
-		case 'T':
-			return j + 1, true
-		}
-		return j, true
-	}
-	return i, false
 }
 
 func (a *App) nextMsg(w *Window, d int) {
@@ -631,13 +604,11 @@ func (a *App) outline() {
 		label := strings.TrimSpace(l.Text())
 		// A session's message and a question start with a label line ("from
 		// lint", "question"); the line under it says what it is about.
-		if w.Buf.Edit == nil && l.Item != peerFoldRow && l.Block < len(w.Buf.blocks) && i+1 < len(lines) {
-			if bl := w.Buf.blocks[l.Block]; bl.kind == bMessage && bl.from != protocol.User {
-				label = strings.TrimPrefix(label, "from ") + ": " + strings.TrimSpace(lines[i+1].Text())
-			}
+		if c := w.Buf.Chat(); c != nil && l.Item != buffers.PeerFoldRow && i+1 < len(lines) && c.FromSession(l.Block) {
+			label = strings.TrimPrefix(label, "from ") + ": " + strings.TrimSpace(lines[i+1].Text())
 		}
 		items = append(items, pickItem{
-			glyph: Span{"─", a.th.Fg3},
+			glyph: styled.Span{Text: "─", Style: a.th.Fg3},
 			label: label,
 			run:   func() { a.moveTo(w, i); w.Follow = false; center(w) },
 		})
@@ -656,17 +627,17 @@ func (a *App) openPathAt() {
 	if a.openMarkdownAt(l) {
 		return
 	}
-	if a.cur.Buf.Kind == KindReview {
+	if a.cur.Buf.Kind == buffers.KindReview {
 		a.openChunkFile(l)
 		return
 	}
-	if a.cur.Buf.Kind == KindTool || a.cur.Buf.Kind == KindGit {
+	if a.cur.Buf.Kind == buffers.KindTool || a.cur.Buf.Kind == buffers.KindGit {
 		if l.Item == "" {
 			a.notify("no file on this line", a.th.Fg3)
 			return
 		}
 		a.editAt(l.Item, max(l.Src, 1))
-		if a.cur.Buf.Kind == KindGit {
+		if a.cur.Buf.Kind == buffers.KindGit {
 			a.refreshGit(true)
 		}
 		return
@@ -701,7 +672,7 @@ func (a *App) focusDir(dir rune) {
 	}
 }
 
-func (a *App) splitCur(vert bool, b *Buffer) {
+func (a *App) splitCur(vert bool, b *buffers.Buffer) {
 	if b == nil {
 		b = a.cur.Buf
 	}
@@ -709,7 +680,7 @@ func (a *App) splitCur(vert bool, b *Buffer) {
 	a.root.splitWindow(a.cur, nw, vert)
 	a.equalAlways(vert)
 	a.cur = nw
-	if b.Edit != nil {
+	if b.Edit() != nil {
 		nw.Follow = false
 		a.toWindow(nw)
 	}
@@ -726,9 +697,9 @@ func (a *App) interrupt() {
 		return
 	}
 	switch a.cur.Buf.Kind {
-	case KindChat:
+	case buffers.KindChat:
 		a.stopTurn(a.cur.Buf.Session)
-	case KindSessions:
+	case buffers.KindSessions:
 		a.stopTurn(a.line(a.cur).Item)
 	}
 }
@@ -761,11 +732,11 @@ func (a *App) escape() {
 }
 
 func (a *App) closeCur(force bool) {
-	if e := a.cur.Buf.diffOf; e != nil && e.diff != nil && e.diff.win == a.cur {
+	if e := diffOf(a.cur); e != nil && a.diffWins[e] == a.cur {
 		a.closeDiff(e)
 		return
 	}
-	if e := a.cur.Buf.Edit; e != nil {
+	if e := a.cur.Buf.Edit(); e != nil {
 		// Warn before unsaved edits go out of sight.
 		if e.Dirty && !force && !a.shownElsewhere(a.cur) {
 			a.notify("no write since the last change · :w saves, :q! drops it", a.th.Wait)
@@ -786,7 +757,7 @@ func (a *App) closeCur(force bool) {
 // The server runs on, so no turn stops.
 func (a *App) quitAll(force bool) {
 	for _, b := range a.bufs {
-		if e := b.Edit; e != nil && e.Dirty && !force {
+		if e := b.Edit(); e != nil && e.Dirty && !force {
 			a.notify("unsaved changes in "+e.Name+" · :w saves, :qa! drops them", a.th.Wait)
 			return
 		}
@@ -821,7 +792,7 @@ func (a *App) jumpBack() {
 	if !w.back() {
 		return
 	}
-	if w.Buf.Edit != nil {
+	if w.Buf.Edit() != nil {
 		a.toWindow(w)
 	}
 }
@@ -833,7 +804,7 @@ func (a *App) cycleSession(d int) {
 		return
 	}
 	i := 0
-	if a.cur.Buf.Kind == KindChat {
+	if a.cur.Buf.Kind == buffers.KindChat {
 		for j, n := range names {
 			if n == a.cur.Buf.Session {
 				i = j
@@ -849,7 +820,7 @@ func (a *App) enter() {
 		a.send()
 		return
 	}
-	if a.cur.Buf.Edit != nil {
+	if a.cur.Buf.Edit() != nil {
 		a.move(a.cur, 1)
 		return
 	}
@@ -858,9 +829,9 @@ func (a *App) enter() {
 		return
 	}
 	switch a.cur.Buf.Kind {
-	case KindGit, KindReview:
+	case buffers.KindGit, buffers.KindReview:
 		a.openPathAt()
-	case KindSessions:
+	case buffers.KindSessions:
 		switch l.Item {
 		case "":
 		case resolvedRow:
@@ -870,18 +841,18 @@ func (a *App) enter() {
 			a.showSession(l.Item)
 		}
 	default:
-		if a.enterPage(l) || a.openWidget(a.cur) {
+		if a.enterUILine(l) || a.openWidget(a.cur) {
 			return
 		}
-		if id, ok := strings.CutPrefix(l.Item, toolRow); ok {
+		if id, ok := strings.CutPrefix(l.Item, buffers.ToolRow); ok {
 			a.openTool(id)
 			return
 		}
-		if id, ok := strings.CutPrefix(l.Item, agentRow); ok {
+		if id, ok := strings.CutPrefix(l.Item, buffers.AgentRow); ok {
 			a.openSubagent(id)
 			return
 		}
-		if strings.HasPrefix(l.Item, queuedRow) {
+		if strings.HasPrefix(l.Item, buffers.QueuedRow) {
 			if err := a.c.SendNow(a.cur.Buf.Workspace, a.cur.Buf.Session, ""); err != nil {
 				a.notify(err.Error(), a.th.Alert)
 			}
@@ -894,7 +865,7 @@ func (a *App) enter() {
 // splitFromList opens the session under the cursor of the sessions list in the
 // split on the right (<C-v>) or above (<C-x>), as in a picker.
 func (a *App) splitFromList(vert bool) {
-	if a.cur.Buf.Kind != KindSessions {
+	if a.cur.Buf.Kind != buffers.KindSessions {
 		return
 	}
 	l := a.line(a.cur)
@@ -909,7 +880,7 @@ func (a *App) splitFromList(vert bool) {
 
 func (a *App) send() {
 	b := a.cur.Buf
-	p := b.Prompt
+	p := b.Prompt()
 	text, images := withImages(strings.TrimSpace(p.Text()), p.Images)
 	if text == "" && len(images) == 0 {
 		return
@@ -926,15 +897,12 @@ func (a *App) send() {
 		}
 	}
 	if len(images) > 0 {
-		p.sent = sentImages{text: text, images: map[int][]byte{}}
-		for i, data := range images {
-			p.sent.images[i+1] = data
-		}
+		p.Sent(text, images)
 	}
-	p.Editor, p.Images = promptText(""), nil
+	p.Clear()
 	a.closeWidgets(a.cur)
 	if a.cur.inPrompt {
-		a.cur.Cur, a.cur.Col = 0, width(a.th.promptMarker())
+		a.cur.Cur, a.cur.Col = 0, styled.Width(a.th.Marker())
 	}
 	a.cur.Follow = true
 	if len(terminal.Args) > 0 {
@@ -949,7 +917,7 @@ func (a *App) send() {
 func (a *App) answer(d protocol.Decision, msg string) {
 	name := ""
 	for _, w := range append([]*Window{a.cur}, a.root.windows()...) {
-		if v := a.sessions[w.Buf.Session]; w.Buf.Kind == KindChat && v.Permission != nil {
+		if v := a.sessions[w.Buf.Session]; w.Buf.Kind == buffers.KindChat && v.Permission != nil {
 			name = w.Buf.Session
 			break
 		}
@@ -978,7 +946,7 @@ const vBlock = '\x16'
 // ctrlV opens a split from the sessions list, as in a picker; elsewhere it is
 // block Visual.
 func (a *App) ctrlV() {
-	if a.cur.Buf.Kind == KindSessions {
+	if a.cur.Buf.Kind == buffers.KindSessions {
 		a.splitFromList(true)
 		return
 	}

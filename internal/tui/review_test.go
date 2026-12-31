@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -92,7 +93,7 @@ func TestDiffBeforeTheFirstCommit(t *testing.T) {
 	// Commits before the first push show too.
 	gitOut(t, dir, "commit", "-qm", "one")
 	gitOut(t, dir, "commit", "-q", "--allow-empty", "-m", "two")
-	other := strings.TrimSpace(gitOut(t, dir, "commit-tree", emptyTree, "-m", "other"))
+	other := strings.TrimSpace(gitOut(t, dir, "commit-tree", buffers.EmptyTree, "-m", "other"))
 	gitOut(t, dir, "update-ref", "refs/remotes/origin/other", other)
 	h.press(":diff", "<CR>")
 	h.see("a.go  1 of 1  new file  not pushed")
@@ -141,7 +142,7 @@ func TestGaPutsTheChunkInThePrompt(t *testing.T) {
 	h.press("]c")
 	h.cursorTo("+later")
 	h.press("V", "ga", "why?")
-	if got := h.a.chat("main").Prompt.Text(); got != "a.go:3-4 better names\na.go:25 why?" {
+	if got := h.a.chat("main").Prompt().Text(); got != "a.go:3-4 better names\na.go:25 why?" {
 		t.Fatalf("prompt %q", got)
 	}
 	h.press("<CR>")
@@ -208,7 +209,7 @@ func TestDiffOfABinaryAndADeletedFile(t *testing.T) {
 	h.press("]c")
 	h.see("binary")
 	h.press("ga")
-	if got := h.a.cur.Buf.Prompt.Text(); got != "b.bin " {
+	if got := h.a.cur.Buf.Prompt().Text(); got != "b.bin " {
 		t.Fatalf("prompt %q", got)
 	}
 }

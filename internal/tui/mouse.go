@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 )
 
 // doubleClick is the most time between two clicks on one cell that make a
@@ -23,7 +25,7 @@ const rowEnd = 1 << 20
 // mouseDrag is the left button held down since a press on text.
 type mouseDrag struct {
 	w      *Window
-	buf    *Buffer
+	buf    *buffers.Buffer
 	prompt bool
 	// line and col are the row and column of the press, x and y the cell
 	// the pointer was last on.
@@ -98,7 +100,7 @@ func (a *App) normal() {
 // wheel scrolls a window. What you type or select stays: only Insert in a
 // file ends, as its cursor cannot leave the view.
 func (a *App) wheel(w *Window, d int) {
-	if w == a.cur && a.mode == modeInsert && w.Buf.Edit != nil {
+	if w == a.cur && a.mode == modeInsert && w.Buf.Edit() != nil {
 		a.normal()
 	}
 	a.scroll(w, d)
@@ -129,7 +131,7 @@ func (a *App) scroll(w *Window, d int) {
 	}
 	*cur = max(min(*cur, hi), lo)
 	// A chat back at its end follows it again.
-	w.Follow = w.Top == end && (w.Buf.Prompt != nil || *cur == n-1)
+	w.Follow = w.Top == end && (w.Buf.Prompt() != nil || *cur == n-1)
 	if !w.inPrompt {
 		a.clampCol(w)
 	}
@@ -167,7 +169,7 @@ func (a *App) click(w *Window, x, y int, when time.Time) {
 		}
 		a.drag = &mouseDrag{w: w, buf: w.Buf, line: li, col: w.Col, x: x, y: y}
 		a.selectClicked()
-	case w.Buf.Prompt != nil:
+	case w.Buf.Prompt() != nil:
 		a.clickPrompt(w, x, y)
 	}
 }
@@ -175,14 +177,14 @@ func (a *App) click(w *Window, x, y int, when time.Time) {
 // clickPrompt starts Insert at the character under the pointer.
 func (a *App) clickPrompt(w *Window, x, y int) {
 	a.insert('i')
-	row, p := y-w.promptTop, w.Buf.Prompt
-	if row < 0 || row >= w.promptRows || p.empty() {
+	row, p := y-w.promptTop, w.Buf.Prompt()
+	if row < 0 || row >= w.promptRows || p.Empty() {
 		return
 	}
 	line, col := w.promptFirst+row, x-w.rect.X
 	if a.mode == modeInsert {
-		at := p.posAt(a.promptRows(w, a.textWidth(w)), line, col)
-		p.Line, p.Off = at.line, at.off
+		at := p.PosAt(a.promptRows(w, a.textWidth(w)), line, col)
+		p.Line, p.Off = at.Line, at.Off
 	}
 	a.drag = &mouseDrag{w: w, buf: w.Buf, prompt: true, line: line, col: col, x: x, y: y}
 	a.selectClicked()
@@ -193,14 +195,14 @@ func (a *App) clickPrompt(w *Window, x, y int) {
 func (a *App) opens(w *Window) bool {
 	l := a.line(w)
 	switch w.Buf.Kind {
-	case KindSessions, KindGit, KindReview:
+	case buffers.KindSessions, buffers.KindGit, buffers.KindReview:
 		return true
-	case KindChat, KindPlugin:
-		if l.Fold || l.Item != "" || l.widget != nil && (l.widget.Fold || l.widget.Open != "") {
+	case buffers.KindChat, buffers.KindPlugin:
+		if l.Fold || l.Item != "" || l.Widget != nil && (l.Widget.Fold || l.Widget.Open != "") {
 			return true
 		}
-	case KindTool:
-		if isMarkdown(l.Item) {
+	case buffers.KindTool:
+		if buffers.IsMarkdown(l.Item) {
 			return true
 		}
 	default:
@@ -335,7 +337,7 @@ func (a *App) selectTo(w *Window, line, col int) {
 	a.moveTo(w, line)
 	w.Col = col
 	a.clampCol(w)
-	w.Col = max(w.Col, a.line(w).prefixWidth())
+	w.Col = max(w.Col, a.line(w).PrefixWidth())
 	w.byMouse = true
 }
 

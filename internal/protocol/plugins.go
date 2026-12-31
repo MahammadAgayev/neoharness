@@ -120,26 +120,26 @@ type UIReply struct {
 	Result  any        `json:"result,omitempty"`
 }
 
-// UIEffect is one of: a notice, an ex command, a page, or a ui action.
+// UIEffect is one of: a notice, an ex command, a buffer, or a ui action.
 type UIEffect struct {
 	Notice string         `json:"notice,omitempty"`
 	Cmd    string         `json:"cmd,omitempty"`
-	Page   *UIPage        `json:"page,omitempty"`
+	Buffer *UIBuffer      `json:"buffer,omitempty"`
 	Action string         `json:"action,omitempty"`
 	Args   map[string]any `json:"args,omitempty"`
 }
 
-// UIPage is a read-only page of a plugin, as it was when it opened. A page of
+// UIBuffer is a read-only buffer of a plugin, as it was when it opened. One of
 // the same Name takes its place; Title is what its status line says.
-type UIPage struct {
-	Name  string      `json:"name"`
-	Title string      `json:"title"`
-	Rows  []UIPageRow `json:"rows"`
+type UIBuffer struct {
+	Name  string   `json:"name"`
+	Title string   `json:"title"`
+	Lines []UILine `json:"lines"`
 }
 
-// UIPageRow is a row of a page. State is what a span with the field glyph
-// shows, and Enter what <CR> on the row does.
-type UIPageRow struct {
+// UILine is a line of a UIBuffer. State is what a span with the field glyph
+// shows, and Enter what <CR> on the line does.
+type UILine struct {
 	Spans []WidgetSpan `json:"spans,omitempty"`
 	State State        `json:"state,omitempty"`
 	Enter *UIEffect    `json:"enter,omitempty"`

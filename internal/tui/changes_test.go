@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -93,12 +94,12 @@ func TestEnterOnAToolCallOpensItsOutput(t *testing.T) {
 	aTurn(h)
 	h.press("<Esc>", "/4 tool calls", "<CR>", "za", "/go test", "<CR>", "<CR>")
 	h.a.draw()
-	if h.a.cur.Buf.Kind != KindTool {
+	if h.a.cur.Buf.Kind != buffers.KindTool {
 		t.Fatalf("<CR> on a tool call shows %v", h.a.cur.Buf.Kind)
 	}
 	h.see("PASS")
 	h.press("<C-o>")
-	if h.a.cur.Buf.Kind != KindChat {
+	if h.a.cur.Buf.Kind != buffers.KindChat {
 		t.Fatal("<C-o> does not go back to the chat")
 	}
 }
