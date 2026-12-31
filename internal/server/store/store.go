@@ -260,12 +260,33 @@ func AppendEvent(workspace, session string, e protocol.Event) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	f, err := os.OpenFile(eventsFile(workspace, session), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	return appendLine(eventsFile(workspace, session), data)
+}
+
+// appendLine adds a line to a file and returns the position after it. A last
+// line that a crash or a full disk cut short is ended first, else the new
+// line would join it and be lost with it.
+func appendLine(path string, data []byte) (int64, error) {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return 0, err
 	}
 	defer f.Close()
-	if _, err := f.Write(append(data, '\n')); err != nil {
+	end, err := f.Seek(0, io.SeekEnd)
+	if err != nil {
+		return 0, err
+	}
+	line := append(data, '\n')
+	if end > 0 {
+		var last [1]byte
+		if _, err := f.ReadAt(last[:], end-1); err != nil {
+			return 0, err
+		}
+		if last[0] != '\n' {
+			line = append([]byte{'\n'}, line...)
+		}
+	}
+	if _, err := f.Write(line); err != nil {
 		return 0, err
 	}
 	return f.Seek(0, io.SeekEnd)
@@ -279,12 +300,7 @@ func AppendJournal(workspace string, e protocol.JournalEntry) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(journalFile(workspace), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	_, err = f.Write(append(data, '\n'))
+	_, err = appendLine(journalFile(workspace), data)
 	return err
 }
 
@@ -336,12 +352,7 @@ func AppendCost(workspace string, c protocol.TurnCost) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(costFile(workspace), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	_, err = f.Write(append(data, '\n'))
+	_, err = appendLine(costFile(workspace), data)
 	return err
 }
 

@@ -219,7 +219,12 @@ func TestASavedInitLuaTakesEffectByItself(t *testing.T) {
 	path := filepath.Join(home, "init.lua")
 	write := func(path, src string) {
 		t.Helper()
-		if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		// Rename it into place: on a slow machine the server can load the
+		// empty file that WriteFile starts with.
+		if err := os.WriteFile(path+".new", []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".new", path); err != nil {
 			t.Fatal(err)
 		}
 	}

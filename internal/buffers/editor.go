@@ -99,13 +99,11 @@ func (e *Editor) Text() string {
 
 func (e *Editor) Cursor() Pos { return Pos{e.Line, e.Off} }
 
-// SaveUndo remembers the source before a change, for u.
+// SaveUndo remembers the source before a change, for u. The snapshot shares
+// the lines that do not change, so an edit replaces a line and never writes
+// into it.
 func (e *Editor) SaveUndo() {
-	src := make([][]rune, len(e.Src))
-	for i, l := range e.Src {
-		src[i] = slices.Clone(l)
-	}
-	e.undo = append(e.undo, snapshot{src, e.Line, e.Off})
+	e.undo = append(e.undo, snapshot{slices.Clone(e.Src), e.Line, e.Off})
 	e.savedRev = e.Rev
 }
 
@@ -225,7 +223,11 @@ func (e *Editor) CutLines(a, b int) {
 	if len(e.Src) == 0 {
 		e.Src = [][]rune{{}}
 	}
-	e.Line = min(a, len(e.Src)-1)
+	last := len(e.Src) - 1
+	if e.file != nil && last > 0 && len(e.Src[last]) == 0 {
+		last-- // the empty line after the last line break
+	}
+	e.Line = min(a, last)
 	e.Off = FirstNonBlank(e.Src[e.Line])
 	e.Edited()
 }
@@ -249,8 +251,8 @@ func (e *Editor) Put(after bool) {
 		e.Edited()
 		return
 	}
-	if after && len(e.Src[e.Line]) > 0 {
-		e.Off++
+	if after {
+		e.Off = min(e.Off+1, len(e.Src[e.Line]))
 	}
 	e.InsertText(e.Reg.Text)
 	e.Off = max(e.Off-1, 0)
@@ -293,56 +295,6 @@ func runeClass(r rune) int {
 		return 1
 	}
 	return 2
-}
-
-// wordFwd is w: the start of the next word, or the end of the line.
-func wordFwd(rs []rune, i int) int {
-	if i >= len(rs) {
-		return len(rs)
-	}
-	if c := runeClass(rs[i]); c != 0 {
-		for i < len(rs) && runeClass(rs[i]) == c {
-			i++
-		}
-	}
-	for i < len(rs) && runeClass(rs[i]) == 0 {
-		i++
-	}
-	return i
-}
-
-// wordBack is b: the start of this word, or of the one before.
-func wordBack(rs []rune, i int) int {
-	i = min(i, len(rs))
-	if i > 0 {
-		i--
-	}
-	for i > 0 && runeClass(rs[i]) == 0 {
-		i--
-	}
-	if i < len(rs) {
-		c := runeClass(rs[i])
-		for i > 0 && runeClass(rs[i-1]) == c {
-			i--
-		}
-	}
-	return i
-}
-
-// wordEnd is e: the last rune of this word, or of the next.
-func wordEnd(rs []rune, i int) int {
-	if i+1 >= len(rs) {
-		return max(len(rs)-1, 0)
-	}
-	i++
-	for i < len(rs)-1 && runeClass(rs[i]) == 0 {
-		i++
-	}
-	c := runeClass(rs[i])
-	for i+1 < len(rs) && runeClass(rs[i+1]) == c {
-		i++
-	}
-	return i
 }
 
 // innerWord is iw: the run of one class around i.

@@ -415,6 +415,8 @@ type Update struct {
 	Summary     *WorkspaceView `json:"summary,omitempty"`
 	Waits       []Wait         `json:"waits,omitempty"`
 	Text        string         `json:"text,omitempty"`
+	// Alert says a notice is about something that went wrong.
+	Alert bool `json:"alert,omitempty"`
 }
 
 // Decision is the user's answer to a permission request.

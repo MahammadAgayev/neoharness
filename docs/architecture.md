@@ -30,7 +30,7 @@ calls `ui.buffer`. `:sessions all` is part of neoharness, so it is Go,
 
 A plugin's widgets render when its session or its state changes
 (`internal/lua/widgets.go`). The rows go to every TUI in the session's view,
-and Go wraps, clips and draws them (`internal/tui/widget.go`). Folds belong to a
+and Go wraps, clips and draws them (`internal/app/widget.go`). Folds belong to a
 window, so the TUI keeps them.
 
 The TUI never moves the text the person types or reads, but always shows the

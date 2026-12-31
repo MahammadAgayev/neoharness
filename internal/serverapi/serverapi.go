@@ -141,7 +141,7 @@ func (c *Client) StopServer() error {
 }
 
 func (c *Client) Reload() error {
-	return c.do(RouteReload.Method, RouteReload.Path(), nil, nil)
+	return c.doContext(context.Background(), RouteReload.Method, RouteReload.Path(), nil, nil)
 }
 
 // Plugins is what the loaded plugins add to a TUI.
@@ -199,17 +199,17 @@ func (c *Client) OpenSession(workspace, name, brief string) error {
 
 func (c *Client) Events(workspace, session string, tail int) ([]protocol.Event, error) {
 	var out []protocol.Event
-	return out, c.do(RouteEvents.Method, fmt.Sprintf("%s?tail=%d", RouteEvents.Path(workspace, session), tail), nil, &out)
+	return out, c.doContext(context.Background(), RouteEvents.Method, fmt.Sprintf("%s?tail=%d", RouteEvents.Path(workspace, session), tail), nil, &out)
 }
 
 func (c *Client) Choices(workspace, session string) (protocol.Choices, error) {
 	var out protocol.Choices
-	return out, c.do(RouteChoices.Method, RouteChoices.Path(workspace, session), nil, &out)
+	return out, c.doContext(context.Background(), RouteChoices.Method, RouteChoices.Path(workspace, session), nil, &out)
 }
 
 func (c *Client) Completions(workspace, session, query string) (protocol.Completions, error) {
 	var out protocol.Completions
-	return out, c.do(RouteCompletions.Method, RouteCompletions.Path(workspace, session)+"?q="+url.QueryEscape(query), nil, &out)
+	return out, c.doContext(context.Background(), RouteCompletions.Method, RouteCompletions.Path(workspace, session)+"?q="+url.QueryEscape(query), nil, &out)
 }
 
 func (c *Client) Send(workspace, session, text string, images ...[]byte) error {
@@ -307,8 +307,19 @@ func (c *Client) Updates(ctx context.Context) (<-chan protocol.Update, error) {
 	return ch, nil
 }
 
+// answerIn is how long a call waits for the server. The TUI makes these calls
+// between two keys, so a server that hangs must not hold it for good. Calls
+// that can take long, such as Do and Completions, do not use it.
+var answerIn = 10 * time.Second
+
 func (c *Client) do(method, path string, body, out any) error {
-	return c.doContext(context.Background(), method, path, body, out)
+	ctx, cancel := context.WithTimeout(context.Background(), answerIn)
+	defer cancel()
+	err := c.doContext(ctx, method, path, body, out)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("the server did not answer in %s; it may still do it", answerIn)
+	}
+	return err
 }
 
 func (c *Client) doContext(ctx context.Context, method, path string, body, out any) error {

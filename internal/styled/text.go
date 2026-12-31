@@ -38,8 +38,6 @@ type Line struct {
 	Src, Off int
 	// Block is the index of the block the line came from, for folding.
 	Block int
-	// Dock pins this row above the prompt when the transcript is short.
-	Dock bool
 	// Fold says <CR> on this row opens or closes the block it heads.
 	Fold bool
 	// Item is what <CR> on this line opens: a workspace or session name.

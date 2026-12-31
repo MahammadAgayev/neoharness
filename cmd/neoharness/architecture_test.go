@@ -37,9 +37,9 @@ func imports(t *testing.T, pkg string) []string {
 	return p.Imports
 }
 
-// The TUI and server communicate through shared packages. Those packages
+// The app and the server communicate through shared packages. Those packages
 // cannot depend on either side.
-func TestServerAndTUIStaySeparate(t *testing.T) {
+func TestServerAndAppStaySeparate(t *testing.T) {
 	walkPackages(t, func(dir string, imports []string) {
 		pkg, _, _ := strings.Cut(strings.TrimPrefix(dir, "internal/"), "/")
 		if !strings.HasPrefix(dir, "internal/") {
@@ -52,7 +52,7 @@ func TestServerAndTUIStaySeparate(t *testing.T) {
 			}
 			switch {
 			case inPackage(from, "internal/server") && pkg != "server",
-				inPackage(from, "internal/tui") && pkg != "tui":
+				inPackage(from, "internal/app") && pkg != "app":
 				t.Errorf("%s must not import %s", dir, imp)
 			}
 		}
@@ -60,12 +60,15 @@ func TestServerAndTUIStaySeparate(t *testing.T) {
 }
 
 // Each side is built in layers, and a lower layer that knows a higher one is
-// not a layer. The TUI is styled text, then buffers, then windows and keys.
+// not a layer. The app is styled text, then buffers, then the editor's windows
+// and keys. The terminal, tui, stands beside them and draws only styled text.
 // Plugins are Lua files, which the engine runs over the API.
 func TestLayersKnowOnlyWhatIsBelow(t *testing.T) {
 	above := map[string][]string{
-		"internal/buffers": {"internal/tui"},
-		"internal/styled":  {"internal/buffers", "internal/tui"},
+		"internal/tui":     {"internal/app"},
+		"internal/editor":  {"internal/app"},
+		"internal/buffers": {"internal/editor", "internal/app"},
+		"internal/styled":  {"internal/buffers", "internal/editor", "internal/tui", "internal/app"},
 		"internal/api":     {"internal/lua", "internal/server/apiserver", "cmd/neoharness"},
 		"internal/lua":     {"cmd/neoharness"},
 		"internal/plugins": {"internal/lua"},
@@ -197,6 +200,26 @@ func walkPackages(t *testing.T, visit func(string, []string)) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestTheTerminalKnowsOnlyStyledText keeps tui a library for the terminal.
+func TestTheTerminalKnowsOnlyStyledText(t *testing.T) {
+	for _, imp := range imports(t, "internal/tui") {
+		if strings.HasPrefix(imp, repo+"/") && imp != repo+"/internal/styled" {
+			t.Errorf("internal/tui must not import %s", imp)
+		}
+	}
+}
+
+// TestTheEditorKnowsNoServer keeps windows and keys apart from the server and
+// the terminal: what else they need, they ask of editor.Host.
+func TestTheEditorKnowsNoServer(t *testing.T) {
+	allowed := []string{repo + "/internal/buffers", repo + "/internal/styled"}
+	for _, imp := range imports(t, "internal/editor") {
+		if strings.HasPrefix(imp, repo+"/") && !slices.Contains(allowed, imp) {
+			t.Errorf("internal/editor must not import %s", imp)
+		}
 	}
 }
 

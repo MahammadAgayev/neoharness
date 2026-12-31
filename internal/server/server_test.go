@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -2601,5 +2602,33 @@ func TestASessionSaysWhatCanBeDoneNow(t *testing.T) {
 	}
 	if err := h.Stop("demo", firstSession); err == nil {
 		t.Fatal("a paused session stopped")
+	}
+}
+
+func TestAFailedSaveIsSaidOnce(t *testing.T) {
+	h := newServer(t, &fake{})
+	pinned(t, h, "demo")
+	ch, stop := h.Subscribe()
+	defer stop()
+	// A folder in the transcript's place fails every write, for root too.
+	if err := os.RemoveAll(filepath.Join(store.SessionDir("demo", firstSession), "events.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(store.SessionDir("demo", firstSession), "events.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, effort := range []string{"low", "high"} {
+		if err := h.Send("demo", protocol.User, firstSession, "/effort "+effort); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notices := 0
+	for len(ch) > 0 {
+		if u := <-ch; u.Kind == protocol.UpdateNotice && u.Alert {
+			notices++
+		}
+	}
+	if notices != 1 {
+		t.Fatalf("two failed saves gave %d notices, want 1", notices)
 	}
 }

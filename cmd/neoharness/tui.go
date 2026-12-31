@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/tui"
+	"github.com/MahammadAgayev/neoharness/internal/app"
 )
 
 func cmdTUI() error {
@@ -18,7 +18,7 @@ func cmdTUI() error {
 	if err != nil {
 		return err
 	}
-	return tui.Run(c, tui.Server{
+	return app.Run(c, app.Server{
 		Start: func() error {
 			_, err := ensureServer()
 			return err

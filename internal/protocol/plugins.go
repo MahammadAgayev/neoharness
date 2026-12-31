@@ -24,7 +24,8 @@ const (
 	UpdatePlugins UpdateKind = "plugins"
 	// UpdateWidgets is every plugin widget of a session, after one changed.
 	UpdateWidgets UpdateKind = "widgets"
-	// UpdateNotice is Text from a plugin for the people in a workspace.
+	// UpdateNotice is Text from a plugin or the server for the people
+	// in a workspace.
 	UpdateNotice UpdateKind = "notice"
 )
 
