@@ -11,7 +11,7 @@ table.
 
 ### Plugins
 
-The built-in plugins are in [`internal/plugins/`](../internal/plugins): `statusline`,
+The built-in plugins are in [`internal/lua/builtin/`](../internal/lua/builtin): `statusline`,
 `recap`, `progress` and `blocked`. Your own go
 in `~/.neoharness/plugins`. `defaults.lua` turns on all but `blocked`, and
 `init.lua` changes that:
@@ -39,8 +39,8 @@ config has an error, the TUI shows it and the config from before stays. Each
 active turn gets a `turn.start` event with `ev.reattached = true` in the new
 runtime, so plugins can start their timers again.
 
-[`todo.lua`](../internal/plugins/optional/todo.lua) and the
-[experimental artifact plugin](../internal/plugins/wip/) are not built in: copy one to
+[`todo.lua`](../internal/lua/builtin/optional/todo.lua) and the
+[experimental artifact plugin](../internal/lua/builtin/wip/) are not built in: copy one to
 `~/.neoharness/plugins/` and add its `use` call.
 
 `progress` asks for an estimate only when you type `:progress`. With
@@ -136,7 +136,7 @@ end }
 `state = "waiting"` fills in the `glyph` field of its spans. `ui.width(text)`
 gives the cells of a text, to line up columns, and `time(text)` the seconds of
 a time in an action's result. A `command` can have two words, to add to a
-command that exists. [`cost.lua`](../internal/plugins/cost.lua) (`:cost`) is made this way;
+command that exists. [`cost.lua`](../internal/lua/builtin/cost.lua) (`:cost`) is made this way;
 `neoharness.use("cost", false)` turns it off. `:sessions all` is part of
 neoharness and always there.
 

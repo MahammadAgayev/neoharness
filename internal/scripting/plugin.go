@@ -1,10 +1,10 @@
-package api
+package scripting
 
 import (
 	"encoding/json"
 	"errors"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // Target is what a plugin means with a project and a session: those it names,

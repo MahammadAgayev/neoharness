@@ -3,14 +3,14 @@ package app
 import (
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/client"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/gdamore/tcell/v2"
 )
 
 func TestABindAppliesOptionsAndHighlightsFromTheServer(t *testing.T) {
 	h := start(t)
-	h.useConfig(`neoharness.bind("gz", function() end)`, func(c serverapi.Call) protocol.UIReply {
+	h.useConfig(`neoharness.bind("gz", function() end)`, func(c client.Call) protocol.UIReply {
 		if c.UIOptions["equalalways"] != true {
 			return protocol.UIReply{}
 		}

@@ -13,8 +13,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/MahammadAgayev/neoharness/internal/oneline"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/oneline"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 

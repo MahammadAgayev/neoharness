@@ -3,7 +3,7 @@ package server
 import (
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // streamEvery is how often the reply so far goes out. Faster is more

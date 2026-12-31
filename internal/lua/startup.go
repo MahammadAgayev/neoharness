@@ -9,8 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/plugins"
-	"github.com/MahammadAgayev/neoharness/internal/render"
+	"github.com/MahammadAgayev/neoharness/internal/lua/builtin"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -89,7 +88,7 @@ func (s *startup) loadOne(l *lua.LState, p plugin) error {
 		src, err = os.ReadFile(path)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		if src, err = plugins.File(file); err != nil {
+		if src, err = builtin.File(file); err != nil {
 			return fmt.Errorf("no %s, and no built-in plugin of that name", path)
 		}
 		path = "plugins/" + file
@@ -104,9 +103,21 @@ func (s *startup) loadOne(l *lua.LState, p plugin) error {
 	if err := l.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, p.opts); err != nil {
 		return err
 	}
-	if ft, ok := render.Is(l.Get(-1)); ok {
+	if ft, ok := rendererFor(l.Get(-1)); ok {
 		s.renderers[ft] = string(src)
 	}
 	l.Pop(1)
 	return nil
+}
+
+// rendererFor is the file type a plugin's result draws, when it is a renderer:
+// a table with ft and marks, which the TUI runs.
+func rendererFor(v lua.LValue) (ft string, ok bool) {
+	t, _ := v.(*lua.LTable)
+	if t == nil {
+		return "", false
+	}
+	name, named := t.RawGetString("ft").(lua.LString)
+	_, draws := t.RawGetString("marks").(*lua.LFunction)
+	return string(name), named && draws
 }

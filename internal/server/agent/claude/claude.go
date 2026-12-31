@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/oneline"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/agentproc"
+	"github.com/MahammadAgayev/neoharness/internal/shared/oneline"
 )
 
 // Agent runs turns through the Claude Code CLI.

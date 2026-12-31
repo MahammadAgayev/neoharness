@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
 	"github.com/MahammadAgayev/neoharness/internal/lua"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 func widgetText(v protocol.SessionView, place string) string {
@@ -57,13 +57,13 @@ func TestTheRecapShowsAfterAwayUntilItCloses(t *testing.T) {
 	}
 	back := func(away float64) {
 		t.Helper()
-		if _, err := e.Call(api.Ctx{Project: "demo", Kind: "event", UI: true}, "ui.back", map[string]any{"away": away}); err != nil {
+		if _, err := e.Call(scripting.Ctx{Project: "demo", Kind: "event", UI: true}, "ui.back", map[string]any{"away": away}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	run := func(name string) protocol.UIReply {
 		t.Helper()
-		out, err := e.Call(api.Ctx{Project: "demo", Session: firstSession, UI: true}, name, nil)
+		out, err := e.Call(scripting.Ctx{Project: "demo", Session: firstSession, UI: true}, name, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +103,7 @@ func TestTheTodoListShowsInEveryPlace(t *testing.T) {
 	}
 	h := newServer(t, f)
 	pinned(t, h, "demo")
-	testFilePlugin(t, h, "../plugins/optional/todo.lua")
+	testFilePlugin(t, h, "../lua/builtin/optional/todo.lua")
 	if err := h.Send("demo", protocol.User, firstSession, "go"); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
 	h := newServer(t, f)
 	pinned(t, h, "demo")
 	dir = filepath.Join(store.Dir("demo"), "artifacts")
-	h.SetTurnContext(testFilePlugin(t, h, "../plugins/wip/artifact.lua").TurnContext)
+	h.SetTurnContext(testFilePlugin(t, h, "../lua/builtin/wip/artifact.lua").TurnContext)
 	say := func(session, text string) string {
 		t.Helper()
 		if err := h.Send("demo", protocol.User, session, text); err != nil {
@@ -226,10 +226,10 @@ func TestASessionLearnsWhatChangedInItsDocuments(t *testing.T) {
 func TestArtifactsListsTheNewestDocumentFirst(t *testing.T) {
 	h := newServer(t, &fake{})
 	pinned(t, h, "demo")
-	e := testFilePlugin(t, h, "../plugins/wip/artifact.lua")
+	e := testFilePlugin(t, h, "../lua/builtin/wip/artifact.lua")
 	pick := func() protocol.UIReply {
 		t.Helper()
-		out, err := e.Call(api.Ctx{Project: "demo", Session: firstSession, UI: true}, "artifacts", nil)
+		out, err := e.Call(scripting.Ctx{Project: "demo", Session: firstSession, UI: true}, "artifacts", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

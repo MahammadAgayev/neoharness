@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // TestMoreBelowShowsWhenNewWorkCameUnderYou: you read above, the session

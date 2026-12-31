@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
-func pluginEngine(t *testing.T, h api.Server, src string) (*Engine, error) {
+func pluginEngine(t *testing.T, h scripting.Server, src string) (*Engine, error) {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "plugins"), 0o700); err != nil {
@@ -45,7 +45,7 @@ nh.action{ name = "ping", run = function() return "pong" end }`)
 	}
 	call := func(kind, name string, args map[string]any) protocol.UIReply {
 		t.Helper()
-		out, err := e.Call(api.Ctx{Project: "demo", Kind: kind, UI: true}, name, args)
+		out, err := e.Call(scripting.Ctx{Project: "demo", Kind: kind, UI: true}, name, args)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,10 +66,10 @@ nh.action{ name = "ping", run = function() return "pong" end }`)
 	if last.Result != "blue nil cancelled" || len(last.Effects) != 1 || last.Effects[0].Action != "ui.sessions" {
 		t.Fatalf("last reply %+v", last)
 	}
-	if _, err := e.Call(api.Ctx{Kind: "answer", UI: true}, first.Prompt.Token, nil); err == nil {
+	if _, err := e.Call(scripting.Ctx{Kind: "answer", UI: true}, first.Prompt.Token, nil); err == nil {
 		t.Fatal("a prompt was answered twice")
 	}
-	if got, err := e.Call(api.Ctx{}, "choose", nil); err == nil {
+	if got, err := e.Call(scripting.Ctx{}, "choose", nil); err == nil {
 		t.Fatalf("a prompt with no TUI gave %v", got)
 	}
 }
@@ -82,7 +82,7 @@ nh.action{ name = "slow", run = function() nh.exec({"sleep", "30"}) end }`)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	if _, err := e.Call(api.Ctx{UI: true, Request: ctx}, "slow", nil); err == nil {
+	if _, err := e.Call(scripting.Ctx{UI: true, Request: ctx}, "slow", nil); err == nil {
 		t.Fatal("the action outlived its request")
 	}
 	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(5 * time.Millisecond) {
@@ -115,7 +115,7 @@ nh.unbind("e")`)
 		binds[3].Keys != ":ls<CR>" || binds[3].Action != "" || !binds[5].Remove {
 		t.Fatalf("binds %+v", binds)
 	}
-	if got, err := e.Call(api.Ctx{}, binds[4].Action, nil); err != nil || got != "ran" {
+	if got, err := e.Call(scripting.Ctx{}, binds[4].Action, nil); err != nil || got != "ran" {
 		t.Fatalf("the bound function gave %v, %v", got, err)
 	}
 }

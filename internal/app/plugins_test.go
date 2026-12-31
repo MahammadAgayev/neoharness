@@ -11,32 +11,32 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/lua"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // pluginServer is a server whose plugins answer calls with reply.
 type pluginServer struct {
 	*fakeClient
-	calls chan serverapi.Call
-	reply func(serverapi.Call) protocol.UIReply
+	calls chan client.Call
+	reply func(client.Call) protocol.UIReply
 }
 
 func (p *pluginServer) Actions() ([]protocol.Action, error) { return nil, nil }
-func (p *pluginServer) Do(c serverapi.Call) (json.RawMessage, error) {
+func (p *pluginServer) Do(c client.Call) (json.RawMessage, error) {
 	p.calls <- c
 	return json.Marshal(p.reply(c))
 }
 
 // useConfig loads init.lua's src as the server would send it, over a server
 // whose actions answer calls with reply.
-func (h *neoharness) useConfig(src string, reply func(serverapi.Call) protocol.UIReply) *pluginServer {
+func (h *neoharness) useConfig(src string, reply func(client.Call) protocol.UIReply) *pluginServer {
 	if reply == nil {
-		reply = func(serverapi.Call) protocol.UIReply { return protocol.UIReply{} }
+		reply = func(client.Call) protocol.UIReply { return protocol.UIReply{} }
 	}
-	p := &pluginServer{h.srv, make(chan serverapi.Call, 16), reply}
+	p := &pluginServer{h.srv, make(chan client.Call, 16), reply}
 	h.a.srv.Client = p
 	h.a.useInit(src)
 	return p
@@ -59,11 +59,11 @@ var markdownLua = func() string {
 	return string(b)
 }()
 
-func (h *neoharness) usePlugins(ui protocol.PluginUI, reply func(serverapi.Call) protocol.UIReply) *pluginServer {
+func (h *neoharness) usePlugins(ui protocol.PluginUI, reply func(client.Call) protocol.UIReply) *pluginServer {
 	if reply == nil {
-		reply = func(serverapi.Call) protocol.UIReply { return protocol.UIReply{} }
+		reply = func(client.Call) protocol.UIReply { return protocol.UIReply{} }
 	}
-	p := &pluginServer{h.srv, make(chan serverapi.Call, 16), reply}
+	p := &pluginServer{h.srv, make(chan client.Call, 16), reply}
 	h.a.srv.Client = p
 	// The plugins' binds come after those of defaults.lua.
 	all := lua.ReadUI("init.lua", "")
@@ -89,14 +89,14 @@ func (h *neoharness) waitPlugin(ready func() bool) {
 }
 
 // call is the next call the TUI made.
-func (p *pluginServer) call(t *testing.T) serverapi.Call {
+func (p *pluginServer) call(t *testing.T) client.Call {
 	t.Helper()
 	select {
 	case c := <-p.calls:
 		return c
 	case <-time.After(2 * time.Second):
 		t.Fatal("the TUI called no action")
-		return serverapi.Call{}
+		return client.Call{}
 	}
 }
 
@@ -137,7 +137,7 @@ func fullStatus(v protocol.SessionView) []protocol.Widget {
 func TestAPluginPromptAnswersTheActionThatAsked(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	p := h.usePlugins(protocol.PluginUI{Commands: map[string]string{"choose": "choose"}}, func(c serverapi.Call) protocol.UIReply {
+	p := h.usePlugins(protocol.PluginUI{Commands: map[string]string{"choose": "choose"}}, func(c client.Call) protocol.UIReply {
 		switch {
 		case c.Kind == "":
 			return protocol.UIReply{Prompt: &protocol.UIPrompt{Token: "1", Title: "choose a color", Items: []protocol.UIChoice{{ID: "blue", Title: "Blue"}}}}
@@ -169,7 +169,7 @@ func TestAPluginPromptWaitsBehindWhatThePersonDoes(t *testing.T) {
 	h.openDemo()
 	p := h.usePlugins(protocol.PluginUI{}, nil)
 	h.press("<Esc>", "i", "typing")
-	h.a.handle(evPluginReply{call: serverapi.Call{Name: "choose", Project: "demo"},
+	h.a.handle(evPluginReply{call: client.Call{Name: "choose", Project: "demo"},
 		reply: protocol.UIReply{Prompt: &protocol.UIPrompt{Token: "1", Title: "choose"}}})
 	if h.a.picker != nil || h.a.ed.Mode != editor.ModeInsert {
 		t.Fatal("a plugin's picker took the keys from the person")
@@ -422,7 +422,7 @@ func TestAPluginOpensABufferAndItsLinesOpen(t *testing.T) {
 		{Spans: []protocol.WidgetSpan{{Text: strings.Repeat("long ", 40)}}, Enter: &protocol.UIEffect{Notice: "the long row"}},
 	}}
 	p := h.usePlugins(protocol.PluginUI{Commands: map[string]string{"spend": "spend", "sessions all": "all"}},
-		func(serverapi.Call) protocol.UIReply {
+		func(client.Call) protocol.UIReply {
 			return protocol.UIReply{Effects: []protocol.UIEffect{{Buffer: buf}}}
 		})
 	shown := func() bool { return h.a.ed.Cur.Buf.Kind == buffers.KindPlugin }

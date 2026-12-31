@@ -65,13 +65,13 @@ func TestServerAndAppStaySeparate(t *testing.T) {
 // Plugins are Lua files, which the engine runs over the API.
 func TestLayersKnowOnlyWhatIsBelow(t *testing.T) {
 	above := map[string][]string{
-		"internal/tui":     {"internal/app"},
-		"internal/editor":  {"internal/app"},
-		"internal/buffers": {"internal/editor", "internal/app"},
-		"internal/styled":  {"internal/buffers", "internal/editor", "internal/tui", "internal/app"},
-		"internal/api":     {"internal/lua", "internal/server/apiserver", "cmd/neoharness"},
-		"internal/lua":     {"cmd/neoharness"},
-		"internal/plugins": {"internal/lua"},
+		"internal/tui":         {"internal/app"},
+		"internal/editor":      {"internal/app"},
+		"internal/buffers":     {"internal/editor", "internal/app"},
+		"internal/styled":      {"internal/buffers", "internal/editor", "internal/tui", "internal/app"},
+		"internal/scripting":   {"internal/lua", "internal/server/apiserver", "cmd/neoharness"},
+		"internal/lua":         {"cmd/neoharness"},
+		"internal/lua/builtin": {"internal/lua"},
 	}
 	walkPackages(t, func(dir string, imports []string) {
 		for _, imp := range imports {
@@ -84,13 +84,17 @@ func TestLayersKnowOnlyWhatIsBelow(t *testing.T) {
 	})
 }
 
-// TestTheAPIKnowsNoLua keeps the API what the shell and a key can use too.
-func TestTheAPIKnowsNoLua(t *testing.T) {
-	for _, imp := range imports(t, "internal/api") {
-		if strings.HasPrefix(imp, "github.com/yuin/gopher-lua") {
-			t.Errorf("internal/api imports %s; convert values in internal/lua", imp)
+// TestOnlyTwoPackagesKnowLua keeps scripting what the shell and a key can use
+// too, and the windows and the terminal free of a script engine.
+func TestOnlyTwoPackagesKnowLua(t *testing.T) {
+	allowed := []string{"internal/lua", "internal/app/markdown"}
+	walkPackages(t, func(dir string, imports []string) {
+		for _, imp := range imports {
+			if strings.HasPrefix(imp, "github.com/yuin/gopher-lua") && !slices.Contains(allowed, dir) {
+				t.Errorf("%s imports %s; only %v may", dir, imp, allowed)
+			}
 		}
-	}
+	})
 }
 
 func inPackage(path, root string) bool {
@@ -155,8 +159,8 @@ func TestOnlyTheBinaryKnowsTheAdapters(t *testing.T) {
 		repo + "/internal/server/agent":     true,
 		repo + "/internal/server/agentproc": true,
 		repo + "/internal/server/procgroup": true,
-		repo + "/internal/linediff":         true,
-		repo + "/internal/oneline":          true,
+		repo + "/internal/shared/linediff":  true,
+		repo + "/internal/shared/oneline":   true,
 	}
 	walkPackages(t, func(dir string, imports []string) {
 		if dir == "cmd/neoharness" {
@@ -223,19 +227,37 @@ func TestTheEditorKnowsNoServer(t *testing.T) {
 	}
 }
 
+// TestSharedIsOnlyAFolder keeps internal/shared for small packages that both
+// sides use: each has a name that says its job, and needs neither side.
+func TestSharedIsOnlyAFolder(t *testing.T) {
+	walkPackages(t, func(dir string, imports []string) {
+		if dir == "internal/shared" {
+			t.Error("internal/shared holds packages, not code")
+		}
+		if !inPackage(dir, "internal/shared") {
+			return
+		}
+		for _, imp := range imports {
+			if strings.HasPrefix(imp, repo+"/") && !inPackage(imp, repo+"/internal/shared") {
+				t.Errorf("%s must not import %s", dir, imp)
+			}
+		}
+	})
+}
+
 // TestSharedDataDependencies keeps protocol data independent of the code that
 // reads, writes, or interprets it.
 func TestSharedDataDependencies(t *testing.T) {
-	for _, pkg := range []string{"internal/protocol", "internal/linediff", "internal/actionargs", "internal/buffers/internal/fileio"} {
+	for _, pkg := range []string{"internal/shared/protocol", "internal/shared/linediff", "internal/shared/actionargs", "internal/buffers/internal/fileio"} {
 		for _, imp := range imports(t, pkg) {
 			if strings.HasPrefix(imp, repo+"/") {
 				t.Errorf("%s should be a leaf but imports %s", pkg, imp)
 			}
 		}
 	}
-	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/serverapi", "internal/options", "internal/signals"} {
+	for _, pkg := range []string{"internal/server/entities", "internal/server/store", "internal/client", "internal/shared/options"} {
 		for _, imp := range imports(t, pkg) {
-			if !strings.HasPrefix(imp, repo+"/") || imp == repo+"/internal/protocol" {
+			if !strings.HasPrefix(imp, repo+"/") || imp == repo+"/internal/shared/protocol" {
 				continue
 			}
 			if pkg == "internal/server/store" && imp == repo+"/internal/server/entities" {

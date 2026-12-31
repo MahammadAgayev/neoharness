@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/client"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // TestMain lets the test binary stand in for neoharness: spawnServer starts
@@ -84,7 +84,7 @@ func TestServerRunsApartFromItsClients(t *testing.T) {
 	if c.Ping() == nil {
 		t.Fatal("the server still answers after stop")
 	}
-	if _, err := os.Stat(serverapi.SocketPath()); !os.IsNotExist(err) {
+	if _, err := os.Stat(client.SocketPath()); !os.IsNotExist(err) {
 		t.Fatalf("the socket is still there: %v", err)
 	}
 	last := protocol.Update{}
@@ -115,7 +115,7 @@ func TestReloadKeepsTheServerAndRejectsInvalidLua(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(stop)
-	c := serverapi.New(serverapi.SocketPath())
+	c := client.New(client.SocketPath())
 	info, err := c.Info()
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestEveryTUIGetsTheBindsAndAFailedReloadKeepsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(stop)
-	tuis := []*serverapi.Client{serverapi.New(serverapi.SocketPath()), serverapi.New(serverapi.SocketPath())}
+	tuis := []*client.Client{client.New(client.SocketPath()), client.New(client.SocketPath())}
 	has := func(ui protocol.PluginUI, key string) bool {
 		for _, b := range ui.Binds {
 			if b.Key == key {
@@ -233,7 +233,7 @@ func TestASavedInitLuaTakesEffectByItself(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(stop)
-	c := serverapi.New(serverapi.SocketPath())
+	c := client.New(client.SocketPath())
 	if _, err := c.OpenFolder(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestABrokenInitLuaAtStartLeavesTheDefaultBindsAndShowsTheError(t *testing.T
 		t.Fatal(err)
 	}
 	t.Cleanup(stop)
-	ui, err := serverapi.New(serverapi.SocketPath()).Plugins()
+	ui, err := client.New(client.SocketPath()).Plugins()
 	if err != nil || !strings.Contains(ui.Error, "init.lua") || len(ui.Binds) < 10 || ui.Options["leader"] != " " {
 		t.Fatalf("the TUI should get the default binds and the error: %+v, %v", ui, err)
 	}
@@ -327,7 +327,7 @@ neoharness.log("error", "error probe")
 			if err != nil {
 				t.Fatal(err)
 			}
-			c := serverapi.New(serverapi.SocketPath())
+			c := client.New(client.SocketPath())
 			ws, err := c.OpenFolder(dir)
 			if err == nil {
 				err = c.OpenSession(ws.Name, "demo", "")
@@ -366,7 +366,7 @@ neoharness.log("error", "error probe")
 func TestOneServerPerHome(t *testing.T) {
 	t.Setenv("NEOHARNESS_TEST_MAIN", "1")
 	first, second := shortHome(t), shortHome(t)
-	var clients []*serverapi.Client
+	var clients []*client.Client
 	for _, home := range []string{first, second} {
 		t.Setenv("NEOHARNESS_HOME", home)
 		c, err := ensureServer()
@@ -406,7 +406,7 @@ func TestServerStart(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	c := serverapi.New(serverapi.SocketPath())
+	c := client.New(client.SocketPath())
 	t.Cleanup(func() { _ = stopServer(c) })
 	before, err := c.Info()
 	if err != nil {
@@ -452,7 +452,7 @@ func TestServerDoesNotReplaceAListeningSocket(t *testing.T) {
 		}
 		t.Fatalf("beside a listening server: err = %v", err)
 	}
-	c := serverapi.Find()
+	c := client.Find()
 	if err := c.Ping(); err != nil || c.Socket() != socket {
 		t.Fatalf("client socket %q, ping error %v", c.Socket(), err)
 	}

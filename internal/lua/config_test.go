@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 const testDefaults = `
@@ -125,11 +125,11 @@ nh.bind("gH", "hello", { args = { who = "you" } })
 		if name == "hello" {
 			args["who"] = "you"
 		}
-		if out, err := e.Call(api.Ctx{Project: "demo"}, name, args); err != nil || out != want {
+		if out, err := e.Call(scripting.Ctx{Project: "demo"}, name, args); err != nil || out != want {
 			t.Errorf("%s gave %v, %v; want %v", name, out, err, want)
 		}
 	}
-	if _, err := e.Call(api.Ctx{Project: "demo"}, "hello", nil); err == nil || !strings.Contains(err.Error(), "hello needs who") {
+	if _, err := e.Call(scripting.Ctx{Project: "demo"}, "hello", nil); err == nil || !strings.Contains(err.Error(), "hello needs who") {
 		t.Fatalf("a missing argument gave %v", err)
 	}
 	if b, _ := bindOf(e.UI(), "gH", protocol.BindInit); b.Action != "hello" || b.Args["who"] != "you" {
@@ -153,7 +153,7 @@ end)`)
 	b, _ := bindOf(e.UI(), "gP", protocol.BindInit)
 	call := func(kind, name string, args map[string]any) protocol.UIReply {
 		t.Helper()
-		out, err := e.Call(api.Ctx{Project: "demo", Kind: kind, UI: true}, name, args)
+		out, err := e.Call(scripting.Ctx{Project: "demo", Kind: kind, UI: true}, name, args)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -175,7 +175,7 @@ func TestABindToAFunctionAnswersWithWhatItAskedOfTheTUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := bindOf(e.UI(), "gz", protocol.BindInit)
-	out, err := e.Call(api.Ctx{Project: "demo", UI: true}, b.Action, nil)
+	out, err := e.Call(scripting.Ctx{Project: "demo", UI: true}, b.Action, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ Read first:
 
 The Go code is one module. `cmd/neoharness` joins the server and TUI in one
 binary. The implementation is in `internal/`, and the built-in Lua plugins
-are in `internal/plugins/`. The TUI talks to the server through the local API.
+are in `internal/lua/builtin/`. The TUI talks to the server through the local API.
 
 The tests need no model and no terminal: a fake agent, a fake client and the
 tcell simulation screen. A bug fix starts with a test that fails without it.
@@ -43,7 +43,7 @@ tcell simulation screen. A bug fix starts with a test that fails without it.
 - When a key, command, setting or prompt changes, update `:help`
   (`internal/app/cmdline.go`) and the docs in the same commit. A `:` command
   is one entry in `internal/app/excmds.go`, and a `:setlocal` option one in
-  `internal/options/options.go`; tests fail when `:help` misses either.
+  `internal/shared/options/options.go`; tests fail when `:help` misses either.
 
 ## TUI design rules
 

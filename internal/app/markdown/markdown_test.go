@@ -1,8 +1,10 @@
-package render
+package markdown
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
 func load(t *testing.T, src string) *Renderer {
@@ -24,7 +26,7 @@ func TestMarksOfALine(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := got[0].Marks
-	if len(m) != 2 || m[0].Col != 1 || m[0].Stop != 3 || m[0].Group != "Bold" || m[1].Rows[0][0] != (Span{Text: "a", Group: "Fg3"}) {
+	if len(m) != 2 || m[0].Col != 1 || m[0].Stop != 3 || m[0].Group != "Bold" || m[1].Rows[0][0] != (styled.MarkSpan{Text: "a", Group: "Fg3"}) {
 		t.Fatalf("marks = %+v", m)
 	}
 	if len(got[1].Marks) != 0 {

@@ -1,7 +1,8 @@
 // Package lua is the Lua engine of the server. It runs init.lua and the
 // plugins: the actions they make and the signals they hook, so they work with
-// no TUI open and from the shell. A plugin calls the functions of package api
-// through the neoharness table, and values cross between Lua and Go here.
+// no TUI open and from the shell. A plugin calls the functions of package
+// scripting through the neoharness table, and values cross between Lua and Go
+// here.
 //
 // One goroutine owns the Lua state; gopher-lua is not safe to share. What a
 // config adds to a TUI is recorded as data (Recorder), for the TUI.
@@ -19,9 +20,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/actionargs"
-	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -50,8 +51,8 @@ var (
 
 // Engine runs actions and signal handlers.
 type Engine struct {
-	h         api.Server
-	api       *api.API
+	h         scripting.Server
+	api       *scripting.API
 	log       *slog.Logger
 	jobs      chan func()
 	done      chan struct{}
@@ -96,14 +97,14 @@ type Engine struct {
 
 // New runs the sources and starts the Lua goroutine. A Lua error in a
 // source is returned and the engine still runs, with what loaded before it.
-func New(h api.Server, log *slog.Logger, configDir string, srcs ...Source) (*Engine, error) {
+func New(h scripting.Server, log *slog.Logger, configDir string, srcs ...Source) (*Engine, error) {
 	e, err := Prepare(h, log, configDir, srcs...)
 	e.Start()
 	return e, err
 }
 
 // Prepare loads a runtime without subscribing to server events yet.
-func Prepare(h api.Server, log *slog.Logger, configDir string, srcs ...Source) (*Engine, error) {
+func Prepare(h scripting.Server, log *slog.Logger, configDir string, srcs ...Source) (*Engine, error) {
 	e := &Engine{h: h, log: log, limit: Limit, jobs: make(chan func(), 64), done: make(chan struct{}), started: make(chan struct{}),
 		actions:        map[string]luaAction{},
 		pluginHandlers: map[string][]pluginHandler{}, timers: map[*pluginTimer]bool{}}
@@ -111,7 +112,7 @@ func Prepare(h api.Server, log *slog.Logger, configDir string, srcs ...Source) (
 	e.asked = make(map[string]askedPrompt)
 	e.views, e.stale = make(map[sessionKey]protocol.SessionView), make(map[sessionKey]bool)
 	e.reported = make(map[string]bool)
-	e.ui = protocol.PluginUI{Commands: maps.Clone(api.Commands), Views: map[string]string{}}
+	e.ui = protocol.PluginUI{Commands: maps.Clone(scripting.Commands), Views: map[string]string{}}
 	e.rec = &Recorder{Loading: true}
 	e.rec.Func = func(v lua.LValue) string {
 		e.binds++
@@ -120,7 +121,7 @@ func Prepare(h api.Server, log *slog.Logger, configDir string, srcs ...Source) (
 	e.plugins = &startup{dir: configDir}
 	e.resume = make(chan *waitingCall)
 	e.ctx, e.cancel = context.WithCancel(context.Background())
-	e.api = api.New(h)
+	e.api = scripting.New(h)
 	e.L = lua.NewState()
 	e.attach()
 	var errs []error
@@ -246,7 +247,7 @@ func (e *Engine) Actions() []protocol.Action {
 }
 
 // Call runs an action and returns its result: a protocol.UIReply for a TUI.
-func (e *Engine) Call(c api.Ctx, name string, args map[string]any) (any, error) {
+func (e *Engine) Call(c scripting.Ctx, name string, args map[string]any) (any, error) {
 	switch c.Kind {
 	case "event":
 		if name != "ui.back" {
@@ -264,7 +265,7 @@ func (e *Engine) Call(c api.Ctx, name string, args map[string]any) (any, error) 
 	return out, err
 }
 
-func (e *Engine) call(c api.Ctx, name string, args map[string]any) (any, error) {
+func (e *Engine) call(c scripting.Ctx, name string, args map[string]any) (any, error) {
 	if args == nil {
 		args = map[string]any{}
 	}

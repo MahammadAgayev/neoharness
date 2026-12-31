@@ -1,9 +1,10 @@
-// Package serverapi is the client side of the server's local API: HTTP over a unix
-// socket, with server-sent events for live updates.
+// Package client calls the server's local API: HTTP over a unix socket, with
+// server-sent events for live updates. It also holds the request paths, which
+// the server uses too.
 //
 // The TUI talks to the server only through this package. It holds no server state of
 // its own, so closing and reopening the TUI loses nothing.
-package serverapi
+package client
 
 import (
 	"bufio"
@@ -21,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // Home is neoharness's folder: NEOHARNESS_HOME, so tests and alternate

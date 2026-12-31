@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // A run can wait on background work before it owns an active turn. Its

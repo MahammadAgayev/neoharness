@@ -3,7 +3,7 @@ package buffers
 import (
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 

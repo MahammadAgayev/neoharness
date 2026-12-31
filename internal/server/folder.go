@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // firstSession is the session a new project starts with when the config

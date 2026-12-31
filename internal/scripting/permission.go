@@ -1,9 +1,9 @@
-package api
+package scripting
 
 import (
 	"fmt"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 func (a *API) permissionActions() []action {

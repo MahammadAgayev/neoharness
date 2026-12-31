@@ -4,8 +4,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/rivo/uniseg"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -23,7 +23,7 @@ func (e *Engine) luaBuffer(l *lua.LState) int {
 	if ok {
 		buf.Lines = []protocol.UILine{}
 	}
-	for i := 1; ok && i <= min(api.MaxBufferLines, lines.Len()); i++ {
+	for i := 1; ok && i <= min(scripting.MaxBufferLines, lines.Len()); i++ {
 		t, ok := lines.RawGetInt(i).(*lua.LTable)
 		if !ok {
 			return failure(l, errors.New("a line of ui.buffer is a list of spans"))
@@ -34,7 +34,7 @@ func (e *Engine) luaBuffer(l *lua.LState) int {
 		}
 		buf.Lines = append(buf.Lines, line)
 	}
-	effect, err := api.OpenBuffer(buf)
+	effect, err := scripting.OpenBuffer(buf)
 	if err != nil {
 		return failure(l, err)
 	}

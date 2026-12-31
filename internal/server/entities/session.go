@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // Message is one queued input for a session.

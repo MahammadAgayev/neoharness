@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/MahammadAgayev/neoharness/internal/buffers/internal/md"
+	"github.com/MahammadAgayev/neoharness/internal/buffers/internal/outline"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
@@ -445,7 +445,7 @@ func (e *Editor) Lines(w int, th *styled.Theme, _ int) []styled.Line {
 		e.deco, e.decoW, e.decoR = e.view.Draw(e.Src, w, th), w, e.Rev
 	}
 	out := []styled.Line{{}, {Prefix: margin, Spans: []styled.Span{{Text: e.Meta(), Style: th.Fg3}}}, {}}
-	var code md.Fence
+	var code outline.Fence
 	for i, l := range e.Src {
 		st, head := th.Fg, 0
 		s := string(l)
@@ -453,7 +453,7 @@ func (e *Editor) Lines(w int, th *styled.Theme, _ int) []styled.Line {
 		case fence:
 			st = th.Fg3
 		case !e.plain && !isCode:
-			if head = md.HeadingLevel(s); head > 0 {
+			if head = outline.HeadingLevel(s); head > 0 {
 				st = styled.HeadingStyle(th, head)
 			}
 		}

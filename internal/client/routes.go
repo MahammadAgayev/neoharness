@@ -1,4 +1,4 @@
-package serverapi
+package client
 
 import (
 	"net/url"

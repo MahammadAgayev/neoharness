@@ -93,7 +93,7 @@ worktrees.
 
 ## Lua plugins
 
-The [built-in plugins](plugins/) are included in the binary:
+The [built-in plugins](internal/lua/builtin/) are included in the binary:
 
 | Plugin | What it adds | Default |
 |---|---|---|
@@ -119,7 +119,7 @@ adding commands and widgets.
 - **Markdown:** `:e path.md` opens the source. Load a
   [renderer plugin](docs/configuration.md#renderers) for a rendered view in
   neoharness, or use the separate [Neovim plugin](neovim-plugins/README.md).
-- **Artifacts:** The [experimental artifact plugin](internal/plugins/wip/README.md)
+- **Artifacts:** The [experimental artifact plugin](internal/lua/builtin/wip/README.md)
   is available as a manual install. It adds `:artifacts` and `<leader>pa`.
 
 [Website](https://mahammadagayev.github.io/neoharness/) ·

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
@@ -22,7 +23,6 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/server/apiserver"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
 
 // startServer runs the server in this process: the local API on the socket, which
@@ -30,7 +30,7 @@ import (
 // client asks the server to stop. stop cancels the running turns and waits for
 // them to end.
 func startServer(asked func()) (stop func(), err error) {
-	sock := serverapi.SocketPath()
+	sock := client.SocketPath()
 	if err := os.MkdirAll(filepath.Dir(sock), 0o755); err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func startServer(asked func()) (stop func(), err error) {
 		return nil, err
 	}
 	port := mcpLn.Addr().(*net.TCPAddr).Port
-	if serverapi.New(sock).Ping() == nil {
+	if client.New(sock).Ping() == nil {
 		mcpLn.Close()
 		logFile.Close()
 		return nil, fmt.Errorf("another server runs on %s", filepath.Dir(sock))
@@ -120,7 +120,7 @@ func startServer(asked func()) (stop func(), err error) {
 	mcpMux.Handle("/mcp", scripts)
 	mcpLog := logger.With("listener", "mcp")
 	mcpSrv := &http.Server{Handler: mcpMux, ErrorLog: slog.NewLogLogger(mcpLog.Handler(), slog.LevelError)}
-	info := serverapi.Info{Version: version(), PID: os.Getpid(), Started: time.Now()}
+	info := client.Info{Version: version(), PID: os.Getpid(), Started: time.Now()}
 	apiLog := logger.With("listener", "api")
 	apiSrv := &http.Server{
 		Handler:  apiserver.Handler(h, info, asked, scripts),
@@ -163,7 +163,7 @@ func serveHTTP(srv *http.Server, ln net.Listener, logger *slog.Logger) {
 
 // serverSettings reads init.lua. The error is one line, without Lua's traceback.
 func serverSettings() (lua.ServerSettings, error) {
-	cfg, err := lua.ReadServerSettings(filepath.Join(filepath.Dir(serverapi.SocketPath()), "init.lua"))
+	cfg, err := lua.ReadServerSettings(filepath.Join(filepath.Dir(client.SocketPath()), "init.lua"))
 	if err == nil {
 		err = cfg.Check()
 	}

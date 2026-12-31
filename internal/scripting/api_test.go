@@ -1,10 +1,10 @@
-package api
+package scripting
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 type fakeServer struct {

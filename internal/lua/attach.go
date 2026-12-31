@@ -7,9 +7,9 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/actionargs"
-	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -64,7 +64,7 @@ func (e *Engine) luaAction(l *lua.LState) int {
 	if a.plugin != "" {
 		command := optionString(t, "command")
 		first, second, two := strings.Cut(command, " ")
-		if api.ValidCommand(first) && (!two || api.ValidCommand(second)) {
+		if scripting.ValidCommand(first) && (!two || scripting.ValidCommand(second)) {
 			e.ui.Commands[command] = a.Name
 		}
 	}
@@ -112,7 +112,7 @@ func (e *Engine) luaBuiltin(l *lua.LState, name string, at int) int {
 	if err != nil {
 		return failure(l, err)
 	}
-	out, err := e.api.Call(api.Ctx{Project: e.active.Project, Session: e.active.Session}, name, args)
+	out, err := e.api.Call(scripting.Ctx{Project: e.active.Project, Session: e.active.Session}, name, args)
 	if err != nil {
 		return failure(l, err)
 	}

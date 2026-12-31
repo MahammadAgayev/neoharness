@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -33,7 +33,7 @@ func (e *Engine) luaWidget(l *lua.LState) int {
 	case "above_prompt", "session_row", "statusline":
 	case "view":
 		command := optionString(spec, "command")
-		if !api.ValidCommand(command) {
+		if !scripting.ValidCommand(command) {
 			l.RaiseError("a view needs a command name")
 		}
 		place = "view:" + command
@@ -185,7 +185,7 @@ func widgetRow(value lua.LValue) []protocol.WidgetSpan {
 				span.Rank = int(n)
 			}
 		}
-		span.Text = api.SpanText(span.Text)
+		span.Text = scripting.SpanText(span.Text)
 		out = append(out, span)
 	}
 	return out

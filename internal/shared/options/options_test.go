@@ -3,7 +3,7 @@ package options
 import (
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // Every option shows a value, so :setlocal never lists one it cannot show.

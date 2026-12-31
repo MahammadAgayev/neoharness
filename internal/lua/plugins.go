@@ -7,8 +7,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -90,7 +90,7 @@ func (e *Engine) luaPrompt(l *lua.LState) int {
 func (e *Engine) Prompts() []string { return e.prompts }
 
 func (e *Engine) stateTarget(args *lua.LTable) protocol.PluginTarget {
-	return api.Target(e.active.PluginTarget, optionString(args, "project"), optionString(args, "session"))
+	return scripting.Target(e.active.PluginTarget, optionString(args, "project"), optionString(args, "session"))
 }
 
 func (e *Engine) luaStateGet(l *lua.LState) int {

@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MahammadAgayev/neoharness/internal/actionargs"
-	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/actionargs"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -35,7 +35,7 @@ func (e *Engine) luaTool(l *lua.LState) int {
 		l.ArgError(1, "tool is already registered: "+name)
 		return 0
 	}
-	args, schema, err := api.Schema(schemaFields(spec.RawGetString("args")), api.ToolTypes)
+	args, schema, err := scripting.Schema(schemaFields(spec.RawGetString("args")), scripting.ToolTypes)
 	if err != nil {
 		l.ArgError(1, err.Error())
 		return 0
@@ -66,16 +66,16 @@ func (e *Engine) CallTool(ctx context.Context, target protocol.PluginTarget, nam
 }
 
 // schemaFields reads a table of name = "type", or { type, description }.
-func schemaFields(v lua.LValue) map[string]api.Field {
-	fields := map[string]api.Field{}
+func schemaFields(v lua.LValue) map[string]scripting.Field {
+	fields := map[string]scripting.Field{}
 	t, ok := v.(*lua.LTable)
 	if !ok {
 		return fields
 	}
 	t.ForEach(func(k, v lua.LValue) {
-		f := api.Field{Type: lua.LVAsString(v)}
+		f := scripting.Field{Type: lua.LVAsString(v)}
 		if x, ok := v.(*lua.LTable); ok {
-			f = api.Field{Type: optionString(x, "type"), Help: optionString(x, "description")}
+			f = scripting.Field{Type: optionString(x, "type"), Help: optionString(x, "description")}
 		}
 		fields[lua.LVAsString(k)] = f
 	})

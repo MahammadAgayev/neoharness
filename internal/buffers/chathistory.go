@@ -3,7 +3,7 @@ package buffers
 import (
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // chatHistory is how far the older part of a transcript is: it is read from

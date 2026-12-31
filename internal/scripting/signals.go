@@ -1,7 +1,6 @@
-// Package signals turns shared session updates into named events for scripts.
-package signals
+package scripting
 
-import "github.com/MahammadAgayev/neoharness/internal/protocol"
+import "github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 
 // Signal is a named thing that happened, for scripts: init.lua's
 // neoharness.on and `neoharness events`. Server updates are many and low-level;
@@ -24,7 +23,7 @@ const (
 )
 
 // Names lists the signal names, for help and checks.
-var Names = []string{StateChanged, Waiting, TurnDone}
+var SignalNames = []string{StateChanged, Waiting, TurnDone}
 
 // Tracker turns server updates into signals. It keeps each session's last
 // view, as an update holds only the new one.

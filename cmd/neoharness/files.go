@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/procgroup"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // fileLimit is the most files `@` gets as one list. A folder with more, such

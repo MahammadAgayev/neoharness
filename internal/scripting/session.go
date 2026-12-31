@@ -1,4 +1,4 @@
-package api
+package scripting
 
 import (
 	"errors"
@@ -6,7 +6,7 @@ import (
 	"maps"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // inProject and onSession are the arguments that say what an action is about.

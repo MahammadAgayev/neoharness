@@ -1,7 +1,7 @@
-// Package plugins holds the built-in plugins, which are Lua files only. The
+// Package builtin holds the built-in plugins, which are Lua files only. The
 // engine that runs them is internal/lua. Those in optional and wip are not
 // built in.
-package plugins
+package builtin
 
 import "embed"
 

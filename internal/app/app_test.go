@@ -12,11 +12,11 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/app/markdown"
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/editor"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/render"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 	"github.com/MahammadAgayev/neoharness/internal/tui"
 )
@@ -53,7 +53,7 @@ func (f *fakeClient) Tool(p, t, id string) (protocol.ToolResult, error) {
 	return protocol.ToolResult{}, fmt.Errorf("no result kept for tool call %s", id)
 }
 
-func (f *fakeClient) Info() (serverapi.Info, error)                 { return serverapi.Info{Version: f.version}, nil }
+func (f *fakeClient) Info() (client.Info, error)                    { return client.Info{Version: f.version}, nil }
 func (f *fakeClient) Workspaces() ([]protocol.WorkspaceView, error) { return f.workspaces, nil }
 func (f *fakeClient) OpenFolder(dir string) (protocol.WorkspaceView, error) {
 	for _, w := range f.workspaces {
@@ -1300,7 +1300,7 @@ func TestEscCtrlOInVisualGoesBackToTheChat(t *testing.T) {
 func docRows(src string, w int, th *styled.Theme) []styled.Line {
 	e := buffers.NewEditor("doc.md", src)
 	var err error
-	if th.Markdown, err = render.New(markdownLua, styled.Width); err != nil {
+	if th.Markdown, err = markdown.New(markdownLua, styled.Width); err != nil {
 		panic(err)
 	}
 	return e.Lines(w, th, 0)
@@ -1444,7 +1444,7 @@ func editDemo(t *testing.T, body string) *neoharness {
 	h.openDemo()
 	path := filepath.Join(t.TempDir(), "design.md")
 	writeText(t, path, body)
-	md, err := render.New(markdownLua, styled.Width)
+	md, err := markdown.New(markdownLua, styled.Width)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2571,7 +2571,7 @@ neoharness.bind("R", "<leader>s")
 neoharness.unbind("<C-d>")
 neoharness.hl("Accent", { fg = "#ff0000", bold = true })
 neoharness.bind("jk", "<Esc>", { mode = "c" })
-`, func(serverapi.Call) protocol.UIReply {
+`, func(client.Call) protocol.UIReply {
 		return protocol.UIReply{Effects: []protocol.UIEffect{{Cmd: "sessions"}}}
 	})
 	if _, ok := h.a.ed.Maps.Binds[",a"]; !ok {

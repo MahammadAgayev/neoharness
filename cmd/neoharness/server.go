@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/client"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // stopWait is how long `server stop` waits for the server to go. It gives its
@@ -30,7 +30,7 @@ func cmdServerStart() error {
 }
 
 func cmdServerStop() error {
-	if err := stopServer(serverapi.Find()); err != nil {
+	if err := stopServer(client.Find()); err != nil {
 		return err
 	}
 	fmt.Println("server stopped")
@@ -38,7 +38,7 @@ func cmdServerStop() error {
 }
 
 func cmdServerRestart() error {
-	c := serverapi.Find()
+	c := client.Find()
 	if err := restartServer(c); err != nil {
 		return err
 	}
@@ -46,7 +46,7 @@ func cmdServerRestart() error {
 }
 
 func cmdServerStatus() error {
-	c := serverapi.Find()
+	c := client.Find()
 	if c.Ping() != nil {
 		return errors.New("no server is running")
 	}
@@ -77,8 +77,8 @@ func serveServer() error {
 
 // ensureServer returns a client for the server on the socket, starting one in the
 // background if none answers.
-func ensureServer() (*serverapi.Client, error) {
-	c := serverapi.Find()
+func ensureServer() (*client.Client, error) {
+	c := client.Find()
 	if c.Ping() == nil {
 		return c, nil
 	}
@@ -87,12 +87,12 @@ func ensureServer() (*serverapi.Client, error) {
 
 // spawnServer starts `neoharness server serve` in a session of its own, so closing
 // the terminal does not reach it, and waits until it answers.
-func spawnServer(c *serverapi.Client) error {
+func spawnServer(c *client.Client) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(serverapi.SocketPath())
+	dir := filepath.Dir(client.SocketPath())
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -141,7 +141,7 @@ func spawnServer(c *serverapi.Client) error {
 // restartServer stops the server, if one runs, and starts a new one. It reads
 // the settings first: a server that works is better than one that cannot
 // start.
-func restartServer(c *serverapi.Client) error {
+func restartServer(c *client.Client) error {
 	if _, err := serverSettings(); err != nil {
 		return err
 	}
@@ -153,7 +153,7 @@ func restartServer(c *serverapi.Client) error {
 	return spawnServer(c)
 }
 
-func stopServer(c *serverapi.Client) error {
+func stopServer(c *client.Client) error {
 	info, err := c.Info()
 	if err != nil {
 		return errors.New("no server is running")
@@ -171,7 +171,7 @@ func stopServer(c *serverapi.Client) error {
 	return fmt.Errorf("the server did not stop in %s", stopWait)
 }
 
-func printStatus(c *serverapi.Client) error {
+func printStatus(c *client.Client) error {
 	info, err := c.Info()
 	if err != nil {
 		return err

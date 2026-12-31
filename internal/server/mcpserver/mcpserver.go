@@ -20,10 +20,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/MahammadAgayev/neoharness/internal/oneline"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
+	"github.com/MahammadAgayev/neoharness/internal/shared/oneline"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 type PluginTools interface {

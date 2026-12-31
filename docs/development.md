@@ -46,39 +46,38 @@ made from the commits.
 
 The root `go.mod` covers the whole application. `cmd/neoharness` joins the
 server and the TUI into one binary. Go keeps packages in `internal/` private
-to this repository. The built-in Lua plugins live in `internal/plugins/`.
+to this repository. The built-in Lua plugins live in `internal/lua/builtin/`.
 
 | Package directory | What it does |
 |---|---|
 | `cmd/neoharness` | CLI: starts the server, opens the TUI, and runs the `server` and `!` commands |
-| `internal/protocol` | shared data: session views, updates, transcript entries, and plugin messages |
-| `internal/options` | workspace option definitions, validation, and display values |
-| `internal/actionargs` | parse and check arguments to actions |
-| `internal/signals` | turn session updates into named events for Lua and `neoharness events` |
-| `internal/serverapi` | the local API client and the request paths it shares with the server |
-| `internal/api` | what a plugin, the shell and a key can ask of the server: sessions, projects, permissions, state, the journal, buffers. It knows no Lua, and asks the server through its own `Server` interface |
-| `internal/lua` | the Lua engine: runs `init.lua` and the plugins, gives them the API as the `neoharness` table, and converts values between Lua and Go |
-| `internal/plugins` | the built-in plugins, Lua files only |
-| `internal/linediff` | line diff for file conflict views and tool output |
-| `internal/render` | runs an optional renderer in its own Lua state; `internal/styled/docview.go` draws its marks. The Markdown renderer under `neovim-plugins/` ships as a Neovim plugin |
-| `internal/oneline` | one line of a text: its first line, or all of it cut to a length |
+| `internal/app` | the client: the event loop, the server's state, `:` commands, the mouse, and what the screen shows |
+| `internal/app/markdown` | runs the optional Markdown renderer plugin in a Lua state of its own; `internal/styled/docview.go` draws its marks. The plugin under `neovim-plugins/` is for Neovim |
+| `internal/editor` | Neovim's part: windows and their layout, modes, keys, motions and operators over buffers. It knows no server, and asks the app through its own `Host` interface |
+| `internal/buffers` | what a window can show: an open file, a chat, git's changes, help, or a plugin's lines. A buffer knows its data and draws itself as lines |
+| `internal/buffers/internal/fileio` | reads and writes local editor files, preserving permissions and line endings |
+| `internal/buffers/internal/outline` | Markdown headings and code fences for the file editor |
 | `internal/styled` | text with colors for a terminal: spans, lines, the theme, and Markdown and JSON drawn as lines |
+| `internal/tui` | the terminal only: the screen, the event queue, and the clipboard. It knows no buffer, window or session |
+| `internal/client` | the local API client and the request paths it shares with the server |
 | `internal/server` | runs turns and coordinates state changes, persistence, and updates |
 | `internal/server/entities` | workspace and session state, and rules for resolving, reopening, and accepting messages |
 | `internal/server/store` | disk storage of workspaces, sessions and transcripts |
-| `internal/server/apiserver` | handles requests from `internal/serverapi` |
+| `internal/server/apiserver` | handles requests from `internal/client` |
 | `internal/server/mcpserver` | MCP tools to server methods |
 | `internal/server/agent` | the agent interface: one `Run` per turn, and a `Provider` per kind that lives as long as the server |
 | `internal/server/agent/claude` | the Claude Code adapter |
 | `internal/server/agentproc` | an agent CLI as one process per conversation that speaks JSON lines, and the pool that keeps it between turns |
 | `internal/server/prompts` | system prompts and notes for agents |
 | `internal/server/procgroup` | process groups, so a stop ends a turn's children too |
-| `internal/buffers` | what a window can show: an open file, a chat, git's changes, help, or a plugin's lines. A buffer knows its data and draws itself as lines |
-| `internal/tui` | the terminal only: the screen, the event queue, and the clipboard. It knows no buffer, window or session |
-| `internal/editor` | Neovim's part: windows and their layout, modes, keys, motions and operators over buffers. It knows no server, and asks the app through its own `Host` interface |
-| `internal/app` | the client: the event loop, the server's state, `:` commands, the mouse, and what the screen shows |
-| `internal/buffers/internal/fileio` | reads and writes local editor files, preserving permissions and line endings |
-| `internal/buffers/internal/md` | Markdown headings and code fences for the file editor |
+| `internal/scripting` | what a plugin, the shell and a key can ask of the server: sessions, projects, permissions, state, the journal, buffers. It also turns session updates into the named events of Lua and `neoharness events`. It knows no Lua, and asks the server through its own `Server` interface |
+| `internal/lua` | the Lua engine: runs `init.lua` and the plugins, gives them the API as the `neoharness` table, and converts values between Lua and Go |
+| `internal/lua/builtin` | the built-in plugins, Lua files only |
+| `internal/shared/protocol` | shared data: session views, updates, transcript entries, and plugin messages |
+| `internal/shared/options` | workspace option definitions, validation, and display values |
+| `internal/shared/actionargs` | parse and check arguments to actions |
+| `internal/shared/linediff` | line diff for file conflict views and tool output |
+| `internal/shared/oneline` | one line of a text: its first line, or all of it cut to a length |
 
 `entities.Session` decides whether a message can reopen a session. The server
 holds the lock, cancels work when needed, and saves and publishes the result.
@@ -87,11 +86,12 @@ and `protocol.SessionView` is what clients see.
 
 Import rules, checked in `cmd/neoharness/architecture_test.go`:
 
-- The app and server cannot import each other. Shared packages cannot
-  import either side.
-- Plugins are built in layers too: `api`, then `lua`, then the files in
-  `plugins`. `api` imports no Lua, and none of the three imports the server.
-  Only `cmd/neoharness` imports `lua`.
+- The app and server cannot import each other. `shared` is only a folder, for
+  packages that both sides use. They import nothing of ours outside it.
+- Plugins are built in layers too: `scripting`, then `lua`, then the files in
+  `lua/builtin`. None of the three imports the server. Only
+  `cmd/neoharness` imports `lua`.
+- Only `lua` and `app/markdown` import the Lua engine.
 - The app is built in layers: `styled`, then `buffers`, then `editor`, then
   `app`. `editor` imports only `buffers` and `styled` from this repository, and
   `tui` only `styled`. Only `app` imports `editor` and `tui`.
@@ -100,11 +100,11 @@ Import rules, checked in `cmd/neoharness/architecture_test.go`:
   An adapter can use the agent interface, `agentproc`, `procgroup`, `linediff`,
   and `oneline`.
 - `protocol`, `actionargs`, `linediff`, and `fileio` are leaves. `entities`,
-  `serverapi`, `options` and `signals` import only `protocol` from this repository.
+  `client` and `options` import only `protocol` from this repository.
   `store` can also import `entities`.
 
-To give plugins a new function, write it in `internal/api` with Go types, then
-give it a name in `internal/lua`: add the name to `Names` in `table.go`, and in
+To give plugins a new function, write it in `internal/scripting` with Go types,
+then give it a name in `internal/lua`: add the name to `Names` in `table.go`, and in
 `attach.go` a function that converts the arguments and calls it.
 
 Keep Claude-specific code in `internal/server/agent/claude`. The server and the TUI see

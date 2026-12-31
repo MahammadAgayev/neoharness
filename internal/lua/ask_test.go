@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 type askingServer struct {
@@ -61,7 +61,7 @@ func TestProgressPluginAwaitsWithoutHoldingTheLuaRuntime(t *testing.T) {
 	t.Cleanup(e.Close)
 	result := make(chan any, 1)
 	go func() {
-		v, err := e.Call(api.Ctx{Project: "demo", Session: "api"}, "progress", nil)
+		v, err := e.Call(scripting.Ctx{Project: "demo", Session: "api"}, "progress", nil)
 		if err != nil {
 			result <- err
 		} else {
@@ -78,7 +78,7 @@ func TestProgressPluginAwaitsWithoutHoldingTheLuaRuntime(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("progress did not call the adapter")
 	}
-	if v, err := e.Call(api.Ctx{}, "ping", nil); err != nil || v != "pong" {
+	if v, err := e.Call(scripting.Ctx{}, "ping", nil); err != nil || v != "pong" {
 		t.Fatalf("another action did not run during the question: %v %v", v, err)
 	}
 	f.answer <- json.RawMessage(`{"percent":45,"left":"run tests"}`)
@@ -91,7 +91,7 @@ func TestProgressPluginAwaitsWithoutHoldingTheLuaRuntime(t *testing.T) {
 		t.Fatal("progress did not resume")
 	}
 	f.answer <- json.RawMessage(`{"percent":100}`)
-	got, err := e.Call(api.Ctx{Project: "demo", Session: "api"}, "progress", nil)
+	got, err := e.Call(scripting.Ctx{Project: "demo", Session: "api"}, "progress", nil)
 	if err != nil || got != "100%" {
 		t.Fatalf("completed progress = %v, %v", got, err)
 	}
@@ -125,7 +125,7 @@ func TestPluginCanWaitInsidePcall(t *testing.T) {
 	}
 	t.Cleanup(e.Close)
 	f.answer <- json.RawMessage(`{"ready":true}`)
-	if got, err := e.Call(api.Ctx{}, "check", nil); err != nil || got != true {
+	if got, err := e.Call(scripting.Ctx{}, "check", nil); err != nil || got != true {
 		t.Fatalf("pcall returned %v, %v", got, err)
 	}
 }
@@ -145,7 +145,7 @@ nh.action { name = "check", run = function()
   assert(value == nil and type(err) == "string")
   return result.stdout
 end }`)
-	if got, err := e.Call(api.Ctx{}, "check", nil); err != nil || got != "hello" {
+	if got, err := e.Call(scripting.Ctx{}, "check", nil); err != nil || got != "hello" {
 		t.Fatalf("action returned %v, %v", got, err)
 	}
 }

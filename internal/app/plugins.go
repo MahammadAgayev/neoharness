@@ -14,11 +14,11 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/app/markdown"
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/client"
 	"github.com/MahammadAgayev/neoharness/internal/editor"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/render"
-	"github.com/MahammadAgayev/neoharness/internal/serverapi"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
@@ -75,11 +75,11 @@ func (a *App) setPlugins(ui protocol.PluginUI) {
 	a.ed.Th = a.th
 	a.highlights = nil
 	if src := ui.Renderers["markdown"]; src != "" {
-		md, err := render.New(src, styled.Width)
-		if err != nil {
+		if md, err := markdown.New(src, styled.Width); err != nil {
 			a.notify("markdown renderer: "+err.Error(), a.th.Alert)
+		} else {
+			a.th.Markdown = md
 		}
-		a.th.Markdown = md
 	}
 	for name, group := range ui.Highlights {
 		if a.th.NoColor {
@@ -150,7 +150,7 @@ func (a *App) runStartCommands(cmds []string) {
 }
 
 type evPluginReply struct {
-	call      serverapi.Call
+	call      client.Call
 	reply     protocol.UIReply
 	err       error
 	immediate bool
@@ -168,14 +168,14 @@ func (a *App) runPluginAction(name, session string, args map[string]any, say boo
 	if say {
 		a.notify(runningNotice(name), a.th.Fg3)
 	}
-	a.callPlugin(serverapi.Call{Name: name, Args: args, Project: a.srv.workspace, Session: session}, wait)
+	a.callPlugin(client.Call{Name: name, Args: args, Project: a.srv.workspace, Session: session}, wait)
 }
 
 func runningNotice(name string) string { return "running " + name + "…" }
 
 // callPlugin calls an action in the server. The reply comes as an event;
 // with a wait, it is taken at once when it is there in time.
-func (a *App) callPlugin(call serverapi.Call, wait time.Duration) {
+func (a *App) callPlugin(call client.Call, wait time.Duration) {
 	d, ok := a.srv.Client.(doer)
 	if !ok {
 		a.notify("this server runs no actions", a.th.Alert)
@@ -284,7 +284,7 @@ type pluginPrompt struct {
 	answer func(*string)
 }
 
-func (a *App) openPluginPrompt(call serverapi.Call, p protocol.UIPrompt, here, immediate bool) {
+func (a *App) openPluginPrompt(call client.Call, p protocol.UIPrompt, here, immediate bool) {
 	answer := func(value *string) {
 		next := call
 		next.Kind, next.Name, next.Args = "answer", p.Token, map[string]any{}

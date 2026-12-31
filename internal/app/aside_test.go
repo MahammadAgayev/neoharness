@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	"github.com/gdamore/tcell/v2"
 )
 

@@ -7,7 +7,7 @@ import (
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
 	"github.com/MahammadAgayev/neoharness/internal/editor"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 func TestAVisibleFileReloadsAtTheSameSourcePosition(t *testing.T) {

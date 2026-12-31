@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
-	"github.com/MahammadAgayev/neoharness/internal/signals"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 func TestActionsAndSignalsPrintOneLineEach(t *testing.T) {
@@ -17,10 +17,10 @@ func TestActionsAndSignalsPrintOneLineEach(t *testing.T) {
 		t.Fatalf("actions:\n%s", got)
 	}
 	b.Reset()
-	printSignal(&b, signals.Signal{Name: signals.StateChanged, Project: "demo", Session: "api", Old: protocol.StateRunning, New: protocol.StateIdle}, "work/demo", false)
-	printSignal(&b, signals.Signal{Name: signals.StateChanged, Project: "demo", Session: "new", New: protocol.StateIdle}, "work/demo", false)
-	printSignal(&b, signals.Signal{Name: signals.Waiting, Project: "demo", Session: "api", Why: "a review"}, "work/demo", false)
-	printSignal(&b, signals.Signal{Name: signals.TurnDone, Project: "demo", Session: "api", Why: "done"}, "work/demo", true)
+	printSignal(&b, scripting.Signal{Name: scripting.StateChanged, Project: "demo", Session: "api", Old: protocol.StateRunning, New: protocol.StateIdle}, "work/demo", false)
+	printSignal(&b, scripting.Signal{Name: scripting.StateChanged, Project: "demo", Session: "new", New: protocol.StateIdle}, "work/demo", false)
+	printSignal(&b, scripting.Signal{Name: scripting.Waiting, Project: "demo", Session: "api", Why: "a review"}, "work/demo", false)
+	printSignal(&b, scripting.Signal{Name: scripting.TurnDone, Project: "demo", Session: "api", Why: "done"}, "work/demo", true)
 	want := "session.state  work/demo/api  running → idle\nsession.state  work/demo/new  new → idle\nsession.waiting  work/demo/api  a review\n" +
 		`{"name":"turn.done","project":"demo","session":"api","why":"done"}` + "\n"
 	if b.String() != want {

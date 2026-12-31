@@ -15,10 +15,10 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/lua"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/server/agent"
 	"github.com/MahammadAgayev/neoharness/internal/server/entities"
 	"github.com/MahammadAgayev/neoharness/internal/server/store"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 )
 
 // fake is a scripted agent. Each turn calls script, which may block, emit
@@ -2127,7 +2127,7 @@ func TestTodoEventsKeepTheSessionsTodoList(t *testing.T) {
 	}
 	h := newServer(t, f)
 	pinned(t, h, "demo")
-	testFilePlugin(t, h, "../plugins/optional/todo.lua")
+	testFilePlugin(t, h, "../lua/builtin/optional/todo.lua")
 	type todo struct{ ID, Text, State string }
 	todos := func() []todo {
 		var items []todo

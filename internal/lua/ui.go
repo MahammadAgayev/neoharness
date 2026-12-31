@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MahammadAgayev/neoharness/internal/api"
-	"github.com/MahammadAgayev/neoharness/internal/protocol"
+	"github.com/MahammadAgayev/neoharness/internal/scripting"
+	"github.com/MahammadAgayev/neoharness/internal/shared/protocol"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -68,7 +68,7 @@ func (e *Engine) waitUI(request context.Context, c *uiCall) (any, error) {
 }
 
 // answer gives a prompt the person's text, or nothing when they left it.
-func (e *Engine) answer(c api.Ctx, token string, args map[string]any) (any, error) {
+func (e *Engine) answer(c scripting.Ctx, token string, args map[string]any) (any, error) {
 	e.mu.Lock()
 	p, ok := e.asked[token]
 	delete(e.asked, token)
@@ -228,7 +228,7 @@ func (e *Engine) openFile(l *lua.LState, name, path string) int {
 		line = new(float64)
 		*line = float64(n)
 	}
-	return e.effect(l, name, api.OpenFile(path, line))
+	return e.effect(l, name, scripting.OpenFile(path, line))
 }
 
 func (e *Engine) luaUIAction(l *lua.LState, name string) int {
@@ -236,7 +236,7 @@ func (e *Engine) luaUIAction(l *lua.LState, name string) int {
 	if err != nil {
 		return failure(l, err)
 	}
-	effect, err := api.UIAction(name, args)
+	effect, err := scripting.UIAction(name, args)
 	if err != nil {
 		return failure(l, err)
 	}
