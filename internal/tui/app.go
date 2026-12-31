@@ -159,11 +159,13 @@ type App struct {
 	menu     *menu
 	menuShut pos // the word whose menu <Esc> closed, or noPos
 	// mouseDown is the left button's state, as the terminal sends a press
-	// and a release; lastClick is the last press, for double clicks.
+	// and a release; lastClick is the last press and clicks how many came on
+	// one cell, for double and triple clicks.
 	mouseDown              bool
 	drag                   *mouseDrag
 	lastClick              time.Time
 	lastClickX, lastClickY int
+	clicks                 int
 	// now is the clock, for tests. lastKey is the last key and blurAt when
 	// the terminal lost focus: how long the person was away.
 	now     func() time.Time

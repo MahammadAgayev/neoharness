@@ -45,6 +45,9 @@ type picker struct {
 	waits  bool
 	grep   bool
 	plugin *pluginPrompt
+	// rows is where the rows were last drawn, and first the item on top.
+	rows  Rect
+	first int
 }
 
 func (a *App) openPicker(title string, source func(q string) []pickItem) {

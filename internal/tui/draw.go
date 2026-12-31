@@ -769,6 +769,7 @@ func paintPicker(c viewport, area Rect, p *picker, th *Theme, labelW int) {
 	rows := bh - 4
 	start := max(p.sel-rows+1, 0)
 	y := y0 + 3
+	p.rows, p.first = Rect{x0 + 1, y, bw - 2, rows}, start
 	for i := start; i < len(p.items) && y < y0+3+rows; i++ {
 		it := p.items[i]
 		selected := i == p.sel

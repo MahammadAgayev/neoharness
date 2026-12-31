@@ -35,9 +35,10 @@ type mouseDrag struct {
 }
 
 // mouse handles a click, a drag or a wheel step. A click focuses the window
-// under it and puts the cursor there; a double click is <CR> there. A drag
-// selects, and copies when the button goes up. The wheel moves the window
-// under the pointer.
+// under it and puts the cursor there; a double click is <CR> on a row that
+// opens something, and selects a word elsewhere; a triple click selects a
+// line. A drag selects. A selection is copied when the button goes up. The
+// wheel scrolls the window under the pointer.
 func (a *App) mouse(ev *tcell.EventMouse) {
 	btn := ev.Buttons()
 	x, y := ev.Position()
@@ -56,7 +57,11 @@ func (a *App) mouse(ev *tcell.EventMouse) {
 		}
 		pressed = a.mouseDown
 	}
-	if a.picker != nil || a.mode == modeCommand {
+	if a.picker != nil {
+		a.pickerMouse(btn, x, y, pressed)
+		return
+	}
+	if a.mode == modeCommand {
 		return
 	}
 	w := a.windowAt(x, y)
@@ -131,7 +136,10 @@ func (a *App) scroll(w *Window, d int) {
 }
 
 func (a *App) click(w *Window, x, y int, when time.Time) {
-	double := x == a.lastClickX && y == a.lastClickY && when.Sub(a.lastClick) < doubleClick
+	if x != a.lastClickX || y != a.lastClickY || when.Sub(a.lastClick) >= doubleClick || a.clicks == 3 {
+		a.clicks = 0
+	}
+	a.clicks++
 	a.lastClick, a.lastClickX, a.lastClickY = when, x, y
 	a.drag = nil
 	a.normal()
@@ -151,11 +159,14 @@ func (a *App) click(w *Window, x, y int, when time.Time) {
 		a.moveTo(w, li)
 		w.Col = x - r.X - railWidth(w)
 		a.clampCol(w)
-		if double {
-			a.enter()
+		if a.clicks > 1 && a.opens(w) {
+			if a.clicks == 2 {
+				a.enter()
+			}
 			return
 		}
 		a.drag = &mouseDrag{w: w, buf: w.Buf, line: li, col: w.Col, x: x, y: y}
+		a.selectClicked()
 	case w.Buf.Prompt != nil:
 		a.clickPrompt(w, x, y)
 	}
@@ -174,6 +185,79 @@ func (a *App) clickPrompt(w *Window, x, y int) {
 		p.Line, p.Off = at.line, at.off
 	}
 	a.drag = &mouseDrag{w: w, buf: w.Buf, prompt: true, line: line, col: col, x: x, y: y}
+	a.selectClicked()
+}
+
+// opens says <CR> on the cursor's row does something: it opens, folds or
+// sends it.
+func (a *App) opens(w *Window) bool {
+	l := a.line(w)
+	switch w.Buf.Kind {
+	case KindSessions, KindGit, KindReview:
+		return true
+	case KindChat, KindPlugin:
+		if l.Fold || l.Item != "" || l.widget != nil && (l.widget.Fold || l.widget.Open != "") {
+			return true
+		}
+	case KindTool:
+		if isMarkdown(l.Item) {
+			return true
+		}
+	default:
+		return false
+	}
+	_, _, ok := markdownAt(l, w.Col)
+	return ok
+}
+
+// selectClicked selects the word of a double click, or the line of a triple
+// one, as the start of a drag.
+func (a *App) selectClicked() {
+	d := a.drag
+	if a.clicks < 2 {
+		return
+	}
+	a.startDrag()
+	w := d.w
+	if a.clicks == 2 {
+		a.selectObject("i", 'w')
+		return
+	}
+	rows := a.rows(w)
+	for w.vLine > 0 && rows[w.vLine].Wrapped {
+		w.vLine--
+	}
+	for w.Cur+1 < len(rows) && rows[w.Cur+1].Wrapped {
+		w.Cur++
+	}
+	w.vmode = 'V'
+}
+
+// startDrag starts the selection at the press.
+func (a *App) startDrag() {
+	d := a.drag
+	a.normal()
+	if d.prompt {
+		a.enterPrompt(d.w)
+	}
+	d.on = true
+	a.selectTo(d.w, d.line, d.col)
+	a.visual('v')
+}
+
+// pickerMouse is the mouse in a picker: the wheel moves the selection, and a
+// click on a row picks it, as <CR> does.
+func (a *App) pickerMouse(btn tcell.ButtonMask, x, y int, pressed bool) {
+	p := a.picker
+	switch i := p.first + y - p.rows.Y; {
+	case btn&tcell.WheelUp != 0:
+		p.sel = max(p.sel-1, 0)
+	case btn&tcell.WheelDown != 0:
+		p.sel = max(min(p.sel+1, len(p.items)-1), 0)
+	case pressed && p.rows.contains(x, y) && i < len(p.items):
+		p.sel = i
+		a.finishPicker(true)
+	}
 }
 
 // holds says the drag still has its window and mode: a key can end the
@@ -190,17 +274,12 @@ func (a *App) dragTo(x, y int) {
 		a.drag = nil
 		return
 	}
+	// The press can report again without a move; that keeps a clicked word.
+	if x == d.x && y == d.y {
+		return
+	}
 	if !d.on {
-		if x == d.x && y == d.y {
-			return
-		}
-		a.normal()
-		if d.prompt {
-			a.enterPrompt(d.w)
-		}
-		d.on = true
-		a.selectTo(d.w, d.line, d.col)
-		a.visual('v')
+		a.startDrag()
 	}
 	d.x, d.y = x, y
 	a.extend()

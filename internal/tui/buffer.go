@@ -727,6 +727,7 @@ func (bl *block) renderPeer(w int, th *Theme, fold bool) []Line {
 		// A long brief would push the session's own work below the fold.
 		bl.brief = len(body) > briefRows
 		if bl.brief {
+			label.Fold = true
 			if !bl.open {
 				label.Spans = append(label.Spans, Span{" · brief ▸", th.Fg3})
 				return []Line{label}
@@ -769,8 +770,9 @@ func (bl *block) renderShell(w int, th *Theme, spin int) []Line {
 		l = strings.ReplaceAll(l, "\t", "    ")
 		lines = append(lines, wrap([]Span{{l, th.Fg3}}, w, pad, pad)...)
 	}
+	lines[0].Fold = len(out)+hidden > shellLines
 	if hidden > 0 {
-		lines = append(lines, Line{Prefix: pad, Spans: []Span{{fmt.Sprintf("… %d more lines · za", hidden), th.Fg3.Italic(true)}}})
+		lines = append(lines, Line{Fold: true, Prefix: pad, Spans: []Span{{fmt.Sprintf("… %d more lines · za", hidden), th.Fg3.Italic(true)}}})
 	}
 	if bl.exit != 0 && !bl.live {
 		lines = append(lines, Line{Prefix: pad, Spans: []Span{{"exit " + strconv.Itoa(bl.exit), th.Alert}}})
@@ -853,7 +855,7 @@ func (bl *block) renderAgents(w int, th *Theme, spin int) []Line {
 	if bl.open {
 		fold = "  ▾ "
 	}
-	lines := []Line{{Prefix: []Span{{fold, th.Fg3}}, Spans: head}}
+	lines := []Line{{Fold: true, Prefix: []Span{{fold, th.Fg3}}, Spans: head}}
 	if !bl.open {
 		return lines
 	}
@@ -943,6 +945,7 @@ func (bl *block) renderTools(w int, th *Theme, spin int) []Line {
 	default:
 		head = Line{Prefix: []Span{{"  ▸ ", th.Fg3}}, Spans: append([]Span{{count, th.Fg3}}, mark...)}
 	}
+	head.Fold = true
 	lines := []Line{head}
 	if bl.open {
 		for _, t := range bl.tools {

@@ -40,6 +40,8 @@ type Line struct {
 	Block int
 	// Dock pins this row above the prompt when the transcript is short.
 	Dock bool
+	// Fold says <CR> on this row opens or closes the block it heads.
+	Fold bool
 	// Item is what <CR> on this line opens: a workspace or session name.
 	Item string
 	// widget is the plugin widget a row belongs to, kept when it wraps.

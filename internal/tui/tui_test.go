@@ -3218,6 +3218,73 @@ func TestMouseDragDoesNotScrollAViewNearItsEdge(t *testing.T) {
 	}
 }
 
+func TestMouseDoubleAndTripleClick(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	clip := func() string { return string(h.s.GetClipboardData()) }
+	long := strings.TrimSpace(strings.Repeat("alpha beta ", 30))
+	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventText, Text: long}})
+	h.a.draw()
+	x, y := h.at("alpha beta")
+	h.click(x+7, y)
+	h.click(x+7, y)
+	if clip() != "beta" || h.a.mode != modeNormal {
+		t.Fatalf("a double click copied %q, mode %v", clip(), h.a.mode)
+	}
+	h.click(x+7, y)
+	if clip() != long+"\n" && clip() != long {
+		t.Fatalf("a triple click copied %q", clip())
+	}
+
+	h.press("i", "hello big world")
+	x, y = h.at("hello big world")
+	h.click(x+7, y)
+	h.click(x+7, y)
+	if clip() != "big" || h.prompt() != "hello big world" {
+		t.Fatalf("a double click in the prompt copied %q, prompt %q", clip(), h.prompt())
+	}
+}
+
+func TestMouseDoubleClickFoldsAToolRow(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	for i := range 2 {
+		h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main",
+			Event: &protocol.Event{Kind: protocol.EventTool, Tool: "Bash", Detail: "make it", ID: fmt.Sprint("t", i)}})
+	}
+	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventText, Text: "after"}})
+	h.a.draw()
+	x, y := h.at("2 tool calls")
+	h.click(x, y)
+	h.click(x, y)
+	h.see("▾ 2 tool calls")
+	if got := string(h.s.GetClipboardData()); got != "" {
+		t.Fatalf("the fold copied %q", got)
+	}
+}
+
+func TestMouseInAPicker(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("<Esc>")
+	h.a.pickSessions()
+	h.a.draw()
+	p := h.a.picker
+	h.mouse(p.rows.X+2, p.rows.Y, tcell.WheelDown)
+	if p.sel != 1 {
+		t.Fatalf("the wheel should move the selection, sel = %d", p.sel)
+	}
+	h.click(0, 0)
+	if h.a.picker != p {
+		t.Fatal("a click outside the rows should do nothing")
+	}
+	i := slices.IndexFunc(p.items, func(it pickItem) bool { return it.session == "api-tests" })
+	h.click(p.rows.X+2, p.rows.Y+i)
+	if h.a.picker != nil || h.a.cur.Buf.Session != "api-tests" {
+		t.Fatalf("a click should open its row, shows %q", h.a.cur.Buf.Name)
+	}
+}
+
 func TestMouseInThePrompt(t *testing.T) {
 	h := start(t)
 	h.openDemo()
