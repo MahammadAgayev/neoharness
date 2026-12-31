@@ -99,13 +99,11 @@ func (e *Editor) Text() string {
 
 func (e *Editor) Cursor() Pos { return Pos{e.Line, e.Off} }
 
-// SaveUndo remembers the source before a change, for u.
+// SaveUndo remembers the source before a change, for u. The snapshot shares
+// the lines that do not change, so an edit replaces a line and never writes
+// into it.
 func (e *Editor) SaveUndo() {
-	src := make([][]rune, len(e.Src))
-	for i, l := range e.Src {
-		src[i] = slices.Clone(l)
-	}
-	e.undo = append(e.undo, snapshot{src, e.Line, e.Off})
+	e.undo = append(e.undo, snapshot{slices.Clone(e.Src), e.Line, e.Off})
 	e.savedRev = e.Rev
 }
 
