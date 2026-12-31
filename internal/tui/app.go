@@ -247,8 +247,11 @@ type App struct {
 	newer string
 	// reg is the unnamed register: every yank and delete, in any window.
 	// ctrlR is <C-r> in Insert waiting for the register it names.
-	reg   register
-	ctrlR bool
+	reg register
+	// copyLocal copies without the terminal's help; nil in tests and where
+	// it cannot.
+	copyLocal func(string) error
+	ctrlR     bool
 }
 
 // Server is what the TUI does to the server process beyond its API.
@@ -294,6 +297,7 @@ func Run(c Client, srv Server, dir string) error {
 		defer a.rexOut([]byte("\x1b]7501;state=idle:app=neoharness\x1b\\"))
 	}
 	a.server = srv
+	a.copyLocal = localCopy()
 	a.dir = dir
 	a.starting = true
 	a.openProject()

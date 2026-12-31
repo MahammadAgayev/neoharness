@@ -298,7 +298,8 @@ A click on the prompt starts writing at that character. Drag to select text:
 any selection you make with the mouse goes to the system clipboard when you let the button go, as with `y`. A line
 that only the window's width broke is copied as one line. The
 selection stays in its window, and scrolls it when you drag past its edge. Hold Shift (Option in some terminals) to
-select with the terminal instead.
+select with the terminal instead. The copy goes through the terminal (OSC 52),
+and on a local Mac through `pbcopy` too.
 
 ## Commands
 

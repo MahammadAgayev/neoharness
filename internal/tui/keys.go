@@ -2,6 +2,9 @@ package tui
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -997,12 +1000,34 @@ func (a *App) visual(m rune) {
 }
 
 // clip copies to the system clipboard with OSC 52, which works inside tmux
-// and over ssh where no local clipboard tool can.
+// and over ssh where no local clipboard tool can. Some terminals ignore it,
+// so a local macOS session uses pbcopy too.
 func (a *App) clip(s string, n int) {
 	a.s.SetClipboard([]byte(s))
+	if a.copyLocal != nil {
+		if err := a.copyLocal(s); err != nil {
+			a.notify("pbcopy: "+err.Error(), a.th.Alert)
+			return
+		}
+	}
 	if n == 1 {
 		a.notify("yanked 1 line", a.th.Fg2)
 	} else {
 		a.notify(fmt.Sprintf("yanked %d lines", n), a.th.Fg2)
+	}
+}
+
+// localCopy is how to reach the clipboard without the terminal; nil when
+// there is no way, or when the person's clipboard is on another machine.
+func localCopy() func(string) error {
+	if runtime.GOOS != "darwin" || os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != "" {
+		return nil
+	}
+	return func(s string) error {
+		cmd := exec.Command("pbcopy")
+		// Without a UTF-8 locale pbcopy reads the text as Mac Roman.
+		cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
+		cmd.Stdin = strings.NewReader(s)
+		return cmd.Run()
 	}
 }
