@@ -75,7 +75,8 @@ to this repository. The built-in Lua plugins live in `internal/plugins/`.
 | `internal/server/procgroup` | process groups, so a stop ends a turn's children too |
 | `internal/buffers` | what a window can show: an open file, a chat, git's changes, help, or a plugin's lines. A buffer knows its data and draws itself as lines |
 | `internal/tui` | the terminal only: the screen, the event queue, and the clipboard. It knows no buffer, window or session |
-| `internal/app` | the client: the event loop, the server's state, windows, keys and commands |
+| `internal/editor` | Neovim's part: windows and their layout, modes, keys, motions and operators over buffers. It knows no server, and asks the app through its own `Host` interface |
+| `internal/app` | the client: the event loop, the server's state, `:` commands, the mouse, and what the screen shows |
 | `internal/buffers/internal/fileio` | reads and writes local editor files, preserving permissions and line endings |
 | `internal/buffers/internal/md` | Markdown headings and code fences for the file editor |
 
@@ -91,8 +92,9 @@ Import rules, checked in `cmd/neoharness/architecture_test.go`:
 - Plugins are built in layers too: `api`, then `lua`, then the files in
   `plugins`. `api` imports no Lua, and none of the three imports the server.
   Only `cmd/neoharness` imports `lua`.
-- The app is built in layers: `styled`, then `buffers`, then `app`. Only `app`
-  imports `buffers` and `tui`. `tui` imports only `styled` from this repository.
+- The app is built in layers: `styled`, then `buffers`, then `editor`, then
+  `app`. `editor` imports only `buffers` and `styled` from this repository, and
+  `tui` only `styled`. Only `app` imports `editor` and `tui`.
 - The `server` package imports no adapter, MCP or API server.
 - Only `cmd/neoharness` imports an adapter (`internal/server/agent/<kind>`).
   An adapter can use the agent interface, `agentproc`, `procgroup`, `linediff`,

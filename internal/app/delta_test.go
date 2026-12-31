@@ -59,9 +59,9 @@ func TestStreamingDrawsWithinTheFrameBudget(t *testing.T) {
 		text += "word "
 		events = append(events, timer{c.now.Add(time.Duration(i) * 50 * time.Millisecond), evUpdate{delta("main", text)}, i + 1})
 	}
-	c.h.a.frames = 0
+	c.h.a.sched.count = 0
 	c.run(5*time.Second, events)
-	if n := c.h.a.frames; n > 40 {
+	if n := c.h.a.sched.count; n > 40 {
 		t.Fatalf("20 deltas a second for 5 s drew %d frames, want at most 40", n)
 	}
 	c.h.see("word word")

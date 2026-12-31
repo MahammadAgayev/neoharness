@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 )
 
 // asNeovim are keys that must do in a file what they do in Neovim: the same
@@ -90,12 +91,12 @@ io.write(vim.json.encode(out))`
 	h := start(t)
 	h.openDemo()
 	for i, keys := range asNeovim {
-		h.a.ed.reg = buffers.Register{}
+		h.a.ed.Reg = buffers.Register{}
 		h.a.openFile(path, 0)
-		ed := h.a.ed.cur.Buf.Edit()
+		ed := h.a.ed.Cur.Buf.Edit()
 		h.press("gg", "0")
-		h.press(parseKeys(keys, "")...)
-		h.a.ed.fromWindow(h.a.ed.cur)
+		h.press(editor.ParseKeys(keys, "")...)
+		h.a.ed.FromWindow(h.a.ed.Cur)
 		got := result{ed.Text(), ed.Line, ed.Off}
 		// Neovim has one empty line where no text is left.
 		if got.Text == "" {

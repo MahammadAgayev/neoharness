@@ -1,6 +1,10 @@
-package app
+// Package editor is Neovim's part of the app: windows and their layout, modes,
+// keys, motions and operators over buffers. It knows no server and no terminal
+// screen.
+package editor
 
 import (
+	"maps"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
@@ -16,7 +20,7 @@ type Host interface {
 	KeyFirst(k string) bool
 	// ModeKey takes the keys of Command-line mode and of a picker.
 	ModeKey(k string, ev *tcell.EventKey)
-	// KeyTimeout calls timedOut(seq) on the event loop after d.
+	// KeyTimeout calls TimedOut(seq) on the event loop after d.
 	KeyTimeout(d time.Duration, seq int)
 	Notify(text string, st tcell.Style)
 	Copy(text string) error
@@ -42,48 +46,56 @@ type Host interface {
 // knows no server: what is not text it asks of its Host.
 type Editor struct {
 	host Host
-	th   *styled.Theme
-	// spin is the frame of what animates.
-	spin int
-	root *node
-	cur  *Window
-	mode mode
-	maps keyMaps
-	keys keyState
-	// reg is the unnamed register: every yank and delete, in any window.
+	Th   *styled.Theme
+	// Spin is the frame of what animates.
+	Spin int
+	Root *node
+	Cur  *Window
+	Mode mode
+	Maps keyMaps
+	Keys keyState
+	// Reg is the unnamed register: every yank and delete, in any window.
 	// ctrlR is <C-r> in Insert waiting for the register it names.
-	reg   buffers.Register
+	Reg   buffers.Register
 	ctrlR bool
 	// block is the block that c in block Visual took out: Insert types on
 	// its first line, and <Esc> writes the same text on the others.
 	block *blockChange
-	// pasting says a paste comes in, as keys.
-	pasting bool
-	search  string
-	// searchBack says the last search was ?, so n goes up.
-	searchBack bool
+	// Pasting says a paste comes in, as keys.
+	Pasting bool
+	Search  string
+	// SearchBack says the last search was ?, so n goes up.
+	SearchBack bool
+}
+
+// New is an editor with Vim's keys, and with binds, the host's own.
+func New(h Host, th *styled.Theme, binds map[string]func(int)) *Editor {
+	ed := &Editor{host: h, Th: th}
+	ed.Maps.builtin = ed.normalBindings()
+	maps.Copy(ed.Maps.builtin, binds)
+	return ed
 }
 
 type mode int
 
 const (
-	modeNormal mode = iota
-	modeInsert
-	modeVisual
-	modeCommand
-	modePicker
+	ModeNormal mode = iota
+	ModeInsert
+	ModeVisual
+	ModeCommand
+	ModePicker
 )
 
 // keyMaps are the commands that keys run, by key sequence.
 type keyMaps struct {
-	binds map[string]func(int)
+	Binds map[string]func(int)
 	// builtin are the Go bindings: Vim's keys.
 	// baseBinds add defaults.lua's maps; a map that is not remap reaches
 	// only those, and noremap counts such maps that run now.
 	builtin   map[string]func(int)
 	baseBinds map[string]func(int)
 	noremap   int
-	// ftBinds and ftBase are binds and baseBinds with each filetype's maps.
+	// ftBinds and ftBase are Binds and baseBinds with each filetype's maps.
 	ftBinds, ftBase map[string]map[string]func(int)
 	// imaps are the Insert maps.
 	imaps map[string]func(int)
@@ -91,16 +103,16 @@ type keyMaps struct {
 
 // keyState is the command being typed, and the keys kept to type again.
 type keyState struct {
-	count   int
+	Count   int
 	pending []string
-	// op is the operator that waits for what it works on, 0 when none does,
-	// and opCount the count before it.
-	op      byte
-	opCount int
-	pendSeq int
-	// waiting takes the next character: what r f t m q and a text object name.
-	waiting  func(r rune)
-	waitKeys string // the keys typed before that character
+	// Op is the operator that waits for what it works on, 0 when none does,
+	// and OpCount the count before it.
+	Op      byte
+	OpCount int
+	PendSeq int
+	// Waiting takes the next character: what r f t m q and a text object name.
+	Waiting  func(r rune)
+	WaitKeys string // the keys typed before that character
 	lastFind string
 	// iheld and ikeys are the keys that wait for an Insert map, iflush is
 	// set while they go in as typed.
@@ -115,8 +127,8 @@ type keyState struct {
 	lastChange []*tcell.EventKey
 	replaying  bool
 	noRepeat   bool
-	// recordInto is the register q is recording; macros holds each one's keys.
-	recordInto rune
+	// RecordInto is the register q is recording; macros holds each one's keys.
+	RecordInto rune
 	macros     map[rune][]*tcell.EventKey
 	lastMacro  rune
 	playing    int

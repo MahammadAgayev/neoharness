@@ -19,7 +19,7 @@ func TestYankInAnEmptyChat(t *testing.T) {
 		t.Run(keys, func(t *testing.T) {
 			h := start(t)
 			h.openDemo()
-			h.a.ed.cur.Buf.Content = emptyChat()
+			h.a.ed.Cur.Buf.Content = emptyChat()
 			h.press(keys)
 		})
 	}
@@ -28,17 +28,17 @@ func TestYankInAnEmptyChat(t *testing.T) {
 func TestYankKeepsTrailingBlanksInACharacterSelection(t *testing.T) {
 	h := start(t)
 	h.openDemo()
-	w := h.a.ed.cur
+	w := h.a.ed.Cur
 	for _, kind := range []buffers.BufKind{buffers.KindTool, buffers.KindSessions} {
 		w.Buf.Kind = kind
 		w.Buf.SetLines([]styled.Line{{Spans: []styled.Span{{Text: "ab   ", Style: h.a.th.Fg}}}})
 		w.Top, w.Cur, w.Col, w.Follow = 0, 0, 3, false
 		h.press("vy")
-		if got := h.a.ed.reg.Text; got != " " {
+		if got := h.a.ed.Reg.Text; got != " " {
 			t.Fatalf("kind %v: visual yank captured %q", kind, got)
 		}
 		h.press("yy")
-		if got := h.a.ed.reg.Text; got != "ab" {
+		if got := h.a.ed.Reg.Text; got != "ab" {
 			t.Fatalf("kind %v: whole-line yank captured %q", kind, got)
 		}
 	}

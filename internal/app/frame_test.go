@@ -7,6 +7,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -35,7 +36,7 @@ func TestPromptMarksOnlyTheFirstVisibleDraftRow(t *testing.T) {
 	if first < 0 || h.fgAt("▎ draft line 4") != styled.Foreground(h.a.th.Accent) {
 		t.Fatalf("the first visible row should have the accent marker:\n%s", h.screen())
 	}
-	x := h.a.ed.cur.rect.X
+	x := h.a.ed.Cur.Rect.X
 	for i := 5; i <= maxPromptLines+2; i++ {
 		if got := h.line(first + i - 4)[x:]; !strings.HasPrefix(got, "  draft line "+strconv.Itoa(i)) {
 			t.Fatalf("continuation %d is not aligned without a marker: %q", i, got)
@@ -48,7 +49,7 @@ func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 	h.openDemo()
 	h.press(":b auth-refactor", "<CR>", "<C-w>v", ":b main", "<CR>")
 	// left has focus, right does not.
-	left := h.a.ed.cur
+	left := h.a.ed.Cur
 	right := h.a.windowOf("auth-refactor")
 	if left == right || right == nil {
 		t.Fatal("two chats should show")
@@ -56,19 +57,19 @@ func TestEachPaneHasAStatusLineAtItsFootAndFocusShowsInIt(t *testing.T) {
 	if top := strings.TrimSpace(h.line(0)); top != "" {
 		t.Fatalf("no bar on top: the top row is blank:\n%s", h.screen())
 	}
-	foot := left.rect.Y + left.rect.H - 1
+	foot := left.Rect.Y + left.Rect.H - 1
 	if !strings.Contains(h.inPane(left, foot), "main") || !strings.Contains(h.inPane(right, foot), "auth-refactor") || !strings.Contains(h.inPane(right, foot), "running") {
 		t.Fatalf("each pane's last row names it and its state:\n%s", h.screen())
 	}
 	cells, w, _ := h.s.GetContents()
-	name := func(win *Window) tcell.Style { return cells[foot*w+win.rect.X+1].Style }
+	name := func(win *editor.Window) tcell.Style { return cells[foot*w+win.Rect.X+1].Style }
 	if styled.Foreground(name(left)) != styled.Foreground(h.a.th.Fg) || !boldOf(name(left)) {
 		t.Fatal("the focused pane's name should be in bold fg")
 	}
 	if styled.Foreground(name(right)) != styled.Foreground(h.a.th.Fg2) || boldOf(name(right)) {
 		t.Fatal("a pane without focus should have its name in fg-2")
 	}
-	h.a.ed.cur = right
+	h.a.ed.Cur = right
 	h.a.draw()
 	cells, _, _ = h.s.GetContents()
 	if !boldOf(name(right)) || boldOf(name(left)) {
@@ -84,8 +85,8 @@ func TestTheCommandLineIsTheLastRowAndNamesTheWorkspaceOnce(t *testing.T) {
 	v.Widgets = fullStatus(v)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.a.draw()
-	w := h.a.ed.cur
-	if foot := h.inPane(w, w.rect.Y+w.rect.H-1); !strings.Contains(foot, "opus-5 · ctx 10%") {
+	w := h.a.ed.Cur
+	if foot := h.inPane(w, w.Rect.Y+w.Rect.H-1); !strings.Contains(foot, "opus-5 · ctx 10%") {
 		t.Fatalf("a chat's status line shows its model and context:\n%s", foot)
 	}
 	h.press("<C-w>v")
@@ -106,15 +107,15 @@ func TestTheCommandLineIsTheLastRowAndNamesTheWorkspaceOnce(t *testing.T) {
 }
 
 // inPane is a row of the screen within a window's columns.
-func (h *neoharness) inPane(w *Window, y int) string {
-	return strings.TrimSpace(string([]rune(h.line(y))[w.rect.X : w.rect.X+w.rect.W]))
+func (h *neoharness) inPane(w *editor.Window, y int) string {
+	return strings.TrimSpace(string([]rune(h.line(y))[w.Rect.X : w.Rect.X+w.Rect.W]))
 }
 
 func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	_, H := h.s.Size()
-	w := h.a.ed.cur
+	w := h.a.ed.Cur
 	applyAll(h, protocol.Event{Kind: protocol.EventMessage, From: protocol.User, Text: "sent message"})
 	prompt := h.rowOf("▎ write to main")
 	messageX, _ := h.at("▎ sent message")
@@ -130,7 +131,7 @@ func TestThePromptHasOneBlankRowAboveAndBelow(t *testing.T) {
 	}
 	promptBg := func(y int) tcell.Color {
 		cells, width, _ := h.s.GetContents()
-		_, bg, _ := cells[y*width+w.rect.X].Style.Decompose()
+		_, bg, _ := cells[y*width+w.Rect.X].Style.Decompose()
 		return bg
 	}
 	_, base, _ := h.a.th.Base.Decompose()
@@ -169,7 +170,7 @@ func TestThePromptDockIsRecapThenTodoThenPrompt(t *testing.T) {
 	if recap < 0 || todo != recap+2 || prompt != todo+2 {
 		t.Fatalf("the recap, task line, and prompt should have blank rows between them; rows %d %d %d:\n%s", recap, todo, prompt, h.screen())
 	}
-	if w := h.a.ed.cur; h.inPane(w, recap-1) != "" || h.inPane(w, recap+1) != "" || h.inPane(w, prompt+1) != "" {
+	if w := h.a.ed.Cur; h.inPane(w, recap-1) != "" || h.inPane(w, recap+1) != "" || h.inPane(w, prompt+1) != "" {
 		t.Fatalf("blank rows should surround the recap and follow the prompt:\n%s", h.screen())
 	}
 	if strings.Contains(h.screen(), "╭") || strings.Contains(h.screen(), "▍") || strings.Contains(h.screen(), "×") {
@@ -186,8 +187,8 @@ func TestEveryPaneHasTheSameInsetFromItsSeparator(t *testing.T) {
 	h.openDemo()
 	h.press("<C-w>v")
 	cells, w, _ := h.s.GetContents()
-	for _, win := range h.a.ed.root.windows()[1:] {
-		x := win.rect.X
+	for _, win := range h.a.ed.Root.Windows()[1:] {
+		x := win.Rect.X
 		if sep := string(cells[2*w+x-2].Runes); sep != "│" {
 			t.Fatalf("a pane should start two columns after its separator, found %q", sep)
 		}
@@ -218,15 +219,15 @@ func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 	v.Widgets = fullStatus(v)
 	h.a.apply(protocol.Update{Kind: protocol.UpdateSession, Workspace: "demo", Session: v.Name, View: &v})
 	h.press("<Esc>")
-	mainWin, board := h.a.ed.cur, h.board()
+	mainWin, board := h.a.ed.Cur, h.board()
 	cells, sw, _ := h.s.GetContents()
-	at := func(w *Window, x int) tcell.Style { return cells[(w.rect.Y+w.rect.H-1)*sw+x].Style }
-	for x := mainWin.rect.X; x < mainWin.rect.X+mainWin.rect.W; x++ {
+	at := func(w *editor.Window, x int) tcell.Style { return cells[(w.Rect.Y+w.Rect.H-1)*sw+x].Style }
+	for x := mainWin.Rect.X; x < mainWin.Rect.X+mainWin.Rect.W; x++ {
 		if bgOf(at(mainWin, x)) != bgOf(h.a.th.StatusLine) {
 			t.Fatalf("the focused pane's status line should be a StatusLine bar, col %d", x)
 		}
 	}
-	if bgOf(at(board, board.rect.X)) != bgOf(h.a.th.StatusLineNC) || bgOf(h.a.th.StatusLineNC) == bgOf(h.a.th.StatusLine) {
+	if bgOf(at(board, board.Rect.X)) != bgOf(h.a.th.StatusLineNC) || bgOf(h.a.th.StatusLineNC) == bgOf(h.a.th.StatusLine) {
 		t.Fatal("a pane without focus should have a StatusLineNC bar")
 	}
 	for text, want := range map[string]tcell.Style{"trunk": h.a.th.Run, "opus-5": h.a.th.Peer, "ctx 10%": h.a.th.Done} {
@@ -234,7 +235,7 @@ func TestTheStatusLineIsABarWithColorsInTheFocusedPane(t *testing.T) {
 			t.Errorf("%q should have its color in the focused pane", text)
 		}
 	}
-	if fg := styled.Foreground(at(board, board.rect.X+1)); fg != styled.Foreground(h.a.th.Fg2) {
+	if fg := styled.Foreground(at(board, board.Rect.X+1)); fg != styled.Foreground(h.a.th.Fg2) {
 		t.Fatal("a pane without focus should have its name in fg-2")
 	}
 	h.press("<C-w>l")
@@ -253,10 +254,10 @@ func TestAResizeKeepsTheChatCursorOnItsText(t *testing.T) {
 	long := strings.Repeat("a reply that wraps more when the window is narrow ", 6)
 	applyAll(h, protocol.Event{Kind: protocol.EventText, Text: long}, protocol.Event{Kind: protocol.EventText, Text: "the end"})
 	h.press("G", "k", "k")
-	before := h.a.ed.line(h.a.ed.cur)
+	before := h.a.ed.Line(h.a.ed.Cur)
 	h.s.SetSize(50, 40)
 	h.a.draw()
-	if got := h.a.ed.line(h.a.ed.cur); got.Block != before.Block {
+	if got := h.a.ed.Line(h.a.ed.Cur); got.Block != before.Block {
 		t.Fatalf("cursor went from block %d (%q) to block %d (%q)", before.Block, before.Text(), got.Block, got.Text())
 	}
 	if !strings.Contains(h.screen(), before.Text()[:min(len(before.Text()), 8)]) {

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -19,8 +20,8 @@ func (a *App) openReview(base string) {
 		a.bufs[reviewName] = b
 	}
 	next := &buffers.Review{Base: base, Session: b.Review().Session}
-	if a.ed.cur.Buf.Kind == buffers.KindChat {
-		next.Session = a.ed.cur.Buf.Session
+	if a.ed.Cur.Buf.Kind == buffers.KindChat {
+		next.Session = a.ed.Cur.Buf.Session
 	}
 	if err := next.Read(a.dir); err != nil {
 		a.notify(err.Error(), a.th.Alert)
@@ -31,8 +32,8 @@ func (a *App) openReview(base string) {
 		same = next.GoTo(b.Review())
 	}
 	b.Content = next
-	if a.ed.cur.Buf != b {
-		a.ed.showBuf(a.ed.cur, b)
+	if a.ed.Cur.Buf != b {
+		a.ed.ShowBuf(a.ed.Cur, b)
 	}
 	a.renderReview(b, same)
 }
@@ -45,22 +46,22 @@ func (a *App) renderReview(b *buffers.Buffer, keep bool) {
 	if len(v.Chunks) == 0 {
 		return
 	}
-	for _, w := range a.ed.root.windows() {
+	for _, w := range a.ed.Root.Windows() {
 		if w.Buf != b {
 			continue
 		}
 		w.Follow = false
 		if !keep {
-			w.Top, w.Cur, w.Col = 0, v.RowOf(first, a.ed.textWidth(w)), 0
+			w.Top, w.Cur, w.Col = 0, v.RowOf(first, a.ed.TextWidth(w)), 0
 		}
-		w.Cur = min(w.Cur, a.ed.lineCount(w)-1)
-		a.ed.clampCol(w)
+		w.Cur = min(w.Cur, a.ed.LineCount(w)-1)
+		a.ed.ClampCol(w)
 	}
 }
 
 // reviewMove is ]c and [c in :diff: the next or the previous chunk.
 func (a *App) reviewMove(d int) {
-	b := a.ed.cur.Buf
+	b := a.ed.Cur.Buf
 	v := b.Review()
 	to := max(min(v.At+d, len(v.Chunks)-1), 0)
 	if to == v.At || len(v.Chunks) == 0 {
@@ -81,20 +82,20 @@ func (a *App) reviewMove(d int) {
 // askAboutChunk is ga in :diff: the place of the chunk, or of the Visual
 // lines, goes into the prompt of the session, and you write what to change.
 func (a *App) askAboutChunk() {
-	w := a.ed.cur
+	w := a.ed.Cur
 	if w.Buf.Kind != buffers.KindReview || len(w.Buf.Review().Chunks) == 0 {
 		a.notify("no chunk here", a.th.Fg3)
 		return
 	}
 	v := w.Buf.Review()
 	ref := v.Ref(v.At)
-	if a.ed.mode == modeVisual {
-		ls := a.ed.rows(w).text
-		from, to := ls[min(w.vLine, w.Cur)], ls[max(w.vLine, w.Cur)]
+	if a.ed.Mode == editor.ModeVisual {
+		ls := a.ed.Rows(w).Text
+		from, to := ls[min(w.VLine, w.Cur)], ls[max(w.VLine, w.Cur)]
 		if from.Src > 0 {
 			ref = buffers.LineRef(from.Item, from.Src, to.Src)
 		}
-		a.ed.mode, w.vmode = modeNormal, 0
+		a.ed.Mode, w.Vmode = editor.ModeNormal, 0
 	}
 	to := v.Session
 	if s, ok := a.srv.sessions[to]; !ok || s.State == protocol.StateResolved {
@@ -105,15 +106,15 @@ func (a *App) askAboutChunk() {
 		return
 	}
 	a.showSession(to)
-	p := a.ed.cur.Buf.Prompt()
+	p := a.ed.Cur.Buf.Prompt()
 	p.SaveUndo()
 	p.ToEnd()
 	if t := p.Text(); t != "" && !strings.HasSuffix(t, "\n") {
 		p.InsertText("\n")
 	}
 	p.InsertText(ref + " ")
-	a.ed.toInsert(a.ed.cur)
-	a.fetchCompletions(a.ed.cur.Buf, "")
+	a.ed.ToInsert(a.ed.Cur)
+	a.fetchCompletions(a.ed.Cur.Buf, "")
 }
 
 // openChunkFile is <CR> and gf in :diff: the file at the line, in your editor.
@@ -123,7 +124,7 @@ func (a *App) openChunkFile(l styled.Line) {
 		return
 	}
 	a.editAt(l.Item, max(l.Src, 1))
-	a.openReview(a.ed.cur.Buf.Review().Base)
+	a.openReview(a.ed.Cur.Buf.Review().Base)
 }
 
 // diffBases are what :diff <Tab> offers.

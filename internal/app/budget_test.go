@@ -30,7 +30,7 @@ func startClocked(t *testing.T) *clocked {
 	h := start(t)
 	c := &clocked{h: h, now: time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)}
 	h.a.now = func() time.Time { return c.now }
-	h.a.after = func(d time.Duration, ev tcell.Event) {
+	h.a.sched.after = func(d time.Duration, ev tcell.Event) {
 		c.ids++
 		c.timers = append(c.timers, timer{c.now.Add(d), ev, -c.ids})
 	}
@@ -72,7 +72,7 @@ func TestALiveTurnDrawsAtMostEightFramesASecond(t *testing.T) {
 	c := startClocked(t)
 	c.h.openDemo()
 	c.h.press(":b auth-refactor", "<CR>")
-	if !c.h.a.ed.cur.Buf.Live() {
+	if !c.h.a.ed.Cur.Buf.Live() {
 		t.Fatal("the running session should have a live tool row")
 	}
 	// 30 server events a second for 10 seconds, as a busy turn sends.
@@ -81,9 +81,9 @@ func TestALiveTurnDrawsAtMostEightFramesASecond(t *testing.T) {
 		e := protocol.Event{Kind: protocol.EventText, Text: "more"}
 		events = append(events, timer{c.now.Add(time.Duration(i) * time.Second / 30), evUpdate{protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "auth-refactor", Event: &e}}, i + 1})
 	}
-	c.h.a.frames = 0
+	c.h.a.sched.count = 0
 	c.run(10*time.Second, events)
-	if n := c.h.a.frames; n > 80 || n < 20 {
+	if n := c.h.a.sched.count; n > 80 || n < 20 {
 		t.Fatalf("10 s of a live turn drew %d frames, want 20 to 80", n)
 	}
 	c.h.see("more")
@@ -93,9 +93,9 @@ func TestAKeyDrawsAtOnceEvenInsideTheBudget(t *testing.T) {
 	c := startClocked(t)
 	c.h.openDemo()
 	c.h.a.step(evUpdate{})
-	before := c.h.a.frames
+	before := c.h.a.sched.count
 	c.h.a.step(tcell.NewEventKey(tcell.KeyRune, 'k', 0))
-	if c.h.a.frames != before+1 {
+	if c.h.a.sched.count != before+1 {
 		t.Fatal("a key should draw in the same frame")
 	}
 }
@@ -110,7 +110,7 @@ func TestAnIdleWorkspaceSchedulesOnlyTheBoardsTimes(t *testing.T) {
 	b.Chat().Stopped()
 	c.h.a.settleUntil = map[string]time.Time{}
 	c.timers = nil
-	c.h.a.wakeAt = time.Time{}
+	c.h.a.sched.wakeAt = time.Time{}
 	c.now = c.now.Add(time.Second)
 	c.h.a.step(evUpdate{})
 	// Only the board's times turn, at most once a minute.
@@ -119,7 +119,7 @@ func TestAnIdleWorkspaceSchedulesOnlyTheBoardsTimes(t *testing.T) {
 	}
 	c.h.press("<C-w>o")
 	c.timers = nil
-	c.h.a.wakeAt = time.Time{}
+	c.h.a.sched.wakeAt = time.Time{}
 	c.now = c.now.Add(time.Second)
 	c.h.a.step(evUpdate{})
 	if len(c.timers) != 0 {

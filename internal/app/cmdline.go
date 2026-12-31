@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/options"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
@@ -16,7 +17,7 @@ import (
 // cmdline is the bottom line in Command-line mode, for `:` commands and `/`
 // searches.
 type cmdline struct {
-	lineInput
+	editor.LineInput
 	prefix  rune
 	history map[rune][]string
 	hidx    int
@@ -33,14 +34,14 @@ func (a *App) startCmd(prefix rune) {
 	}
 	a.cmd.prefix = prefix
 	a.notice = ""
-	a.cmd.text, a.cmd.cur = nil, 0
+	a.cmd.Text, a.cmd.Cur = nil, 0
 	a.cmd.hidx = len(a.cmd.history[prefix])
 	a.cmd.comp = nil
-	a.ed.mode = modeCommand
+	a.ed.Mode = editor.ModeCommand
 	a.inc = nil
-	if (prefix == '/' || prefix == '?') && a.ed.cur != nil {
-		a.inc = &incsearch{w: a.ed.cur, top: a.ed.cur.Top, cur: a.ed.cur.Cur, col: a.ed.cur.Col, follow: a.ed.cur.Follow}
-		if e := a.ed.cur.Buf.Edit(); e != nil {
+	if (prefix == '/' || prefix == '?') && a.ed.Cur != nil {
+		a.inc = &incsearch{w: a.ed.Cur, top: a.ed.Cur.Top, cur: a.ed.Cur.Cur, col: a.ed.Cur.Col, follow: a.ed.Cur.Follow}
+		if e := a.ed.Cur.Buf.Edit(); e != nil {
 			a.inc.shown, a.inc.shownTo = e.Shown, e.ShownTo
 		}
 	}
@@ -49,7 +50,7 @@ func (a *App) startCmd(prefix rune) {
 // incsearch is where the window was when a search started, so <Esc> goes
 // back, and the pattern typed so far, which the window highlights.
 type incsearch struct {
-	w              *Window
+	w              *editor.Window
 	top, cur, col  int
 	follow         bool
 	shown, shownTo int
@@ -61,7 +62,7 @@ func (a *App) incRestore() {
 	s.w.Top, s.w.Cur, s.w.Col, s.w.Follow = s.top, s.cur, s.col, s.follow
 	if e := s.w.Buf.Edit(); e != nil {
 		e.Shown, e.ShownTo = s.shown, s.shownTo
-		a.ed.fromWindow(s.w)
+		a.ed.FromWindow(s.w)
 	}
 }
 
@@ -69,7 +70,7 @@ func (a *App) incRestore() {
 func (a *App) incSearch() {
 	s := a.inc
 	a.incRestore()
-	q := string(a.cmd.text)
+	q := string(a.cmd.Text)
 	s.re = nil
 	if q == "" {
 		return
@@ -78,7 +79,7 @@ func (a *App) incSearch() {
 	if a.cmd.prefix == '?' {
 		d = -1
 	}
-	if a.ed.seek(q, d, false) {
+	if a.ed.Seek(q, d, false) {
 		s.re = styled.VimPattern(q, strings.ToLower(q) == q)
 	}
 }
@@ -91,7 +92,7 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 	if a.inc != nil {
 		defer func() {
 			switch {
-			case a.ed.mode != modeCommand:
+			case a.ed.Mode != editor.ModeCommand:
 				a.inc = nil
 			case a.inc != nil:
 				a.incSearch()
@@ -100,13 +101,13 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 	}
 	switch k {
 	case "<Esc>", "<C-c>":
-		a.ed.mode = modeNormal
+		a.ed.Mode = editor.ModeNormal
 		if a.inc != nil {
 			a.incRestore()
 		}
 	case "<CR>":
-		line := strings.TrimSpace(string(c.text))
-		a.ed.mode = modeNormal
+		line := strings.TrimSpace(string(c.Text))
+		a.ed.Mode = editor.ModeNormal
 		// The search starts again from where it started, so n counts right.
 		if a.inc != nil {
 			a.incRestore()
@@ -117,20 +118,20 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 		h := c.history[c.prefix]
 		c.history[c.prefix] = append(slices.DeleteFunc(h, func(s string) bool { return s == line }), line)
 		if c.prefix == '/' || c.prefix == '?' {
-			a.ed.search, a.ed.searchBack = line, c.prefix == '?'
-			a.findNext(a.ed.searchDir())
+			a.ed.Search, a.ed.SearchBack = line, c.prefix == '?'
+			a.findNext(a.ed.SearchDir())
 			return
 		}
 		a.exec(line)
 	case "<BS>":
-		if len(c.text) == 0 {
-			a.ed.mode = modeNormal
+		if len(c.Text) == 0 {
+			a.ed.Mode = editor.ModeNormal
 			if a.inc != nil {
 				a.incRestore()
 			}
 			return
 		}
-		c.key(k, 0, false)
+		c.Key(k, 0, false)
 	case "<Up>", "<Down>":
 		h := c.history[c.prefix]
 		if k == "<Up>" {
@@ -138,16 +139,16 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 		} else {
 			c.hidx = min(c.hidx+1, len(h))
 		}
-		c.set("")
+		c.Set("")
 		if c.hidx < len(h) {
-			c.set(h[c.hidx])
+			c.Set(h[c.hidx])
 		}
 	case "<Tab>", "<S-Tab>":
 		if c.prefix == ':' {
 			a.complete(k == "<Tab>")
 		}
 	default:
-		c.key(k, ev.Rune(), ev.Key() == tcell.KeyRune)
+		c.Key(k, ev.Rune(), ev.Key() == tcell.KeyRune)
 	}
 }
 
@@ -156,7 +157,7 @@ func (a *App) cmdKey(k string, ev *tcell.EventKey) {
 func (a *App) complete(forward bool) {
 	c := a.cmd
 	if c.comp == nil {
-		before := string(c.text[:c.cur])
+		before := string(c.Text[:c.Cur])
 		fields := strings.Fields(before)
 		word := ""
 		if len(fields) > 0 && !strings.HasSuffix(before, " ") {
@@ -236,9 +237,9 @@ func (a *App) complete(forward bool) {
 	} else {
 		c.compIdx = (c.compIdx - 1 + len(c.comp)) % len(c.comp)
 	}
-	rest := string(c.text[c.cur:])
-	c.text = []rune(c.compHead + c.comp[c.compIdx] + rest)
-	c.cur = len([]rune(c.compHead + c.comp[c.compIdx]))
+	rest := string(c.Text[c.Cur:])
+	c.Text = []rune(c.compHead + c.comp[c.compIdx] + rest)
+	c.Cur = len([]rune(c.compHead + c.comp[c.compIdx]))
 	// With one candidate there is nothing to cycle, so the next <Tab> starts
 	// again from the new text: a folder then completes one level deeper.
 	if len(c.comp) == 1 {
@@ -272,26 +273,26 @@ func (a *App) findBuffer(name string) *buffers.Buffer {
 // findNext moves to the next match of the last search. Smart case: a query
 // with an upper-case letter matches case exactly.
 func (a *App) findNext(d int) {
-	if a.ed.search == "" {
+	if a.ed.Search == "" {
 		return
 	}
 	// A search writes over the last message, as in Vim.
 	a.notice = ""
-	a.ed.seek(a.ed.search, d, true)
+	a.ed.Seek(a.ed.Search, d, true)
 }
 
 // showHelp opens help in a split above, as Neovim's :help does, so :q
 // closes it; a window that shows it already takes the focus.
 func (a *App) showHelp() {
 	b := a.helpBuf()
-	for _, w := range a.ed.root.windows() {
+	for _, w := range a.ed.Root.Windows() {
 		if w.Buf == b {
-			a.ed.cur = w
+			a.ed.Cur = w
 			return
 		}
 	}
-	a.ed.splitCur(false, b)
-	a.ed.cur.Follow = false
+	a.ed.SplitCur(false, b)
+	a.ed.Cur.Follow = false
 }
 
 func (a *App) helpBuf() *buffers.Buffer {

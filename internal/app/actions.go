@@ -28,7 +28,7 @@ func uiActions() map[string]func(a *App, args map[string]any) {
 		"ui.pick_session": inProject((*App).pickSessions),
 		"ui.waits":        func(a *App, _ map[string]any) { a.openWaits() },
 		"ui.grep":         inProject((*App).pickGrep),
-		"ui.yank":         func(a *App, _ map[string]any) { a.ed.yank() },
+		"ui.yank":         func(a *App, _ map[string]any) { a.ed.Yank() },
 		"ui.diff":         inProject(func(a *App) { a.openReview("") }),
 		"ui.stage_list":   inProject((*App).openStage),
 		"ui.toggle_widget": func(a *App, args map[string]any) {
@@ -78,8 +78,8 @@ func (a *App) uiAction(name string, args map[string]any) (func(), bool) {
 // window.
 func (a *App) here() map[string]any {
 	c := map[string]any{"project": a.srv.workspace}
-	if a.ed.cur != nil && a.ed.cur.Buf.Kind == buffers.KindChat {
-		c["session"] = a.ed.cur.Buf.Session
+	if a.ed.Cur != nil && a.ed.Cur.Buf.Kind == buffers.KindChat {
+		c["session"] = a.ed.Cur.Buf.Session
 	}
 	return c
 }

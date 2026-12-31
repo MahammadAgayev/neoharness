@@ -15,6 +15,16 @@ import (
 // The sessions run under the server, so the TUI reports their state to Rex
 // with OSC 7501. A tab out of focus can show work, waits or unread results.
 
+// rexState is what the Rex tab was told. out writes to the terminal, nil
+// outside Rex, and sent is the last report. done counts the unread completions
+// in this workspace, and doneSession is the newest one's session.
+type rexState struct {
+	out         func([]byte)
+	sent        string
+	done        int
+	doneSession string
+}
+
 // inRex says the TUI runs in a Rex tab.
 func inRex() bool { return os.Getenv("TERM_PROGRAM") == "rex" }
 
@@ -46,7 +56,7 @@ func (a *App) rexStatus() string {
 		state = "error"
 	case running > 0:
 		state = "working"
-	case a.rexDone > 0:
+	case a.rex.done > 0:
 		state, msg = "done", a.rexCompletion()
 	}
 	if n := permits + fails; n > 1 {
@@ -67,9 +77,9 @@ func (a *App) rexStatus() string {
 }
 
 func (a *App) rexCompletion() string {
-	name := a.rexDoneSession
-	if a.rexDone > 1 {
-		return fmt.Sprintf("%d turns finished · latest: %s", a.rexDone, name)
+	name := a.rex.doneSession
+	if a.rex.done > 1 {
+		return fmt.Sprintf("%d turns finished · latest: %s", a.rex.done, name)
 	}
 	reply := oneline.First(a.srv.sessions[name].Reply)
 	if reply == "" || strings.EqualFold(strings.TrimSuffix(reply, "."), "done") {
@@ -80,12 +90,12 @@ func (a *App) rexCompletion() string {
 
 // sendRexStatus writes the report when it changes.
 func (a *App) sendRexStatus() {
-	if a.rexOut == nil {
+	if a.rex.out == nil {
 		return
 	}
-	if r := a.rexStatus(); r != a.rexSent {
-		a.rexSent = r
-		a.rexOut([]byte(r))
+	if r := a.rexStatus(); r != a.rex.sent {
+		a.rex.sent = r
+		a.rex.out([]byte(r))
 	}
 }
 

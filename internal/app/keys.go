@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -11,7 +12,7 @@ import (
 // keyBindings are the Normal and Visual sequences that need more than the
 // editor. Each takes the count typed before it (0 when none).
 func (a *App) keyBindings() map[string]func(n int) {
-	w := func() *Window { return a.ed.cur }
+	w := func() *editor.Window { return a.ed.Cur }
 	return map[string]func(int){
 		"gx":     func(int) { a.openLink() },
 		"gf":     func(int) { a.openPathAt() },
@@ -26,8 +27,8 @@ func (a *App) keyBindings() map[string]func(n int) {
 		"/":      func(int) { a.startCmd('/') },
 		"?":      func(int) { a.startCmd('?') },
 		":":      func(int) { a.startCmd(':') },
-		"n":      func(int) { a.findNext(a.ed.searchDir()); center(w()) },
-		"N":      func(int) { a.findNext(-a.ed.searchDir()); center(w()) },
+		"n":      func(int) { a.findNext(a.ed.SearchDir()); editor.Center(w()) },
+		"N":      func(int) { a.findNext(-a.ed.SearchDir()); editor.Center(w()) },
 		"<CR>":   func(int) { a.enter() },
 		"K":      func(int) { a.hover() },
 		"<C-v>":  func(int) { a.ctrlV() },
@@ -41,11 +42,11 @@ func (a *App) keyBindings() map[string]func(n int) {
 // outline is gO: a picker of the window's headings, or its messages in a
 // chat, as Neovim's gO lists a document's outline.
 func (a *App) outline() {
-	w := a.ed.cur
+	w := a.ed.Cur
 	var items []pickItem
 	// here is the entry the cursor is in, the last one at or above it.
 	here := 0
-	lines := w.Buf.Lines(a.ed.textWidth(w), a.th, a.ed.spin)
+	lines := w.Buf.Lines(a.ed.TextWidth(w), a.th, a.ed.Spin)
 	for i, l := range lines {
 		if !l.Msg {
 			continue
@@ -62,7 +63,7 @@ func (a *App) outline() {
 		items = append(items, pickItem{
 			glyph: styled.Span{Text: "─", Style: a.th.Fg3},
 			label: label,
-			run:   func() { a.ed.moveTo(w, i); w.Follow = false; center(w) },
+			run:   func() { a.ed.MoveTo(w, i); w.Follow = false; editor.Center(w) },
 		})
 	}
 	if len(items) == 0 {
@@ -75,21 +76,21 @@ func (a *App) outline() {
 
 // openPathAt is gf: it opens the file under the cursor.
 func (a *App) openPathAt() {
-	l := a.ed.line(a.ed.cur)
+	l := a.ed.Line(a.ed.Cur)
 	if a.openMarkdownAt(l) {
 		return
 	}
-	if a.ed.cur.Buf.Kind == buffers.KindReview {
+	if a.ed.Cur.Buf.Kind == buffers.KindReview {
 		a.openChunkFile(l)
 		return
 	}
-	if a.ed.cur.Buf.Kind == buffers.KindTool || a.ed.cur.Buf.Kind == buffers.KindGit {
+	if a.ed.Cur.Buf.Kind == buffers.KindTool || a.ed.Cur.Buf.Kind == buffers.KindGit {
 		if l.Item == "" {
 			a.notify("no file on this line", a.th.Fg3)
 			return
 		}
 		a.editAt(l.Item, max(l.Src, 1))
-		if a.ed.cur.Buf.Kind == buffers.KindGit {
+		if a.ed.Cur.Buf.Kind == buffers.KindGit {
 			a.refreshGit(true)
 		}
 		return
@@ -97,11 +98,11 @@ func (a *App) openPathAt() {
 	a.notify("no file on this line", a.th.Fg3)
 }
 
-func (a *App) toggleFold(w *Window) {
+func (a *App) toggleFold(w *editor.Window) {
 	if a.openWidget(w) {
 		return
 	}
-	if !w.Buf.Toggle(a.ed.line(w).Block) {
+	if !w.Buf.Toggle(a.ed.Line(w).Block) {
 		a.notify("no fold here", a.th.Fg3)
 	}
 }
@@ -112,15 +113,15 @@ func (a *App) toggleFold(w *Window) {
 // Visual. Insert does not reach it, so a <C-c> typed to leave Insert, or
 // twice, stops nothing.
 func (a *App) interrupt() {
-	if a.ed.mode == modeVisual {
-		a.ed.escape()
+	if a.ed.Mode == editor.ModeVisual {
+		a.ed.Escape()
 		return
 	}
-	switch a.ed.cur.Buf.Kind {
+	switch a.ed.Cur.Buf.Kind {
 	case buffers.KindChat:
-		a.stopTurn(a.ed.cur.Buf.Session)
+		a.stopTurn(a.ed.Cur.Buf.Session)
 	case buffers.KindSessions:
-		a.stopTurn(a.ed.line(a.ed.cur).Item)
+		a.stopTurn(a.ed.Line(a.ed.Cur).Item)
 	}
 }
 
@@ -140,25 +141,25 @@ func (a *App) stopTurn(name string) {
 }
 
 func (a *App) closeCur(force bool) {
-	if e := diffOf(a.ed.cur); e != nil && a.diffWins[e] == a.ed.cur {
+	if e := diffOf(a.ed.Cur); e != nil && a.diffWins[e] == a.ed.Cur {
 		a.closeDiff(e)
 		return
 	}
-	if e := a.ed.cur.Buf.Edit(); e != nil {
+	if e := a.ed.Cur.Buf.Edit(); e != nil {
 		// Warn before unsaved edits go out of sight.
-		if e.Dirty && !force && !a.shownElsewhere(a.ed.cur) {
+		if e.Dirty && !force && !a.shownElsewhere(a.ed.Cur) {
 			a.notify("no write since the last change · :w saves, :q! drops it", a.th.Wait)
 			return
 		}
 		a.closeDiff(e)
 	}
-	to, vert := a.ed.root.closeWindow(a.ed.cur)
+	to, vert := a.ed.Root.CloseWindow(a.ed.Cur)
 	if to == nil {
 		a.quitAll(force)
 		return
 	}
-	a.ed.equalAlways(vert)
-	a.ed.cur = to
+	a.ed.EqualAlways(vert)
+	a.ed.Cur = to
 }
 
 // quitAll quits, unless a file has unsaved changes and force is not set.
@@ -174,8 +175,8 @@ func (a *App) quitAll(force bool) {
 }
 
 // shownElsewhere reports whether another window shows w's buffer.
-func (a *App) shownElsewhere(w *Window) bool {
-	for _, o := range a.ed.root.windows() {
+func (a *App) shownElsewhere(w *editor.Window) bool {
+	for _, o := range a.ed.Root.Windows() {
 		if o != w && o.Buf == w.Buf {
 			return true
 		}
@@ -190,31 +191,31 @@ func (a *App) cycleSession(d int) {
 		return
 	}
 	i := 0
-	if a.ed.cur.Buf.Kind == buffers.KindChat {
+	if a.ed.Cur.Buf.Kind == buffers.KindChat {
 		for j, n := range names {
-			if n == a.ed.cur.Buf.Session {
+			if n == a.ed.Cur.Buf.Session {
 				i = j
 			}
 		}
 	}
-	a.ed.cur.show(a.chat(names[(i+d%len(names)+len(names))%len(names)]))
+	a.ed.Cur.Show(a.chat(names[(i+d%len(names)+len(names))%len(names)]))
 }
 
 func (a *App) enter() {
 	// <CR> on the prompt sends it, as in Insert.
-	if a.ed.cur.inPrompt {
+	if a.ed.Cur.InPrompt {
 		a.send()
 		return
 	}
-	if a.ed.cur.Buf.Edit() != nil {
-		a.ed.move(a.ed.cur, 1)
+	if a.ed.Cur.Buf.Edit() != nil {
+		a.ed.Move(a.ed.Cur, 1)
 		return
 	}
-	l := a.ed.line(a.ed.cur)
+	l := a.ed.Line(a.ed.Cur)
 	if a.openMarkdownAt(l) {
 		return
 	}
-	switch a.ed.cur.Buf.Kind {
+	switch a.ed.Cur.Buf.Kind {
 	case buffers.KindGit, buffers.KindReview:
 		a.openPathAt()
 	case buffers.KindSessions:
@@ -227,7 +228,7 @@ func (a *App) enter() {
 			a.showSession(l.Item)
 		}
 	default:
-		if a.enterUILine(l) || a.openWidget(a.ed.cur) {
+		if a.enterUILine(l) || a.openWidget(a.ed.Cur) {
 			return
 		}
 		if id, ok := strings.CutPrefix(l.Item, buffers.ToolRow); ok {
@@ -239,22 +240,22 @@ func (a *App) enter() {
 			return
 		}
 		if strings.HasPrefix(l.Item, buffers.QueuedRow) {
-			if err := a.srv.SendNow(a.ed.cur.Buf.Workspace, a.ed.cur.Buf.Session, ""); err != nil {
+			if err := a.srv.SendNow(a.ed.Cur.Buf.Workspace, a.ed.Cur.Buf.Session, ""); err != nil {
 				a.notify(err.Error(), a.th.Alert)
 			}
 			return
 		}
-		a.ed.cur.Buf.Toggle(l.Block)
+		a.ed.Cur.Buf.Toggle(l.Block)
 	}
 }
 
 // splitFromList opens the session under the cursor of the sessions list in the
 // split on the right (<C-v>) or above (<C-x>), as in a picker.
 func (a *App) splitFromList(vert bool) {
-	if a.ed.cur.Buf.Kind != buffers.KindSessions {
+	if a.ed.Cur.Buf.Kind != buffers.KindSessions {
 		return
 	}
-	l := a.ed.line(a.ed.cur)
+	l := a.ed.Line(a.ed.Cur)
 	switch {
 	case l.Item == "" || l.Item == resolvedRow:
 	default:
@@ -265,7 +266,7 @@ func (a *App) splitFromList(vert bool) {
 // --- insert ---
 
 func (a *App) send() {
-	b := a.ed.cur.Buf
+	b := a.ed.Cur.Buf
 	p := b.Prompt()
 	text, images := withImages(strings.TrimSpace(p.Text()), p.Images)
 	if text == "" && len(images) == 0 {
@@ -286,11 +287,11 @@ func (a *App) send() {
 		p.Sent(text, images)
 	}
 	p.Clear()
-	a.closeWidgets(a.ed.cur)
-	if a.ed.cur.inPrompt {
-		a.ed.cur.Cur, a.ed.cur.Col = 0, styled.Width(a.th.Marker())
+	a.closeWidgets(a.ed.Cur)
+	if a.ed.Cur.InPrompt {
+		a.ed.Cur.Cur, a.ed.Cur.Col = 0, styled.Width(a.th.Marker())
 	}
-	a.ed.cur.Follow = true
+	a.ed.Cur.Follow = true
 	if len(terminal.Args) > 0 {
 		a.asideAt(terminal.Dir, terminal.Args...)
 	}
@@ -302,7 +303,7 @@ func (a *App) send() {
 // first window on screen that has one.
 func (a *App) answer(d protocol.Decision, msg string) {
 	name := ""
-	for _, w := range append([]*Window{a.ed.cur}, a.ed.root.windows()...) {
+	for _, w := range append([]*editor.Window{a.ed.Cur}, a.ed.Root.Windows()...) {
 		if v := a.srv.sessions[w.Buf.Session]; w.Buf.Kind == buffers.KindChat && v.Permission != nil {
 			name = w.Buf.Session
 			break
@@ -327,9 +328,9 @@ func (a *App) answer(d protocol.Decision, msg string) {
 // ctrlV opens a split from the sessions list, as in a picker; elsewhere it is
 // block Visual.
 func (a *App) ctrlV() {
-	if a.ed.cur.Buf.Kind == buffers.KindSessions {
+	if a.ed.Cur.Buf.Kind == buffers.KindSessions {
 		a.splitFromList(true)
 		return
 	}
-	a.ed.visual(vBlock)
+	a.ed.Visual(editor.VBlock)
 }

@@ -6,6 +6,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 )
 
 // doubleClick is the most time between two clicks on one cell that make a
@@ -19,12 +20,23 @@ const wheelLines = 3
 // takes one more row.
 const dragScrollEvery = 50 * time.Millisecond
 
-// rowEnd is a column past the end of any row; clampCol brings it back.
+// rowEnd is a column past the end of any row; ClampCol brings it back.
 const rowEnd = 1 << 20
+
+// mouseState is the left button's state, as the terminal sends a press and a
+// release. last is the last press, at x and y, and clicks how many came on one
+// cell, for double and triple clicks.
+type mouseState struct {
+	down   bool
+	drag   *mouseDrag
+	last   time.Time
+	x, y   int
+	clicks int
+}
 
 // mouseDrag is the left button held down since a press on text.
 type mouseDrag struct {
-	w      *Window
+	w      *editor.Window
 	buf    *buffers.Buffer
 	prompt bool
 	// line and col are the row and column of the press, x and y the cell
@@ -47,9 +59,9 @@ func (a *App) mouse(ev *tcell.EventMouse) {
 	pressed := false
 	// A wheel step says nothing about the button a drag holds down.
 	if btn&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) == 0 {
-		was := a.mouseDown
-		a.mouseDown = btn&tcell.Button1 != 0
-		if was && a.mouseDown {
+		was := a.button.down
+		a.button.down = btn&tcell.Button1 != 0
+		if was && a.button.down {
 			a.dragTo(x, y)
 			return
 		}
@@ -57,13 +69,13 @@ func (a *App) mouse(ev *tcell.EventMouse) {
 			a.drop()
 			return
 		}
-		pressed = a.mouseDown
+		pressed = a.button.down
 	}
 	if a.picker != nil {
 		a.pickerMouse(btn, x, y, pressed)
 		return
 	}
-	if a.ed.mode == modeCommand {
+	if a.ed.Mode == editor.ModeCommand {
 		return
 	}
 	w := a.windowAt(x, y)
@@ -77,14 +89,14 @@ func (a *App) mouse(ev *tcell.EventMouse) {
 		a.wheel(w, wheelLines)
 	case pressed:
 		// The next key is for the place clicked, not for an operator typed before.
-		a.ed.keys.op, a.ed.keys.opCount, a.ed.keys.count = 0, 0, 0
+		a.ed.Keys.Op, a.ed.Keys.OpCount, a.ed.Keys.Count = 0, 0, 0
 		a.click(w, x, y, ev.When())
 	}
 }
 
-func (a *App) windowAt(x, y int) *Window {
-	for _, w := range a.ed.root.windows() {
-		if w.rect.Contains(x, y) {
+func (a *App) windowAt(x, y int) *editor.Window {
+	for _, w := range a.ed.Root.Windows() {
+		if w.Rect.Contains(x, y) {
 			return w
 		}
 	}
@@ -94,27 +106,27 @@ func (a *App) windowAt(x, y int) *Window {
 // normal leaves Insert or Visual in the window with focus, as <Esc> does.
 // The first <Esc> can close only the completion menu.
 func (a *App) normal() {
-	for i := 0; i < 2 && a.ed.mode != modeNormal; i++ {
-		a.ed.key(keyEvent("<Esc>"))
+	for i := 0; i < 2 && a.ed.Mode != editor.ModeNormal; i++ {
+		a.ed.Key(editor.KeyEvent("<Esc>"))
 	}
 }
 
 // wheel scrolls a window. What you type or select stays: only Insert in a
 // file ends, as its cursor cannot leave the view.
-func (a *App) wheel(w *Window, d int) {
-	if w == a.ed.cur && a.ed.mode == modeInsert && w.Buf.Edit() != nil {
+func (a *App) wheel(w *editor.Window, d int) {
+	if w == a.ed.Cur && a.ed.Mode == editor.ModeInsert && w.Buf.Edit() != nil {
 		a.normal()
 	}
 	a.scroll(w, d)
-	if a.drag != nil && a.drag.on && a.holds(a.drag) {
+	if a.button.drag != nil && a.button.drag.on && a.holds(a.button.drag) {
 		a.extend()
 	}
 }
 
 // scroll moves the view of w by d rows, and its cursor only as far as it
 // must to stay in the view.
-func (a *App) scroll(w *Window, d int) {
-	n, h := w.displayLines(a.ed.textWidth(w), a.th, a.ed.spin).len(), w.textH
+func (a *App) scroll(w *editor.Window, d int) {
+	n, h := w.DisplayLines(a.ed.TextWidth(w), a.th, a.ed.Spin).Len(), w.TextH
 	if h < 1 || n <= h {
 		return
 	}
@@ -128,48 +140,48 @@ func (a *App) scroll(w *Window, d int) {
 		hi = w.Top + h - off - 1
 	}
 	cur := &w.Cur
-	if w.inPrompt {
-		cur = &w.chatCur
+	if w.InPrompt {
+		cur = &w.ChatCur
 	}
 	*cur = max(min(*cur, hi), lo)
 	// A chat back at its end follows it again.
 	w.Follow = w.Top == end && (w.Buf.Prompt() != nil || *cur == n-1)
-	if !w.inPrompt {
-		a.ed.clampCol(w)
+	if !w.InPrompt {
+		a.ed.ClampCol(w)
 	}
 }
 
-func (a *App) click(w *Window, x, y int, when time.Time) {
-	if x != a.lastClickX || y != a.lastClickY || when.Sub(a.lastClick) >= doubleClick || a.clicks == 3 {
-		a.clicks = 0
+func (a *App) click(w *editor.Window, x, y int, when time.Time) {
+	if x != a.button.x || y != a.button.y || when.Sub(a.button.last) >= doubleClick || a.button.clicks == 3 {
+		a.button.clicks = 0
 	}
-	a.clicks++
-	a.lastClick, a.lastClickX, a.lastClickY = when, x, y
-	a.drag = nil
+	a.button.clicks++
+	a.button.last, a.button.x, a.button.y = when, x, y
+	a.button.drag = nil
 	a.normal()
-	a.ed.cur = w
-	w.byMouse = true
-	r := w.rect
-	row := y - r.Y - chromeRows
+	a.ed.Cur = w
+	w.ByMouse = true
+	r := w.Rect
+	row := y - r.Y - editor.ChromeRows
 	switch {
 	case y == r.Y+r.H-1:
 		// The status line only focuses.
-	case row < w.textH:
-		li := w.lineAt(row)
+	case row < w.TextH:
+		li := w.LineAt(row)
 		if li < 0 {
 			return
 		}
-		a.ed.leavePrompt(w)
-		a.ed.moveTo(w, li)
-		w.Col = x - r.X - railWidth(w)
-		a.ed.clampCol(w)
-		if a.clicks > 1 && a.opens(w) {
-			if a.clicks == 2 {
+		a.ed.LeavePrompt(w)
+		a.ed.MoveTo(w, li)
+		w.Col = x - r.X - editor.RailWidth(w)
+		a.ed.ClampCol(w)
+		if a.button.clicks > 1 && a.opens(w) {
+			if a.button.clicks == 2 {
 				a.enter()
 			}
 			return
 		}
-		a.drag = &mouseDrag{w: w, buf: w.Buf, line: li, col: w.Col, x: x, y: y}
+		a.button.drag = &mouseDrag{w: w, buf: w.Buf, line: li, col: w.Col, x: x, y: y}
 		a.selectClicked()
 	case w.Buf.Prompt() != nil:
 		a.clickPrompt(w, x, y)
@@ -177,25 +189,25 @@ func (a *App) click(w *Window, x, y int, when time.Time) {
 }
 
 // clickPrompt starts Insert at the character under the pointer.
-func (a *App) clickPrompt(w *Window, x, y int) {
-	a.ed.insert('i')
-	row, p := y-w.promptTop, w.Buf.Prompt()
-	if row < 0 || row >= w.promptRows || p.Empty() {
+func (a *App) clickPrompt(w *editor.Window, x, y int) {
+	a.ed.Insert('i')
+	row, p := y-w.PromptTop, w.Buf.Prompt()
+	if row < 0 || row >= w.PromptRows || p.Empty() {
 		return
 	}
-	line, col := w.promptFirst+row, x-w.rect.X
-	if a.ed.mode == modeInsert {
-		at := p.PosAt(a.ed.promptRows(w, a.ed.textWidth(w)), line, col)
+	line, col := w.PromptFirst+row, x-w.Rect.X
+	if a.ed.Mode == editor.ModeInsert {
+		at := p.PosAt(a.ed.PromptRows(w, a.ed.TextWidth(w)), line, col)
 		p.Line, p.Off = at.Line, at.Off
 	}
-	a.drag = &mouseDrag{w: w, buf: w.Buf, prompt: true, line: line, col: col, x: x, y: y}
+	a.button.drag = &mouseDrag{w: w, buf: w.Buf, prompt: true, line: line, col: col, x: x, y: y}
 	a.selectClicked()
 }
 
 // opens says <CR> on the cursor's row does something: it opens, folds or
 // sends it.
-func (a *App) opens(w *Window) bool {
-	l := a.ed.line(w)
+func (a *App) opens(w *editor.Window) bool {
+	l := a.ed.Line(w)
 	switch w.Buf.Kind {
 	case buffers.KindSessions, buffers.KindGit, buffers.KindReview:
 		return true
@@ -217,36 +229,36 @@ func (a *App) opens(w *Window) bool {
 // selectClicked selects the word of a double click, or the line of a triple
 // one, as the start of a drag.
 func (a *App) selectClicked() {
-	d := a.drag
-	if a.clicks < 2 {
+	d := a.button.drag
+	if a.button.clicks < 2 {
 		return
 	}
 	a.startDrag()
 	w := d.w
-	if a.clicks == 2 {
-		a.ed.selectObject("i", 'w')
+	if a.button.clicks == 2 {
+		a.ed.SelectObject("i", 'w')
 		return
 	}
-	rows := a.ed.rows(w)
-	for w.vLine > 0 && rows.at(w.vLine).Wrapped {
-		w.vLine--
+	rows := a.ed.Rows(w)
+	for w.VLine > 0 && rows.At(w.VLine).Wrapped {
+		w.VLine--
 	}
-	for w.Cur+1 < rows.len() && rows.at(w.Cur+1).Wrapped {
+	for w.Cur+1 < rows.Len() && rows.At(w.Cur+1).Wrapped {
 		w.Cur++
 	}
-	w.vmode = 'V'
+	w.Vmode = 'V'
 }
 
 // startDrag starts the selection at the press.
 func (a *App) startDrag() {
-	d := a.drag
+	d := a.button.drag
 	a.normal()
 	if d.prompt {
-		a.ed.enterPrompt(d.w)
+		a.ed.EnterPrompt(d.w)
 	}
 	d.on = true
 	a.selectTo(d.w, d.line, d.col)
-	a.ed.visual('v')
+	a.ed.Visual('v')
 }
 
 // pickerMouse is the mouse in a picker: the wheel moves the selection, and a
@@ -267,15 +279,15 @@ func (a *App) pickerMouse(btn tcell.ButtonMask, x, y int, pressed bool) {
 // holds says the drag still has its window and mode: a key can end the
 // selection, and an update can close the window, with the button down.
 func (a *App) holds(d *mouseDrag) bool {
-	return d != nil && a.ed.cur == d.w && d.w.Buf == d.buf && a.picker == nil &&
-		(a.ed.mode == modeVisual) == d.on && a.ed.mode != modeCommand
+	return d != nil && a.ed.Cur == d.w && d.w.Buf == d.buf && a.picker == nil &&
+		(a.ed.Mode == editor.ModeVisual) == d.on && a.ed.Mode != editor.ModeCommand
 }
 
 // dragTo selects from the press to the pointer.
 func (a *App) dragTo(x, y int) {
-	d := a.drag
+	d := a.button.drag
 	if !a.holds(d) {
-		a.drag = nil
+		a.button.drag = nil
 		return
 	}
 	// The press can report again without a move; that keeps a clicked word.
@@ -292,18 +304,18 @@ func (a *App) dragTo(x, y int) {
 
 // extend brings the end of the selection to the pointer.
 func (a *App) extend() {
-	line, col := a.under(a.drag)
-	a.selectTo(a.drag.w, line, col)
+	line, col := a.under(a.button.drag)
+	a.selectTo(a.button.drag.w, line, col)
 }
 
 // past is -1 with the pointer above the text the drag began in, 1 below it,
 // and 0 over it. The prompt scrolls by its own cursor.
 func (d *mouseDrag) past() int {
-	switch row := d.y - d.w.rect.Y - chromeRows; {
+	switch row := d.y - d.w.Rect.Y - editor.ChromeRows; {
 	case d.prompt:
 	case row < 0:
 		return -1
-	case row >= d.w.textH:
+	case row >= d.w.TextH:
 		return 1
 	}
 	return 0
@@ -317,15 +329,15 @@ type evDragScroll struct {
 }
 
 func (a *App) timeDrag() {
-	if d := a.drag; d.past() != 0 && !d.timed {
+	if d := a.button.drag; d.past() != 0 && !d.timed {
 		d.timed = true
-		a.after(dragScrollEvery, &evDragScroll{d: d})
+		a.sched.after(dragScrollEvery, &evDragScroll{d: d})
 	}
 }
 
 func (a *App) dragScroll(d *mouseDrag) {
 	d.timed = false
-	if a.drag != d || !a.holds(d) || d.past() == 0 {
+	if a.button.drag != d || !a.holds(d) || d.past() == 0 {
 		return
 	}
 	a.scroll(d.w, d.past())
@@ -335,12 +347,12 @@ func (a *App) dragScroll(d *mouseDrag) {
 
 // selectTo puts the cursor on a row's text: the decoration before it is not
 // copied, so it is not selected either.
-func (a *App) selectTo(w *Window, line, col int) {
-	a.ed.moveTo(w, line)
+func (a *App) selectTo(w *editor.Window, line, col int) {
+	a.ed.MoveTo(w, line)
 	w.Col = col
-	a.ed.clampCol(w)
-	w.Col = max(w.Col, a.ed.line(w).PrefixWidth())
-	w.byMouse = true
+	a.ed.ClampCol(w)
+	w.Col = max(w.Col, a.ed.Line(w).PrefixWidth())
+	w.ByMouse = true
 }
 
 // under is the row and column under the pointer. Above the text it is the
@@ -348,34 +360,34 @@ func (a *App) selectTo(w *Window, line, col int) {
 func (a *App) under(d *mouseDrag) (line, col int) {
 	w := d.w
 	if d.prompt {
-		switch row := d.y - w.promptTop; {
+		switch row := d.y - w.PromptTop; {
 		case row < 0:
-			return max(w.promptFirst-1, 0), 0
-		case row >= w.promptRows:
-			return w.promptFirst + w.promptRows - 1, rowEnd
+			return max(w.PromptFirst-1, 0), 0
+		case row >= w.PromptRows:
+			return w.PromptFirst + w.PromptRows - 1, rowEnd
 		default:
-			return w.promptFirst + row, d.x - w.rect.X
+			return w.PromptFirst + row, d.x - w.Rect.X
 		}
 	}
-	row := d.y - w.rect.Y - chromeRows
+	row := d.y - w.Rect.Y - editor.ChromeRows
 	if row < 0 {
 		return w.Top, 0
 	}
-	at := min(row, w.textH-1)
-	for at > 0 && w.lineAt(at) < 0 {
+	at := min(row, w.TextH-1)
+	for at > 0 && w.LineAt(at) < 0 {
 		at--
 	}
 	if at < row {
-		return max(w.lineAt(at), 0), rowEnd
+		return max(w.LineAt(at), 0), rowEnd
 	}
-	return max(w.lineAt(at), 0), d.x - w.rect.X - railWidth(w)
+	return max(w.LineAt(at), 0), d.x - w.Rect.X - editor.RailWidth(w)
 }
 
 // drop ends a drag: the button went up, so what it selected is copied.
 func (a *App) drop() {
-	d := a.drag
-	a.drag = nil
+	d := a.button.drag
+	a.button.drag = nil
 	if a.holds(d) && d.on {
-		a.ed.yankVisual()
+		a.ed.YankVisual()
 	}
 }

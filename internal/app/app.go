@@ -12,7 +12,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"regexp"
@@ -24,6 +23,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/options"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
@@ -56,9 +56,10 @@ func (evKeyTimeout) When() time.Time { return time.Now() }
 func (evComplete) When() time.Time   { return time.Now() }
 func (evError) When() time.Time      { return time.Now() }
 
-// App is the whole UI.
+// App is the client: it runs the event loop, holds what the server says, and
+// joins the editor's windows to the terminal.
 type App struct {
-	ed      *Editor
+	ed      *editor.Editor
 	plugins pluginSet
 	s       *tui.Screen
 	srv     remote
@@ -77,14 +78,14 @@ type App struct {
 	sessionsBuf *buffers.Buffer
 	// pane is the window on the right that <leader>s opens. It shows the
 	// sessions list, and the sessions opened from it.
-	pane         *Window
+	pane         *editor.Window
 	showResolved bool
 	// lastChat is the chat window that had focus last: what the waits list
 	// opens a session in, as Vim's quickfix opens in the previous window.
-	lastChat    *Window
+	lastChat    *editor.Window
 	messagesBuf *buffers.Buffer
 	// diffWins are the windows beside a file in diff mode.
-	diffWins map[*buffers.Editor]*Window
+	diffWins map[*buffers.Editor]*editor.Window
 	messages []styled.Line
 
 	// highlights are the groups init.lua made that the theme does not have.
@@ -97,15 +98,8 @@ type App struct {
 	cmd           *cmdline
 	picker        *picker
 	menu          *menu
-	menuShut      buffers.Pos // the word whose menu <Esc> closed, or noPos
-	// mouseDown is the left button's state, as the terminal sends a press
-	// and a release; lastClick is the last press and clicks how many came on
-	// one cell, for double and triple clicks.
-	mouseDown              bool
-	drag                   *mouseDrag
-	lastClick              time.Time
-	lastClickX, lastClickY int
-	clicks                 int
+	menuShut      buffers.Pos // the word whose menu <Esc> closed, or NoPos
+	button        mouseState
 	// now is the clock, for tests. lastKey is the last key and blurAt when
 	// the terminal lost focus: how long the person was away.
 	now     func() time.Time
@@ -120,22 +114,13 @@ type App struct {
 	waitAt string
 	// title is the terminal's title as set last.
 	title string
-	// rexOut writes to the terminal in a Rex tab, nil elsewhere; rexSent is
-	// the report written last (rexstatus.go).
-	rexOut  func([]byte)
-	rexSent string
-	// Unread completions in the current workspace, and the newest session.
-	rexDone        int
-	rexDoneSession string
+	rex   rexState
 	// confirm runs on y; any other key drops it.
 	confirm func()
 	comps   map[string]protocol.Completions
 	// compBusy holds the buffers whose completions are being fetched.
 	compBusy map[string]bool
-	// The @ menu keeps a short-lived list of sessions in other projects.
-	mentionSessions []sessionMention
-	mentionRead     time.Time
-	mentionBusy     bool
+	mentions mentionList
 	// inc is the search being typed, as Vim's incsearch shows it.
 	inc      *incsearch
 	notice   string
@@ -144,15 +129,7 @@ type App struct {
 	cursorX int
 	cursorY int
 	quit    bool
-	// The frame scheduler (frames.go): after starts a timer that posts an
-	// event; wakeAt is when the next timer is due; dirty says a server event
-	// changed what shows since the last frame, at lastFrame; frames counts
-	// them.
-	after     func(time.Duration, tcell.Event)
-	wakeAt    time.Time
-	dirty     bool
-	lastFrame time.Time
-	frames    int
+	sched   scheduler
 	// copyLocal copies without the terminal's help; nil in tests and where
 	// it cannot.
 	copyLocal func(string) error
@@ -168,9 +145,9 @@ func Run(c Client, srv Server, dir string) error {
 	defer s.Close()
 	a := newApp(s, c)
 	if inRex() {
-		a.rexOut = s.Write
+		a.rex.out = s.Write
 		// The report must not outlive the TUI.
-		defer a.rexOut([]byte("\x1b]7501;state=idle:app=neoharness\x1b\\"))
+		defer a.rex.out([]byte("\x1b]7501;state=idle:app=neoharness\x1b\\"))
 	}
 	a.srv.proc = srv
 	a.copyLocal = tui.LocalCopy()
@@ -197,13 +174,13 @@ func newApp(s *tui.Screen, c Client) *App {
 		bufs:        map[string]*buffers.Buffer{},
 		comps:       map[string]protocol.Completions{},
 		compBusy:    map[string]bool{},
-		menuShut:    noPos,
+		menuShut:    editor.NoPos,
 		now:         time.Now,
 		boardAt:     map[string]protocol.State{},
 		settleUntil: map[string]time.Time{},
-		diffWins:    map[*buffers.Editor]*Window{},
+		diffWins:    map[*buffers.Editor]*editor.Window{},
 	}
-	a.after = func(d time.Duration, ev tcell.Event) {
+	a.sched.after = func(d time.Duration, ev tcell.Event) {
 		time.AfterFunc(d, func() { a.s.Post(ev) })
 	}
 	a.readHistory = func(read func() evHistory) {
@@ -213,15 +190,13 @@ func newApp(s *tui.Screen, c Client) *App {
 	a.messagesBuf.SetLines([]styled.Line{{Prefix: []styled.Span{{Text: " ", Style: a.th.Fg}}, Spans: []styled.Span{{Text: "no messages yet", Style: a.th.Fg3}}}})
 	a.bufs[a.messagesBuf.Name] = a.messagesBuf
 	a.cmd = &cmdline{}
-	a.ed = &Editor{host: host{a}, th: a.th}
-	a.ed.maps.builtin = a.ed.normalBindings()
-	maps.Copy(a.ed.maps.builtin, a.keyBindings())
-	a.ed.buildMaps(a.leader(), a.plugins.defaults, a.plugins.maps)
+	a.ed = editor.New(host{a}, a.th, a.keyBindings())
+	a.ed.BuildMaps(a.leader(), a.plugins.defaults, a.plugins.maps)
 	a.loadWorkspaces()
 	a.loadWaits()
 	// Until the project opens, the messages say why it did not.
-	a.ed.cur = newWindow(a.messagesBuf)
-	a.ed.root = leaf(a.ed.cur, 1)
+	a.ed.Cur = editor.NewWindow(a.messagesBuf)
+	a.ed.Root = editor.Leaf(a.ed.Cur, 1)
 	return a
 }
 
@@ -249,16 +224,16 @@ func (a *App) handle(ev tcell.Event) {
 	case nil:
 		a.quit = true
 	case *tcell.EventKey:
-		a.ed.key(ev)
+		a.ed.Key(ev)
 	case *tcell.EventMouse:
 		a.mouse(ev)
 	case *evDragScroll:
 		a.dragScroll(ev.d)
 	case *tcell.EventPaste:
-		a.ed.pasting = ev.Start()
-		if !a.ed.pasting && a.ed.mode == modeInsert && a.ed.cur.Buf.Edit() != nil {
-			a.ed.toWindow(a.ed.cur)
-			a.ed.settle(a.ed.cur)
+		a.ed.Pasting = ev.Start()
+		if !a.ed.Pasting && a.ed.Mode == editor.ModeInsert && a.ed.Cur.Buf.Edit() != nil {
+			a.ed.ToWindow(a.ed.Cur)
+			a.ed.Settle(a.ed.Cur)
 		}
 	case *tcell.EventFocus:
 		a.focus(ev.Focused)
@@ -266,7 +241,7 @@ func (a *App) handle(ev tcell.Event) {
 		a.s.Sync()
 	case evUpdate:
 		a.apply(ev.u)
-		a.dirty = true
+		a.sched.dirty = true
 	case evResync:
 		if a.srv.offline {
 			a.notify("reconnected to the server", a.th.Run)
@@ -294,14 +269,14 @@ func (a *App) handle(ev tcell.Event) {
 			a.picker.refreshGrep()
 		}
 	case evTick:
-		if ev.at.Equal(a.wakeAt) {
+		if ev.at.Equal(a.sched.wakeAt) {
 			if ev.at.Truncate(fileCheckEvery).Equal(ev.at) {
 				a.checkFiles()
 			}
-			a.wakeAt, a.dirty = time.Time{}, true
+			a.sched.wakeAt, a.sched.dirty = time.Time{}, true
 		}
 	case evKeyTimeout:
-		a.ed.timedOut(ev.seq)
+		a.ed.TimedOut(ev.seq)
 	case evModelChoices:
 		a.showModelChoices(ev)
 	case evComplete:
@@ -310,16 +285,16 @@ func (a *App) handle(ev tcell.Event) {
 			break
 		}
 		a.comps[ev.buf] = ev.c
-		if a.ed.mode == modeInsert && a.ed.cur.Buf.Name == ev.buf {
+		if a.ed.Mode == editor.ModeInsert && a.ed.Cur.Buf.Name == ev.buf {
 			a.updateMenu()
 		}
 	case evMentionSessions:
-		a.mentionBusy = false
+		a.mentions.busy = false
 		if ev.err != nil {
 			break
 		}
-		a.mentionSessions = ev.sessions
-		if a.ed.mode == modeInsert {
+		a.mentions.sessions = ev.sessions
+		if a.ed.Mode == editor.ModeInsert {
 			a.updateMenu()
 		}
 	}
@@ -485,9 +460,9 @@ func (a *App) apply(u protocol.Update) {
 			return
 		}
 		a.chat(u.Session).Chat().AddLiveEvent(*u.Event)
-		if a.rexOut != nil && !a.blurAt.IsZero() && u.Event.Kind == protocol.EventTurnEnd && u.Event.Parent == "" {
-			a.rexDone++
-			a.rexDoneSession = u.Session
+		if a.rex.out != nil && !a.blurAt.IsZero() && u.Event.Kind == protocol.EventTurnEnd && u.Event.Parent == "" {
+			a.rex.done++
+			a.rex.doneSession = u.Session
 		}
 		switch {
 		case u.Event.Parent != "":
@@ -512,11 +487,11 @@ func (a *App) dropSession(name string) {
 	b := a.chat(name)
 	delete(a.bufs, b.Name)
 	delete(a.comps, b.Name)
-	for _, w := range a.ed.root.windows() {
+	for _, w := range a.ed.Root.Windows() {
 		if w.Buf == b {
-			w.show(a.lastBuf())
+			w.Show(a.lastBuf())
 		}
-		w.forget(b)
+		w.Forget(b)
 	}
 	a.renderSessions()
 	a.notify(name+" deleted", a.th.Fg3)
@@ -581,7 +556,7 @@ func (a *App) onView(v protocol.SessionView) {
 	a.setChatView(a.chat(v.Name), v)
 	// A turn that ended may have reported the session's first command list.
 	if had && old.State == protocol.StateRunning && v.State != protocol.StateRunning {
-		if b := a.chat(v.Name); a.ed.mode == modeInsert && a.ed.cur.Buf == b {
+		if b := a.chat(v.Name); a.ed.Mode == editor.ModeInsert && a.ed.Cur.Buf == b {
 			a.fetchCompletions(b, "")
 		}
 	}
@@ -593,7 +568,7 @@ func (a *App) onView(v protocol.SessionView) {
 }
 
 func (a *App) focusedOn(session string) bool {
-	return a.ed.cur != nil && a.ed.cur.Buf.Kind == buffers.KindChat && a.ed.cur.Buf.Session == session
+	return a.ed.Cur != nil && a.ed.Cur.Buf.Kind == buffers.KindChat && a.ed.Cur.Buf.Session == session
 }
 
 func (a *App) setChatView(b *buffers.Buffer, v protocol.SessionView) {
@@ -619,7 +594,7 @@ func (a *App) chat(session string) *buffers.Buffer {
 // enterWorkspace opens a project: one window, on the session that moved last.
 func (a *App) enterWorkspace(name string) {
 	if a.srv.workspace != name {
-		a.rexDone, a.rexDoneSession = 0, ""
+		a.rex.done, a.rex.doneSession = 0, ""
 		if a.picker != nil && a.picker.plugin != nil {
 			a.closePicker()
 		}
@@ -630,9 +605,9 @@ func (a *App) enterWorkspace(name string) {
 	a.resync()
 
 	a.pane = nil
-	a.ed.cur = newWindow(a.lastBuf())
-	a.ed.root = leaf(a.ed.cur, 1)
-	a.ed.mode = modeNormal
+	a.ed.Cur = editor.NewWindow(a.lastBuf())
+	a.ed.Root = editor.Leaf(a.ed.Cur, 1)
+	a.ed.Mode = editor.ModeNormal
 }
 
 // lastBuf is the chat of lastSession, or the list when there is no session.
@@ -643,8 +618,8 @@ func (a *App) lastBuf() *buffers.Buffer {
 	return a.sessionsBuf
 }
 
-func (a *App) windowOf(session string) *Window {
-	for _, w := range a.ed.root.windows() {
+func (a *App) windowOf(session string) *editor.Window {
+	for _, w := range a.ed.Root.Windows() {
 		if w.Buf.Kind == buffers.KindChat && w.Buf.Session == session {
 			return w
 		}
@@ -668,31 +643,31 @@ func (a *App) knownSession(name string) bool {
 func (a *App) toPane(b *buffers.Buffer) {
 	switch {
 	case a.pane == nil:
-		a.pane = newWindow(b)
+		a.pane = editor.NewWindow(b)
 	case a.paneOnRight():
-		a.pane.show(b)
-		a.ed.cur = a.pane
+		a.pane.Show(b)
+		a.ed.Cur = a.pane
 		return
 	default:
 		// Splits moved it; it goes back to a full-height column on the right.
-		if a.ed.root.find(a.pane) != nil {
-			a.ed.root.closeWindow(a.pane)
+		if a.ed.Root.Find(a.pane) != nil {
+			a.ed.Root.CloseWindow(a.pane)
 		}
-		a.pane.show(b)
+		a.pane.Show(b)
 	}
-	a.ed.root.weight = 1
-	a.ed.root = split(true, a.ed.root, leaf(a.pane, 1))
-	a.ed.equalAlways(true)
-	a.ed.cur = a.pane
+	a.ed.Root.Weight = 1
+	a.ed.Root = editor.Split(true, a.ed.Root, editor.Leaf(a.pane, 1))
+	a.ed.EqualAlways(true)
+	a.ed.Cur = a.pane
 }
 
 // paneOnRight reports whether the pane is the rightmost column at full
 // height, or the only window.
 func (a *App) paneOnRight() bool {
-	if a.ed.root.win == a.pane {
+	if a.ed.Root.Win == a.pane {
 		return true
 	}
-	return a.ed.root.vert && a.ed.root.kids[len(a.ed.root.kids)-1].win == a.pane
+	return a.ed.Root.Vert && a.ed.Root.Kids[len(a.ed.Root.Kids)-1].Win == a.pane
 }
 
 // showList opens the sessions list in the pane.
@@ -701,9 +676,9 @@ func (a *App) showList() {
 		a.notify(noProject, a.th.Fg3)
 		return
 	}
-	for _, w := range a.ed.root.windows() {
+	for _, w := range a.ed.Root.Windows() {
 		if w.Buf == a.sessionsBuf {
-			a.ed.cur = w
+			a.ed.Cur = w
 			return
 		}
 	}
@@ -713,7 +688,7 @@ func (a *App) showList() {
 		a.pane = nil
 	}
 	a.toPane(a.sessionsBuf)
-	a.ed.cur.Follow = false
+	a.ed.Cur.Follow = false
 }
 
 // paneSession opens a session in the pane.
@@ -727,7 +702,7 @@ func (a *App) paneSession(name string) {
 // of it (vert) or above it.
 func (a *App) splitSession(name string, vert bool) {
 	if a.knownSession(name) {
-		a.ed.splitCur(vert, a.chat(name))
+		a.ed.SplitCur(vert, a.chat(name))
 	}
 }
 
@@ -738,16 +713,16 @@ func (a *App) showSession(name string) {
 		return
 	}
 	if w := a.windowOf(name); w != nil {
-		a.ed.cur = w
+		a.ed.Cur = w
 		return
 	}
-	a.ed.cur.show(a.chat(name))
+	a.ed.Cur.Show(a.chat(name))
 }
 
 // leaveList says the session opens in a.ed.cur: from the board it does, the
 // session takes the list's place, and <C-o> brings the list back.
 func (a *App) leaveList() bool {
-	return a.ed.cur.Buf.Kind == buffers.KindSessions
+	return a.ed.Cur.Buf.Kind == buffers.KindSessions
 }
 
 // mdRefLink finds reference links, [label][id] and [label][], and refURL
@@ -780,8 +755,8 @@ func refTarget(s string, m []int, refs map[string]string) string {
 // linkAt is the URL of the link under the window's cursor, or "". The text
 // shows no URL, so it comes from the source line, matched by the link
 // style, which carries it.
-func (a *App) linkAt(w *Window) string {
-	l := a.ed.line(w)
+func (a *App) linkAt(w *editor.Window) string {
+	l := a.ed.Line(w)
 	col := w.Col - l.PrefixWidth()
 	var under styled.Span
 	for _, sp := range l.Spans {
@@ -798,7 +773,7 @@ func (a *App) linkAt(w *Window) string {
 		src = string(b.Edit().Src[l.Src-1])
 		// A raw line shows the link itself: the one around the cursor.
 		if b.Edit().IsRaw(l.Src - 1) {
-			off := len(string([]rune(src)[:a.ed.posAt(w, w.Cur, w.Col).Off]))
+			off := len(string([]rune(src)[:a.ed.PosAt(w, w.Cur, w.Col).Off]))
 			for _, m := range buffers.Link.FindAllStringSubmatchIndex(src, -1) {
 				if off < m[0] || off >= m[1] {
 					continue
@@ -842,7 +817,7 @@ func (a *App) linkAt(w *Window) string {
 
 // openLink is gx: the link under the cursor opens in the browser.
 func (a *App) openLink() {
-	url := a.linkAt(a.ed.cur)
+	url := a.linkAt(a.ed.Cur)
 	if url == "" {
 		a.notify("no link under the cursor", a.th.Fg3)
 		return
@@ -891,8 +866,8 @@ func (a *App) renderSessions() {
 		nameW = max(nameW, styled.Width(n))
 	}
 	shown := map[string]bool{}
-	if a.ed.root != nil {
-		for _, w := range a.ed.root.windows() {
+	if a.ed.Root != nil {
+		for _, w := range a.ed.Root.Windows() {
 			if w.Buf.Kind == buffers.KindChat {
 				shown[w.Buf.Session] = true
 			}
@@ -902,7 +877,7 @@ func (a *App) renderSessions() {
 	tint := func(n string) bool { return now.Before(a.settleUntil[n]) }
 	boardW := 0
 	if w := a.boardWin(); w != nil {
-		boardW = a.ed.textWidth(w)
+		boardW = a.ed.TextWidth(w)
 	}
 	rows := func(n string) []styled.Line {
 		v := a.srv.sessions[n]
@@ -964,7 +939,7 @@ func (a *App) renderSessions() {
 	row := func(n string) styled.Line { return rows(n)[0] }
 	// A row changes group only when the person is not on the board or the
 	// command line; then it settles with a tint.
-	hold := a.ed.mode == modeCommand || a.ed.cur != nil && a.ed.cur.Buf.Kind == buffers.KindSessions
+	hold := a.ed.Mode == editor.ModeCommand || a.ed.Cur != nil && a.ed.Cur.Buf.Kind == buffers.KindSessions
 	group := func(s protocol.State) protocol.State {
 		if s == "" {
 			return protocol.StateIdle
@@ -1023,11 +998,11 @@ func (a *App) renderSessions() {
 }
 
 // boardWin is the window that shows the board, nil when it is closed.
-func (a *App) boardWin() *Window {
-	if a.ed.root == nil {
+func (a *App) boardWin() *editor.Window {
+	if a.ed.Root == nil {
 		return nil
 	}
-	for _, w := range a.ed.root.windows() {
+	for _, w := range a.ed.Root.Windows() {
 		if w.Buf.Kind == buffers.KindSessions {
 			return w
 		}
@@ -1041,9 +1016,9 @@ const settle = 1500 * time.Millisecond
 // hover shows the last reply of the session on the cursor's board row, as
 // Vim's K shows what is under the cursor.
 func (a *App) hover() {
-	n := a.ed.line(a.ed.cur).Item
+	n := a.ed.Line(a.ed.Cur).Item
 	v, ok := a.srv.sessions[n]
-	if a.ed.cur.Buf.Kind != buffers.KindSessions || !ok {
+	if a.ed.Cur.Buf.Kind != buffers.KindSessions || !ok {
 		return
 	}
 	if v.Reply == "" {
@@ -1100,7 +1075,7 @@ func (a *App) focus(in bool) {
 		a.cameBack(away)
 	}
 	// The person is here now; their next key is not a second return.
-	a.rexDone, a.rexDoneSession = 0, ""
+	a.rex.done, a.rex.doneSession = 0, ""
 	a.blurAt, a.lastKey = time.Time{}, a.now()
 }
 

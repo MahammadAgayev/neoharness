@@ -11,6 +11,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/lua"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
@@ -170,7 +171,7 @@ func TestAPluginPromptWaitsBehindWhatThePersonDoes(t *testing.T) {
 	h.press("<Esc>", "i", "typing")
 	h.a.handle(evPluginReply{call: serverapi.Call{Name: "choose", Project: "demo"},
 		reply: protocol.UIReply{Prompt: &protocol.UIPrompt{Token: "1", Title: "choose"}}})
-	if h.a.picker != nil || h.a.ed.mode != modeInsert {
+	if h.a.picker != nil || h.a.ed.Mode != editor.ModeInsert {
 		t.Fatal("a plugin's picker took the keys from the person")
 	}
 	if c := p.call(t); c.Kind != "answer" || len(c.Args) != 0 {
@@ -197,15 +198,15 @@ func TestAWidgetUpdatesInEveryModeWithoutMovingWhatYouTypeOrRead(t *testing.T) {
 			}
 			h.a.draw()
 			h.press(c.key, c.draft)
-			w := h.a.ed.cur
+			w := h.a.ed.Cur
 			if c.reading {
-				w.Follow, w.Top, w.Cur, w.chatCur = false, 20, 25, 25
-				if w.inPrompt {
+				w.Follow, w.Top, w.Cur, w.ChatCur = false, 20, 25, 25
+				if w.InPrompt {
 					w.Cur = 0
 				}
 				h.a.draw()
 			}
-			mode, top := h.a.ed.mode, h.line(w.rect.Y+chromeRows+2)
+			mode, top := h.a.ed.Mode, h.line(w.Rect.Y+editor.ChromeRows+2)
 			x, y, visible := h.s.GetCursor()
 			typed := h.rowOf(c.draft)
 			if typed < 0 {
@@ -214,17 +215,17 @@ func TestAWidgetUpdatesInEveryModeWithoutMovingWhatYouTypeOrRead(t *testing.T) {
 			draft := h.line(typed)
 			steady := func(when string) {
 				t.Helper()
-				if nx, ny, nv := h.s.GetCursor(); nx != x || ny != y || nv != visible || h.line(typed) != draft || h.a.ed.mode != mode {
+				if nx, ny, nv := h.s.GetCursor(); nx != x || ny != y || nv != visible || h.line(typed) != draft || h.a.ed.Mode != mode {
 					t.Fatalf("%s moved the cursor from %d,%d to %d,%d or changed the draft %q:\n%s", when, x, y, nx, ny, draft, h.screen())
 				}
-				if got := h.line(w.rect.Y + chromeRows + 2); c.reading && got != top {
+				if got := h.line(w.Rect.Y + editor.ChromeRows + 2); c.reading && got != top {
 					t.Fatalf("%s moved the text being read from %q to %q", when, top, got)
 				}
 			}
 			shows := func(text string) {
 				t.Helper()
 				found := false
-				for _, row := range h.a.ed.rows(w).all() {
+				for _, row := range h.a.ed.Rows(w).All() {
 					found = found || strings.Contains(row.Text(), text)
 				}
 				if !found || !c.reading && h.rowOf(text) < 0 {
@@ -259,9 +260,9 @@ func TestAWidgetFoldOpensOnlyInItsPane(t *testing.T) {
 	if strings.Count(h.screen(), "▾ 0 of 2") != 1 || strings.Count(h.screen(), "○ Ship") != 1 {
 		t.Fatalf("the fold should open in one pane:\n%s", h.screen())
 	}
-	for i, row := range h.a.ed.rows(h.a.ed.cur).all() {
+	for i, row := range h.a.ed.Rows(h.a.ed.Cur).All() {
 		if strings.Contains(row.Text(), "○ Ship") {
-			h.a.ed.moveTo(h.a.ed.cur, i)
+			h.a.ed.MoveTo(h.a.ed.Cur, i)
 		}
 	}
 	h.press("za")
@@ -279,9 +280,9 @@ func TestOpeningAWidgetCallsOnlyItsOwnAction(t *testing.T) {
 	one.ID, one.Fold, one.Open = "a", false, "a.open"
 	two.ID, two.Fold, two.Open, two.Rows = "b", false, "b.open", [][]protocol.WidgetSpan{{span("second", "Fg")}}
 	h.setWidgets("main", one, two)
-	for i, row := range h.a.ed.rows(h.a.ed.cur).all() {
+	for i, row := range h.a.ed.Rows(h.a.ed.Cur).All() {
 		if row.Text() == "second" {
-			h.a.ed.moveTo(h.a.ed.cur, i)
+			h.a.ed.MoveTo(h.a.ed.Cur, i)
 		}
 	}
 	h.press("za")
@@ -366,8 +367,8 @@ func TestAPluginViewFollowsItsWidget(t *testing.T) {
 	view.Place = "view:todo"
 	h.setWidgets("main", view)
 	h.press("<Esc>", ":todo", "<CR>")
-	if h.a.ed.cur.Buf.Kind != buffers.KindPlugin {
-		t.Fatalf("buffer kind %v", h.a.ed.cur.Buf.Kind)
+	if h.a.ed.Cur.Buf.Kind != buffers.KindPlugin {
+		t.Fatalf("buffer kind %v", h.a.ed.Cur.Buf.Kind)
 	}
 	h.see("● Write its test")
 	view.Rows = [][]protocol.WidgetSpan{{span("✓ Write its test", "Fg")}}
@@ -403,7 +404,7 @@ func TestADocumentShowsItsSourceWhenTheRendererFails(t *testing.T) {
 	if got := set(markdownLua); strings.Contains(got, "**bold**") || !strings.Contains(got, "bold") {
 		t.Fatalf("the document is not drawn:\n%s", got)
 	}
-	if got := set(`return { ft = "markdown", marks = function() error("oops") end }`); !strings.Contains(got, "**bold**") || !strings.Contains(h.a.ed.cur.Buf.Edit().Meta(), "shown as source: renderer:1: oops") {
+	if got := set(`return { ft = "markdown", marks = function() error("oops") end }`); !strings.Contains(got, "**bold**") || !strings.Contains(h.a.ed.Cur.Buf.Edit().Meta(), "shown as source: renderer:1: oops") {
 		t.Fatalf("a renderer that fails gave:\n%s", got)
 	}
 	if got := set(""); !strings.Contains(got, "**bold**") || strings.Contains(got, "shown as source") {
@@ -424,7 +425,7 @@ func TestAPluginOpensABufferAndItsLinesOpen(t *testing.T) {
 		func(serverapi.Call) protocol.UIReply {
 			return protocol.UIReply{Effects: []protocol.UIEffect{{Buffer: buf}}}
 		})
-	shown := func() bool { return h.a.ed.cur.Buf.Kind == buffers.KindPlugin }
+	shown := func() bool { return h.a.ed.Cur.Buf.Kind == buffers.KindPlugin }
 	h.press("<Esc>", ":spend", "<CR>")
 	h.waitPlugin(shown)
 	p.call(t)
@@ -432,15 +433,15 @@ func TestAPluginOpensABufferAndItsLinesOpen(t *testing.T) {
 	h.see("       ◆ deploy") // the margin and the row's own spaces
 	h.press("j", "<CR>")     // a row with nothing to open
 	if !shown() {
-		t.Fatalf("<CR> on a plain row left the buffer for %q", h.a.ed.cur.Buf.Name)
+		t.Fatalf("<CR> on a plain row left the buffer for %q", h.a.ed.Cur.Buf.Name)
 	}
 	h.press("j", "j", "<CR>") // the second line of the row that wraps
 	if h.a.notice != "the long row" {
 		t.Errorf("notice = %q", h.a.notice)
 	}
 	h.press("g", "g", "<CR>")
-	if h.a.ed.cur.Buf.Session != "api-tests" {
-		t.Fatalf("<CR> opened %q, want api-tests", h.a.ed.cur.Buf.Name)
+	if h.a.ed.Cur.Buf.Session != "api-tests" {
+		t.Fatalf("<CR> opened %q, want api-tests", h.a.ed.Cur.Buf.Name)
 	}
 	// A plugin can add a word to a command of the TUI, which keeps its own.
 	h.press(":sessions all", "<CR>")
@@ -449,11 +450,11 @@ func TestAPluginOpensABufferAndItsLinesOpen(t *testing.T) {
 		t.Errorf(":sessions all ran %q", c.Name)
 	}
 	h.press(":sessions", "<CR>")
-	if h.a.ed.cur.Buf.Kind != buffers.KindSessions {
-		t.Errorf(":sessions opened %q", h.a.ed.cur.Buf.Name)
+	if h.a.ed.Cur.Buf.Kind != buffers.KindSessions {
+		t.Errorf(":sessions opened %q", h.a.ed.Cur.Buf.Name)
 	}
 	h.press(":sessions al<Tab>")
-	if got := string(h.a.cmd.text); got != "sessions all" {
+	if got := string(h.a.cmd.Text); got != "sessions all" {
 		t.Errorf("<Tab> gave %q", got)
 	}
 }

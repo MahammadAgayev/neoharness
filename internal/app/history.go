@@ -43,6 +43,6 @@ func (a *App) setHistory(e evHistory) bool {
 	for _, id := range c.SubagentIDs() {
 		a.refreshSubagent(b.Session, id)
 	}
-	a.dirty = true
+	a.sched.dirty = true
 	return true
 }

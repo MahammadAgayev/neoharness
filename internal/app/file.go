@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -63,7 +64,7 @@ func nameByte(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
 // openMarkdownAt checks the tool's file metadata first, then a path under
 // the cursor in the row's text.
 func (a *App) openMarkdownAt(l styled.Line) bool {
-	w := a.ed.cur
+	w := a.ed.Cur
 	if w.Buf.Kind != buffers.KindTool && w.Buf.Kind != buffers.KindChat {
 		return false
 	}
@@ -115,8 +116,8 @@ func (a *App) openFile(path string, line int) {
 	if line > 0 {
 		b.Edit().GoTo(line)
 	}
-	a.ed.showBuf(a.ed.cur, b)
-	a.ed.mode = modeNormal
+	a.ed.ShowBuf(a.ed.Cur, b)
+	a.ed.Mode = editor.ModeNormal
 }
 
 func (a *App) saveFile(e *buffers.Editor, force bool) error {
@@ -126,7 +127,7 @@ func (a *App) saveFile(e *buffers.Editor, force bool) error {
 	}
 	a.closeDiff(e)
 	if newer != nil {
-		a.showDiff(a.ed.cur, newer.Path+" on disk", newer.Text)
+		a.showDiff(a.ed.Cur, newer.Path+" on disk", newer.Text)
 		a.notify("file changed on disk · do takes its change, ]c [c move, :w saves yours", a.th.Wait)
 		return nil
 	}
@@ -138,7 +139,7 @@ const fileCheckEvery = time.Second
 
 func (a *App) checkFiles() {
 	seen := map[*buffers.Editor]bool{}
-	for _, w := range a.ed.root.windows() {
+	for _, w := range a.ed.Root.Windows() {
 		e := w.Buf.Edit()
 		if e == nil || seen[e] {
 			continue
@@ -172,44 +173,44 @@ func (a *App) reloadFile(b *buffers.Buffer) error {
 	if next == e {
 		return nil
 	}
-	positions := map[*Window]buffers.Pos{}
-	for _, w := range a.ed.root.windows() {
+	positions := map[*editor.Window]buffers.Pos{}
+	for _, w := range a.ed.Root.Windows() {
 		if w.Buf == b {
-			positions[w] = a.ed.posAt(w, w.Cur, w.Col)
+			positions[w] = a.ed.PosAt(w, w.Cur, w.Col)
 		}
 	}
 	b.Content = next
-	setCursor := func(w *Window, p buffers.Pos) {
+	setCursor := func(w *editor.Window, p buffers.Pos) {
 		next.ShowAt(p)
-		w.vmode = 0
-		a.ed.toWindow(w)
+		w.Vmode = 0
+		a.ed.ToWindow(w)
 	}
 	for w, p := range positions {
-		if w != a.ed.cur {
+		if w != a.ed.Cur {
 			setCursor(w, p)
 		}
 	}
-	if p, ok := positions[a.ed.cur]; ok {
-		if a.ed.mode == modeInsert {
+	if p, ok := positions[a.ed.Cur]; ok {
+		if a.ed.Mode == editor.ModeInsert {
 			p = e.Cursor()
-		} else if a.ed.mode == modeVisual {
-			a.ed.mode = modeNormal
+		} else if a.ed.Mode == editor.ModeVisual {
+			a.ed.Mode = editor.ModeNormal
 		}
-		setCursor(a.ed.cur, p)
+		setCursor(a.ed.Cur, p)
 	}
-	a.dirty = true
+	a.sched.dirty = true
 	return nil
 }
 
 // dropEdit reloads a file from disk and closes its conflict diff.
 func (a *App) dropEdit() {
-	if err := a.reloadFile(a.ed.cur.Buf); err != nil {
+	if err := a.reloadFile(a.ed.Cur.Buf); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 	}
 }
 
 func (a *App) saveEdit(force bool) bool {
-	e := a.ed.cur.Buf.Edit()
+	e := a.ed.Cur.Buf.Edit()
 	if err := a.saveFile(e, force); err != nil {
 		a.notify(err.Error(), a.th.Alert)
 		return false
@@ -221,7 +222,7 @@ func (a *App) saveEdit(force bool) bool {
 // person's last message comes back to the prompt while the agent has not
 // answered it. A queued one leaves the queue; one whose turn runs stops it
 // and leaves the transcript. It reports whether there was such a message.
-func (a *App) takeBack(w *Window) bool {
+func (a *App) takeBack(w *editor.Window) bool {
 	b := w.Buf
 	var text string
 	var err error
@@ -240,10 +241,10 @@ func (a *App) takeBack(w *Window) bool {
 		return true
 	}
 	b.Prompt().TakeBack(text)
-	if w.inPrompt {
-		a.ed.leavePrompt(w)
+	if w.InPrompt {
+		a.ed.LeavePrompt(w)
 	}
-	a.ed.enterPrompt(w)
+	a.ed.EnterPrompt(w)
 	w.Follow = true
 	return true
 }

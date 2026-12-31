@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -80,9 +81,9 @@ func startIn(t *testing.T, dir string) *neoharness {
 // cursorTo puts the cursor on the first line with text.
 func (h *neoharness) cursorTo(text string) {
 	h.t.Helper()
-	for i, l := range h.a.ed.rows(h.a.ed.cur).all() {
+	for i, l := range h.a.ed.Rows(h.a.ed.Cur).All() {
 		if strings.Contains(l.Text(), text) {
-			h.a.ed.cur.Cur = i
+			h.a.ed.Cur.Cur = i
 			h.a.draw()
 			return
 		}
@@ -125,7 +126,7 @@ func TestStageShowsTheWorkTreeInline(t *testing.T) {
 	if strings.Contains(h.screen(), "line changed here") {
 		t.Fatalf("< did not close:\n%s", h.screen())
 	}
-	if l := h.a.ed.line(h.a.ed.cur); l.Item != "a.go" {
+	if l := h.a.ed.Line(h.a.ed.Cur); l.Item != "a.go" {
 		t.Fatalf("cursor on %+v", l)
 	}
 }
@@ -133,9 +134,9 @@ func TestStageShowsTheWorkTreeInline(t *testing.T) {
 // openDiffs opens each file's diff with >, as :stage starts with them closed.
 func (h *neoharness) openDiffs() {
 	h.t.Helper()
-	for i := 0; i < len(h.a.ed.cur.Buf.Stage().Rows); i++ {
-		if r := h.a.ed.cur.Buf.Stage().Rows[i]; r.File >= 0 && r.Hunk < 0 {
-			h.a.ed.cur.Cur = i
+	for i := 0; i < len(h.a.ed.Cur.Buf.Stage().Rows); i++ {
+		if r := h.a.ed.Cur.Buf.Stage().Rows[i]; r.File >= 0 && r.Hunk < 0 {
+			h.a.ed.Cur.Cur = i
 			h.press(">")
 		}
 	}
@@ -180,7 +181,7 @@ func TestStageOneHunk(t *testing.T) {
 	h.see("Unstaged (1)")
 	h.see("Staged (1)")
 	// The cursor stays on its row: on what came after the hunk that left.
-	if h.a.ed.cur.Cur >= len(h.a.ed.cur.Buf.Stage().Rows) {
+	if h.a.ed.Cur.Cur >= len(h.a.ed.Cur.Buf.Stage().Rows) {
 		t.Fatal("cursor past the end")
 	}
 }
@@ -192,7 +193,7 @@ func TestStageSelectedLines(t *testing.T) {
 	h.openDiffs()
 	h.cursorTo("+first new")
 	h.press("V", "s")
-	if h.a.ed.mode != modeNormal {
+	if h.a.ed.Mode != editor.ModeNormal {
 		t.Fatal("s ends Visual")
 	}
 	staged := gitOut(t, dir, "diff", "--cached")
@@ -250,8 +251,8 @@ func TestTheKeysAreOnlyInTheStageList(t *testing.T) {
 	edit(t, dir, map[int]string{3: "changed"})
 	h := startIn(t, dir)
 	h.press("<C-o>")
-	if h.a.ed.cur.Buf.Kind != buffers.KindChat {
-		t.Fatalf("back in %v", h.a.ed.cur.Buf.Kind)
+	if h.a.ed.Cur.Buf.Kind != buffers.KindChat {
+		t.Fatalf("back in %v", h.a.ed.Cur.Buf.Kind)
 	}
 	h.press("s", "u", "X")
 	if out := gitOut(t, dir, "diff", "--cached", "--name-only"); out != "" {
@@ -308,14 +309,14 @@ func TestStageAgainShowsAnAgentsEditWithoutMovingTheCursor(t *testing.T) {
 	h.cursorTo("+zz")
 	// Past scrolloff, so the window can keep the line where it is.
 	h.press("1", "2", "j")
-	want := h.a.ed.line(h.a.ed.cur).Text()
-	row := h.a.ed.cur.Cur - h.a.ed.cur.Top
+	want := h.a.ed.Line(h.a.ed.Cur).Text()
+	row := h.a.ed.Cur.Cur - h.a.ed.Cur.Top
 	// An agent edits a.go, which sorts above z.go.
 	edit(t, dir, map[int]string{3: "agent edit"})
 	h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main",
 		Event: &protocol.Event{Kind: protocol.EventToolDone, ID: "t1", Added: 1, Removed: 1}})
 	has := func() bool {
-		for _, l := range h.a.ed.rows(h.a.ed.cur).all() {
+		for _, l := range h.a.ed.Rows(h.a.ed.Cur).All() {
 			if strings.HasPrefix(l.Text(), "M a.go") {
 				return true
 			}
@@ -329,11 +330,11 @@ func TestStageAgainShowsAnAgentsEditWithoutMovingTheCursor(t *testing.T) {
 	if !has() {
 		t.Fatal("the agent's edit does not show")
 	}
-	if got := h.a.ed.line(h.a.ed.cur).Text(); got != want || h.a.ed.line(h.a.ed.cur).Item != "z.go" {
+	if got := h.a.ed.Line(h.a.ed.Cur).Text(); got != want || h.a.ed.Line(h.a.ed.Cur).Item != "z.go" {
 		t.Fatalf("cursor moved to %q", got)
 	}
-	if h.a.ed.cur.Cur-h.a.ed.cur.Top != row {
-		t.Fatalf("the line moved on screen: row %d, was %d", h.a.ed.cur.Cur-h.a.ed.cur.Top, row)
+	if h.a.ed.Cur.Cur-h.a.ed.Cur.Top != row {
+		t.Fatalf("the line moved on screen: row %d, was %d", h.a.ed.Cur.Cur-h.a.ed.Cur.Top, row)
 	}
 }
 

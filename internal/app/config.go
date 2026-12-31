@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 )
 
 // reloadConfig is :reload. The server loads Lua first; its update then
@@ -42,7 +44,7 @@ func (a *App) useTurnLayout() bool { return a.opt("chat_layout") == "turns" }
 // leader is neoharness.o.leader as a key name, <Space> when it is not set.
 func (a *App) leader() string {
 	s, _ := a.opt("leader").(string)
-	return leaderKey(s)
+	return editor.LeaderKey(s)
 }
 
 func (a *App) highlight(group string) *tcell.Style {

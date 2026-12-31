@@ -7,6 +7,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -24,15 +25,15 @@ func (h host) KeyFirst(k string) bool {
 		}
 		return true
 	}
-	insert := a.ed.mode == modeInsert
-	if !back && a.ed.keys.recordInto == 0 && (a.ed.idle() && (k == "q" || k == "<Esc>") || insert && k == "<Esc>") {
-		return a.closeWidgets(a.ed.cur) && !insert
+	insert := a.ed.Mode == editor.ModeInsert
+	if !back && a.ed.Keys.RecordInto == 0 && (a.ed.Idle() && (k == "q" || k == "<Esc>") || insert && k == "<Esc>") {
+		return a.closeWidgets(a.ed.Cur) && !insert
 	}
 	return false
 }
 
 func (h host) ModeKey(k string, ev *tcell.EventKey) {
-	if h.a.ed.mode == modePicker {
+	if h.a.ed.Mode == editor.ModePicker {
 		h.a.pickerKey(k, ev)
 		return
 	}
@@ -72,9 +73,9 @@ func (h host) MayWrite(b *buffers.Buffer) bool {
 	return true
 }
 
-func (h host) Typed()                  { h.a.updateMenu() }
-func (h host) MenuKey(k string) bool   { return h.a.menuKey(k) }
-func (h host) Send()                   { h.a.send() }
-func (h host) TakeBack(w *Window) bool { return h.a.takeBack(w) }
-func (h host) StopTurn(session string) { h.a.stopTurn(session) }
-func (h host) DiffTake()               { h.a.diffTake() }
+func (h host) Typed()                         { h.a.updateMenu() }
+func (h host) MenuKey(k string) bool          { return h.a.menuKey(k) }
+func (h host) Send()                          { h.a.send() }
+func (h host) TakeBack(w *editor.Window) bool { return h.a.takeBack(w) }
+func (h host) StopTurn(session string)        { h.a.stopTurn(session) }
+func (h host) DiffTake()                      { h.a.diffTake() }

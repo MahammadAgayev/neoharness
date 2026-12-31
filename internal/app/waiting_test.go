@@ -11,7 +11,7 @@ func TestAKeyThatIsNoCharacterCancelsWhatWaitsForOne(t *testing.T) {
 	for _, first := range []string{"r", "f", "m", "q", "@", "di"} {
 		h, ed := srcEdit(t, "alpha beta")
 		h.press(first, "<Esc>")
-		if h.a.ed.keys.waiting != nil || h.a.ed.keys.recordInto != 0 {
+		if h.a.ed.Keys.Waiting != nil || h.a.ed.Keys.RecordInto != 0 {
 			t.Fatalf("%s <Esc> still waits", first)
 		}
 		h.press("x")
@@ -58,7 +58,7 @@ func TestAMapThatStartsWithAnOperatorRunsAtOnce(t *testing.T) {
 		t.Fatalf("cw = %q, want c to take a motion beside the map ca", got)
 	}
 	h.press("0", "c")
-	h.a.handle(evKeyTimeout{h.a.ed.keys.pendSeq})
+	h.a.handle(evKeyTimeout{h.a.ed.Keys.PendSeq})
 	h.press("w", "two", "<Esc>")
 	if got := string(ed.Src[2]); got != "two beta gamma" {
 		t.Fatalf("c, a wait, then w = %q, want c to go on waiting", got)
@@ -68,10 +68,10 @@ func TestAMapThatStartsWithAnOperatorRunsAtOnce(t *testing.T) {
 func TestAClickDropsAnOperatorThatWaits(t *testing.T) {
 	h, ed := srcEdit(t, "alpha beta gamma")
 	h.a.draw()
-	w := h.a.ed.cur
+	w := h.a.ed.Cur
 	h.press("d")
-	h.a.mouse(tcell.NewEventMouse(w.rect.X+8, w.rect.Y+w.Cur-w.Top, tcell.Button1, tcell.ModNone))
-	h.a.mouse(tcell.NewEventMouse(w.rect.X+8, w.rect.Y+w.Cur-w.Top, tcell.ButtonNone, tcell.ModNone))
+	h.a.mouse(tcell.NewEventMouse(w.Rect.X+8, w.Rect.Y+w.Cur-w.Top, tcell.Button1, tcell.ModNone))
+	h.a.mouse(tcell.NewEventMouse(w.Rect.X+8, w.Rect.Y+w.Cur-w.Top, tcell.ButtonNone, tcell.ModNone))
 	h.press("w")
 	if got := string(ed.Src[2]); got != "alpha beta gamma" {
 		t.Fatalf("d, a click, then w = %q, want no change", got)

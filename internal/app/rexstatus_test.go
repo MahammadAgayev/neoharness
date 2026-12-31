@@ -14,7 +14,7 @@ import (
 func TestRexGetsAStatusReportWhenWhatWaitsChanges(t *testing.T) {
 	h := start(t)
 	var sent []string
-	h.a.rexOut = func(b []byte) { sent = append(sent, string(b)) }
+	h.a.rex.out = func(b []byte) { sent = append(sent, string(b)) }
 	h.openDemo()
 	h.a.draw()
 	h.setWaits(demoWaits()...)
@@ -41,7 +41,7 @@ func TestRexGetsAStatusReportWhenWhatWaitsChanges(t *testing.T) {
 func TestRexReportsUnreadCompletionUntilFocusReturns(t *testing.T) {
 	h := start(t)
 	var sent []string
-	h.a.rexOut = func(b []byte) { sent = append(sent, string(b)) }
+	h.a.rex.out = func(b []byte) { sent = append(sent, string(b)) }
 	h.openDemo()
 	finish := func() {
 		e := protocol.Event{Kind: protocol.EventTurnEnd}
@@ -83,7 +83,7 @@ func TestNoStatusReportOutsideRex(t *testing.T) {
 	h := start(t)
 	h.openDemo()
 	h.setWaits(demoWaits()...)
-	if h.a.rexOut != nil || strings.Contains(h.a.rexSent, "7501") {
+	if h.a.rex.out != nil || strings.Contains(h.a.rex.sent, "7501") {
 		t.Fatal("nothing is written outside a Rex tab")
 	}
 }

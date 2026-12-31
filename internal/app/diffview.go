@@ -1,6 +1,9 @@
 package app
 
-import "github.com/MahammadAgayev/neoharness/internal/buffers"
+import (
+	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
+)
 
 import ()
 
@@ -13,15 +16,15 @@ func (a *App) openStage() {
 		b = buffers.New(stageName, buffers.KindGit, &buffers.Stage{Open: map[string]bool{}})
 		a.bufs[stageName] = b
 	}
-	anchor := a.ed.cur.Buf == b
+	anchor := a.ed.Cur.Buf == b
 	if !anchor {
-		a.ed.showBuf(a.ed.cur, b)
-		a.ed.cur.Follow = false
+		a.ed.ShowBuf(a.ed.Cur, b)
+		a.ed.Cur.Follow = false
 	}
 	a.refreshGit(anchor)
 	// On the first file, so the first key has something to act on.
 	if changes := b.Changes(); !ok && len(changes) > 0 {
-		a.ed.cur.Cur = changes[0]
+		a.ed.Cur.Cur = changes[0]
 	}
 }
 
@@ -40,13 +43,13 @@ func (a *App) refreshGit(anchor bool) {
 func (a *App) setGitStatus(b *buffers.Buffer, st buffers.GitStatus, err error, anchor bool) {
 	g := b.Stage()
 	type place struct {
-		w        *Window
+		w        *editor.Window
 		row      buffers.GitRow
 		path     string
 		fromFile int
 	}
 	var places []place
-	for _, w := range a.ed.root.windows() {
+	for _, w := range a.ed.Root.Windows() {
 		if w.Buf != b || w.Cur >= len(g.Rows) {
 			continue
 		}
@@ -77,28 +80,28 @@ func (a *App) setGitStatus(b *buffers.Buffer, st buffers.GitStatus, err error, a
 		}
 		to = max(min(to, len(g.Rows)-1), 0)
 		// A Visual selection moves with the lines it covers.
-		if p.w.vmode != 0 {
-			p.w.vLine = max(min(p.w.vLine+to-p.w.Cur, len(g.Rows)-1), 0)
+		if p.w.Vmode != 0 {
+			p.w.VLine = max(min(p.w.VLine+to-p.w.Cur, len(g.Rows)-1), 0)
 		}
 		p.w.Top = max(p.w.Top+to-p.w.Cur, 0)
 		p.w.Cur = to
-		a.ed.clampCol(p.w)
+		a.ed.ClampCol(p.w)
 	}
 }
 
 // gitHere is the diff buffer and the row under the cursor, or a notice.
 func (a *App) gitHere() (*buffers.Stage, buffers.GitRow, bool) {
-	b := a.ed.cur.Buf
+	b := a.ed.Cur.Buf
 	if b.Stage() == nil {
 		a.notify("not in :stage", a.th.Fg3)
 		return nil, buffers.GitRow{}, false
 	}
 	g := b.Stage()
-	if a.ed.cur.Cur >= len(g.Rows) || g.Rows[a.ed.cur.Cur].Sec < 0 {
+	if a.ed.Cur.Cur >= len(g.Rows) || g.Rows[a.ed.Cur.Cur].Sec < 0 {
 		a.notify("no file here", a.th.Fg3)
 		return nil, buffers.GitRow{}, false
 	}
-	return g, g.Rows[a.ed.cur.Cur], true
+	return g, g.Rows[a.ed.Cur.Cur], true
 }
 
 // Fold ops are fugitive's = > and <: toggle, show or hide a file's diff.
@@ -119,7 +122,7 @@ func (a *App) gitFold(op int) {
 	if r.File >= 0 {
 		fs = fs[r.File : r.File+1]
 	} else {
-		at = a.ed.cur.Cur
+		at = a.ed.Cur.Cur
 	}
 	show := op == foldOpen
 	if op == foldToggle {
@@ -137,6 +140,6 @@ func (a *App) gitFold(op int) {
 		}
 	}
 	g.Draw(a.th)
-	a.ed.cur.Cur = at
-	a.ed.clampCol(a.ed.cur)
+	a.ed.Cur.Cur = at
+	a.ed.ClampCol(a.ed.Cur)
 }

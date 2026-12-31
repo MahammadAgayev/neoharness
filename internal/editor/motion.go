@@ -1,4 +1,4 @@
-package app
+package editor
 
 import (
 	"strings"
@@ -7,26 +7,26 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
-// along moves the cursor by a motion, over the text of a file or a prompt, or
+// Along moves the cursor by a motion, over the text of a file or a prompt, or
 // over the rows of the window.
-func (a *Editor) along(m string, n int) {
-	w := a.cur
+func (ed *Editor) Along(m string, n int) {
+	w := ed.Cur
 	// 0 ^ $ stay in the row on screen when a long line wraps.
-	if e := a.editing(w); e != nil && !strings.Contains("0^$", m) {
-		a.fromWindow(w)
-		a.goTo(w, e.Move(m, n))
+	if e := ed.editing(w); e != nil && !strings.Contains("0^$", m) {
+		ed.FromWindow(w)
+		ed.goTo(w, e.Move(m, n))
 		return
 	}
-	rows := a.rows(w)
-	if rows.len() == 0 {
+	rows := ed.Rows(w)
+	if rows.Len() == 0 {
 		return
 	}
 	// A motion reads one row many times.
 	at, row := -1, []rune(nil)
-	t := buffers.Text{N: rows.len(), Line: func(i int) []rune {
+	t := buffers.Text{N: rows.Len(), Line: func(i int) []rune {
 		if i != at {
 			at, row = i, nil
-			if l := rows.at(i); a.editing(w) != nil || strings.TrimSpace(l.Text()) != "" {
+			if l := rows.At(i); ed.editing(w) != nil || strings.TrimSpace(l.Text()) != "" {
 				row = []rune(strings.Repeat(" ", l.PrefixWidth()) + l.Text())
 			}
 		}
@@ -35,16 +35,16 @@ func (a *Editor) along(m string, n int) {
 	cur := min(w.Cur, t.N-1)
 	p := t.Move(buffers.Pos{Line: cur, Off: styled.RuneAt(t.Line(cur), w.Col)}, m, n)
 	if p.Line != w.Cur {
-		a.moveTo(w, p.Line)
+		ed.MoveTo(w, p.Line)
 	}
 	w.Col = styled.Width(string(t.Line(p.Line)[:p.Off]))
-	a.clampCol(w)
+	ed.ClampCol(w)
 }
 
 // findAgain is the last f F t or T for ; and the other way for ,. It is ""
 // when there was none.
-func (a *Editor) findAgain(k string) string {
-	last := a.keys.lastFind
+func (ed *Editor) findAgain(k string) string {
+	last := ed.Keys.lastFind
 	if last == "" {
 		return ""
 	}
@@ -59,110 +59,110 @@ func (a *Editor) findAgain(k string) string {
 var motionKeys = map[string]string{"<Left>": "h", "<Right>": "l", "<Down>": "j", "<Up>": "k"}
 
 // motionBinds are the keys that move the cursor over text.
-func (a *Editor) motionBinds(binds map[string]func(int)) {
+func (ed *Editor) motionBinds(binds map[string]func(int)) {
 	for _, m := range []string{"h", "l", "0", "^", "$", "w", "b", "e", "W", "B", "E", "{", "}", "%"} {
-		binds[m] = func(n int) { a.along(m, n) }
+		binds[m] = func(n int) { ed.Along(m, n) }
 	}
 	binds["<Left>"], binds["<Right>"] = binds["h"], binds["l"]
 	for _, f := range []string{"f", "F", "t", "T"} {
 		binds[f] = func(n int) {
-			a.keys.waiting = func(r rune) {
-				a.keys.lastFind = f + string(r)
-				a.along(a.keys.lastFind, n)
+			ed.Keys.Waiting = func(r rune) {
+				ed.Keys.lastFind = f + string(r)
+				ed.Along(ed.Keys.lastFind, n)
 			}
 		}
 	}
 	for _, k := range []string{";", ","} {
-		binds[k] = func(n int) { a.along(a.findAgain(k), n) }
+		binds[k] = func(n int) { ed.Along(ed.findAgain(k), n) }
 	}
 }
 
 // changeBinds are the operators, and the keys that change text at once.
-func (a *Editor) changeBinds(binds map[string]func(int)) {
+func (ed *Editor) changeBinds(binds map[string]func(int)) {
 	for _, op := range []byte("dcy") {
-		binds[string(op)] = func(n int) { a.operator(op, n) }
+		binds[string(op)] = func(n int) { ed.operator(op, n) }
 	}
 	for _, k := range []string{"D", "p", "P", "u", "<C-r>", "J", "s", "S", "C"} {
-		binds[k] = func(n int) { a.editNormal(k, n) }
+		binds[k] = func(n int) { ed.editNormal(k, n) }
 	}
 	binds["X"] = func(n int) {
-		if a.mode == modeVisual && a.editing(a.cur) != nil {
-			a.cur.vmode = 'V'
-			a.editVisual("d")
+		if ed.Mode == ModeVisual && ed.editing(ed.Cur) != nil {
+			ed.Cur.Vmode = 'V'
+			ed.editVisual("d")
 			return
 		}
-		a.editNormal("X", n)
+		ed.editNormal("X", n)
 	}
 	binds["x"] = func(n int) {
-		if a.mode == modeVisual && a.editing(a.cur) != nil {
-			a.editVisual("x")
+		if ed.Mode == ModeVisual && ed.editing(ed.Cur) != nil {
+			ed.editVisual("x")
 			return
 		}
-		a.editNormal("x", n)
+		ed.editNormal("x", n)
 	}
 }
 
 // operator takes the selection in Visual; in Normal it waits for a motion or
 // a text object.
-func (a *Editor) operator(op byte, n int) {
+func (ed *Editor) operator(op byte, n int) {
 	switch {
-	case a.mode != modeVisual:
-		a.keys.op, a.keys.opCount = op, n
+	case ed.Mode != ModeVisual:
+		ed.Keys.Op, ed.Keys.OpCount = op, n
 	case op == 'y':
-		a.yankVisual()
-	case a.editing(a.cur) != nil:
-		a.editVisual(string(op))
+		ed.YankVisual()
+	case ed.editing(ed.Cur) != nil:
+		ed.editVisual(string(op))
 	}
 }
 
 // operand is the key after an operator: a motion, the start of a text object,
 // or the operator again for whole lines. Any other key drops the operator.
-func (a *Editor) operand(k string) {
-	s := &a.keys
-	typed, op, n := s.typed()+k, s.op, s.opCount
+func (ed *Editor) operand(k string) {
+	s := &ed.Keys
+	typed, op, n := s.Typed()+k, s.Op, s.OpCount
 	switch {
 	case n == 0:
-		n = s.count
-	case s.count > 0:
-		n = min(n*s.count, maxCount)
+		n = s.Count
+	case s.Count > 0:
+		n = min(n*s.Count, maxCount)
 	}
-	s.op, s.opCount, s.count = 0, 0, 0
+	s.Op, s.OpCount, s.Count = 0, 0, 0
 	switch k {
 	case "f", "F", "t", "T":
-		s.waiting = func(r rune) {
+		s.Waiting = func(r rune) {
 			s.lastFind = k + string(r)
-			a.editNormal(string(op)+s.lastFind, n)
+			ed.editNormal(string(op)+s.lastFind, n)
 		}
 	case "i", "a", "g":
-		s.waiting = func(r rune) { a.editNormal(string(op)+k+string(r), n) }
+		s.Waiting = func(r rune) { ed.editNormal(string(op)+k+string(r), n) }
 	case ";", ",":
-		a.editNormal(string(op)+a.findAgain(k), n)
+		ed.editNormal(string(op)+ed.findAgain(k), n)
 	case "o", "p":
 		if op == 'd' {
-			a.host.DiffTake()
+			ed.host.DiffTake()
 		}
 	default:
 		if m, ok := motionKeys[k]; ok {
 			k = m
 		}
-		a.editNormal(string(op)+k, n)
+		ed.editNormal(string(op)+k, n)
 	}
-	if s.waiting != nil {
-		s.waitKeys = typed
+	if s.Waiting != nil {
+		s.WaitKeys = typed
 	}
 }
 
-// typed is the command so far, as typed.
-func (s *keyState) typed() string {
-	keys := typedKeys(strings.Join(s.pending, ""), s.count)
-	if s.op != 0 {
-		keys = typedKeys(string(s.op), s.opCount) + keys
+// Typed is the command so far, as typed.
+func (s *keyState) Typed() string {
+	keys := typedKeys(strings.Join(s.pending, ""), s.Count)
+	if s.Op != 0 {
+		keys = typedKeys(string(s.Op), s.OpCount) + keys
 	}
 	return keys
 }
 
 // operate runs operator op on s, and reports whether it goes on in Insert.
-func (a *Editor) operate(e *buffers.Editor, op byte, s buffers.Stretch) bool {
+func (ed *Editor) operate(e *buffers.Editor, op byte, s buffers.Stretch) bool {
 	from, to := s.From, s.To
 	if s.Lines {
 		from.Off, to.Off = 0, len(e.Src[to.Line])
@@ -188,7 +188,7 @@ func (a *Editor) operate(e *buffers.Editor, op byte, s buffers.Stretch) bool {
 		if e.Line = from.Line; !s.Lines {
 			e.Off = from.Off
 		}
-		a.clip(e.Reg.Text, n)
+		ed.clip(e.Reg.Text, n)
 	case op == 'd' && s.Lines:
 		e.CutLines(from.Line, to.Line)
 	default:
@@ -229,13 +229,13 @@ func screenText(e *buffers.Editor, a, b buffers.Pos, lines bool) (string, int) {
 var shortOps = map[string]string{"x": "dl", "s": "cl", "X": "dh", "D": "d$", "C": "c$", "S": "cc"}
 
 // editOp runs a Normal mode change on e's cursor line, n times.
-func (a *Editor) editOp(e *buffers.Editor, k string, n int) (insert, ok bool) {
+func (ed *Editor) editOp(e *buffers.Editor, k string, n int) (insert, ok bool) {
 	count := n
 	n = max(n, 1)
 	history := func(done bool, end string) {
-		a.keys.noRepeat = true
+		ed.Keys.noRepeat = true
 		if !done {
-			a.host.Notify("already at "+end+" change", a.th.Fg3)
+			ed.host.Notify("already at "+end+" change", ed.Th.Fg3)
 		}
 	}
 	if long, ok := shortOps[k]; ok {
@@ -263,74 +263,74 @@ func (a *Editor) editOp(e *buffers.Editor, k string, n int) (insert, ok bool) {
 		if !ok {
 			return false, false
 		}
-		return a.operate(e, k[0], s), true
+		return ed.operate(e, k[0], s), true
 	}
 	return false, true
 }
 
 // visualOp runs k on the selection from p1 to p2.
-func (a *Editor) visualOp(e *buffers.Editor, p1, p2 buffers.Pos, vmode rune, k string) bool {
+func (ed *Editor) visualOp(e *buffers.Editor, p1, p2 buffers.Pos, vmode rune, k string) bool {
 	if p2.Before(p1) {
 		p1, p2 = p2, p1
 	}
 	if k == "x" {
 		k = "d"
 	}
-	if vmode == vBlock {
-		return a.blockOp(e, p1.Line, p2.Line, min(p1.Off, p2.Off), max(p1.Off, p2.Off)+1, k)
+	if vmode == VBlock {
+		return ed.blockOp(e, p1.Line, p2.Line, min(p1.Off, p2.Off), max(p1.Off, p2.Off)+1, k)
 	}
 	if vmode == 'V' {
 		e.Off = 0
-		return a.operate(e, k[0], buffers.Stretch{From: p1, To: p2, Lines: true})
+		return ed.operate(e, k[0], buffers.Stretch{From: p1, To: p2, Lines: true})
 	}
 	if p2.Off++; p2.Off > len(e.Src[p2.Line]) {
 		if p2.Off--; p2.Line+1 < len(e.Src) {
 			p2 = buffers.Pos{Line: p2.Line + 1, Off: 0}
 		}
 	}
-	return a.operate(e, k[0], buffers.Stretch{From: p1, To: p2, Lines: false})
+	return ed.operate(e, k[0], buffers.Stretch{From: p1, To: p2, Lines: false})
 }
 
 // rowText is the rows of w as text, for the motions and yanks of a buffer
 // with no text of its own.
-func (a *Editor) rowText(w *Window) *buffers.Editor {
-	e := &buffers.Editor{Reg: &a.reg, Screen: a.rows(w).all()}
+func (ed *Editor) rowText(w *Window) *buffers.Editor {
+	e := &buffers.Editor{Reg: &ed.Reg, Screen: ed.Rows(w).All()}
 	for _, l := range e.Screen {
 		e.Src = append(e.Src, []rune(l.Text()))
 	}
 	if len(e.Src) == 0 {
 		e.Src, e.Screen = [][]rune{nil}, []styled.Line{{}}
 	}
-	p := a.cellPos(w, w.Cur, w.Col)
+	p := ed.cellPos(w, w.Cur, w.Col)
 	e.Line, e.Off = p.Line, p.Off
 	return e
 }
 
 // cellPos is the rune of w's row at a column.
-func (a *Editor) cellPos(w *Window, row, col int) buffers.Pos {
-	rows := a.rows(w)
-	if row < 0 || row >= rows.len() {
+func (ed *Editor) cellPos(w *Window, row, col int) buffers.Pos {
+	rows := ed.Rows(w)
+	if row < 0 || row >= rows.Len() {
 		return buffers.Pos{}
 	}
-	return buffers.Pos{Line: row, Off: styled.RuneAt([]rune(rows.at(row).Text()), max(col-rows.at(row).PrefixWidth(), 0))}
+	return buffers.Pos{Line: row, Off: styled.RuneAt([]rune(rows.At(row).Text()), max(col-rows.At(row).PrefixWidth(), 0))}
 }
 
 // insertOrObject is i and a: Insert, or a text object in Visual.
-func (a *Editor) insertOrObject(k rune) {
-	if a.mode == modeVisual {
-		a.keys.waiting = func(r rune) { a.selectObject(string(k), r) }
+func (ed *Editor) insertOrObject(k rune) {
+	if ed.Mode == ModeVisual {
+		ed.Keys.Waiting = func(r rune) { ed.SelectObject(string(k), r) }
 		return
 	}
-	a.insert(k)
+	ed.Insert(k)
 }
 
-// selectObject grows the selection to a text object of the cursor's row.
-func (a *Editor) selectObject(ia string, r rune) {
-	w := a.cur
-	e := a.rowText(w)
+// SelectObject grows the selection to a text object of the cursor's row.
+func (ed *Editor) SelectObject(ia string, r rune) {
+	w := ed.Cur
+	e := ed.rowText(w)
 	if r == 'p' {
 		s, _ := e.Target('v', ia+"p", 1)
-		w.vLine, w.Cur, w.vmode = s.From.Line, s.To.Line, 'V'
+		w.VLine, w.Cur, w.Vmode = s.From.Line, s.To.Line, 'V'
 		return
 	}
 	row := &buffers.Editor{Src: e.Src[e.Line : e.Line+1], Off: e.Off}
@@ -338,46 +338,46 @@ func (a *Editor) selectObject(ia string, r rune) {
 	if !ok || s.From == s.To || !strings.ContainsRune("w", r) && r > 127 {
 		return
 	}
-	pre, l := a.line(w).PrefixWidth(), row.Src[0]
-	w.vLine, w.vCol = w.Cur, pre+styled.Width(string(l[:s.From.Off]))
+	pre, l := ed.Line(w).PrefixWidth(), row.Src[0]
+	w.VLine, w.VCol = w.Cur, pre+styled.Width(string(l[:s.From.Off]))
 	w.Col = pre + styled.Width(string(l[:s.To.Off])) - 1
-	w.vmode = 'v'
+	w.Vmode = 'v'
 }
 
-// yankVisual yanks the selection of any buffer. A transcript or a document
+// YankVisual yanks the selection of any buffer. A transcript or a document
 // has no text of its own, so it yanks from its rows.
-func (a *Editor) yankVisual() {
-	w := a.cur
+func (ed *Editor) YankVisual() {
+	w := ed.Cur
 	switch {
-	case w.inPrompt || a.mode == modeVisual && w.Buf.Edit() != nil:
-		a.editVisual("y")
+	case w.InPrompt || ed.Mode == ModeVisual && w.Buf.Edit() != nil:
+		ed.editVisual("y")
 		return
-	case a.mode != modeVisual:
+	case ed.Mode != ModeVisual:
 		return
 	}
-	if w.vmode == vBlock {
-		a.yankBlock(w)
+	if w.Vmode == VBlock {
+		ed.yankBlock(w)
 	} else {
-		a.visualOp(a.rowText(w), a.cellPos(w, w.vLine, w.vCol), a.cellPos(w, w.Cur, w.Col), w.vmode, "y")
+		ed.visualOp(ed.rowText(w), ed.cellPos(w, w.VLine, w.VCol), ed.cellPos(w, w.Cur, w.Col), w.Vmode, "y")
 	}
-	w.vmode = 0
-	a.mode = modeNormal
+	w.Vmode = 0
+	ed.Mode = ModeNormal
 }
 
 // yankBlock yanks the columns of a block in rows. It cuts by column, not by
 // rune, so a wide character counts for two, and stays out when it sticks
 // out of the block.
-func (a *Editor) yankBlock(w *Window) {
-	rows := a.rows(w).all()
-	l1, l2 := min(w.vLine, w.Cur), max(w.vLine, w.Cur)
-	c1, c2 := min(w.vCol, w.Col), max(w.vCol, w.Col)
+func (ed *Editor) yankBlock(w *Window) {
+	rows := ed.Rows(w).All()
+	l1, l2 := min(w.VLine, w.Cur), max(w.VLine, w.Cur)
+	c1, c2 := min(w.VCol, w.Col), max(w.VCol, w.Col)
 	var parts []string
 	for i := l1; i <= l2 && i < len(rows); i++ {
 		pre := rows[i].PrefixWidth()
 		parts = append(parts, cellSlice(rows[i].Text(), max(c1-pre, 0), max(c2-pre+1, 0)))
 	}
-	a.reg = buffers.Register{Text: strings.Join(parts, "\n")}
-	a.clip(a.reg.Text, l2-l1+1)
+	ed.Reg = buffers.Register{Text: strings.Join(parts, "\n")}
+	ed.clip(ed.Reg.Text, l2-l1+1)
 }
 
 // cellSlice is the runes of s that lie in cells from up to to.
@@ -394,10 +394,10 @@ func cellSlice(s string, from, to int) string {
 	return b.String()
 }
 
-func (a *Editor) yank() {
-	if a.mode == modeVisual {
-		a.yankVisual()
+func (ed *Editor) Yank() {
+	if ed.Mode == ModeVisual {
+		ed.YankVisual()
 		return
 	}
-	a.editNormal("yy", 1)
+	ed.editNormal("yy", 1)
 }

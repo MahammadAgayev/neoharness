@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/serverapi"
 )
@@ -27,7 +28,7 @@ func TestReconnectDoesNotExecuteStartupCommands(t *testing.T) {
 	h.openDemo()
 	h.press("idraft")
 	h.a.setPlugins(protocol.PluginUI{Cmds: []string{"help"}})
-	if h.a.ed.mode != modeInsert || h.a.ed.cur.Buf.Kind != buffers.KindChat {
-		t.Fatalf("reconnect changed buffer or mode: %v, %v", h.a.ed.cur.Buf.Kind, h.a.ed.mode)
+	if h.a.ed.Mode != editor.ModeInsert || h.a.ed.Cur.Buf.Kind != buffers.KindChat {
+		t.Fatalf("reconnect changed buffer or mode: %v, %v", h.a.ed.Cur.Buf.Kind, h.a.ed.Mode)
 	}
 }

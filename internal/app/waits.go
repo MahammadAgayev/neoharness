@@ -71,11 +71,11 @@ func (a *App) jumpWait(i int) {
 	w := a.srv.waits[i]
 	a.waitAt = waitKey(w)
 	a.goSession(w.Workspace, w.Session)
-	if a.ed.cur.Buf.Kind != buffers.KindChat || a.ed.cur.Buf.Session != w.Session {
+	if a.ed.Cur.Buf.Kind != buffers.KindChat || a.ed.Cur.Buf.Session != w.Session {
 		return
 	}
-	a.ed.leavePrompt(a.ed.cur)
-	a.ed.cur.Follow = true
+	a.ed.LeavePrompt(a.ed.Cur)
+	a.ed.Cur.Follow = true
 	// As Vim says it after :cn.
 	a.notify(fmt.Sprintf("(%d of %d) %s · %s", i+1, len(a.srv.waits), w.Kind, styled.Flatten(w.Text)), a.th.Fg3)
 }
@@ -150,7 +150,7 @@ func (a *App) followWaits() {
 		at = p.items[p.sel].wait
 	}
 	old := p.items
-	p.items = p.source(string(p.text))
+	p.items = p.source(string(p.Text))
 	for i, it := range old {
 		if !slices.ContainsFunc(p.items, func(n pickItem) bool { return n.wait == it.wait }) {
 			it.done = true

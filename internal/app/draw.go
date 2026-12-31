@@ -11,6 +11,7 @@ import (
 	"github.com/rivo/uniseg"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 	"github.com/MahammadAgayev/neoharness/internal/tui"
@@ -36,11 +37,11 @@ func (a *App) draw() {
 		return
 	}
 	a.cursorX, a.cursorY = -1, -1
-	if a.ed.cur.Buf.Kind == buffers.KindChat {
-		a.lastChat = a.ed.cur
+	if a.ed.Cur.Buf.Kind == buffers.KindChat {
+		a.lastChat = a.ed.Cur
 	}
 	now := a.now()
-	a.ed.spin = phase(now, spinEvery)
+	a.ed.Spin = phase(now, spinEvery)
 	sep := func(x, y, h int) {
 		for i := 0; i < h; i++ {
 			s.SetContent(x, y+i, '│', nil, a.th.Separator)
@@ -50,14 +51,14 @@ func (a *App) draw() {
 	// A blank row on top keeps the panes off the terminal's edge; the last
 	// row is the command line.
 	area := styled.Rect{X: margin, Y: 1, W: W - 2*margin, H: H - 2}
-	a.ed.root.layout(area, sep)
+	a.ed.Root.Layout(area, sep)
 	// Which sessions are on screen changes with every window command, so the
 	// list is redrawn here rather than after each of them. Its rows fit the
 	// width the layout gives.
 	a.renderSessions()
 	a.bindDiff()
-	for _, w := range a.ed.root.windows() {
-		a.drawWindow(w, w == a.ed.cur)
+	for _, w := range a.ed.Root.Windows() {
+		a.drawWindow(w, w == a.ed.Cur)
 		live = live || w.Buf.Live()
 	}
 	// The lead window may have scrolled while it was drawn.
@@ -78,10 +79,10 @@ func (a *App) draw() {
 	}
 	// The cursor is a block in Normal and Visual, and a line in Insert, as
 	// in Vim.
-	s.Bar = a.ed.mode == modeInsert
+	s.Bar = a.ed.Mode == editor.ModeInsert
 	s.Show()
-	a.frames++
-	a.lastFrame, a.dirty = now, false
+	a.sched.count++
+	a.sched.last, a.sched.dirty = now, false
 	a.scheduleNext(now, live)
 }
 
@@ -99,17 +100,17 @@ func (a *App) fill(x, y, maxX int, st tcell.Style) {
 // promptGap is the padding below a chat's draft, above the status line.
 const promptGap = 1
 
-func (a *App) drawWindow(w *Window, focused bool) {
-	r := w.rect
-	if r.W < 4 || r.H < chromeRows+3 {
+func (a *App) drawWindow(w *editor.Window, focused bool) {
+	r := w.Rect
+	if r.W < 4 || r.H < editor.ChromeRows+3 {
 		return
 	}
 	a.renderPluginView(w, focused)
 	a.loadHistory(w)
 	a.drawStatus(w, r.Y+r.H-1, focused)
 	g := a.layout(w, focused)
-	lines, below := a.placeView(w, a.ed.textWidth(w), g.h)
-	if lines.len() == 0 && w.Buf.Chat() != nil && w.Buf.Chat().Loading() {
+	lines, below := a.placeView(w, a.ed.TextWidth(w), g.h)
+	if lines.Len() == 0 && w.Buf.Chat() != nil && w.Buf.Chat().Loading() {
 		a.put(r.X, g.top, r.X+r.W, "reading history…", a.th.Fg3)
 	}
 	a.drawText(w, focused, lines, g, below)
@@ -124,10 +125,10 @@ func (a *App) drawWindow(w *Window, focused bool) {
 
 // loadHistory asks for the older part of a chat that a window shows, or of
 // the chat a subagent's window belongs to.
-func (a *App) loadHistory(w *Window) {
+func (a *App) loadHistory(w *editor.Window) {
 	b := w.Buf
 	if b.Kind == buffers.KindChat {
-		if w.linesBuf != b {
+		if w.LinesBuf != b {
 			b.Chat().RetryHistory()
 		}
 		a.fetchHistory(b)
@@ -148,10 +149,10 @@ type winRows struct {
 
 // layout cuts a window into its text, the card above the prompt, and the
 // prompt, the last rows of a chat window, under the stream.
-func (a *App) layout(w *Window, focused bool) winRows {
+func (a *App) layout(w *editor.Window, focused bool) winRows {
 	b := w.Buf
-	bottom := w.rect.Y + w.rect.H - 1
-	g := winRows{top: w.rect.Y + chromeRows, promptTop: bottom, promptCur: -1}
+	bottom := w.Rect.Y + w.Rect.H - 1
+	g := winRows{top: w.Rect.Y + editor.ChromeRows, promptTop: bottom, promptCur: -1}
 	if b.Prompt() != nil {
 		g.prompt, g.promptCur, g.promptFirst = a.promptLines(w, focused)
 		g.promptTop = bottom - promptGap - len(g.prompt)
@@ -168,41 +169,41 @@ func (a *App) layout(w *Window, focused bool) winRows {
 		textBottom--
 	}
 	g.h = max(textBottom-g.top, 1)
-	w.textH = g.h
+	w.TextH = g.h
 	return g
 }
 
 // placeView wraps the text to tw cells and puts the view of h rows where the
 // cursor, Follow and a change of width say. It returns the rows, and whether
 // lines came below the view while you read above.
-func (a *App) placeView(w *Window, tw, h int) (lines screenRows, below bool) {
+func (a *App) placeView(w *editor.Window, tw, h int) (lines editor.ScreenRows, below bool) {
 	b := w.Buf
-	lines = w.displayLines(tw, a.th, a.ed.spin)
-	n := lines.len()
-	w.linesN = n
+	lines = w.DisplayLines(tw, a.th, a.ed.Spin)
+	n := lines.Len()
+	w.LinesN = n
 	// With the cursor in the prompt, the transcript keeps its own place.
 	cur := &w.Cur
-	if w.inPrompt {
-		cur = &w.chatCur
+	if w.InPrompt {
+		cur = &w.ChatCur
 	}
 	// A selection in the transcript holds it still: new lines would move its
 	// end and scroll the window under the person.
-	follow := w.Follow && (w.vmode == 0 || w.inPrompt)
-	if w.linesW > 0 && w.linesW != tw && w.linesBuf == b && !follow {
+	follow := w.Follow && (w.Vmode == 0 || w.InPrompt)
+	if w.LinesW > 0 && w.LinesW != tw && w.LinesBuf == b && !follow {
 		// The rows wrapped again, so the same row number is other text.
 		row := *cur - w.Top
-		*cur = sameText(w.displayLines(w.linesW, a.th, a.ed.spin).all(), lines.all(), *cur)
+		*cur = sameText(w.DisplayLines(w.LinesW, a.th, a.ed.Spin).All(), lines.All(), *cur)
 		w.Top = *cur - row
-		lines = w.displayLines(tw, a.th, a.ed.spin)
+		lines = w.DisplayLines(tw, a.th, a.ed.Spin)
 	}
-	w.linesW, w.linesBuf = tw, b
+	w.LinesW, w.LinesBuf = tw, b
 	if n == 0 {
 		*cur = 0
 	} else if follow || *cur >= n {
 		*cur = n - 1
 	}
 	off := min(scrollOff, h/2)
-	if w.byMouse {
+	if w.ByMouse {
 		off = 0
 	}
 	if *cur < w.Top+off {
@@ -216,44 +217,44 @@ func (a *App) placeView(w *Window, tw, h int) (lines screenRows, below bool) {
 		w.Top = max(n-h, 0)
 	}
 	// What came while you read above says so in the row over the prompt.
-	if w.seen == nil {
-		w.seen = map[*buffers.Buffer]int{}
+	if w.Seen == nil {
+		w.Seen = map[*buffers.Buffer]int{}
 	}
 	if c := b.Chat(); c != nil {
 		if w.Top+h >= n {
-			w.seen[b] = c.Grew
+			w.Seen[b] = c.Grew
 		} else {
-			below = c.Prompt != nil && c.Grew > w.seen[b]
+			below = c.Prompt != nil && c.Grew > w.Seen[b]
 		}
 	}
 	// The dock stays above the prompt when the chat is short.
-	w.dockFrom, w.dockGap = lines.dockFrom(), 0
-	if rows := n - w.Top; rows < h && w.dockFrom < n {
-		w.dockGap = h - rows
+	w.DockFrom, w.DockGap = lines.DockFrom(), 0
+	if rows := n - w.Top; rows < h && w.DockFrom < n {
+		w.DockGap = h - rows
 	}
 	return lines, below
 }
 
 // drawText draws the rows of the view, the rail and the Normal cursor.
-func (a *App) drawText(w *Window, focused bool, lines screenRows, g winRows, below bool) {
-	r, b := w.rect, w.Buf
-	right, n, rail := r.X+r.W, lines.len(), railWidth(w)
-	editing := b.Edit() != nil && focused && a.ed.mode == modeInsert
-	showCursor := focused && !w.inPrompt && (a.ed.mode == modeNormal || a.ed.mode == modeVisual) || editing
+func (a *App) drawText(w *editor.Window, focused bool, lines editor.ScreenRows, g winRows, below bool) {
+	r, b := w.Rect, w.Buf
+	right, n, rail := r.X+r.W, lines.Len(), editor.RailWidth(w)
+	editing := b.Edit() != nil && focused && a.ed.Mode == editor.ModeInsert
+	showCursor := focused && !w.InPrompt && (a.ed.Mode == editor.ModeNormal || a.ed.Mode == editor.ModeVisual) || editing
 	vl1, vl2 := -1, -1
-	if w.vmode != 0 && focused {
-		vl1, vl2 = min(w.vLine, w.Cur), max(w.vLine, w.Cur)
+	if w.Vmode != 0 && focused {
+		vl1, vl2 = min(w.VLine, w.Cur), max(w.VLine, w.Cur)
 	}
 	c := a.s.In(styled.Rect{X: r.X, Y: g.top, W: r.W, H: g.h})
 	for i := 0; i < g.h && w.Top+i < n; i++ {
 		li := w.Top + i
 		y := g.top + i
-		if li >= w.dockFrom {
-			y += w.dockGap
+		if li >= w.DockFrom {
+			y += w.DockGap
 		}
-		l := lines.at(li)
+		l := lines.At(li)
 		var bg *tcell.Style
-		if showCursor && li == w.Cur && w.vmode == 0 || l.Tint {
+		if showCursor && li == w.Cur && w.Vmode == 0 || l.Tint {
 			bg = &a.th.CursorLine
 		}
 		inSel := li >= vl1 && li <= vl2
@@ -268,7 +269,7 @@ func (a *App) drawText(w *Window, focused bool, lines screenRows, g winRows, bel
 		x, cut := a.drawRow(c, r.X+rail, y, append(styled.CloneSpans(l.Prefix), spans...), p)
 		if bg != nil {
 			a.fill(x, y, right, a.th.CursorLine)
-		} else if inSel && w.vmode == 'V' {
+		} else if inSel && w.Vmode == 'V' {
 			a.fill(x, y, right, a.th.Selection)
 		}
 		// A row that does not fit says so, as Neovim's listchars extends.
@@ -291,7 +292,7 @@ func (a *App) drawText(w *Window, focused bool, lines screenRows, g winRows, bel
 		a.cursorX, a.cursorY = r.X+rail, g.top
 	}
 	if rail > 0 {
-		a.drawRail(w, lines.text, g.top, g.h)
+		a.drawRail(w, lines.Text, g.top, g.h)
 	}
 	if below {
 		// The blank row under the text, so it moves nothing.
@@ -301,18 +302,18 @@ func (a *App) drawText(w *Window, focused bool, lines screenRows, g winRows, bel
 }
 
 // drawPrompt draws the prompt rows, each over its background.
-func (a *App) drawPrompt(w *Window, focused bool, g winRows) {
+func (a *App) drawPrompt(w *editor.Window, focused bool, g winRows) {
 	if w.Buf.Prompt() == nil {
 		return
 	}
-	w.promptTop, w.promptFirst, w.promptRows = g.promptTop, g.promptFirst, len(g.prompt)
-	r := w.rect
+	w.PromptTop, w.PromptFirst, w.PromptRows = g.promptTop, g.promptFirst, len(g.prompt)
+	r := w.Rect
 	right := r.X + r.W
 	promptBG := a.th.Base
-	if focused && (a.ed.mode == modeInsert || w.inPrompt) && !a.th.NoColor {
+	if focused && (a.ed.Mode == editor.ModeInsert || w.InPrompt) && !a.th.NoColor {
 		promptBG = a.th.CursorLine
 	}
-	selecting := w.inPrompt && w.vmode != 0 && focused
+	selecting := w.InPrompt && w.Vmode != 0 && focused
 	for i, l := range g.prompt {
 		y := g.promptTop + i
 		bg := promptBG
@@ -327,7 +328,7 @@ func (a *App) drawPrompt(w *Window, focused bool, g winRows) {
 			l.Spans[k].Style = styled.Overlay(l.Spans[k].Style, bg)
 		}
 		p := rowPaint{curCol: -1}
-		if row := g.promptFirst + i; selecting && row >= min(w.vLine, w.Cur) && row <= max(w.vLine, w.Cur) {
+		if row := g.promptFirst + i; selecting && row >= min(w.VLine, w.Cur) && row <= max(w.VLine, w.Cur) {
 			p.sel = func(col int) bool { return a.selected(w, row, col, l) }
 		}
 		a.drawRow(a.s.In(styled.Rect{X: r.X, Y: y, W: r.W, H: 1}), r.X, y, append(styled.CloneSpans(l.Prefix), l.Spans...), p)
@@ -384,7 +385,7 @@ func (a *App) drawRow(c tui.Viewport, x, y int, spans []styled.Span, p rowPaint)
 
 // drawRail draws the outline of a document in its gutter: a dash per heading,
 // longer for higher levels, the cursor's section heavier and brighter.
-func (a *App) drawRail(w *Window, lines []styled.Line, top, h int) {
+func (a *App) drawRail(w *editor.Window, lines []styled.Line, top, h int) {
 	var heads []int
 	cur := 0
 	for i, l := range lines {
@@ -407,14 +408,14 @@ func (a *App) drawRail(w *Window, lines []styled.Line, top, h int) {
 		if i == cur {
 			dash, st = "━", a.th.Fg2
 		}
-		a.put(w.rect.X+1, y+i-first, w.rect.X+railWidth(w), strings.Repeat(dash, max(4-lines[heads[i]].Head, 1)), st)
+		a.put(w.Rect.X+1, y+i-first, w.Rect.X+editor.RailWidth(w), strings.Repeat(dash, max(4-lines[heads[i]].Head, 1)), st)
 	}
 }
 
 // drawMenu draws the completion popup just above the prompt.
-func (a *App) drawMenu(w *Window, top, bottom int) {
+func (a *App) drawMenu(w *editor.Window, top, bottom int) {
 	m := a.menu
-	r := w.rect
+	r := w.Rect
 	rows := min(len(m.items), menuRows, bottom-top-2)
 	if rows < 1 {
 		return
@@ -454,14 +455,14 @@ func (a *App) drawMenu(w *Window, top, bottom int) {
 	}
 }
 
-func (a *App) selected(w *Window, li, col int, l styled.Line) bool {
-	if w.vmode == 'V' {
+func (a *App) selected(w *editor.Window, li, col int, l styled.Line) bool {
+	if w.Vmode == 'V' {
 		return true
 	}
-	if w.vmode == vBlock {
-		return col >= min(w.vCol, w.Col) && col <= max(w.vCol, w.Col)
+	if w.Vmode == editor.VBlock {
+		return col >= min(w.VCol, w.Col) && col <= max(w.VCol, w.Col)
 	}
-	l1, c1, l2, c2 := w.vLine, w.vCol, w.Cur, w.Col
+	l1, c1, l2, c2 := w.VLine, w.VCol, w.Cur, w.Col
 	if l2 < l1 || l2 == l1 && c2 < c1 {
 		l1, c1, l2, c2 = l2, c2, l1, c1
 	}
@@ -476,8 +477,8 @@ func (a *App) selected(w *Window, li, col int, l styled.Line) bool {
 
 // matchCols is where the search being typed matches row li of w, as
 // columns from the start of the row, its prefix included.
-func (a *App) matchCols(w *Window, li int, l styled.Line) [][2]int {
-	if a.ed.mode != modeCommand || a.inc == nil || a.inc.w != w || a.inc.re == nil {
+func (a *App) matchCols(w *editor.Window, li int, l styled.Line) [][2]int {
+	if a.ed.Mode != editor.ModeCommand || a.inc == nil || a.inc.w != w || a.inc.re == nil {
 		return nil
 	}
 	text, pw := l.Text(), l.PrefixWidth()
@@ -518,12 +519,12 @@ func sameText(old, lines []styled.Line, i int) int {
 // promptLines renders the prompt and places the cursor in it. It returns
 // the row of the Normal cursor, -1 when there is none, and the prompt row
 // the first line shows, as long prompts scroll.
-func (a *App) promptLines(w *Window, focused bool) ([]styled.Line, int, int) {
+func (a *App) promptLines(w *editor.Window, focused bool) ([]styled.Line, int, int) {
 	p := w.Buf.Prompt()
-	writing := focused && a.ed.mode == modeInsert
-	bottom := w.rect.Y + w.rect.H - 1 - promptGap
-	a.ed.fitPrompt(w)
-	rows := a.ed.promptRows(w, a.ed.textWidth(w))
+	writing := focused && a.ed.Mode == editor.ModeInsert
+	bottom := w.Rect.Y + w.Rect.H - 1 - promptGap
+	a.ed.FitPrompt(w)
+	rows := a.ed.PromptRows(w, a.ed.TextWidth(w))
 	if p.Empty() {
 		// An empty prompt says who you write to.
 		rows[0].Spans = []styled.Span{{Text: "write to " + w.Buf.Session, Style: a.th.Fg3}}
@@ -533,10 +534,10 @@ func (a *App) promptLines(w *Window, focused bool) ([]styled.Line, int, int) {
 	switch {
 	case writing:
 		row, col = p.RowCol(rows, p.Cursor())
-	case focused && w.inPrompt && (a.ed.mode == modeNormal || a.ed.mode == modeVisual):
+	case focused && w.InPrompt && (a.ed.Mode == editor.ModeNormal || a.ed.Mode == editor.ModeVisual):
 		row, col = min(w.Cur, len(rows)-1), w.Col
 	}
-	limit := min(maxPromptLines, max(w.rect.H-chromeRows-4, 1))
+	limit := min(maxPromptLines, max(w.Rect.H-editor.ChromeRows-4, 1))
 	hidden := max(len(rows)-limit, 0)
 	if row >= 0 && row < hidden {
 		hidden = row
@@ -550,9 +551,9 @@ func (a *App) promptLines(w *Window, focused bool) ([]styled.Line, int, int) {
 	if row < 0 {
 		return lines, -1, hidden
 	}
-	a.cursorX = w.rect.X + min(col, w.rect.W-1)
+	a.cursorX = w.Rect.X + min(col, w.Rect.W-1)
 	a.cursorY = bottom - len(lines) + row - hidden
-	if a.ed.mode != modeNormal {
+	if a.ed.Mode != editor.ModeNormal {
 		return lines, -1, hidden
 	}
 	return lines, row - hidden, hidden
@@ -562,8 +563,8 @@ func (a *App) promptLines(w *Window, focused bool) ([]styled.Line, int, int) {
 // and state on the left, the chat's queue, branch, model and context on the
 // right. The pane with focus has a brighter bar, its name in bold and its
 // meta in color, as Vim's StatusLine; the others are quieter, StatusLineNC.
-func (a *App) drawStatus(w *Window, y int, focused bool) {
-	r := w.rect
+func (a *App) drawStatus(w *editor.Window, y int, focused bool) {
+	r := w.Rect
 	right := r.X + r.W
 	b := w.Buf
 	th := a.th
@@ -636,12 +637,12 @@ func bufTitle(b *buffers.Buffer) string {
 // drawFloats draws the permission and paused cards over a chat window.
 // card is the box a waiting chat shows above its prompt: its title and
 // rows, and its width. No title, no card.
-func (a *App) card(w *Window) (title string, body [][]styled.Span, bw int) {
+func (a *App) card(w *editor.Window) (title string, body [][]styled.Span, bw int) {
 	v, ok := a.srv.sessions[w.Buf.Session]
 	if w.Buf.Kind != buffers.KindChat || !ok {
 		return
 	}
-	bw = a.ed.textWidth(w)
+	bw = a.ed.TextWidth(w)
 	if bw < 20 {
 		return
 	}
@@ -686,7 +687,7 @@ const commandRows = 8
 
 // drawFloats draws the card in the rows the transcript left for it, just
 // above bottom.
-func (a *App) drawFloats(w *Window, top, bottom int) {
+func (a *App) drawFloats(w *editor.Window, top, bottom int) {
 	title, body, bw := a.card(w)
 	if title == "" {
 		return
@@ -696,7 +697,7 @@ func (a *App) drawFloats(w *Window, top, bottom int) {
 	if y0-1 <= top {
 		return
 	}
-	x0 := w.rect.X
+	x0 := w.Rect.X
 	for i, spans := range body {
 		a.fill(x0, y0+i, x0+bw, a.th.Base)
 		x := a.put(x0, y0+i, x0+bw, "┃ ", a.th.Wait)
@@ -737,7 +738,7 @@ func (a *App) drawPicker(W, H int) {
 	area := styled.Rect{X: x0, Y: y0, W: bw, H: bh}
 	node := renderNode{bounds: area, paint: func(c tui.Viewport) { paintPicker(c, area, p, a.th, labelW) }}
 	node.draw(a.s.In(styled.Rect{W: W, H: H}))
-	a.cursorX, a.cursorY = min(x0+4+styled.Width(string(p.text[:p.cur])), x0+bw-2), y0+1
+	a.cursorX, a.cursorY = min(x0+4+styled.Width(string(p.Text[:p.Cur])), x0+bw-2), y0+1
 }
 
 func paintPicker(c tui.Viewport, area styled.Rect, p *picker, th *styled.Theme, labelW int) {
@@ -746,7 +747,7 @@ func paintPicker(c tui.Viewport, area styled.Rect, p *picker, th *styled.Theme, 
 	inner := x0 + bw - 2
 	body := c.Clip(styled.Rect{X: x0 + 1, Y: y0 + 1, W: bw - 3, H: bh - 2})
 	qx := body.Text(x0+2, y0+1, "› ", th.Accent)
-	body.Text(qx, y0+1, string(p.text), th.Fg)
+	body.Text(qx, y0+1, string(p.Text), th.Fg)
 	count := fmt.Sprintf("%d", len(p.items))
 	body.Text(inner-styled.Width(count), y0+1, count, th.Fg3)
 	c.Fill(styled.Rect{X: x0 + 1, Y: y0 + 2, W: bw - 2, H: 1}, '─', th.Separator)
@@ -786,25 +787,25 @@ func paintPicker(c tui.Viewport, area styled.Rect, p *picker, th *styled.Theme, 
 func (a *App) drawGlobal(W, H int) {
 	y := H - 1
 	th := a.th
-	if a.ed.mode == modeCommand {
+	if a.ed.Mode == editor.ModeCommand {
 		x := a.put(0, y, W, string(a.cmd.prefix), th.Accent)
-		a.put(x, y, W, string(a.cmd.text), th.Fg)
-		a.cursorX, a.cursorY = x+styled.Width(string(a.cmd.text[:a.cmd.cur])), y
+		a.put(x, y, W, string(a.cmd.Text), th.Fg)
+		a.cursorX, a.cursorY = x+styled.Width(string(a.cmd.Text[:a.cmd.Cur])), y
 		if c := a.cmd; c.comp != nil {
 			hint := strings.Join(c.comp, "  ")
-			a.put(max(W-styled.Width(hint)-1, x+len(c.text)+4), y, W, styled.Truncate(hint, W/2), th.Fg3)
+			a.put(max(W-styled.Width(hint)-1, x+len(c.Text)+4), y, W, styled.Truncate(hint, W/2), th.Fg3)
 		}
 		return
 	}
 	// Right side: keys typed so far, as Vim's showcmd, then the project and
 	// what waits and runs in it.
 	var right []styled.Span
-	if a.ed.keys.recordInto != 0 {
-		right = append(right, styled.Span{Text: "recording @" + string(a.ed.keys.recordInto) + "  ", Style: th.Fg3})
+	if a.ed.Keys.RecordInto != 0 {
+		right = append(right, styled.Span{Text: "recording @" + string(a.ed.Keys.RecordInto) + "  ", Style: th.Fg3})
 	}
-	show := a.ed.keys.typed()
-	if a.ed.keys.waiting != nil {
-		show = a.ed.keys.waitKeys
+	show := a.ed.Keys.Typed()
+	if a.ed.Keys.Waiting != nil {
+		show = a.ed.Keys.WaitKeys
 	}
 	if show != "" {
 		right = append(right, styled.Span{Text: show + "  ", Style: th.Fg3})
@@ -838,12 +839,12 @@ func (a *App) drawGlobal(W, H int) {
 	}
 	// Other modes show themselves: the colored caret in Insert, the
 	// command line, the picker box. Visual needs a word to tell v, V and <C-v> apart.
-	if a.ed.mode == modeVisual {
+	if a.ed.Mode == editor.ModeVisual {
 		label := "visual"
-		switch a.ed.cur.vmode {
+		switch a.ed.Cur.Vmode {
 		case 'V':
 			label = "v-line"
-		case vBlock:
+		case editor.VBlock:
 			label = "v-block"
 		}
 		x = a.put(x, y, W, label, th.Fg3) + 2
@@ -897,17 +898,17 @@ func shortHome(p string) string {
 	return p
 }
 
-func (a *App) syncPromptDock(w *Window, focused bool) {
+func (a *App) syncPromptDock(w *editor.Window, focused bool) {
 	if w.Buf.Kind != buffers.KindChat {
 		return
 	}
-	w.dock = nil
+	w.Dock = nil
 	rows := a.dockRows(w, focused)
 	if len(rows) == 0 {
 		return
 	}
-	w.dock = append(make([]styled.Line, 1, len(rows)+1), rows...)
-	for i := range w.dock {
-		w.dock[i].Block = w.Buf.Chat().Blocks()
+	w.Dock = append(make([]styled.Line, 1, len(rows)+1), rows...)
+	for i := range w.Dock {
+		w.Dock[i].Block = w.Buf.Chat().Blocks()
 	}
 }

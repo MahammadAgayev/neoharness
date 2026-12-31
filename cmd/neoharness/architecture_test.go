@@ -60,14 +60,15 @@ func TestServerAndAppStaySeparate(t *testing.T) {
 }
 
 // Each side is built in layers, and a lower layer that knows a higher one is
-// not a layer. The app is styled text, then buffers, then windows and keys. The
-// terminal, tui, stands beside buffers and draws only styled text.
+// not a layer. The app is styled text, then buffers, then the editor's windows
+// and keys. The terminal, tui, stands beside them and draws only styled text.
 // Plugins are Lua files, which the engine runs over the API.
 func TestLayersKnowOnlyWhatIsBelow(t *testing.T) {
 	above := map[string][]string{
 		"internal/tui":     {"internal/app"},
-		"internal/buffers": {"internal/app"},
-		"internal/styled":  {"internal/buffers", "internal/tui", "internal/app"},
+		"internal/editor":  {"internal/app"},
+		"internal/buffers": {"internal/editor", "internal/app"},
+		"internal/styled":  {"internal/buffers", "internal/editor", "internal/tui", "internal/app"},
 		"internal/api":     {"internal/lua", "internal/server/apiserver", "cmd/neoharness"},
 		"internal/lua":     {"cmd/neoharness"},
 		"internal/plugins": {"internal/lua"},
@@ -207,6 +208,17 @@ func TestTheTerminalKnowsOnlyStyledText(t *testing.T) {
 	for _, imp := range imports(t, "internal/tui") {
 		if strings.HasPrefix(imp, repo+"/") && imp != repo+"/internal/styled" {
 			t.Errorf("internal/tui must not import %s", imp)
+		}
+	}
+}
+
+// TestTheEditorKnowsNoServer keeps windows and keys apart from the server and
+// the terminal: what else they need, they ask of editor.Host.
+func TestTheEditorKnowsNoServer(t *testing.T) {
+	allowed := []string{repo + "/internal/buffers", repo + "/internal/styled"}
+	for _, imp := range imports(t, "internal/editor") {
+		if strings.HasPrefix(imp, repo+"/") && !slices.Contains(allowed, imp) {
+			t.Errorf("internal/editor must not import %s", imp)
 		}
 	}
 }

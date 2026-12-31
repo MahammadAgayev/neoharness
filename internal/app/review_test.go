@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 )
 
@@ -36,7 +37,7 @@ func TestDiffShowsOneChunkAtATime(t *testing.T) {
 	h.see("a.go  1 of 3  not committed")
 	h.see("3 +top change")
 	h.hides("bottom change")
-	if l := h.a.ed.line(h.a.ed.cur); !strings.HasPrefix(l.Text(), "-") {
+	if l := h.a.ed.Line(h.a.ed.Cur); !strings.HasPrefix(l.Text(), "-") {
 		t.Fatalf("the cursor is on %q, not on the change", l.Text())
 	}
 	h.press("[c")
@@ -105,7 +106,7 @@ func TestDiffComesBackToItsChunk(t *testing.T) {
 	h := startReview(t, dir)
 	h.press("]c", "j")
 	h.see("+middle")
-	row := h.a.ed.cur.Cur
+	row := h.a.ed.Cur.Cur
 	h.press("<C-o>")
 	// A file that sorts first moves the count, not the chunk you read.
 	write(t, dir, "0.txt", "x\n")
@@ -113,8 +114,8 @@ func TestDiffComesBackToItsChunk(t *testing.T) {
 	h.press("<Space>", "g")
 	h.see("3 of 4")
 	h.see("+middle")
-	if h.a.ed.cur.Cur != row {
-		t.Fatalf("the cursor is on row %d, was on %d", h.a.ed.cur.Cur, row)
+	if h.a.ed.Cur.Cur != row {
+		t.Fatalf("the cursor is on row %d, was on %d", h.a.ed.Cur.Cur, row)
 	}
 	// The agent changes it: the diff shows the new text of the same place.
 	edit(t, dir, map[int]string{14: "fixed"})
@@ -134,8 +135,8 @@ func TestGaPutsTheChunkInThePrompt(t *testing.T) {
 	edit(t, dir, map[int]string{3: "one", 4: "two", 25: "later"})
 	h := startReview(t, dir)
 	h.press("ga")
-	if h.a.ed.mode != modeInsert || h.a.ed.cur.Buf.Session != "main" {
-		t.Fatalf("mode %v in %q", h.a.ed.mode, h.a.ed.cur.Buf.Name)
+	if h.a.ed.Mode != editor.ModeInsert || h.a.ed.Cur.Buf.Session != "main" {
+		t.Fatalf("mode %v in %q", h.a.ed.Mode, h.a.ed.Cur.Buf.Name)
 	}
 	h.press("better names", "<Esc>", "<C-o>")
 	h.see("1 of 2")
@@ -159,8 +160,8 @@ func TestGaGoesToAnOpenSession(t *testing.T) {
 	v.State = protocol.StateResolved
 	h.a.srv.sessions["main"] = v
 	h.press("ga")
-	if s := h.a.ed.cur.Buf.Session; s == "main" || h.a.srv.sessions[s].State == protocol.StateResolved || h.a.ed.mode != modeInsert {
-		t.Fatalf("ga went to %q, mode %v", s, h.a.ed.mode)
+	if s := h.a.ed.Cur.Buf.Session; s == "main" || h.a.srv.sessions[s].State == protocol.StateResolved || h.a.ed.Mode != editor.ModeInsert {
+		t.Fatalf("ga went to %q, mode %v", s, h.a.ed.Mode)
 	}
 }
 
@@ -170,8 +171,8 @@ func TestALongLineOfAChunkWraps(t *testing.T) {
 	h := startReview(t, dir)
 	h.see("THE END")
 	h.press("G")
-	if n := len(h.a.ed.rows(h.a.ed.cur).all()); h.a.ed.cur.Cur != n-1 {
-		t.Fatalf("G is on row %d of %d", h.a.ed.cur.Cur, n)
+	if n := len(h.a.ed.Rows(h.a.ed.Cur).All()); h.a.ed.Cur.Cur != n-1 {
+		t.Fatalf("G is on row %d of %d", h.a.ed.Cur.Cur, n)
 	}
 }
 
@@ -209,7 +210,7 @@ func TestDiffOfABinaryAndADeletedFile(t *testing.T) {
 	h.press("]c")
 	h.see("binary")
 	h.press("ga")
-	if got := h.a.ed.cur.Buf.Prompt().Text(); got != "b.bin " {
+	if got := h.a.ed.Cur.Buf.Prompt().Text(); got != "b.bin " {
 		t.Fatalf("prompt %q", got)
 	}
 }

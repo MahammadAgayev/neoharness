@@ -1,4 +1,4 @@
-package app
+package editor
 
 import (
 	"strings"
@@ -8,95 +8,95 @@ import (
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
 )
 
-var noPos = buffers.Pos{Line: -1, Off: 0}
+var NoPos = buffers.Pos{Line: -1, Off: 0}
 
 var promptKeys = map[string]string{"<C-b>": "<Left>", "<C-f>": "<Right>", "<C-a>": "<Home>", "<C-e>": "<End>"}
 
 // editing is the text the cursor of w is in: a file's or a prompt's,
 // nil in a transcript.
-func (a *Editor) editing(w *Window) *buffers.Editor {
+func (ed *Editor) editing(w *Window) *buffers.Editor {
 	e := w.Buf.Edit()
-	if e == nil && w.inPrompt {
+	if e == nil && w.InPrompt {
 		e = w.Buf.Prompt().Editor
 	}
 	if e != nil {
-		e.Reg = &a.reg
+		e.Reg = &ed.Reg
 	}
 	return e
 }
 
-func (a *Editor) posAt(w *Window, row, col int) buffers.Pos {
-	return a.editing(w).PosAt(a.rows(w).text, row, col)
+func (ed *Editor) PosAt(w *Window, row, col int) buffers.Pos {
+	return ed.editing(w).PosAt(ed.Rows(w).Text, row, col)
 }
 
-// fromWindow moves the text's cursor to the window's.
-func (a *Editor) fromWindow(w *Window) {
-	e, p := a.editing(w), a.posAt(w, w.Cur, w.Col)
+// FromWindow moves the text's cursor to the window's.
+func (ed *Editor) FromWindow(w *Window) {
+	e, p := ed.editing(w), ed.PosAt(w, w.Cur, w.Col)
 	e.Line, e.Off = p.Line, p.Off
 }
 
-// toWindow moves the window's cursor to the text's.
-func (a *Editor) toWindow(w *Window) {
-	e := a.editing(w)
+// ToWindow moves the window's cursor to the text's.
+func (ed *Editor) ToWindow(w *Window) {
+	e := ed.editing(w)
 	e.Line = max(min(e.Line, len(e.Src)-1), 0)
 	e.Off = max(min(e.Off, len(e.Src[e.Line])), 0)
-	w.Cur, w.Col = e.RowCol(a.rows(w).text, e.Cursor())
-	if w.inPrompt {
-		a.clampCol(w)
+	w.Cur, w.Col = e.RowCol(ed.Rows(w).Text, e.Cursor())
+	if w.InPrompt {
+		ed.ClampCol(w)
 	} else {
 		w.Follow = false
 	}
 }
 
-// enterPrompt puts the Normal cursor of a chat in its prompt.
-func (a *Editor) enterPrompt(w *Window) {
-	if w.Buf.Prompt() == nil || w.inPrompt || w.Buf.Edit() != nil {
+// EnterPrompt puts the Normal cursor of a chat in its prompt.
+func (ed *Editor) EnterPrompt(w *Window) {
+	if w.Buf.Prompt() == nil || w.InPrompt || w.Buf.Edit() != nil {
 		return
 	}
-	w.chatCur, w.chatCol = w.Cur, w.Col
-	w.inPrompt = true
-	w.promptW = a.textWidth(w)
-	a.toWindow(w)
+	w.ChatCur, w.chatCol = w.Cur, w.Col
+	w.InPrompt = true
+	w.promptW = ed.TextWidth(w)
+	ed.ToWindow(w)
 }
 
-func (a *Editor) leavePrompt(w *Window) {
-	if w.inPrompt {
-		a.fromWindow(w)
+func (ed *Editor) LeavePrompt(w *Window) {
+	if w.InPrompt {
+		ed.FromWindow(w)
 		w.outOfPrompt()
 	}
 }
 
-// fitPrompt keeps the cursor on its rune when the prompt's width changes.
-func (a *Editor) fitPrompt(w *Window) {
-	tw := a.textWidth(w)
-	if w.inPrompt && w.promptW > 0 && w.promptW != tw {
+// FitPrompt keeps the cursor on its rune when the prompt's width changes.
+func (ed *Editor) FitPrompt(w *Window) {
+	tw := ed.TextWidth(w)
+	if w.InPrompt && w.promptW > 0 && w.promptW != tw {
 		e := w.Buf.Prompt().Editor
-		w.Cur, w.Col = e.RowCol(a.promptRows(w, tw), e.PosAt(a.promptRows(w, w.promptW), w.Cur, w.Col))
+		w.Cur, w.Col = e.RowCol(ed.PromptRows(w, tw), e.PosAt(ed.PromptRows(w, w.promptW), w.Cur, w.Col))
 	}
 	w.promptW = tw
 }
 
-// insert starts Insert in a file or a prompt.
-func (a *Editor) insert(k rune) {
-	w := a.cur
+// Insert starts Insert in a file or a prompt.
+func (ed *Editor) Insert(k rune) {
+	w := ed.Cur
 	if w.Buf.Edit() == nil {
 		if w.Buf.Prompt() == nil {
-			a.host.Notify("this buffer is read-only; i writes in a session", a.th.Fg3)
+			ed.host.Notify("this buffer is read-only; i writes in a session", ed.Th.Fg3)
 			return
 		}
-		if !a.host.MayWrite(w.Buf) {
+		if !ed.host.MayWrite(w.Buf) {
 			return
 		}
 	}
-	e := a.editing(w)
+	e := ed.editing(w)
 	if e == nil {
 		if p := w.Buf.Prompt(); p != nil {
 			p.SaveUndo()
-			a.toInsert(w)
+			ed.ToInsert(w)
 		}
 		return
 	}
-	a.fromWindow(w)
+	ed.FromWindow(w)
 	e.SaveUndo()
 	switch k {
 	case 'a':
@@ -115,16 +115,16 @@ func (a *Editor) insert(k rune) {
 			e.Line, e.Off = at, 0
 		}
 	}
-	a.toInsert(w)
+	ed.ToInsert(w)
 }
 
-// toInsert starts Insert at the text's cursor.
-func (a *Editor) toInsert(w *Window) {
-	a.mode = modeInsert
-	w.vmode = 0
+// ToInsert starts Insert at the text's cursor.
+func (ed *Editor) ToInsert(w *Window) {
+	ed.Mode = ModeInsert
+	w.Vmode = 0
 	if e := w.Buf.Edit(); e != nil {
 		e.Shown, e.ShownTo = e.Line, e.Line
-		a.toWindow(w)
+		ed.ToWindow(w)
 		return
 	}
 	w.Follow = true
@@ -132,82 +132,82 @@ func (a *Editor) toInsert(w *Window) {
 
 // change runs f on the text w's cursor is in, and goes on in Insert when f
 // says so.
-func (a *Editor) change(w *Window, f func(e *buffers.Editor) (insert, ok bool)) {
-	e := a.editing(w)
-	a.fromWindow(w)
+func (ed *Editor) change(w *Window, f func(e *buffers.Editor) (insert, ok bool)) {
+	e := ed.editing(w)
+	ed.FromWindow(w)
 	insert, ok := f(e)
 	if !ok {
 		return
 	}
 	if insert {
-		a.toInsert(w)
+		ed.ToInsert(w)
 		return
 	}
 	if len(e.Src[e.Line]) > 0 {
 		e.Off = min(e.Off, len(e.Src[e.Line])-1)
 	}
-	a.toWindow(w)
+	ed.ToWindow(w)
 }
 
-func (a *Editor) editNormal(k string, n int) {
-	w := a.cur
+func (ed *Editor) editNormal(k string, n int) {
+	w := ed.Cur
 	p := w.Buf.Prompt()
 	switch {
-	case k == "u" && p != nil && p.Empty() && a.host.TakeBack(w):
-	case a.editing(w) != nil:
-		a.change(w, func(e *buffers.Editor) (bool, bool) { return a.editOp(e, k, n) })
+	case k == "u" && p != nil && p.Empty() && ed.host.TakeBack(w):
+	case ed.editing(w) != nil:
+		ed.change(w, func(e *buffers.Editor) (bool, bool) { return ed.editOp(e, k, n) })
 	case k == "x" && p != nil:
-		a.host.StopTurn(w.Buf.Session)
+		ed.host.StopTurn(w.Buf.Session)
 	case k[0] == 'y':
-		a.editOp(a.rowText(w), k, n)
-	case (k == "p" || k == "P") && p != nil && a.reg.Text != "":
+		ed.editOp(ed.rowText(w), k, n)
+	case (k == "p" || k == "P") && p != nil && ed.Reg.Text != "":
 		p.SaveUndo()
-		p.InsertText(a.reg.Text)
+		p.InsertText(ed.Reg.Text)
 		w.Follow = true
 	}
 }
 
-func (a *Editor) replace(c rune, n int) {
-	a.change(a.cur, func(e *buffers.Editor) (bool, bool) { return false, e.ReplaceRunes(c, n) })
+func (ed *Editor) replace(c rune, n int) {
+	ed.change(ed.Cur, func(e *buffers.Editor) (bool, bool) { return false, e.ReplaceRunes(c, n) })
 }
 
-func (a *Editor) editVisual(k string) {
-	w := a.cur
-	p1, p2, vmode := a.posAt(w, w.vLine, w.vCol), a.posAt(w, w.Cur, w.Col), w.vmode
-	w.vmode = 0
-	a.mode = modeNormal
-	a.change(w, func(e *buffers.Editor) (bool, bool) { return a.visualOp(e, p1, p2, vmode, k), true })
+func (ed *Editor) editVisual(k string) {
+	w := ed.Cur
+	p1, p2, vmode := ed.PosAt(w, w.VLine, w.VCol), ed.PosAt(w, w.Cur, w.Col), w.Vmode
+	w.Vmode = 0
+	ed.Mode = ModeNormal
+	ed.change(w, func(e *buffers.Editor) (bool, bool) { return ed.visualOp(e, p1, p2, vmode, k), true })
 }
 
-func (a *Editor) insertKey(k string, ev *tcell.EventKey) {
-	w, p := a.cur, a.cur.Buf.Prompt()
+func (ed *Editor) InsertKey(k string, ev *tcell.EventKey) {
+	w, p := ed.Cur, ed.Cur.Buf.Prompt()
 	e, chat := w.Buf.Edit(), p != nil
 	switch {
 	case e == nil && !chat:
-		a.mode = modeNormal
+		ed.Mode = ModeNormal
 		return
 	case e == nil:
 		e = p.Editor
 	}
-	if a.ctrlR {
-		a.ctrlR = false
+	if ed.ctrlR {
+		ed.ctrlR = false
 		if strings.Contains(`"0+*`, k) {
-			e.InsertText(a.reg.Text)
+			e.InsertText(ed.Reg.Text)
 		}
 		if !chat {
-			a.toWindow(w)
+			ed.ToWindow(w)
 		}
 		return
 	}
 	if k == "<C-r>" {
-		a.ctrlR = true
+		ed.ctrlR = true
 		return
 	}
 	if chat {
-		if a.host.MenuKey(k) {
+		if ed.host.MenuKey(k) {
 			return
 		}
-		defer a.host.Typed()
+		defer ed.host.Typed()
 		if long := promptKeys[k]; long != "" {
 			k = long
 		}
@@ -217,20 +217,20 @@ func (a *Editor) insertKey(k string, ev *tcell.EventKey) {
 	switch k {
 	case "<Esc>":
 		e.DropEmptySave()
-		a.endBlock(e)
-		a.mode = modeNormal
+		ed.endBlock(e)
+		ed.Mode = ModeNormal
 		e.Off = max(e.Off-1, 0)
 		if chat {
 			w.outOfPrompt()
-			a.enterPrompt(w)
+			ed.EnterPrompt(w)
 			return
 		}
 	case "<CR>", "<S-CR>", "<C-j>", "<M-\r>":
 		switch {
-		case a.pasting || chat && k != "<CR>":
+		case ed.Pasting || chat && k != "<CR>":
 			e.InsertText("\n")
 		case chat:
-			a.host.Send()
+			ed.host.Send()
 			return
 		default:
 			e.NewLine()
@@ -288,7 +288,7 @@ func (a *Editor) insertKey(k string, ev *tcell.EventKey) {
 		}
 	}
 	e.Want = want
-	if !chat && !a.pasting {
-		a.toWindow(w)
+	if !chat && !ed.Pasting {
+		ed.ToWindow(w)
 	}
 }

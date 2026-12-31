@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/protocol"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
@@ -36,7 +37,7 @@ type pickItem struct {
 
 // picker is a floating fuzzy finder.
 type picker struct {
-	lineInput
+	editor.LineInput
 	title  string
 	sel    int
 	items  []pickItem
@@ -59,7 +60,7 @@ func (a *App) openPicker(title string, source func(q string) []pickItem) {
 	a.picker = &picker{title: title, source: source}
 	a.picker.items = source("")
 	a.picker.all = len(a.picker.items)
-	a.ed.mode = modePicker
+	a.ed.Mode = editor.ModePicker
 }
 
 // fuzzy filters items whose label contains the query's letters in order,
@@ -141,16 +142,16 @@ func (a *App) pickerKey(k string, ev *tcell.EventKey) {
 			p.sel = (p.sel - 1 + len(p.items)) % len(p.items)
 		}
 	default:
-		before := string(p.text)
-		p.key(k, ev.Rune(), ev.Key() == tcell.KeyRune)
-		if string(p.text) != before {
+		before := string(p.Text)
+		p.Key(k, ev.Rune(), ev.Key() == tcell.KeyRune)
+		if string(p.Text) != before {
 			p.refresh()
 		}
 	}
 }
 
 func (p *picker) refresh() {
-	p.items = p.source(string(p.text))
+	p.items = p.source(string(p.Text))
 	p.sel = 0
 }
 
@@ -172,7 +173,7 @@ func (a *App) closePicker() { a.finishPicker(false) }
 
 func (a *App) finishPicker(accept bool) {
 	p := a.picker
-	a.picker, a.ed.mode, a.dirty = nil, modeNormal, true
+	a.picker, a.ed.Mode, a.sched.dirty = nil, editor.ModeNormal, true
 	switch {
 	case p == nil:
 	case p.plugin != nil:
@@ -252,15 +253,15 @@ func (a *App) pickBuffers() {
 		items = a.sessionItems()
 		if a.sessionsBuf != nil {
 			b := a.sessionsBuf
-			items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: "sessions", detail: b.Name, run: func() { a.ed.showBuf(a.ed.cur, b) },
-				split: func(vert bool) { a.ed.splitCur(vert, b) }})
+			items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: "sessions", detail: b.Name, run: func() { a.ed.ShowBuf(a.ed.Cur, b) },
+				split: func(vert bool) { a.ed.SplitCur(vert, b) }})
 		}
 	}
 	for _, b := range []*buffers.Buffer{a.messagesBuf, a.helpBuf()} {
 		b := b
 		label := strings.TrimPrefix(b.Name, "neoharness://")
-		items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: label, detail: b.Name, run: func() { a.ed.showBuf(a.ed.cur, b) },
-			split: func(vert bool) { a.ed.splitCur(vert, b) }})
+		items = append(items, pickItem{glyph: styled.Span{Text: "≡", Style: a.th.Fg3}, label: label, detail: b.Name, run: func() { a.ed.ShowBuf(a.ed.Cur, b) },
+			split: func(vert bool) { a.ed.SplitCur(vert, b) }})
 	}
 	a.openPicker("buffers", func(q string) []pickItem { return fuzzy(items, q) })
 }
@@ -291,7 +292,7 @@ func (a *App) pickGrep() {
 			if last := b.Chat().Width(); last > 0 {
 				w = last
 			}
-			for i, l := range b.Lines(w, a.th, a.ed.spin) {
+			for i, l := range b.Lines(w, a.th, a.ed.Spin) {
 				text := l.Text()
 				hay := text
 				if fold {
@@ -317,13 +318,13 @@ func (a *App) pickGrep() {
 					row:    line,
 					run: func() {
 						a.showSession(name)
-						a.ed.moveTo(a.ed.cur, line)
-						a.ed.cur.Follow = false
+						a.ed.MoveTo(a.ed.Cur, line)
+						a.ed.Cur.Follow = false
 					},
 					split: func(vert bool) {
 						a.splitSession(name, vert)
-						a.ed.moveTo(a.ed.cur, line)
-						a.ed.cur.Follow = false
+						a.ed.MoveTo(a.ed.Cur, line)
+						a.ed.Cur.Follow = false
 					},
 				})
 				if len(items) >= 200 {

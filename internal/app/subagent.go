@@ -14,13 +14,13 @@ func subagentName(session, id string) string { return subagentPrefix + session +
 // openSubagent shows a subagent's own work in the window, read-only: its
 // brief, its tool calls and its text, as in a chat.
 func (a *App) openSubagent(id string) {
-	chat := a.ed.cur.Buf
+	chat := a.ed.Cur.Buf
 	if _, _, ok := chat.Chat().Subagent(id); !ok {
 		return
 	}
 	b := a.toolBuf(subagentName(chat.Session, id), chat, "")
 	a.fillSubagent(b, chat, id)
-	a.ed.showBuf(a.ed.cur, b)
+	a.ed.ShowBuf(a.ed.Cur, b)
 }
 
 // refreshSubagent rebuilds a subagent's view, if it is open, as its work

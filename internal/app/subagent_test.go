@@ -140,7 +140,7 @@ func TestEnterOnASubagentOpensItsWork(t *testing.T) {
 		protocol.Event{Kind: protocol.EventText, Parent: "a1", Text: "the queue is a slice"},
 	)
 	h.press("<Esc>", "gg", "/Reading queue", "<CR>", "<CR>")
-	if b := h.a.ed.cur.Buf; b.Kind != buffers.KindTool || !strings.Contains(b.Title, "read the queue") {
+	if b := h.a.ed.Cur.Buf; b.Kind != buffers.KindTool || !strings.Contains(b.Title, "read the queue") {
 		t.Fatalf("<CR> on the row opened %v %q", b.Kind, b.Title)
 	}
 	h.a.draw()
@@ -163,8 +163,8 @@ func TestEnterOnASubagentOpensItsWork(t *testing.T) {
 	}
 
 	h.press("<C-o>")
-	if h.a.ed.cur.Buf.Kind != buffers.KindChat {
-		t.Fatalf("<C-o> went to %v", h.a.ed.cur.Buf.Kind)
+	if h.a.ed.Cur.Buf.Kind != buffers.KindChat {
+		t.Fatalf("<C-o> went to %v", h.a.ed.Cur.Buf.Kind)
 	}
 }
 

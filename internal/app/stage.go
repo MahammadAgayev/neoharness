@@ -6,17 +6,18 @@ import (
 	"time"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 )
 
 // gitSelection is the hunk lines a Visual selection covers in hunk r, and ends
 // Visual. Outside Visual it is nil: the action takes the whole row.
 func (a *App) gitSelection(g *buffers.Stage, r buffers.GitRow) map[int]bool {
-	w := a.ed.cur
-	if a.ed.mode != modeVisual {
+	w := a.ed.Cur
+	if a.ed.Mode != editor.ModeVisual {
 		return nil
 	}
-	from, to := min(w.vLine, w.Cur), max(w.vLine, w.Cur)
-	a.ed.mode, w.vmode = modeNormal, 0
+	from, to := min(w.VLine, w.Cur), max(w.VLine, w.Cur)
+	a.ed.Mode, w.Vmode = editor.ModeNormal, 0
 	if r.Hunk < 0 {
 		return nil
 	}

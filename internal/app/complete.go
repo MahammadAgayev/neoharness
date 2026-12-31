@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/MahammadAgayev/neoharness/internal/buffers"
+	"github.com/MahammadAgayev/neoharness/internal/editor"
 	"github.com/MahammadAgayev/neoharness/internal/styled"
 )
 
@@ -16,6 +17,13 @@ const mentionSessionsTTL = 10 * time.Second
 
 type sessionMention struct {
 	workspace, label, reply string
+}
+
+// mentionList is the @ menu's short-lived list of sessions in other projects.
+type mentionList struct {
+	sessions []sessionMention
+	read     time.Time
+	busy     bool
 }
 
 type evMentionSessions struct {
@@ -48,11 +56,11 @@ func (a *App) fetchCompletions(b *buffers.Buffer, query string) {
 
 func (a *App) fetchMentionSessions() {
 	now := a.now()
-	if a.mentionBusy || now.Sub(a.mentionRead) < mentionSessionsTTL {
+	if a.mentions.busy || now.Sub(a.mentions.read) < mentionSessionsTTL {
 		return
 	}
-	a.mentionBusy = true
-	a.mentionRead = now
+	a.mentions.busy = true
+	a.mentions.read = now
 	go func() {
 		workspaces, err := a.srv.Workspaces()
 		if err != nil {
@@ -78,7 +86,7 @@ func (a *App) fetchMentionSessions() {
 }
 
 func (a *App) mentionItems(word string) []pickItem {
-	b := a.ed.cur.Buf
+	b := a.ed.Cur.Buf
 	c := a.comps[b.Name]
 	a.fetchMentionSessions()
 	// A large folder has one search in flight. Keep its last results meanwhile.
@@ -93,7 +101,7 @@ func (a *App) mentionItems(word string) []pickItem {
 	for _, path := range c.Files {
 		local = append(local, pickItem{label: path})
 	}
-	for _, s := range a.mentionSessions {
+	for _, s := range a.mentions.sessions {
 		if s.workspace == b.Workspace {
 			continue
 		}
@@ -111,8 +119,8 @@ func (a *App) mentionItems(word string) []pickItem {
 func (a *App) updateMenu() {
 	old := a.menu
 	a.menu = nil
-	p := a.ed.cur.Buf.Prompt()
-	if a.ed.mode != modeInsert || p == nil {
+	p := a.ed.Cur.Buf.Prompt()
+	if a.ed.Mode != editor.ModeInsert || p == nil {
 		return
 	}
 	l, start := p.Src[p.Line], p.Cursor()
@@ -122,7 +130,7 @@ func (a *App) updateMenu() {
 	if start != p.Cursor() && start == a.menuShut {
 		return
 	}
-	a.menuShut = noPos
+	a.menuShut = editor.NoPos
 	if start == p.Cursor() {
 		return
 	}
@@ -130,7 +138,7 @@ func (a *App) updateMenu() {
 	m := &menu{start: start, sigil: l[start.Off]}
 	switch {
 	case m.sigil == '/' && start == buffers.Pos{}:
-		c := a.comps[a.ed.cur.Buf.Name]
+		c := a.comps[a.ed.Cur.Buf.Name]
 		var items []pickItem
 		for _, s := range c.Commands {
 			items = append(items, pickItem{glyph: styled.Span{Text: "/", Style: a.th.Fg3}, label: s, note: styled.Flatten(c.CommandHelp[s])})
@@ -168,7 +176,7 @@ func (a *App) menuKey(k string) bool {
 	case "<C-p>", "<Up>":
 		m.sel = (m.sel - 1 + len(m.items)) % len(m.items)
 	case "<Tab>", "<CR>":
-		p := a.ed.cur.Buf.Prompt()
+		p := a.ed.Cur.Buf.Prompt()
 		it := m.items[m.sel]
 		text := it.value
 		if text == "" {
