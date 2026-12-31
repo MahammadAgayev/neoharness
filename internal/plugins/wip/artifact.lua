@@ -101,6 +101,16 @@ end }
 
 nh.bind("<leader>pa", ":artifacts<CR>")
 
+-- Turns can end together, and git lets only one process write. So one handler
+-- saves a folder, and once more for a turn that ended meanwhile.
+local saving = {}
 nh.on("turn.done", function(ctx)
-  if git(ctx, "add", "-A", "--", "*.md").ok then git(ctx, "commit", "-qm", ctx.session) end
+  local dir = ctx.data_dir
+  if saving[dir] then saving[dir] = "again" return end
+  repeat
+    saving[dir] = "now"
+    local added = git(ctx, "add", "-A", "--", "*.md")
+    if added and added.ok then git(ctx, "commit", "-qm", ctx.session) end
+  until saving[dir] == "now"
+  saving[dir] = nil
 end)
