@@ -203,6 +203,9 @@ func (a *App) placeView(w *Window, tw, h int) (lines []Line, below bool) {
 		*cur = n - 1
 	}
 	off := min(scrollOff, h/2)
+	if w.byMouse {
+		off = 0
+	}
 	if *cur < w.Top+off {
 		w.Top = max(*cur-off, 0)
 	}
@@ -304,6 +307,7 @@ func (a *App) drawPrompt(w *Window, focused bool, g winRows) {
 	if w.Buf.Prompt == nil {
 		return
 	}
+	w.promptTop, w.promptFirst, w.promptRows = g.promptTop, g.promptFirst, len(g.prompt)
 	r := w.rect
 	right := r.X + r.W
 	promptBG := a.th.Base

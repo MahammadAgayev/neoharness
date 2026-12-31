@@ -442,6 +442,7 @@ func (a *App) helpBuf() *Buffer {
 		row("cc ca", "in :stage: commit, amend"),
 		row(":Git  :G  :Git blame <file>", "fugitive in your Neovim, on the project; :q comes back"),
 		row("v V  y  yy  <leader>y", "select and yank to the clipboard"),
+		row("drag", "select with the mouse; it is copied when the button goes up"),
 		row("<C-v>", "select a block of columns; c types on each line (not in the sessions list)"),
 		row("v then iw a( i\" ip", "select a word, brackets, quotes, a paragraph"),
 		row("qa … q  @a  @@", "record a macro, play it, play the last one again"),

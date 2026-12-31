@@ -13,17 +13,46 @@ const doubleClick = 400 * time.Millisecond
 // wheelLines is how far one wheel step moves.
 const wheelLines = 3
 
-// mouse handles a click or a wheel step. A click focuses the window under it
-// and puts the cursor there; a double click is <CR> there. The wheel moves
-// the window under the pointer.
+// rowEnd is a column past the end of any row; clampCol brings it back.
+const rowEnd = 1 << 20
+
+// mouseDrag is the left button held down since a press on text.
+type mouseDrag struct {
+	w      *Window
+	buf    *Buffer
+	prompt bool
+	// line and col are the row and column of the press, x and y the cell
+	// the pointer was last on.
+	line, col, x, y int
+	// on says the pointer moved, so there is a selection.
+	on bool
+}
+
+// mouse handles a click, a drag or a wheel step. A click focuses the window
+// under it and puts the cursor there; a double click is <CR> there. A drag
+// selects, and copies when the button goes up. The wheel moves the window
+// under the pointer.
 func (a *App) mouse(ev *tcell.EventMouse) {
 	btn := ev.Buttons()
-	pressed := btn&tcell.Button1 != 0 && !a.mouseDown
-	a.mouseDown = btn&tcell.Button1 != 0
+	x, y := ev.Position()
+	pressed := false
+	// A wheel step says nothing about the button a drag holds down.
+	if btn&(tcell.WheelUp|tcell.WheelDown|tcell.WheelLeft|tcell.WheelRight) == 0 {
+		was := a.mouseDown
+		a.mouseDown = btn&tcell.Button1 != 0
+		if was && a.mouseDown {
+			a.dragTo(x, y)
+			return
+		}
+		if was {
+			a.drop()
+			return
+		}
+		pressed = a.mouseDown
+	}
 	if a.picker != nil || a.mode == modeCommand {
 		return
 	}
-	x, y := ev.Position()
 	w := a.windowAt(x, y)
 	if w == nil {
 		return
@@ -40,8 +69,7 @@ func (a *App) mouse(ev *tcell.EventMouse) {
 
 func (a *App) windowAt(x, y int) *Window {
 	for _, w := range a.root.windows() {
-		r := w.rect
-		if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
+		if w.rect.contains(x, y) {
 			return w
 		}
 	}
@@ -49,8 +77,9 @@ func (a *App) windowAt(x, y int) *Window {
 }
 
 // normal leaves Insert or Visual in the window with focus, as <Esc> does.
+// The first <Esc> can close only the completion menu.
 func (a *App) normal() {
-	if a.mode != modeNormal {
+	for i := 0; i < 2 && a.mode != modeNormal; i++ {
 		a.key(keyEvent("<Esc>"))
 	}
 }
@@ -66,8 +95,10 @@ func (a *App) wheel(w *Window, d int) {
 func (a *App) click(w *Window, x, y int, when time.Time) {
 	double := x == a.lastClickX && y == a.lastClickY && when.Sub(a.lastClick) < doubleClick
 	a.lastClick, a.lastClickX, a.lastClickY = when, x, y
+	a.drag = nil
 	a.normal()
 	a.cur = w
+	w.byMouse = true
 	r := w.rect
 	row := y - r.Y - chromeRows
 	switch {
@@ -84,8 +115,103 @@ func (a *App) click(w *Window, x, y int, when time.Time) {
 		a.clampCol(w)
 		if double {
 			a.enter()
+			return
 		}
+		a.drag = &mouseDrag{w: w, buf: w.Buf, line: li, col: w.Col, x: x, y: y}
 	case w.Buf.Prompt != nil:
-		a.insert('i')
+		a.clickPrompt(w, x, y)
+	}
+}
+
+// clickPrompt starts Insert at the character under the pointer.
+func (a *App) clickPrompt(w *Window, x, y int) {
+	a.insert('i')
+	row, p := y-w.promptTop, w.Buf.Prompt
+	if row < 0 || row >= w.promptRows || p.empty() {
+		return
+	}
+	line, col := w.promptFirst+row, x-w.rect.X
+	if a.mode == modeInsert {
+		at := p.posAt(a.promptRows(w, a.textWidth(w)), line, col)
+		p.Line, p.Off = at.line, at.off
+	}
+	a.drag = &mouseDrag{w: w, buf: w.Buf, prompt: true, line: line, col: col, x: x, y: y}
+}
+
+// holds says the drag still has its window and mode: a key can end the
+// selection, and an update can close the window, with the button down.
+func (a *App) holds(d *mouseDrag) bool {
+	return d != nil && a.cur == d.w && d.w.Buf == d.buf && a.picker == nil &&
+		(a.mode == modeVisual) == d.on && a.mode != modeCommand
+}
+
+// dragTo selects from the press to the pointer.
+func (a *App) dragTo(x, y int) {
+	d := a.drag
+	if !a.holds(d) {
+		a.drag = nil
+		return
+	}
+	if !d.on {
+		if x == d.x && y == d.y {
+			return
+		}
+		a.normal()
+		if d.prompt {
+			a.enterPrompt(d.w)
+		}
+		d.on = true
+		a.selectTo(d.w, d.line, d.col)
+		a.visual('v')
+	}
+	d.x, d.y = x, y
+	line, col := a.under(d)
+	a.selectTo(d.w, line, col)
+}
+
+// selectTo puts the cursor on a row's text: the decoration before it is not
+// copied, so it is not selected either.
+func (a *App) selectTo(w *Window, line, col int) {
+	a.moveTo(w, line)
+	w.Col = col
+	a.clampCol(w)
+	w.Col = max(w.Col, a.line(w).prefixWidth())
+	w.byMouse = true
+}
+
+// under is the row and column under the pointer. Above the text it is the
+// start of the first row that shows, below it the end of the last one.
+func (a *App) under(d *mouseDrag) (line, col int) {
+	w := d.w
+	if d.prompt {
+		switch row := d.y - w.promptTop; {
+		case row < 0:
+			return max(w.promptFirst-1, 0), 0
+		case row >= w.promptRows:
+			return w.promptFirst + w.promptRows - 1, rowEnd
+		default:
+			return w.promptFirst + row, d.x - w.rect.X
+		}
+	}
+	row := d.y - w.rect.Y - chromeRows
+	if row < 0 {
+		return w.Top, 0
+	}
+	at := min(row, w.textH-1)
+	for at > 0 && w.lineAt(at) < 0 {
+		at--
+	}
+	if at < row {
+		return max(w.lineAt(at), 0), rowEnd
+	}
+	return max(w.lineAt(at), 0), d.x - w.rect.X - railWidth(w)
+}
+
+// drop ends a drag: the button went up, so what it selected is copied.
+func (a *App) drop() {
+	d := a.drag
+	a.drag = nil
+	if a.holds(d) && d.on {
+		a.yankVisual()
 	}
 }

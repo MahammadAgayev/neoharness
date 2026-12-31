@@ -291,8 +291,10 @@ for Markdown files. Press `<C-o>` to go back to the chat. The
 
 The mouse works too: a click focuses a window and puts the cursor there, a
 double click is `<CR>`, and the wheel moves the window under the pointer.
-A click on the prompt starts writing. Hold Shift (Option in some terminals)
-to select text with the terminal.
+A click on the prompt starts writing at that character. Drag to select text:
+it goes to the system clipboard when you let the button go, as with `y`. The
+selection stays in its window. Hold Shift (Option in some terminals) to
+select with the terminal instead.
 
 ## Commands
 

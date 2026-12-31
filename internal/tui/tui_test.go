@@ -3154,6 +3154,95 @@ func TestMouseDoubleClickOnAQueuedMessageSendsItNow(t *testing.T) {
 	}
 }
 
+// drag presses at one cell, moves to another, and lets go.
+func (h *neoharness) drag(x1, y1, x2, y2 int) {
+	h.t.Helper()
+	h.mouse(x1, y1, tcell.Button1)
+	h.mouse(x2, y2, tcell.Button1)
+	h.mouse(x2, y2, tcell.ButtonNone)
+}
+
+func TestMouseDragCopiesWhatItSelects(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("<Esc>")
+	clip := func() string { return string(h.s.GetClipboardData()) }
+	x, y := h.at("split the session store out")
+	h.click(x, y)
+	if clip() != "" {
+		t.Fatalf("a click copied %q", clip())
+	}
+	h.drag(x+6, y, x+16, y)
+	if clip() != "the session" || h.a.mode != modeNormal {
+		t.Fatalf("the drag copied %q, mode %v", clip(), h.a.mode)
+	}
+	h.see("yanked 1 line")
+	// Backwards, and out of the window: it stays in the one it began in.
+	h.drag(x+8, y, 0, y)
+	if clip() != "split the" {
+		t.Fatalf("the drag to the left copied %q", clip())
+	}
+	chat := h.a.cur
+	h.drag(x+10, y, 118, y)
+	if clip() != "session store out" || h.a.cur != chat {
+		t.Fatalf("the drag into the next window copied %q", clip())
+	}
+	// A key that ends the selection leaves nothing to copy.
+	h.mouse(x, y, tcell.Button1)
+	h.mouse(x+4, y, tcell.Button1)
+	h.press("<Esc>")
+	h.mouse(x+4, y, tcell.ButtonNone)
+	if clip() != "session store out" || h.a.mode != modeNormal {
+		t.Fatalf("after <Esc> the drag copied %q", clip())
+	}
+}
+
+func TestMouseDragDoesNotScrollAViewNearItsEdge(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	for i := 0; i < 80; i++ {
+		h.a.apply(protocol.Update{Kind: protocol.UpdateEvent, Workspace: "demo", Session: "main", Event: &protocol.Event{Kind: protocol.EventText, Text: fmt.Sprintf("row %d.", i)}})
+	}
+	h.press("<Esc>")
+	w := h.a.cur
+	top := w.Top
+	line := func(y int) string { return w.Buf.lines[w.lineAt(y-w.rect.Y)].Text() }
+	y := w.rect.Y
+	for line(y) == "" {
+		y++
+	}
+	want := line(y)
+	h.drag(w.rect.X+2, y, w.rect.X+30, y)
+	if got := string(h.s.GetClipboardData()); got != want || w.Top != top {
+		t.Fatalf("copied %q, want %q; top %d, was %d", got, want, w.Top, top)
+	}
+}
+
+func TestMouseInThePrompt(t *testing.T) {
+	h := start(t)
+	h.openDemo()
+	h.press("i", "hello big world")
+	x, y := h.at("hello big world")
+	h.click(x+6, y)
+	h.press("very ")
+	if h.prompt() != "hello very big world" {
+		t.Fatalf("a click should put the cursor on its character: %q", h.prompt())
+	}
+	h.drag(x+6, y, x+9, y)
+	if got := string(h.s.GetClipboardData()); got != "very" || h.prompt() != "hello very big world" || h.a.mode != modeNormal {
+		t.Fatalf("copied %q, prompt %q, mode %v", got, h.prompt(), h.a.mode)
+	}
+}
+
+func TestMouseDragInAFileCopiesItsSource(t *testing.T) {
+	h, _ := srcEdit(t, "alpha beta")
+	x, y := h.at("alpha beta")
+	h.drag(x+6, y, x+20, y)
+	if got := string(h.s.GetClipboardData()); got != "beta" {
+		t.Fatalf("copied %q", got)
+	}
+}
+
 func TestMouseWheelMovesTheWindowUnderIt(t *testing.T) {
 	h := start(t)
 	h.openDemo()

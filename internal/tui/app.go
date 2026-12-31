@@ -161,6 +161,7 @@ type App struct {
 	// mouseDown is the left button's state, as the terminal sends a press
 	// and a release; lastClick is the last press, for double clicks.
 	mouseDown              bool
+	drag                   *mouseDrag
 	lastClick              time.Time
 	lastClickX, lastClickY int
 	// now is the clock, for tests. lastKey is the last key and blurAt when
@@ -279,9 +280,9 @@ func Run(c Client, srv Server, dir string) error {
 		defer func() { _, _ = tty.Write([]byte("\x1b[?2027l")) }()
 	}
 	s.EnablePaste()
-	// Clicks and the wheel, no drags: the terminal still selects text with
+	// Clicks, the wheel and drags. The terminal still selects text with
 	// Shift (or Option) held.
-	s.EnableMouse(tcell.MouseButtonEvents)
+	s.EnableMouse(tcell.MouseButtonEvents | tcell.MouseDragEvents)
 	// Focus tells when the person comes back.
 	s.EnableFocus()
 	a := newApp(s, c)

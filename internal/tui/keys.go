@@ -89,6 +89,7 @@ func (a *App) key(ev *tcell.EventKey) {
 	if k == "" {
 		return
 	}
+	a.cur.byMouse = false
 	back := a.keyAfterAway()
 	if run := a.confirm; run != nil {
 		a.confirm = nil
